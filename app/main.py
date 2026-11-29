@@ -122,6 +122,12 @@ async def no_stale_ui(request, call_next):
     p = request.url.path
     if p == "/" or p.endswith((".html", ".js", ".css")):
         resp.headers["Cache-Control"] = "no-cache"
+    if p == "/" or p.endswith(".html"):
+        # el overlay de Netflix mete la app en un iframe (extensión → Netflix);
+        # ninguna otra web puede enmarcarla para engañar con clics
+        resp.headers["Content-Security-Policy"] = "frame-ancestors " + " ".join(
+            ["'self'", "chrome-extension:", "https://www.netflix.com",
+             *config.EMBED_ORIGINS])
     return resp
 
 
