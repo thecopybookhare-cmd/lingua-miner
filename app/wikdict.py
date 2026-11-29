@@ -15,6 +15,8 @@ distingue de dónde vino.
 """
 import json
 import sqlite3
+import threading
+import unicodedata
 from pathlib import Path
 
 import requests
@@ -22,6 +24,8 @@ import requests
 from . import config, failures
 
 _CONS: dict = {}          # (code, base) -> conexión sqlite (o None si falló)
+_FOLDS: dict = {}         # (code, base) -> {forma sin acentos: [entradas con acento]}
+_FOLDS_LOCK = threading.Lock()
 
 
 def build_from_lines(lines, db_path: Path):
@@ -235,3 +239,61 @@ def lookup(term: str, limit: int = 6) -> list[tuple[str, str]]:
         if len(out) >= limit:
             break
     return out
+
+
+# Letras latinas con diacrítico (Latin-1, Extended-A/B y Extended Additional):
+# solo las entradas que llevan alguna van al índice sin acentos.
+_ACCENTED = "*[À-ɏḀ-ỿ]*"
+
+
+def _fold(text: str) -> str:
+    """«Adéu» → «adeu»: en minúsculas y sin acentos, diéresis ni cedillas.
+
+    Solo se quitan las marcas de las letras latinas. El dakuten japonés
+    (が = か + ゛) y la breve de la «й» rusa también son marcas combinables,
+    pero sin ellas es otra palabra."""
+    out: list[str] = []
+    for ch in unicodedata.normalize("NFD", text.strip().lower()):
+        if unicodedata.combining(ch) and out and "a" <= out[-1] <= "z":
+            continue
+        out.append(ch)
+    return unicodedata.normalize("NFC", "".join(out))
+
+
+def _folds() -> dict:
+    """{forma sin acentos: [entradas con acento]} del par activo.
+
+    Se hace la primera vez que hace falta, y solo con las entradas que llevan
+    alguna letra acentuada: en catalán son unas 800 (3 ms); en el alemán con
+    base inglesa, 72.000 de 345.000 (0,3 s). No se escribe en el índice
+    descargado."""
+    from . import languages
+    key = (languages.active_code(), languages.base_code())
+    with _FOLDS_LOCK:
+        if key not in _FOLDS:
+            index: dict[str, list[str]] = {}
+            for con in _cons():
+                rows = con.execute("SELECT DISTINCT word FROM glosses WHERE word GLOB ?",
+                                   (_ACCENTED,)).fetchall()
+                for (w,) in rows:
+                    f = _fold(w)
+                    if f != w and w not in index.setdefault(f, []):
+                        index[f].append(w)
+            _FOLDS[key] = index
+        return _FOLDS[key]
+
+
+def respellings(term: str) -> list[str]:
+    """Entradas que solo se distinguen de `term` en los acentos: «adeu» → ["adéu"].
+
+    Para la palabra que no tiene entrada tal cual: Netflix escribe «Adeu» y el
+    diccionario solo conoce «adéu»; un texto anterior a la reforma de 2016
+    escribe «sóc» y el diccionario trae «soc». Devuelve todas las que haya
+    («italia»: «italià» e «itàlia»); elige quien llama."""
+    f = _fold(term)
+    if not f:
+        return []
+    out = list(_folds().get(f, ()))
+    if lookup(f, limit=1):
+        out.insert(0, f)
+    return [w for w in out if w != term.strip().lower()]
