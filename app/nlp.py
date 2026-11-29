@@ -24,7 +24,9 @@ _NLPS: dict = {}   # modelo spaCy por idioma
 # v2: is_word estricto (fuera números y tokens con puntuación interna) + ws.
 # v3: verbos separables del alemán («fängt … an» → «anfangen»).
 # v4: infinitivos alemanes comprobados («komm» → «kommen»).
-TOK_VERSION = 4
+# v5: se vuelve a traducir la línea con palabras escritas sin sus acentos
+#     («Adeu» → «Adéu»): su traducción guardada dejaba la palabra tal cual.
+TOK_VERSION = 5
 
 _POS_EQ = {("VERB", "AUX"), ("AUX", "VERB")}
 

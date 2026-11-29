@@ -297,3 +297,12 @@ def respellings(term: str) -> list[str]:
     if lookup(f, limit=1):
         out.insert(0, f)
     return [w for w in out if w != term.strip().lower()]
+
+
+def respellable(words) -> set[str]:
+    """Las palabras a las que respellings() podría darles alguna entrada: las
+    demás no hace falta buscarlas. Para una línea entera, el índice sin
+    acentos se mira una sola vez (cada búsqueda en el diccionario lee los
+    ajustes del disco)."""
+    index = _folds()
+    return {w for w in words if (f := _fold(w)) in index or f != w.strip().lower()}
