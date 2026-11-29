@@ -1,0 +1,246 @@
+// LinguaMiner for Netflix: content script (mundo aislado de netflix.com).
+//
+// Monta encima del reproductor un iframe transparente con LinguaMiner (a
+// través de overlay.html, una página de la extensión), le pasa el estado del
+// <video> y las teclas, y ejecuta sus órdenes: reproducir, pausar, saltar,
+// pantalla completa, copiar. No toca el vídeo de Netflix más allá de eso: el
+// audio y la imagen de las tarjetas los graba asbplayer.
+// Ver docs/specs/2026-11-29-netflix-overlay-design.md.
+(() => {
+  const OVERLAY = chrome.runtime.getURL("overlay.html");
+  const EXT_ORIGIN = new URL(OVERLAY, location.href).origin;
+  const STR = {
+    es: { offline: "Abre LinguaMiner para ver sus subtítulos sobre Netflix",
+          on: "LinguaMiner: subtítulos visibles", off: "LinguaMiner: subtítulos ocultos" },
+    ca: { offline: "Obre LinguaMiner per veure'n els subtítols sobre Netflix",
+          on: "LinguaMiner: subtítols visibles", off: "LinguaMiner: subtítols amagats" },
+    en: { offline: "Open LinguaMiner to see its subtitles on Netflix",
+          on: "LinguaMiner: subtitles shown", off: "LinguaMiner: subtitles hidden" },
+  };
+  const LANG = (navigator.language || "en").slice(0, 2);
+  const S = STR[LANG] || STR.en;
+
+  let lmPort = 8977;
+  let enabled = true;
+  let frame = null, port = null, video = null;
+  let watchId = "", live = false, retryAt = 0;
+  let zones = [], modal = false, keys = new Set(), fsKey = "f";
+
+  chrome.storage.local.get({ port: 8977 }, (v) => { lmPort = Number(v && v.port) || 8977; });
+
+  const watchPath = () => (/^\/watch\/(\d+)/.exec(location.pathname) || [])[1] || "";
+  const post = (m) => { if (port) port.postMessage(m); };
+  const keyName = (e) => (e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key);
+  const inside = (x, y) => zones.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+  const editable = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ""));
+
+  function stop(e) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+
+  function note(text) {
+    const el = document.createElement("div");
+    el.textContent = text;
+    el.style.cssText = "position:fixed;top:16px;left:50%;transform:translateX(-50%);"
+      + "z-index:2147483001;background:#16182a;color:#f2f3f8;border:1px solid #333a58;"
+      + "border-radius:999px;padding:9px 18px;font:600 14px system-ui,sans-serif;"
+      + "box-shadow:0 10px 34px #00000080;pointer-events:none";
+    (document.fullscreenElement || document.body || document.documentElement).appendChild(el);
+    setTimeout(() => el.remove(), 4000);
+  }
+
+  function hideNetflixSubs(on) {
+    let st = document.getElementById("linguaminer-hide-subs");
+    if (on && !st) {
+      st = document.createElement("style");
+      st.id = "linguaminer-hide-subs";
+      st.textContent = ".player-timedtext { display: none !important; }";
+      document.documentElement.appendChild(st);
+    } else if (!on && st) {
+      st.remove();
+    }
+  }
+
+  // el ancestro más externo del vídeo que ocupa toda la ventana: ahí dentro
+  // el iframe se ve también en la pantalla completa de Netflix
+  function container(v) {
+    let best = document.body;
+    for (let el = v.parentElement; el && el !== document.body; el = el.parentElement) {
+      const r = el.getBoundingClientRect();
+      if (r.width >= innerWidth - 2 && r.height >= innerHeight - 2) best = el;
+    }
+    return best || document.documentElement;
+  }
+
+  function episodeTitle() {
+    const el = document.querySelector('[data-uia="video-title"]');
+    const txt = el ? (el.innerText || el.textContent || "") : "";
+    return (txt || document.title || "").replace(/\s+/g, " ").trim();
+  }
+
+  function sendState() {
+    if (!video) return;
+    post({ type: "state", t: video.currentTime, paused: video.paused,
+           dur: video.duration, rate: video.playbackRate });
+  }
+
+  function sendEpisode() {
+    post({ type: "episode", id: watchId, title: episodeTitle() });
+  }
+
+  function onApp(d) {
+    if (!d || typeof d !== "object") return;
+    switch (d.type) {
+      case "zones":
+        zones = Array.isArray(d.rects) ? d.rects : [];
+        modal = !!d.modal;
+        break;
+      case "keys":
+        keys = new Set((d.list || []).map((k) => (k.length === 1 ? k.toLowerCase() : k)));
+        fsKey = String(d.fsKey || "f").toLowerCase();
+        break;
+      case "release":
+        if (frame) frame.style.pointerEvents = "none";
+        break;
+      case "session":
+        live = true;
+        hideNetflixSubs(true);
+        break;
+      case "offline":
+        unmount();
+        retryAt = Date.now() + 15000;
+        note(S.offline);
+        break;
+      case "cmd":
+        command(d);
+        break;
+    }
+  }
+
+  function command(d) {
+    if (d.op === "fullscreen") { toggleFullscreen(); return; }
+    if (d.op === "copy") { navigator.clipboard.writeText(String(d.text || "")).catch(() => {}); return; }
+    if (!video) return;
+    if (d.op === "play") video.play().catch(() => {});
+    else if (d.op === "pause") video.pause();
+    else if (d.op === "rate") video.playbackRate = Number(d.r) || 1;
+    else if (d.op === "seek") {
+      document.dispatchEvent(new CustomEvent("linguaminer:seek", {
+        detail: Math.round((Number(d.t) || 0) * 1000) }));
+    }
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    const btn = document.querySelector('[data-uia="control-fullscreen-enter"]');
+    if (btn) { btn.click(); return; }
+    const el = (frame && frame.parentElement) || document.documentElement;
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+  }
+
+  function mount() {
+    frame = document.createElement("iframe");
+    frame.src = `${OVERLAY}#port=${lmPort}`;
+    frame.allow = "clipboard-write; autoplay";
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;"
+      + "padding:0;background:transparent;z-index:2147483000;pointer-events:none;"
+      + "color-scheme:normal";
+    // cada carga (también al moverlo a la pantalla completa, que lo recarga)
+    // estrena canal: el de antes murió con la página anterior
+    frame.addEventListener("load", () => {
+      if (port) port.close();
+      live = false;
+      const ch = new MessageChannel();
+      port = ch.port1;
+      port.onmessage = (e) => onApp(e.data);
+      frame.contentWindow.postMessage({ type: "lm-hello" }, EXT_ORIGIN, [ch.port2]);
+      sendEpisode();
+      sendState();
+    });
+    container(video).appendChild(frame);
+  }
+
+  function unmount() {
+    if (port) { port.close(); port = null; }
+    if (frame) { frame.remove(); frame = null; }
+    zones = []; modal = false; keys = new Set(); live = false; watchId = "";
+    hideNetflixSubs(false);
+  }
+
+  function bindVideo(v) {
+    if (v === video) return;
+    video = v;
+    for (const ev of ["play", "pause", "seeked", "durationchange", "loadedmetadata", "ratechange"])
+      v.addEventListener(ev, sendState);
+  }
+
+  // cada 500 ms: ¿estamos viendo algo?, ¿cambió el episodio?, ¿hay vídeo?
+  setInterval(() => {
+    const id = watchPath();
+    const v = document.querySelector("video");
+    if (!enabled || !id || !v) { if (frame) unmount(); return; }
+    bindVideo(v);
+    if (!frame) {
+      if (Date.now() < retryAt) return;
+      mount();
+    }
+    const fs = document.fullscreenElement;
+    if (fs && !fs.contains(frame)) fs.appendChild(frame);   // se recarga; vuelve solo
+    if (id !== watchId) { watchId = id; sendEpisode(); }
+  }, 500);
+
+  // el tiempo, 10 veces por segundo mientras reproduce; en pausa, cada segundo
+  let pausedTick = 0;
+  setInterval(() => {
+    if (!video || !port) return;
+    if (!video.paused || ++pausedTick % 10 === 0) sendState();
+  }, 100);
+
+  document.addEventListener("linguaminer:seek-failed", () => post({ type: "seek-failed" }));
+
+  // ---------- ratón: el iframe solo recibe lo que es de LinguaMiner ----------
+  window.addEventListener("pointermove", (e) => {
+    if (frame && frame.style.pointerEvents === "none" && inside(e.clientX, e.clientY))
+      frame.style.pointerEvents = "auto";
+  }, true);
+  // con un popup fijado, el editor o la lista abiertos, un clic fuera los
+  // cierra (como en la app) y no llega a Netflix
+  for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick"]) {
+    window.addEventListener(type, (e) => {
+      if (!frame || !modal || inside(e.clientX, e.clientY)) return;
+      stop(e);
+      if (type === "pointerdown") post({ type: "outside-click" });
+    }, true);
+  }
+
+  // ---------- teclado: las teclas de LinguaMiner antes que las de Netflix ----------
+  // (y que las de asbplayer, que escucha en document: esto es window, en captura)
+  const ours = (e) => port && live && !e.ctrlKey && !e.metaKey && !e.altKey
+    && !e.isComposing && !editable(e.target);
+  window.addEventListener("keydown", (e) => {
+    if (!ours(e)) return;
+    const k = keyName(e);
+    if (k === fsKey) { stop(e); toggleFullscreen(); return; }   // aquí, con el gesto del usuario
+    if (!keys.has(k)) return;
+    stop(e);
+    post({ type: "key", key: e.key, code: e.code, shiftKey: e.shiftKey,
+           altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey });
+  }, true);
+  window.addEventListener("keyup", (e) => {
+    if (!ours(e)) return;
+    const k = keyName(e);
+    if (k === fsKey || keys.has(k)) stop(e);
+  }, true);
+
+  // el icono de la extensión enciende y apaga los subtítulos de LinguaMiner
+  chrome.runtime.onMessage.addListener((m, _sender, reply) => {
+    if (!m || m.type !== "toggle") return;
+    enabled = !enabled;
+    if (!enabled) unmount();
+    else retryAt = 0;
+    note(enabled ? S.on : S.off);
+    reply({ enabled });
+  });
+})();
