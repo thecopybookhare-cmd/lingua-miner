@@ -990,3 +990,35 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   #reader-page { padding: 20px 18px; font-size: 17.5px; line-height: 1.8; }
   #reader-title { max-width: 34%; }
 }
+
+/* ---------- incrustada sobre Netflix (?embed=netflix, ver embed.js) ----------
+   La página es una capa transparente encima del vídeo de Netflix: solo se ven
+   el subtítulo, el popup, el editor, la lista de líneas, la ayuda y los avisos. */
+html.embed, html.embed body { background: transparent !important; }
+html.embed body { min-height: 0; overflow: hidden; }
+html.embed body::before { display: none; }
+body.embed > header, body.embed #home, body.embed #reader, body.embed #onboarding,
+body.embed #player-top, body.embed #help-line, body.embed #controls,
+body.embed #video { display: none !important; }
+body.embed #player { position: fixed; inset: 0; max-width: none; margin: 0; padding: 0; }
+body.embed #stage, body.embed #video-col { display: block; height: 100%; }
+body.embed #video-wrap {
+  position: fixed; inset: 0; border-radius: 0; box-shadow: none;
+  overflow: visible; background: transparent;
+}
+/* por encima de la barra de Netflix, que aparece y desaparece sola */
+body.embed #overlay-sub,
+body.embed #video-wrap:not(.hide-ctl) #overlay-sub { bottom: var(--embed-sub-bottom, 13%); }
+body.embed #side-panel {
+  position: fixed; top: 16px; right: 16px; bottom: 16%; width: 340px;
+  max-height: none; z-index: 30;
+}
+body.embed #toast { top: 18px; bottom: auto; }
+/* asbplayer graba la línea con su propio margen */
+body.embed #pad-before, body.embed #pad-after { display: none; }
+#embed-note {
+  position: fixed; top: 16px; left: 16px; z-index: 70;
+  background: var(--panel2); border: 1px solid var(--line); color: var(--fg);
+  font-family: var(--display); font-weight: 600; font-size: 13px;
+  padding: 8px 14px; border-radius: 999px; box-shadow: 0 10px 34px #00000080;
+}
