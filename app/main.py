@@ -141,7 +141,7 @@ _ADMIN_POSTS = {
     # el puente de asbplayer llega a tu colección de Anki entera
     "/ankiconnect",
     # crear sesiones y mover el Netflix del anfitrión
-    "/api/asbplayer/open", "/api/asbplayer/seek",
+    "/api/asbplayer/open", "/api/asbplayer/seek", "/api/asbplayer/capture",
 }
 
 
@@ -2012,6 +2012,12 @@ async def ankiconnect(request: Request):
 _ASB_LOCK = threading.Lock()            # crear/actualizar la sesión del episodio
 _ASB_EVENTS: list[dict] = []            # líneas capturadas, para que la UI salte
 _ASB_N = 0
+# Capturas que pidió el overlay sobre Netflix (/api/asbplayer/capture): la
+# ventana de LinguaMiner no debe saltar a ellas, y la petición espera a que
+# llegue la grabación.
+_ASB_QUIET: set[str] = set()
+_ASB_COND = threading.Condition()
+_WORDS = re.compile(r"\w+")
 _SOURCE_RE = re.compile(
     r"^(?P<name>.*?)\s*\((?P<h>\d+)h(?P<m>\d+)m(?P<s>[\d.]+)s\)\s*$")
 _TRACK_TAIL = re.compile(r"\s+-\s+[a-z]{2,3}(?:-[A-Za-z]{2,4})?\s+-\s+.*$")
@@ -2047,9 +2053,18 @@ def _asb_find(name: str) -> dict | None:
     return db.find_session_by_media(CON, _asb_key(name), "asbplayer", _lang())
 
 
-def _asb_media(name: str | None = None) -> dict | None:
+def _asb_words(text: str | None) -> set[str]:
+    return {w.casefold() for w in _WORDS.findall(text or "")}
+
+
+def _asb_media(name: str | None = None, site: str | None = None,
+               title: str | None = None) -> dict | None:
     """El vídeo de asbplayer con esos subtítulos (o, sin nombre, el de la
-    pestaña activa). Los id cambian si recargas la pestaña: se piden cada vez."""
+    pestaña activa). Los id cambian si recargas la pestaña: se piden cada vez.
+
+    site="netflix" (el overlay): solo pestañas de Netflix, nunca el tutorial
+    de asbplayer ni otra web. title: el episodio que se ve; gana la pista que
+    más palabras comparte con él."""
     res = asbws.HUB.call("get-bound-media", timeout=4) or {}
     media = [m for m in (res.get("media") or []) if m.get("loadedSubtitles")]
     if name:
@@ -2057,7 +2072,19 @@ def _asb_media(name: str | None = None) -> dict | None:
             if any(t.get("fileName") == name for t in m["loadedSubtitles"]):
                 return m
         return None
-    media.sort(key=lambda m: (not m.get("active"), m.get("type") != "streaming"))
+    if site == "netflix":
+        media = [m for m in media
+                 if "netflix" in (m.get("title") or "").casefold()
+                 or any(Path(t.get("fileName") or "").suffix.lower().startswith(".nf")
+                        for t in m["loadedSubtitles"])]
+    want = _asb_words(title)
+
+    def rank(m):
+        shared = max((len(want & _asb_words(t.get("fileName")))
+                      for t in m["loadedSubtitles"]), default=0)
+        return (-shared, not m.get("active"), m.get("type") != "streaming")
+
+    media.sort(key=rank)
     return media[0] if media else None
 
 
@@ -2126,10 +2153,11 @@ def _asb_merge_media(old: list, new: list):
                         new[i][k] = x[k]
 
 
-def _asb_open(name: str | None = None) -> str:
+def _asb_open(name: str | None = None, site: str | None = None,
+              title: str | None = None) -> str:
     """Trae el episodio de asbplayer como sesión de LinguaMiner (o la
     actualiza) y devuelve su id."""
-    m = _asb_media(name)
+    m = _asb_media(name, site, title)
     if m is None:
         raise asbws.AsbError("no-media")
     track = next((t for t in m["loadedSubtitles"]
@@ -2219,10 +2247,33 @@ def _asb_capture(note: dict) -> dict:
         lang = _asb_track_lang(name)
         _ASB_EVENTS.append({"n": _ASB_N, "session_id": s["id"], "segment_index": idx,
                             "title": s["title"],
-                            "track_lang": lang if lang and lang != _lang() else ""})
+                            "track_lang": lang if lang and lang != _lang() else "",
+                            "quiet": s["id"] in _ASB_QUIET})
         del _ASB_EVENTS[:-50]
+    with _ASB_COND:
+        _ASB_COND.notify_all()           # /api/asbplayer/capture espera esto
     # asbplayer enseña esto como nombre de la tarjeta exportada
     return {"result": "→ LinguaMiner", "error": None}
+
+
+def _asb_capture_timeout(seg: dict) -> float:
+    """Lo que puede tardar asbplayer en grabar una línea: la línea entera
+    (la reproduce para grabarla) más margen para la imagen y el envío."""
+    return min(30.0, max(0.0, seg["end"] - seg["start"]) + 12.0)
+
+
+def _asb_wait_capture(sid: str, n0: int, timeout: float) -> dict | None:
+    """El primer evento de captura de esa sesión posterior a n0, o None."""
+    import time
+    deadline = time.monotonic() + timeout
+    with _ASB_COND:
+        while True:
+            ev = next((e for e in _ASB_EVENTS
+                       if e["n"] > n0 and e["session_id"] == sid), None)
+            left = deadline - time.monotonic()
+            if ev is not None or left <= 0:
+                return ev
+            _ASB_COND.wait(left)
 
 
 def _asb_record(s: dict, idx: int, note_id: int, frase: str):
@@ -2295,6 +2346,8 @@ def asb_status():
 
 class AsbOpenReq(BaseModel):
     name: str | None = None
+    site: str | None = None              # "netflix": el overlay, solo esa web
+    title: str | None = None             # el episodio que se ve, de pista
 
 
 @app.post("/api/asbplayer/open")
@@ -2302,7 +2355,7 @@ def asb_open(req: AsbOpenReq):
     if not asbws.HUB.connected:
         return _err("err.asb_offline", "asbplayer no está conectado", 409)
     try:
-        return {"session_id": _asb_open(req.name)}
+        return {"session_id": _asb_open(req.name, req.site, req.title)}
     except asbws.AsbError as e:
         if str(e) in ("no-media", "no-subtitles"):
             return _err("err.asb_no_media", "asbplayer no tiene un vídeo con subtítulos", 404)
@@ -2331,6 +2384,57 @@ def asb_seek(req: AsbSeekReq):
     except asbws.AsbError as e:
         return _err("err.asb_offline", f"asbplayer: {e}", 502)
     return {"ok": True}
+
+
+class AsbCaptureReq(BaseModel):
+    session_id: str
+    segment_index: int
+
+
+@app.post("/api/asbplayer/capture")
+def asb_capture_line(req: AsbCaptureReq):
+    """El overlay sobre Netflix va a crear una tarjeta de esta línea: que
+    asbplayer la grabe ANTES (exportar sin palabra, postMineAction 3). La
+    exportación vuelve por /ankiconnect, _asb_capture guarda el audio y la
+    imagen en el segmento, y aquí se devuelven. Así la tarjeta sale como en
+    cualquier otro reproductor, y el editor los enseña antes de enviar."""
+    import time
+    s = db.get_session(CON, req.session_id)
+    if not s or s.get("source_type") != "asbplayer":
+        return JSONResponse({"error": "not found"}, status_code=404)
+    segs = json.loads(s["transcript_json"])
+    if not 0 <= req.segment_index < len(segs):
+        return _err("err.bad_segment", "línea fuera de rango", 400, (len(segs) - 1,))
+    if not asbws.HUB.connected:
+        return _err("err.asb_offline", "asbplayer no está conectado", 409)
+    seg, sid = segs[req.segment_index], s["id"]
+    with _ASB_COND:
+        n0 = _ASB_N
+        _ASB_QUIET.add(sid)
+    try:
+        name = s["media_path"].split(":", 1)[1] if ":" in s["media_path"] else None
+        m = _asb_media(name)
+        target = {"mediaId": m["id"]} if m else {}
+        asbws.HUB.call("seek-timestamp", {"timestamp": seg["start"] + 0.05, **target})
+        time.sleep(0.6)                   # que el vídeo llegue antes de minar «la actual»
+        r = asbws.HUB.call("mine-subtitle", {"postMineAction": 3,
+                                             "fields": {"Frase": ankiproxy.esc(seg["text"])},
+                                             **target}, timeout=8) or {}
+        if not r.get("published"):
+            return _err("err.asb_offline", "asbplayer no grabó la línea", 502)
+        ev = _asb_wait_capture(sid, n0, _asb_capture_timeout(seg))
+    except asbws.AsbError as e:
+        return _err("err.asb_offline", f"asbplayer: {e}", 502)
+    finally:
+        with _ASB_COND:
+            _ASB_QUIET.discard(sid)
+    if ev is None:
+        return _err("err.asb_capture_timeout",
+                    "asbplayer no devolvió la grabación a tiempo", 504)
+    got = json.loads(db.get_session(CON, sid)["transcript_json"])[ev["segment_index"]]
+    return {"segment_index": ev["segment_index"],
+            "audio_file": got.get("audio_file", ""),
+            "image_file": got.get("image_file", "")}
 
 
 @app.get("/api/asbplayer/events")
