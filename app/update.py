@@ -118,8 +118,9 @@ def install_deps() -> str | None:
     if not uv:
         return "no encontré uv"
     # Las versiones exactas de uv.lock, como los instaladores: la combinación
-    # probada, no lo último de hoy. --inexact conserva los modelos de spaCy que
-    # la app instala en el venv; UV_PROJECT_ENVIRONMENT apunta al venv que
+    # probada, no lo último de hoy. --inexact conserva los paquetes que la app
+    # instala en el venv (los que piden los modelos de spaCy de japonés, chino
+    # y ruso: app/spacy_models.py); UV_PROJECT_ENVIRONMENT apunta al venv que
     # está corriendo, sea cual sea.
     try:
         r = subprocess.run([uv, "sync", "--frozen", "--inexact", "--no-dev"],

@@ -22,7 +22,8 @@ fi
 # 3) entorno y dependencias, con las versiones exactas de uv.lock: la misma
 # combinación que pasó los tests, no lo último que haya salido hoy. Así se
 # colaron PyAV 19, que rompió Transcribir (#8), y la yt-dlp del 403 (#9).
-# --inexact: no borrar los modelos de spaCy que la app instala en el venv.
+# --inexact: no borrar los paquetes que la app instala en el venv (los que
+# piden los modelos de spaCy de japonés, chino y ruso, o modelos antiguos).
 echo "-- Installing dependencies --"
 uv sync --frozen --inexact --no-dev --python 3.12
 

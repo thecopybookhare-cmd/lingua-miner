@@ -162,9 +162,11 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 .\run.bat
 ```
 
-The installer creates the venv (Python 3.12) and downloads the translator,
-dictionary and spaCy model. The Whisper model (~3 GB) downloads itself the
-first time you transcribe. App data lives in your OS's standard folder
+The installer creates the venv (Python 3.12). When the app first opens and you
+pick a language, it downloads that language's translator, dictionaries and
+spaCy model. The Whisper model (~3 GB) downloads itself the first time you
+transcribe. App data, downloaded models included, lives outside the venv, in
+your OS's standard folder
 (`Application Support` on Mac, `AppData\Roaming` on Windows,
 `~/.local/share` on Linux).
 

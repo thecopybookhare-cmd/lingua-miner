@@ -33,6 +33,7 @@ from . import (
     piper_tts,
     sample,
     share,
+    spacy_models,
     stream,
     subs,
     textimport,
@@ -442,7 +443,6 @@ def health():
 
 def _setup_checks() -> dict:
     """Estado de preparación para el asistente de primer arranque."""
-    import importlib.util
     import shutil
     prof = languages.profile()
     dl = config.MODELS_DIR
@@ -453,7 +453,7 @@ def _setup_checks() -> dict:
     return {
         "ffmpeg": media.ffmpeg_available(),   # PATH o binario estático descargable
         "espeak": bool(shutil.which("espeak-ng") or shutil.which("espeak")),
-        "spacy": importlib.util.find_spec(prof["spacy"]) is not None,
+        "spacy": spacy_models.available(prof["spacy"]),
         "translator": translate.is_downloaded(),
         "forms": not prof.get("forms_url")
                  or (dl / "forms.sqlite").exists()
@@ -491,19 +491,19 @@ def setup_status():
 def setup_download():
     """Pre-descarga traductor + diccionarios (evita la sorpresa del primer uso)."""
     def work(jid):
-        import importlib.util
         prof = languages.profile()
-        if importlib.util.find_spec(prof["spacy"]) is None:
+        if not spacy_models.available(prof["spacy"]):
             jobs.set_progress(jid, 0.05, f"Modelo lingüístico {prof['name']}…",
                               key="job.spacy", args=(prof["name"],))
             try:
-                import spacy.cli
-                spacy.cli.download(prof["spacy"])
-            except (Exception, SystemExit) as e:
-                # spacy.cli.download acaba en sys.exit(1) cuando falla la
-                # descarga, y SystemExit no es Exception: sin atraparlo, un
-                # modelo que no baja se llevaba por delante TODO el job de
-                # setup (traductor y diccionarios incluidos)
+                # A la carpeta de datos, no al venv: `uv sync` y recrear el
+                # venv se llevaban los que instalaba `spacy download`
+                spacy_models.install(prof["spacy"])
+                nlp.forget_models()
+            except Exception as e:
+                # Es opcional: sin él se sigue con el tokenizador regex. Que
+                # no baje no puede llevarse por delante el job entero
+                # (traductor y diccionarios incluidos).
                 _log.warning("modelo spaCy %s no disponible: %s — sigo con el "
                              "tokenizador regex", prof["spacy"], e)
         jobs.set_progress(jid, 0.1, "Descargando el traductor…",

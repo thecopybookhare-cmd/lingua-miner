@@ -422,7 +422,7 @@ def test_share_status_and_qr(tmp_path):
 @patch("app.main._dict")
 @patch("app.main.translate.download")
 @patch("app.main.translate.is_downloaded", return_value=False)
-@patch("spacy.cli.download")           # sin esto el test sale a la red en CI
+@patch("app.main.spacy_models.install")     # el modelo tiene los suyos: test_spacy_models.py
 def test_setup_download_runs_job(_spacy, _isdl, _dl, _d, _f, _w, tmp_path):
     c = client(tmp_path)
     r = c.post("/api/setup/download").json()
@@ -440,14 +440,15 @@ def test_setup_download_runs_job(_spacy, _isdl, _dl, _d, _f, _w, tmp_path):
 def test_setup_download_survives_a_failing_spacy_model(_isdl, _dl, _d, _f, _w, tmp_path):
     """El modelo de spaCy es opcional; que no baje no puede tumbar el setup.
 
-    `spacy.cli.download` acaba en `sys.exit(1)` cuando GitHub falla, y
-    `SystemExit` no hereda de `Exception`: el `except Exception` de al lado no
-    lo veía y el job moría entero, dejando al usuario también sin traductor ni
-    diccionarios. Justo lo que pasó en CI (http2 "refused stream").
+    Pasó en CI (http2 "refused stream") cuando lo bajaba `spacy.cli.download`,
+    que sale con `sys.exit(1)`: el job moría entero y dejaba al usuario
+    también sin traductor ni diccionarios. Ahora lo baja la app, pero un corte
+    de red sigue sin poder llevarse lo demás por delante.
     """
     c = client(tmp_path)
-    with patch("importlib.util.find_spec", return_value=None), \
-         patch("spacy.cli.download", side_effect=SystemExit(1)):
+    with patch("app.main.spacy_models.available", return_value=False), \
+         patch("app.main.spacy_models.install",
+               side_effect=ConnectionError("refused stream")):
         r = c.post("/api/setup/download").json()
         j = _wait_job(r["job_id"])
     assert j["status"] == "done", j.get("message")
