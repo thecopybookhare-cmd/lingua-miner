@@ -1,0 +1,91 @@
+"""Arnés del overlay de Netflix: un servidor local que hace de netflix.com.
+
+- /watch/<id>        → fake-netflix.html (una página con un <video> y la API
+                       mínima del reproductor de Netflix que usa page.js)
+- /ext/<archivo>     → la carpeta extension/ (content.js, overlay.html…)
+- /video1.mp4, /video2.mp4 → los vídeos de prueba (con Range, para saltar)
+
+Uso: python scripts/netflix_harness/serve.py --videos DIR [--port 8990]
+Ver scripts/netflix_harness/README.md.
+"""
+import argparse
+import http.server
+import re
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+EXT = HERE.parent.parent / "extension"
+ARGS = None
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        p = path.split("?", 1)[0].split("#", 1)[0]
+        if ".." in p:
+            return str(HERE / "__nope__")
+        if re.fullmatch(r"/watch/\d+", p):
+            return str(HERE / "fake-netflix.html")
+        if p.startswith("/ext/"):
+            return str(EXT / p[len("/ext/"):])
+        if p in ("/video1.mp4", "/video2.mp4"):
+            return str(Path(ARGS.videos) / p[1:])
+        return str(HERE / p.lstrip("/"))
+
+    def send_head(self):
+        # Range: el <video> salta pidiendo trozos; sin esto, cada salto rehace la descarga
+        rng = self.headers.get("Range", "")
+        path = Path(self.translate_path(self.path))
+        m = re.fullmatch(r"bytes=(\d+)-(\d*)", rng)
+        if not (m and path.suffix == ".mp4" and path.is_file()):
+            return super().send_head()
+        size = path.stat().st_size
+        start = int(m[1])
+        end = min(int(m[2]) if m[2] else size - 1, size - 1)
+        if start > end:
+            self.send_error(416)
+            return None
+        f = path.open("rb")
+        f.seek(start)
+        self.send_response(206)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Content-Length", str(end - start + 1))
+        self.end_headers()
+        return _Slice(f, end - start + 1)
+
+    def log_message(self, *args):
+        pass
+
+
+class _Slice:
+    """El trozo pedido de un archivo, para copyfile()."""
+
+    def __init__(self, f, n):
+        self.f, self.left = f, n
+
+    def read(self, size=-1):
+        if self.left <= 0:
+            return b""
+        size = self.left if size < 0 else min(size, self.left)
+        data = self.f.read(size)
+        self.left -= len(data)
+        return data
+
+    def close(self):
+        self.f.close()
+
+
+def main():
+    global ARGS
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--videos", required=True, help="carpeta con video1.mp4 y video2.mp4")
+    ap.add_argument("--port", type=int, default=8990)
+    ARGS = ap.parse_args()
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", ARGS.port), Handler)
+    print(f"arnés en http://127.0.0.1:{ARGS.port}/watch/81234567?port=8978", flush=True)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

@@ -28,6 +28,7 @@ class RemoteVideo extends EventTarget {
     this._want = null;            // {paused, until}: una orden todavía en camino
     this._seekTo = null;
     this._seekAt = 0;
+    this._hold = null;            // salto mínimo omitido en pausa: se finge hecho
     this.src = "";
   }
 
@@ -49,7 +50,14 @@ class RemoteVideo extends EventTarget {
     // La auto-pausa recoloca unas décimas al final de la línea. En Netflix
     // cada salto vuelve a cargar el vídeo, así que en pausa no se salta por
     // menos de un cuarto de segundo.
-    if (this.paused && Math.abs(v - this.currentTime) < 0.25) return;
+    if (this.paused && Math.abs(v - this.currentTime) < 0.25) {
+      // pero la app tiene que verlo hecho: si no, tras la auto-pausa el
+      // vídeo queda unas centésimas después de la línea y el subtítulo se borra
+      this._hold = v;
+      this._t = v;
+      return;
+    }
+    this._hold = null;
     this._seekTo = v;
     this._seekAt = performance.now();
     this._t = v;
@@ -63,6 +71,7 @@ class RemoteVideo extends EventTarget {
   }
 
   play() {
+    this._hold = null;
     this._t = this.currentTime;
     this._stamp = performance.now();
     this._want = { paused: false, until: performance.now() + 1500 };
@@ -104,7 +113,8 @@ class RemoteVideo extends EventTarget {
     } else if (Math.abs(t - this.currentTime) > 1.5) {
       seeked = true;               // un salto que no pidió la app (la barra de Netflix)
     }
-    if (this._seekTo === null) this._t = t;
+    if (this._hold !== null && !(paused && Math.abs(t - this._hold) < 0.5)) this._hold = null;
+    if (this._seekTo === null) this._t = this._hold !== null ? this._hold : t;
     this._stamp = now;
     if (this._want && (paused === this._want.paused || now > this._want.until)) this._want = null;
     const changed = paused !== this._confirmed;
@@ -118,6 +128,7 @@ class RemoteVideo extends EventTarget {
 // ---------- el resto solo existe incrustado ----------
 let NF_CAPTURING = false;         // asbplayer está grabando una línea: sin auto-pausa
 let EMBED_RECTS = [], EMBED_LAST_ZONES = "", EMBED_LAST_KEYS = "", EMBED_RELEASED = 0;
+let EMBED_PX = -1, EMBED_PY = -1;      // último sitio del puntero dentro de la capa
 let EMBED_EP = "", EMBED_TITLE = "", EMBED_RETRY = null;
 let EMBED_OLD = null, EMBED_OLD_UNTIL = 0;   // sesión del episodio anterior
 
@@ -179,6 +190,9 @@ async function embedOpen() {
   EMBED_OLD = null;
   embedNote("");
   if (SESSION?.id !== r.session_id) await openSession(r.session_id);
+  // la línea de donde está Netflix ahora: con el vídeo en pausa no llegaría
+  // otro timeupdate hasta reproducir o saltar
+  V.dispatchEvent(new Event("timeupdate"));
   embedPost({ type: "session", title: SESSION?.title || "" });
 }
 
@@ -225,7 +239,12 @@ function embedReport() {
   const z = embedZones();
   EMBED_RECTS = z.rects;
   const zs = JSON.stringify(z);
-  if (zs !== EMBED_LAST_ZONES) { EMBED_LAST_ZONES = zs; embedPost({ type: "zones", ...z }); }
+  if (zs !== EMBED_LAST_ZONES) {
+    EMBED_LAST_ZONES = zs;
+    embedPost({ type: "zones", ...z });
+    // se cerró lo que había bajo el puntero quieto: el próximo clic es de Netflix
+    if (EMBED_PX >= 0 && !embedInside(EMBED_PX, EMBED_PY)) embedRelease();
+  }
   const k = embedKeys();
   const ks = JSON.stringify(k);
   if (ks !== EMBED_LAST_KEYS) { EMBED_LAST_KEYS = ks; embedPost({ type: "keys", ...k }); }
@@ -240,6 +259,8 @@ function embedRelease() {
   const now = performance.now();
   if (now - EMBED_RELEASED < 100) return;
   EMBED_RELEASED = now;
+  // sin la capa, el puntero ya no pasa por aquí: su última posición caduca
+  EMBED_PX = EMBED_PY = -1;
   embedPost({ type: "release" });
 }
 
@@ -268,6 +289,12 @@ function embedOnMessage(e) {
     case "episode":
       embedEpisode(d);
       break;
+    case "click-at": {
+      // un clic que cayó en Netflix pero era sobre la línea (ver content.js)
+      const el = document.elementFromPoint(Number(d.x) || 0, Number(d.y) || 0);
+      if (el) el.click();
+      break;
+    }
     case "outside-click":
       closePopup();
       document.getElementById("help-view").hidden = true;
@@ -282,9 +309,13 @@ function embedOnMessage(e) {
 function initEmbed() {
   document.body.classList.add("embed");
   window.addEventListener("message", embedOnMessage);
-  document.addEventListener("pointermove", (e) => {
-    if (!embedInside(e.clientX, e.clientY)) embedRelease();
-  }, true);
+  for (const type of ["pointermove", "pointerdown"]) {
+    document.addEventListener(type, (e) => {
+      EMBED_PX = e.clientX;
+      EMBED_PY = e.clientY;
+      if (type === "pointermove" && !embedInside(e.clientX, e.clientY)) embedRelease();
+    }, true);
+  }
   document.documentElement.addEventListener("mouseleave", embedRelease);
   setInterval(embedReport, 200);
   // «estoy viva»: la página de la extensión contesta con hello. No lleva

@@ -95,6 +95,9 @@
       case "zones":
         zones = Array.isArray(d.rects) ? d.rects : [];
         modal = !!d.modal;
+        // la línea nueva apareció bajo el puntero quieto: ya es de LinguaMiner
+        if (frame && frame.style.pointerEvents === "none" && inside(lastX, lastY))
+          frame.style.pointerEvents = "auto";
         break;
       case "keys":
         keys = new Set((d.list || []).map((k) => (k.length === 1 ? k.toLowerCase() : k)));
@@ -201,17 +204,34 @@
   document.addEventListener("linguaminer:seek-failed", () => post({ type: "seek-failed" }));
 
   // ---------- ratón: el iframe solo recibe lo que es de LinguaMiner ----------
+  let lastX = -1, lastY = -1, swallow = false;
+  const grab = () => { if (frame) frame.style.pointerEvents = "auto"; };
+  const released = () => frame && frame.style.pointerEvents === "none";
   window.addEventListener("pointermove", (e) => {
-    if (frame && frame.style.pointerEvents === "none" && inside(e.clientX, e.clientY))
-      frame.style.pointerEvents = "auto";
+    lastX = e.clientX; lastY = e.clientY;
+    if (released() && inside(lastX, lastY)) grab();
   }, true);
-  // con un popup fijado, el editor o la lista abiertos, un clic fuera los
-  // cierra (como en la app) y no llega a Netflix
   for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick"]) {
     window.addEventListener(type, (e) => {
-      if (!frame || !modal || inside(e.clientX, e.clientY)) return;
-      stop(e);
-      if (type === "pointerdown") post({ type: "outside-click" });
+      if (!frame) return;
+      if (type === "pointerdown") {
+        swallow = false;
+        lastX = e.clientX; lastY = e.clientY;
+        // Un clic sobre la línea sin mover antes el ratón (la línea apareció
+        // bajo el puntero quieto): le llegaría a Netflix y pausaría. Se lo
+        // queda LinguaMiner, que lo hace en la palabra que hay ahí.
+        if (released() && inside(lastX, lastY)) {
+          swallow = true;
+          grab();
+          post({ type: "click-at", x: lastX, y: lastY });
+        } else if (modal && !inside(lastX, lastY)) {
+          // con un popup fijado, el editor o la lista abiertos, un clic fuera
+          // los cierra (como en la app) y no llega a Netflix
+          swallow = true;
+          post({ type: "outside-click" });
+        }
+      }
+      if (swallow) stop(e);
     }, true);
   }
 

@@ -1,0 +1,72 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Netflix</title>
+<!-- Arnés del overlay: hace de netflix.com/watch/<id> para probar la
+     extensión sin Netflix. Ver scripts/netflix_harness/README.md. -->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: system-ui, sans-serif; }
+  .watch-video { position: relative; width: 100vw; height: 100vh; }
+  video { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }
+  .player-timedtext { position: absolute; bottom: 20%; left: 0; right: 0; text-align: center;
+    font-size: 26px; color: #ff0; text-shadow: 0 0 4px #000; pointer-events: none; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 60px; display: flex;
+    align-items: center; gap: 10px; padding: 0 16px; background: linear-gradient(transparent, #000c); }
+  .bar button, .bar input { font-size: 14px; }
+  [data-uia="video-title"] { display: flex; gap: 6px; align-items: baseline; }
+  [data-uia="video-title"] h4 { margin: 0; }
+</style>
+</head>
+<body>
+<div class="watch-video">
+  <video id="v" src="/video1.mp4" playsinline></video>
+  <div class="player-timedtext">NETFLIX SUBTITLE</div>
+  <div class="bar">
+    <button id="pp">⏯</button>
+    <button id="fs" data-uia="control-fullscreen-enter">⛶</button>
+    <input id="search" placeholder="Buscar">
+    <div data-uia="video-title"><h4>Harness</h4><span>E1</span><span id="ep">Episodio 1</span></div>
+    <button id="next">Siguiente episodio</button>
+  </div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  // lo único de la API de extensiones que usa content.js
+  Object.defineProperty(window, "chrome", { configurable: true, writable: true, value: {
+    runtime: {
+      id: "harness",
+      getURL: (p) => "/ext/" + p,
+      onMessage: { addListener(fn) { window.__toggle = () => new Promise((res) => fn({ type: "toggle" }, {}, res)); } },
+    },
+    storage: { local: { get(defaults, cb) { cb({ ...defaults, port: Number(q.get("port")) || defaults.port }); } } },
+  } });
+  const v = document.getElementById("v");
+  // el reproductor «de Netflix» con el que salta page.js
+  window.__seeks = [];
+  window.netflix = { appContext: { state: { playerApp: { getAPI: () => ({ videoPlayer: {
+    getAllPlayerSessionIds: () => ["s1"],
+    getVideoPlayerBySessionId: () => ({ seek: (ms) => { window.__seeks.push(ms); v.currentTime = ms / 1000; } }),
+  } }) } } } };
+  // los atajos y clics «de Netflix»: lo que LinguaMiner captura no llega aquí
+  window.__netflixKeys = [];
+  window.__netflixClicks = 0;
+  document.addEventListener("keydown", (e) => {
+    window.__netflixKeys.push(e.key);
+    if (e.key === " " && e.target === document.body) { e.preventDefault(); v.paused ? v.play() : v.pause(); }
+  });
+  v.addEventListener("click", () => { window.__netflixClicks++; v.paused ? v.play() : v.pause(); });
+  document.getElementById("pp").onclick = () => (v.paused ? v.play() : v.pause());
+  document.getElementById("fs").onclick = () => document.querySelector(".watch-video").requestFullscreen();
+  document.getElementById("next").onclick = async () => {
+    await fetch(`http://127.0.0.1:${q.get("ctl") || 8991}/episode/2`, { mode: "no-cors" }).catch(() => {});
+    history.pushState({}, "", "/watch/81234568" + location.search);
+    v.src = "/video2.mp4";
+    v.play();
+    document.getElementById("ep").textContent = "Episodio 2";
+  };
+</script>
+<script src="/ext/page.js"></script>
+<script src="/ext/content.js"></script>
+</body>
+</html>
