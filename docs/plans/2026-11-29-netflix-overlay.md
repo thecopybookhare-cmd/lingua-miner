@@ -1,5 +1,7 @@
 # LinguaMiner sobre Netflix: plan de implementación
 
+**Estado:** IMPLEMENTADO (tareas 1–6). Falta la prueba con Netflix real (tarea 7).
+
 > **Para agentes:** se ejecuta con superpowers:executing-plans (Tomás pidió que lo haga en esta misma sesión). Los pasos usan casillas (`- [ ]`).
 
 **Objetivo:** la línea, el popup, las teclas y las tarjetas del reproductor de LinguaMiner, encima del video de Netflix en Chrome.
