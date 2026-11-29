@@ -52,7 +52,10 @@ Then open `http://127.0.0.1:8990/watch/81234567?port=8978`.
 - The player keys (Space, A/D, arrows, S, W, E, P, G, `?`, Esc, Q, Shift+Q)
   never show up in `__netflixKeys`. Typing in the search box still works.
 - Q makes a card with the line's audio and image. Shift+Q opens the editor
-  at once, and the audio and image appear when the capture arrives.
+  with them once the capture arrives.
+- While the capture runs (about 1.6 s here), nothing of LinguaMiner is on
+  screen: take a screenshot right after Q. asbplayer records the tab as it
+  looks, so anything visible ends up in the card's image.
 - "Siguiente episodio" switches the session.
 - Stop LinguaMiner and reload: after about 8 s a note says to open it, and
   Netflix's subtitle comes back. Start it again and the overlay returns by
