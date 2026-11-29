@@ -141,10 +141,14 @@ function embedNote(key) {
 
 // Antes de una tarjeta: asbplayer graba la línea (la reproduce una vez) y
 // devuelve su audio y su imagen. null si no pudo; la tarjeta sale igual.
+// asbplayer graba la pestaña tal como se ve: mientras graba, la capa entera
+// se esconde (clase nf-rec). En la prueba real, la línea con las palabras
+// marcadas y el aviso «Grabando…» salían en la imagen de la tarjeta.
 async function nfCapture(i) {
   if (!SESSION) return null;
   NF_CAPTURING = true;
-  toast(t("ts.nf_capturing"));
+  document.documentElement.classList.add("nf-rec");
+  embedReport();                  // suelta el puntero: lo que se ve es Netflix
   try {
     const r = await api("/api/asbplayer/capture", {
       method: "POST",
@@ -158,6 +162,7 @@ async function nfCapture(i) {
     return null;
   } finally {
     NF_CAPTURING = false;
+    document.documentElement.classList.remove("nf-rec");
   }
 }
 
@@ -219,6 +224,8 @@ function embedRect(el) {
 }
 
 function embedZones() {
+  // grabando (nf-rec): no se ve nada de la app, así que nada atrapa el ratón
+  if (document.documentElement.classList.contains("nf-rec")) return { rects: [], modal: false };
   const rects = EMBED_ZONES.map((id) => embedRect(document.getElementById(id))).filter(Boolean);
   const open = (id) => !document.getElementById(id).hidden;
   const modal = !!((POP && PINNED && open("word-pop")) || open("card-panel")
@@ -326,18 +333,4 @@ function initEmbed() {
 if (EMBED) {
   document.documentElement.classList.add("embed");
   document.addEventListener("DOMContentLoaded", initEmbed);
-}
-
-// El editor ya está abierto con el texto; el audio y la imagen llegan cuando
-// asbplayer termina de grabar la línea, si el editor sigue en esa línea.
-async function nfFillCard(i) {
-  const r = await nfCapture(i);
-  if (!r || !CARD || CARD.segment_index !== i || document.getElementById("card-panel").hidden) return;
-  CARD.audio_file = r.audio_file;
-  CARD.image_file = r.image_file;
-  const a = document.getElementById("c-audio"), img = document.getElementById("c-image");
-  a.hidden = !r.audio_file;
-  img.hidden = !r.image_file;
-  if (r.audio_file) { a.src = "/media/" + r.audio_file; a.play().catch(() => {}); }
-  if (r.image_file) img.src = "/media/" + r.image_file;
 }

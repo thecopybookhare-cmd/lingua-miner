@@ -1387,6 +1387,9 @@ async function mineQuick(segIndex, selection, paraula_es = "") {
 
 // ---------- minado ----------
 async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
+  // sobre Netflix, asbplayer graba antes la línea (la reproduce una vez, con
+  // la capa escondida): el editor se abre ya con su audio y su imagen
+  if (EMBED && !SEGS[segIndex]?.audio_file) await nfCapture(segIndex);
   V.pause();
   PAD = { b: padB, a: padA };
   toast(t("ts.card_making"));
@@ -1425,8 +1428,6 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   else $("c-image").removeAttribute("src");
   $("card-panel").hidden = false;
   if (p.audio_file) $("c-audio").play().catch(() => {});
-  // sobre Netflix, el audio y la imagen llegan cuando asbplayer graba la línea
-  if (EMBED && !p.audio_file) nfFillCard(segIndex);
 }
 
 $("pad-before").onclick = () => CARD && mine(CARD.segment_index, $("c-paraula").value, PAD.b + 1, PAD.a);
