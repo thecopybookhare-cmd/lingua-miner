@@ -1,7 +1,7 @@
 # LinguaMiner sobre Netflix: los subtítulos de la app encima del video
 
 **Fecha:** 2026-11-29
-**Estado:** BORRADOR (falta la aprobación de Tomás)
+**Estado:** APROBADO por Tomás el 2026-11-29 («que funcione igual que el reproductor de LinguaMiner y que haga el mismo tipo de tarjetas que los otros reproductores»).
 **Objetivo:** ver Netflix en Chrome con los subtítulos de LinguaMiner encima del video y sincronizados, con el mismo popup, los mismos comandos y las mismas tarjetas que en el reproductor de la app.
 
 ---
