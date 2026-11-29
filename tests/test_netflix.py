@@ -27,24 +27,42 @@ CUES = [
 ]
 
 
-class FakeHub:
-    """asbplayer conectado, con un vídeo de Netflix y sus subtítulos."""
+NETFLIX = {"id": "m1", "type": "streaming", "title": "Netflix", "active": True,
+           "loadedSubtitles": [{"trackNumber": 0, "fileName": TRACK}]}
 
-    def __init__(self, cues=CUES, published=True):
+
+class FakeHub:
+    """asbplayer conectado, con un vídeo de Netflix y sus subtítulos.
+
+    `capture`: al pedirle «exportar tarjeta» (postMineAction 3) graba la línea
+    donde quedó el último salto y la manda a /ankiconnect sin palabra, como
+    hace asbplayer de verdad."""
+
+    def __init__(self, cues=CUES, published=True, media=None, capture=True):
         self.connected = True
         self.cues = cues
         self.published = published
+        self.media = media if media is not None else [NETFLIX]
+        self.capture = capture
+        self.at = 0.0
         self.calls = []
 
     def call(self, method, params=None, timeout=5.0):
-        self.calls.append((method, params or {}))
+        params = params or {}
+        self.calls.append((method, params))
         if method == "get-bound-media":
-            return {"media": [{"id": "m1", "type": "streaming", "title": "Netflix",
-                               "active": True,
-                               "loadedSubtitles": [{"trackNumber": 0, "fileName": TRACK}]}]}
+            return {"media": self.media}
         if method == "get-subtitles":
             return {"subtitles": self.cues}
+        if method == "seek-timestamp":
+            self.at = params["timestamp"]
         if method == "mine-subtitle":
+            if self.published and self.capture and params.get("postMineAction") == 3:
+                h, rest = divmod(self.at, 3600)
+                m, s = divmod(rest, 60)
+                main._ankiconnect(_capture_body(
+                    params["fields"]["Frase"],
+                    f"{TRACK} ({int(h):02d}h{int(m):02d}m{s:04.1f}s)"))
             return {"published": self.published}
         return {}
 
@@ -86,10 +104,9 @@ def _online(monkeypatch, **kw):
     return hub
 
 
-def _capture(c, frase="Que comenci amb Guérard.<br>Saps qui és, no?",
-             source=f"{TRACK} (00h09m05.4s)"):
-    """Lo que manda asbplayer con Ctrl+Shift+Z: sin palabra, con audio e imagen."""
-    body = {"action": "addNote", "version": 6, "params": {"note": {
+def _capture_body(frase, source):
+    """La nota que manda asbplayer al exportar sin palabra, con audio e imagen."""
+    return {"action": "addNote", "version": 6, "params": {"note": {
         "deckName": "Netflix", "modelName": config.NOTE_TYPE_LEGACY, "tags": [],
         "fields": {"Frase": frase, "Font": source},
         "options": {"allowDuplicate": True},
@@ -97,6 +114,12 @@ def _capture(c, frase="Que comenci amb Guérard.<br>Saps qui és, no?",
                   "fields": ["Audio"]},
         "picture": {"filename": "asbp_x.jpeg", "data": base64.b64encode(b"JPG").decode(),
                     "fields": ["Imatge"]}}}}
+
+
+def _capture(c, frase="Que comenci amb Guérard.<br>Saps qui és, no?",
+             source=f"{TRACK} (00h09m05.4s)"):
+    """Lo que manda asbplayer con Ctrl+Shift+Z: sin palabra, con audio e imagen."""
+    body = _capture_body(frase, source)
     return c.post("/ankiconnect", content=json.dumps(body),
                   headers={"Origin": EXT, "Content-Type": "text/plain"})
 
@@ -328,3 +351,110 @@ def test_real_hub_ping_and_a_call(env, monkeypatch):
     assert not hub.connected
     with pytest.raises(asbws.NotConnected):
         hub.call("get-bound-media")
+
+
+# ---------- el overlay sobre Netflix: grabar antes de la tarjeta ----------
+
+TRACK2 = "Génesis S01E02 Episodio 2 - ca - Catalán [CC].nfimsc"
+
+
+def _open(c, **body):
+    return c.post("/api/asbplayer/open", json=body)
+
+
+def _capture_line(c, sid, idx):
+    return c.post("/api/asbplayer/capture", json={"session_id": sid, "segment_index": idx})
+
+
+def test_capture_records_line_before_card(env, monkeypatch):
+    hub = _online(monkeypatch)
+    sid = _open(env).json()["session_id"]
+    r = _capture_line(env, sid, 1)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["segment_index"] == 1
+    assert body["audio_file"].startswith("asb-") and body["audio_file"].endswith(".mp3")
+    assert body["image_file"].startswith("asb-") and body["image_file"].endswith(".jpeg")
+    assert (config.MEDIA_DIR / body["audio_file"]).exists()
+    assert (config.MEDIA_DIR / body["image_file"]).exists()
+    seek, mine = hub.calls[-2], hub.calls[-1]
+    assert seek == ("seek-timestamp", {"timestamp": 544.05, "mediaId": "m1"})
+    assert mine[0] == "mine-subtitle"
+    assert mine[1]["postMineAction"] == 3 and mine[1]["mediaId"] == "m1"
+    assert mine[1]["fields"]["Frase"] == "Que comenci amb Guérard."
+    card = env.post("/api/cards/mine", json={"session_id": sid, "segment_index": 1,
+                                             "selection": "comenci"}).json()
+    assert card["netflix"] == "captured"
+    assert hub.methods().count("mine-subtitle") == 1, "la tarjeta no vuelve a grabar"
+
+
+def test_capture_event_is_quiet(env, monkeypatch):
+    _online(monkeypatch)
+    sid = _open(env).json()["session_id"]
+    assert _capture_line(env, sid, 1).status_code == 200
+    _capture(env)                                        # Ctrl+Shift+Z de siempre
+    events = env.get("/api/asbplayer/events?after=0").json()["events"]
+    assert [e["quiet"] for e in events] == [True, False]
+
+
+def test_capture_timeout_504(env, monkeypatch):
+    _online(monkeypatch, capture=False)
+    monkeypatch.setattr(main, "_asb_capture_timeout", lambda seg: 0.05)
+    sid = _open(env).json()["session_id"]
+    r = _capture_line(env, sid, 1)
+    assert r.status_code == 504 and r.json()["error_key"] == "err.asb_capture_timeout"
+    assert not main._ASB_QUIET, "la marca se quita aunque falle"
+
+
+def test_capture_not_published_502(env, monkeypatch):
+    hub = _online(monkeypatch)
+    sid = _open(env).json()["session_id"]
+    hub.published = False
+    r = _capture_line(env, sid, 1)
+    assert r.status_code == 502 and r.json()["error_key"] == "err.asb_offline"
+
+
+def test_capture_offline_409(env, monkeypatch):
+    _online(monkeypatch)
+    sid = _open(env).json()["session_id"]
+    _offline(monkeypatch)
+    r = _capture_line(env, sid, 1)
+    assert r.status_code == 409 and r.json()["error_key"] == "err.asb_offline"
+
+
+def test_capture_bad_segment_400(env, monkeypatch):
+    _online(monkeypatch)
+    sid = _open(env).json()["session_id"]
+    r = _capture_line(env, sid, 9)
+    assert r.status_code == 400 and r.json()["error_key"] == "err.bad_segment"
+    assert r.json()["error_args"] == [2]
+    assert _capture_line(env, "nope", 0).status_code == 404
+
+
+def test_open_netflix_skips_other_tabs(env, monkeypatch):
+    tutorial = {"id": "t1", "type": "streaming", "title": "asbplayer - Welcome",
+                "active": True, "loadedSubtitles": [
+                    {"trackNumber": 0, "fileName": "asbplayer Tutorial - Asbplayer Tutorial.srt"}]}
+    bare = {**NETFLIX, "active": False, "loadedSubtitles": []}
+    hub = _online(monkeypatch, media=[tutorial, bare])
+    r = _open(env, site="netflix")
+    assert r.status_code == 404 and r.json()["error_key"] == "err.asb_no_media"
+    hub.media = [tutorial, {**NETFLIX, "active": False}]
+    sid = _open(env, site="netflix").json()["session_id"]
+    s, _ = _session(sid)
+    assert s["title"] == "Génesis S01E01 Episodio 1"
+    assert hub.calls[-1] == ("get-subtitles", {"mediaId": "m1", "trackNumbers": [0]})
+
+
+def test_open_title_hint(env, monkeypatch):
+    ep2 = {"id": "m2", "type": "streaming", "title": "Netflix", "active": False,
+           "loadedSubtitles": [{"trackNumber": 0, "fileName": TRACK2}]}
+    hub = _online(monkeypatch, media=[NETFLIX, ep2])
+    sid = _open(env, site="netflix", title="Génesis E2 Episodio 2").json()["session_id"]
+    s, _ = _session(sid)
+    assert s["title"] == "Génesis S01E02 Episodio 2"
+    assert hub.calls[-1] == ("get-subtitles", {"mediaId": "m2", "trackNumbers": [0]})
+
+
+def test_guests_cannot_capture():
+    assert "/api/asbplayer/capture" in main._ADMIN_POSTS
