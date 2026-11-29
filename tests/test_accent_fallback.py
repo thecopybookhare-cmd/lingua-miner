@@ -238,6 +238,17 @@ def test_cards_and_dual_subtitles_translate_the_line_with_its_accent(glosses, tm
         assert p["frase_es"] == LINE_ES
 
 
+def test_a_netflix_card_from_asbplayer_translates_the_line_with_its_accent(glosses,
+                                                                          monkeypatch):
+    # el caso real llegó por asbplayer: la nota trae la frase y no su traducción
+    monkeypatch.setattr(main.translate, "sentence", _mt_sentence)
+    note = {"modelName": config.NOTE_TYPE,
+            "fields": {"Paraula": "", "Frase": LINE, "FraseES": ""}}
+    card = main._enrich_note(note)
+    assert note["fields"]["FraseES"] == LINE_ES          # era «… De acuerdo. Adeu.»
+    assert card["frase_es"] == LINE_ES
+
+
 def test_a_line_translated_before_the_fix_is_translated_again(glosses, tmp_path,
                                                              monkeypatch):
     # la traducción de cada línea se guarda en la sesión (subtítulos dobles):

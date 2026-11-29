@@ -1892,7 +1892,7 @@ def _enrich_note(note: dict) -> dict | None:
 
     frase_es = plain(f.get("FraseES"))
     if frase and not frase_es:
-        frase_es = _guarded(translate.sentence, frase)
+        frase_es = _guarded(_sentence_es, frase)
         if frase_es:
             f["FraseES"] = esc(frase_es)
 
