@@ -278,9 +278,39 @@ def _word_info(selection: str, sentence: str) -> dict:
         if si["separable"] or lemma != selection.strip().lower():
             headword = lemma
         word_es = _verb_es(lemma, si["separable"])
+    if not word_es:
+        # «Adeu» por «adéu»: la glosa y la traducción salen de la entrada con
+        # acento. La clave del estado de la palabra sigue siendo el lema.
+        entry = _respelled(pos, key, lemma, selection)
+        if entry:
+            key, word_es = entry, translate.translate(entry)
     word_es = word_es or _word_es(selection, lemma)
     return {"lemma": lemma, "pos": pos, "headword": headword,
             "gloss_key": key, "word_es": word_es}
+
+
+def _respelled(pos: str, *terms: str) -> str:
+    """La entrada de una palabra escrita sin sus acentos: «Adeu» → «adéu».
+
+    Netflix escribe «Adeu», el diccionario solo conoce «adéu», y el
+    traductor, con la palabra sin acento, se inventaba «adeo». Si alguno de
+    los términos tiene entrada tal cual, no se toca («te» no pasa a «té»).
+    Si hay varias («italia»: «italià» e «itàlia»), gana la de la categoría de
+    la palabra y, si no, la más frecuente. Si el diccionario falla, '': la
+    tarjeta se hace como antes."""
+    terms = tuple(t for t in dict.fromkeys(terms) if t)
+    want = _GLOSS_POS.get(pos or "", set())
+    try:
+        if any(wikdict.lookup(t, limit=1) for t in terms):
+            return ""
+        for t in terms:
+            cands = wikdict.respellings(t)
+            if cands:
+                return max(cands, key=lambda w: (
+                    any(p in want for _, p in wikdict.lookup(w, limit=12)), nlp.zipf(w)))
+    except Exception:                                  # noqa: BLE001
+        pass
+    return ""
 
 
 def _noun_es(lemma: str, genus: str) -> str:
@@ -1172,6 +1202,9 @@ def _definition_text(selection: str, lemma: str, pos: str) -> str:
         glosses = ((wikdict.lookup(hit[0], limit=12) if hit else [])
                    or wikdict.lookup(lemma, limit=12)
                    or wikdict.lookup(selection, limit=12))
+        if not glosses:                                # «Adeu» → las de «adéu»
+            entry = _respelled(pos, hit[0] if hit else "", lemma, selection)
+            glosses = wikdict.lookup(entry, limit=12) if entry else []
     except Exception:                                  # noqa: BLE001
         return ""
     glosses = _rank_glosses(glosses, pos, (lemma, selection))

@@ -31,6 +31,9 @@ def no_wikdict_download(monkeypatch):
     from app import languages, nouns, wikdict
     seeded = {(c, b): None for c in languages.PROFILES for b in ("es", "en")}
     monkeypatch.setattr(wikdict, "_CONS", seeded)
+    # el índice sin acentos se hace con las conexiones de _CONS: el de otro
+    # test no puede quedarse
+    monkeypatch.setattr(wikdict, "_FOLDS", {})
     # ni la tabla de sustantivos alemanes (~20 MB)
     monkeypatch.setattr(nouns, "_CONS", {c: None for c in languages.PROFILES})
 
