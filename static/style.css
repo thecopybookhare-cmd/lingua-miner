@@ -1013,6 +1013,8 @@ body.embed #side-panel {
   position: fixed; top: 16px; right: 16px; bottom: 16%; width: 340px;
   max-height: none; z-index: 30;
 }
+/* con la lista abierta, el subtítulo se corre para no quedar debajo */
+body.embed #stage:has(#side-panel:not([hidden])) #overlay-sub { right: 372px; }
 body.embed #toast { top: 18px; bottom: auto; }
 /* asbplayer graba la línea con su propio margen */
 body.embed #pad-before, body.embed #pad-after { display: none; }
