@@ -232,6 +232,51 @@ def test_reopening_keeps_the_captured_lines(env, monkeypatch):
     assert segs[1]["audio_file"]
 
 
+# Los subtítulos [CC] de Netflix dicen quién habla y qué suena. En la prueba
+# real, 254 de las 781 líneas de Génesis traían algo así.
+CC_CUES = [
+    {"text": "[onades]", "start": 1_000, "end": 3_000, "track": 0},
+    {"text": "[Lola] Si l'avi i el papa saben que m'has portat a El Bulli, et mataran.",
+     "start": 4_000, "end": 7_000, "track": 0},
+    {"text": "[en català] Lola, què passa?", "start": 812_760, "end": 814_200, "track": 0},
+]
+
+
+def test_netflix_cc_annotations_are_not_dialogue(env, monkeypatch):
+    """Fuera, como en los demás reproductores: salían en la línea, se traducían
+    con ella y acababan en los ejemplos de las tarjetas."""
+    _online(monkeypatch, cues=CC_CUES)
+    sid = env.post("/api/asbplayer/open", json={}).json()["session_id"]
+    _, segs = _session(sid)
+    assert [x["text"] for x in segs] == [
+        "Si l'avi i el papa saben que m'has portat a El Bulli, et mataran.",
+        "Lola, què passa?"]
+    assert [x["para"] for x in segs] == [0, 1]
+
+
+def test_reopening_an_old_import_cleans_it_and_keeps_the_media(env, monkeypatch):
+    """Un episodio que la v1.42 trajo con anotaciones se limpia al volver a
+    abrirlo, y las líneas ya grabadas conservan su audio y su imagen."""
+    _online(monkeypatch, cues=CC_CUES[2:])
+    sid = env.post("/api/asbplayer/open", json={}).json()["session_id"]
+    _, segs = _session(sid)
+    segs[0].update(text="[en català] Lola, què passa?", audio_file="asb-x.mp3")
+    main.db.update_transcript(main.CON, sid, json.dumps(segs), "-", "asbplayer",
+                              main.nlp.TOK_VERSION)
+    env.post("/api/asbplayer/open", json={})
+    _, segs = _session(sid)
+    assert segs[0]["text"] == "Lola, què passa?"
+    assert segs[0]["audio_file"] == "asb-x.mp3"
+
+
+def test_a_captured_line_without_the_episode_is_cleaned_too(env, monkeypatch):
+    _offline(monkeypatch)
+    _capture(env, frase="[Lola] Doncs que em matin.", source=f"{TRACK} (00h00m10.0s)")
+    (e,) = env.get("/api/asbplayer/events?after=0").json()["events"]
+    _, segs = _session(e["session_id"])
+    assert [x["text"] for x in segs] == ["Doncs que em matin."]
+
+
 def test_open_without_asbplayer_says_so(env, monkeypatch):
     _offline(monkeypatch)
     r = env.post("/api/asbplayer/open", json={})

@@ -2099,7 +2099,8 @@ def _asb_cues_to_segs(cues: list) -> list[dict]:
     segs = []
     for c in sorted((c for c in cues if isinstance(c, dict)),
                     key=lambda c: c.get("start") or 0):
-        text = ankiproxy.plain(str(c.get("text") or ""))
+        # los [CC] de Netflix: «[Lola]», «[música inquietant]» no son diálogo
+        text = subs.strip_annotations(ankiproxy.plain(str(c.get("text") or "")))
         if not text:
             continue
         segs.append({"start": (c.get("start") or 0) / 1000,
@@ -2208,6 +2209,7 @@ def _asb_capture(note: dict) -> dict:
     global _ASB_N
     f = note["fields"]
     frase = ankiproxy.plain(f.get("Frase"))
+    frase = subs.strip_annotations(frase) or frase      # como en _asb_cues_to_segs
     name, ts = _asb_source(ankiproxy.plain(f.get("Font")))
     audio = _asb_save_media(note.get("audio"), "mp3")
     image = _asb_save_media(note.get("picture"), "jpeg")
