@@ -41,7 +41,7 @@
     },
     storage: { local: { get(defaults, cb) { cb({ ...defaults, port: Number(q.get("port")) || defaults.port }); } } },
   } });
-  const v = document.getElementById("v");
+  let v = document.getElementById("v");
   // el reproductor «de Netflix» con el que salta page.js
   window.__seeks = [];
   window.netflix = { appContext: { state: { playerApp: { getAPI: () => ({ videoPlayer: {
@@ -61,7 +61,13 @@
   document.getElementById("next").onclick = async () => {
     await fetch(`http://127.0.0.1:${q.get("ctl") || 8991}/episode/2`, { mode: "no-cors" }).catch(() => {});
     history.pushState({}, "", "/watch/81234568" + location.search);
-    v.src = "/video2.mp4";
+    // como Netflix entre episodios: el <video> desaparece un momento y vuelve otro
+    const box = v.parentElement, next = v.nextSibling;
+    v.remove();
+    await new Promise((r) => setTimeout(r, 1200));
+    v = Object.assign(document.createElement("video"), { id: "v", src: "/video2.mp4", playsInline: true });
+    v.addEventListener("click", () => { window.__netflixClicks++; v.paused ? v.play() : v.pause(); });
+    box.insertBefore(v, next);
     v.play();
     document.getElementById("ep").textContent = "Episodio 2";
   };
