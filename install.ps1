@@ -37,7 +37,8 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 # 2) entorno + dependencias con las versiones exactas de uv.lock: la misma
 # combinación que pasó los tests, no lo último que haya salido hoy. Así se
 # colaron PyAV 19 (#8) y la yt-dlp del 403 (#9). uv instala Python 3.12 si
-# hace falta. --inexact: no borrar los modelos de spaCy que instala la app.
+# hace falta. --inexact: no borrar los paquetes que la app instala en el venv
+# (los que piden los modelos de spaCy de japonés, chino y ruso).
 # Aquí ya no se bajan modelos: el asistente de primer arranque pregunta antes
 # qué idioma estudias. Antes todo el mundo se bajaba los de catalán.
 Write-Host "-- Installing dependencies --"

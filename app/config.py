@@ -47,6 +47,12 @@ MEDIA_DIR = APP_DIR / "media"
 SETTINGS_PATH = APP_DIR / "settings.json"    # única fuente: main y languages la comparten
 DL_DIR = APP_DIR / "downloads"
 MODELS_DIR = APP_DIR / "models"
+# Los modelos de spaCy, fuera del venv: `uv sync` y recrear el venv se los
+# llevaban (app/spacy_models.py). Se bajan de donde los baja `spacy download`.
+SPACY_DIR = MODELS_DIR / "spacy"
+SPACY_COMPAT_URL = ("https://raw.githubusercontent.com/explosion/spacy-models/"
+                    "master/compatibility.json")
+SPACY_DOWNLOAD_URL = "https://github.com/explosion/spacy-models/releases/download"
 DB_PATH = APP_DIR / "app.db"
 
 for d in (APP_DIR, MEDIA_DIR, DL_DIR, MODELS_DIR):

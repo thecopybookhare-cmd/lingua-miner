@@ -152,7 +152,7 @@ def test_install_deps_runs_uv_on_this_venv(monkeypatch):
         return _cp("", 0)
     monkeypatch.setattr(update.subprocess, "run", fake_run)
     assert update.install_deps() is None
-    # las versiones del lock, sin borrar los modelos de spaCy, en este venv
+    # las versiones del lock, sin borrar lo que la app instaló aparte, en este venv
     assert seen["cmd"] == ["/home/u/.local/bin/uv", "sync", "--frozen", "--inexact", "--no-dev"]
     assert seen["env"]["UV_PROJECT_ENVIRONMENT"] == update.sys.prefix
 

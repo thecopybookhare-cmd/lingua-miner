@@ -307,8 +307,11 @@ async function refreshOnboarding() {
     const dot = ok ? "ok" : (ONB_OPTIONAL.has(k) ? "opt" : "warn");
     return `<li class="${ok ? "ok" : ""}"><span><span class="onb-dot ${dot}"></span>${label}</span>${ok ? "" : `<small>${hint}</small>`}</li>`;
   }).join("");
-  // botón de descarga si falta el traductor o los diccionarios
-  const needsDl = !s.checks.translator || !s.checks.dictionary || !s.checks.forms;
+  // botón de descarga si falta algo que baja ese job: el traductor, los
+  // diccionarios o el modelo de spaCy (sin botón, quien perdía el modelo al
+  // recrear el venv no tenía cómo recuperarlo desde la app)
+  const needsDl = !s.checks.translator || !s.checks.dictionary || !s.checks.forms
+    || !s.checks.spacy;
   $("onb-download").hidden = !needsDl;
 }
 
