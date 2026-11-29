@@ -182,8 +182,12 @@
   // cada 500 ms: ¿estamos viendo algo?, ¿cambió el episodio?, ¿hay vídeo?
   setInterval(() => {
     const id = watchPath();
+    if (!enabled || !id) { if (frame) unmount(); return; }
+    if (frame && !frame.isConnected) unmount();   // Netflix rehízo el reproductor
     const v = document.querySelector("video");
-    if (!enabled || !id || !v) { if (frame) unmount(); return; }
+    // entre episodios Netflix quita el <video> un momento: la capa se queda,
+    // porque recargarla le haría olvidar que el episodio cambió
+    if (!v) return;
     bindVideo(v);
     if (!frame) {
       if (Date.now() < retryAt) return;

@@ -54,6 +54,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         return _Slice(f, end - start + 1)
 
+    def end_headers(self):
+        # sin caché: si no, el navegador sigue usando el content.js de antes
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
     def log_message(self, *args):
         pass
 
