@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -15,6 +16,17 @@ ANKI_HOST = os.environ.get("LINGUAMINER_ANKI_HOST", "127.0.0.1")
 # Con esto el control de acceso pasa a ser el puerto publicado
 # (-p 127.0.0.1:8977:8977). Solo lo activa la imagen de Docker.
 TRUST_ALL_CLIENTS = os.environ.get("LINGUAMINER_TRUST_ALL_CLIENTS", "") == "1"
+
+
+def embed_origins() -> list[str]:
+    """Orígenes extra que pueden meter LinguaMiner en un iframe, además de la
+    extensión y Netflix. Solo para pruebas (el arnés del overlay de Netflix);
+    por defecto, ninguno."""
+    raw = os.environ.get("LINGUAMINER_EMBED_ORIGINS", "")
+    return [o for o in re.split(r"[,\s]+", raw) if o]
+
+
+EMBED_ORIGINS = embed_origins()
 
 
 def default_app_dir(platform: str | None = None) -> Path:

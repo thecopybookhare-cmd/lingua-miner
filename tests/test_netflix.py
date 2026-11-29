@@ -458,3 +458,21 @@ def test_open_title_hint(env, monkeypatch):
 
 def test_guests_cannot_capture():
     assert "/api/asbplayer/capture" in main._ADMIN_POSTS
+
+
+# ---------- quién puede meter LinguaMiner en un iframe ----------
+
+def test_frame_ancestors_header(env, monkeypatch):
+    csp = env.get("/").headers.get("content-security-policy", "")
+    assert "frame-ancestors 'self' chrome-extension: https://www.netflix.com" in csp
+    assert "content-security-policy" not in env.get("/api/health").headers
+    monkeypatch.setattr(config, "EMBED_ORIGINS", ["http://127.0.0.1:8990"])
+    csp = env.get("/?embed=netflix").headers.get("content-security-policy", "")
+    assert csp.endswith("https://www.netflix.com http://127.0.0.1:8990")
+
+
+def test_embed_origins_from_env(monkeypatch):
+    monkeypatch.setenv("LINGUAMINER_EMBED_ORIGINS", "http://127.0.0.1:8990, http://localhost:1")
+    assert config.embed_origins() == ["http://127.0.0.1:8990", "http://localhost:1"]
+    monkeypatch.delenv("LINGUAMINER_EMBED_ORIGINS")
+    assert config.embed_origins() == []
