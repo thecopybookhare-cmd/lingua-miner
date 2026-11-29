@@ -1,0 +1,312 @@
+// LinguaMiner incrustado sobre Netflix (?embed=netflix).
+//
+// La extensión «LinguaMiner for Netflix» monta esta misma página en un iframe
+// transparente encima del reproductor de Netflix. Aquí `V` no es un <video>:
+// es un RemoteVideo que refleja el vídeo de Netflix (la extensión manda su
+// estado cada 100 ms) y le devuelve las órdenes (reproducir, pausar, saltar).
+// Así el reproductor de la app —subtítulo, popup, editor, auto-pausa, teclas—
+// corre con su código de siempre. Ver docs/specs/2026-11-29-netflix-overlay-design.md.
+//
+// Se carga entre i18n.js y app.js: app.js usa EMBED y RemoteVideo al cargar;
+// lo de aquí usa las funciones de app.js solo al ejecutarse.
+
+const EMBED = new URLSearchParams(location.search).get("embed") === "netflix";
+let EMBED_ORIGIN = null;          // origen de la página de la extensión (el padre)
+
+function embedPost(msg) {
+  if (EMBED && EMBED_ORIGIN) window.parent.postMessage(msg, EMBED_ORIGIN);
+}
+
+class RemoteVideo extends EventTarget {
+  constructor() {
+    super();
+    this._t = 0;
+    this._dur = NaN;
+    this._rate = 1;
+    this._stamp = 0;
+    this._confirmed = true;       // pausado, según el último estado de Netflix
+    this._want = null;            // {paused, until}: una orden todavía en camino
+    this._seekTo = null;
+    this._seekAt = 0;
+    this.src = "";
+  }
+
+  _fire(type) { this.dispatchEvent(new Event(type)); }
+
+  get paused() { return this._want ? this._want.paused : this._confirmed; }
+  get duration() { return this._dur; }
+
+  get currentTime() {
+    if (this._seekTo !== null) return this._seekTo;
+    if (this.paused) return this._t;
+    // entre dos estados (100 ms) el tiempo sigue corriendo; sin pasarse
+    const ahead = ((performance.now() - this._stamp) / 1000) * this._rate;
+    return this._t + Math.min(0.25, Math.max(0, ahead));
+  }
+
+  set currentTime(v) {
+    v = Math.max(0, Number(v) || 0);
+    // La auto-pausa recoloca unas décimas al final de la línea. En Netflix
+    // cada salto vuelve a cargar el vídeo, así que en pausa no se salta por
+    // menos de un cuarto de segundo.
+    if (this.paused && Math.abs(v - this.currentTime) < 0.25) return;
+    this._seekTo = v;
+    this._seekAt = performance.now();
+    this._t = v;
+    embedPost({ type: "cmd", op: "seek", t: v });
+  }
+
+  get playbackRate() { return this._rate; }
+  set playbackRate(r) {
+    this._rate = Number(r) || 1;
+    embedPost({ type: "cmd", op: "rate", r: this._rate });
+  }
+
+  play() {
+    this._t = this.currentTime;
+    this._stamp = performance.now();
+    this._want = { paused: false, until: performance.now() + 1500 };
+    embedPost({ type: "cmd", op: "play" });
+    return Promise.resolve();
+  }
+
+  pause() {
+    this._t = this.currentTime;
+    this._stamp = performance.now();
+    this._want = { paused: true, until: performance.now() + 1500 };
+    embedPost({ type: "cmd", op: "pause" });
+  }
+
+  // lo que un <video> tiene y aquí no significa nada
+  removeAttribute() {}
+  load() {}
+  canPlayType() { return ""; }
+
+  // Estado que manda la extensión: {t, paused, dur, rate}. Los eventos salen
+  // en el orden de un <video>: primero play/pause y seeked, después
+  // timeupdate (la auto-pausa de app.js depende de ese orden).
+  onState(s) {
+    const now = performance.now();
+    const t = Number(s.t) || 0;
+    const paused = !!s.paused;
+    if (Number.isFinite(s.dur) && s.dur > 0 && s.dur !== this._dur) {
+      this._dur = s.dur;
+      this._fire("loadedmetadata");
+      this._fire("durationchange");
+    }
+    if (s.rate) this._rate = s.rate;
+    let seeked = false;
+    if (this._seekTo !== null) {
+      if (Math.abs(t - this._seekTo) < 0.6 || now - this._seekAt > 2500) {
+        this._seekTo = null;
+        seeked = true;
+      }
+    } else if (Math.abs(t - this.currentTime) > 1.5) {
+      seeked = true;               // un salto que no pidió la app (la barra de Netflix)
+    }
+    if (this._seekTo === null) this._t = t;
+    this._stamp = now;
+    if (this._want && (paused === this._want.paused || now > this._want.until)) this._want = null;
+    const changed = paused !== this._confirmed;
+    this._confirmed = paused;
+    if (changed && !this._want) this._fire(paused ? "pause" : "play");
+    if (seeked) this._fire("seeked");
+    if (!this.paused || changed || seeked) this._fire("timeupdate");
+  }
+}
+
+// ---------- el resto solo existe incrustado ----------
+let NF_CAPTURING = false;         // asbplayer está grabando una línea: sin auto-pausa
+let EMBED_RECTS = [], EMBED_LAST_ZONES = "", EMBED_LAST_KEYS = "", EMBED_RELEASED = 0;
+let EMBED_EP = "", EMBED_TITLE = "", EMBED_RETRY = null;
+let EMBED_OLD = null, EMBED_OLD_UNTIL = 0;   // sesión del episodio anterior
+
+function embedNote(key) {
+  const el = document.getElementById("embed-note");
+  if (!el) return;
+  el.textContent = key ? t(key) : "";
+  el.hidden = !key;
+}
+
+// Antes de una tarjeta: asbplayer graba la línea (la reproduce una vez) y
+// devuelve su audio y su imagen. null si no pudo; la tarjeta sale igual.
+async function nfCapture(i) {
+  if (!SESSION) return null;
+  NF_CAPTURING = true;
+  toast(t("ts.nf_capturing"));
+  try {
+    const r = await api("/api/asbplayer/capture", {
+      method: "POST",
+      body: JSON.stringify({ session_id: SESSION.id, segment_index: i }),
+    });
+    if (!r || r.error) { toast(errMsg(r, t("err.asb_offline")), "err"); return null; }
+    const seg = SEGS[r.segment_index];
+    if (seg) { seg.audio_file = r.audio_file; seg.image_file = r.image_file; }
+    return r;
+  } catch (e) {
+    return null;
+  } finally {
+    NF_CAPTURING = false;
+  }
+}
+
+async function embedOpen() {
+  clearTimeout(EMBED_RETRY);
+  const again = (ms) => { EMBED_RETRY = setTimeout(embedOpen, ms); };
+  let r = null;
+  try {
+    r = await api("/api/asbplayer/open", {
+      method: "POST",
+      body: JSON.stringify({ site: "netflix", title: EMBED_TITLE }),
+    });
+  } catch (e) {
+    embedNote("embed.lm_offline");          // el servidor se reinicia o se cerró
+    again(3000);
+    return;
+  }
+  if (!r || r.error) {
+    const offline = !r || r.error_key === "err.asb_offline";
+    embedNote(offline ? "embed.asb_offline" : "embed.waiting_subs");
+    again(offline ? 3000 : 2000);
+    return;
+  }
+  // episodio nuevo: asbplayer tarda un momento en cargar su pista
+  if (r.session_id === EMBED_OLD && Date.now() < EMBED_OLD_UNTIL) {
+    embedNote("embed.waiting_subs");
+    again(2000);
+    return;
+  }
+  EMBED_OLD = null;
+  embedNote("");
+  if (SESSION?.id !== r.session_id) await openSession(r.session_id);
+  embedPost({ type: "session", title: SESSION?.title || "" });
+}
+
+function embedEpisode(d) {
+  const id = String(d.id || "");
+  if (id && id === EMBED_EP) return;
+  const first = !EMBED_EP;
+  EMBED_EP = id;
+  EMBED_TITLE = String(d.title || "");
+  if (!first && SESSION) { EMBED_OLD = SESSION.id; EMBED_OLD_UNTIL = Date.now() + 60000; }
+  embedOpen();
+}
+
+const EMBED_ZONES = ["overlay-ca", "overlay-es", "word-pop", "card-panel", "side-panel",
+  "help-view", "conj-view", "toast", "embed-note"];
+
+function embedRect(el) {
+  if (!el || el.hidden) return null;
+  const cs = getComputedStyle(el);
+  if (cs.display === "none" || cs.visibility === "hidden") return null;
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+}
+
+function embedZones() {
+  const rects = EMBED_ZONES.map((id) => embedRect(document.getElementById(id))).filter(Boolean);
+  const open = (id) => !document.getElementById(id).hidden;
+  const modal = !!((POP && PINNED && open("word-pop")) || open("card-panel")
+    || open("side-panel") || open("help-view") || open("conj-view"));
+  return { rects, modal };
+}
+
+function embedKeys() {
+  const km = SETTINGS?.keymap || DEFAULT_KEYMAP;
+  const list = new Set([...Object.values(km), " ", "ArrowLeft", "ArrowRight", "ArrowUp",
+    "ArrowDown", "1", "2", "3", "4", "5", "[", "]", "k", "?", "Escape"]);
+  if (!document.getElementById("card-panel").hidden) list.add("Enter");
+  return { list: [...list], fsKey: km.fullscreen || "f" };
+}
+
+function embedReport() {
+  if (!EMBED_ORIGIN) return;
+  const z = embedZones();
+  EMBED_RECTS = z.rects;
+  const zs = JSON.stringify(z);
+  if (zs !== EMBED_LAST_ZONES) { EMBED_LAST_ZONES = zs; embedPost({ type: "zones", ...z }); }
+  const k = embedKeys();
+  const ks = JSON.stringify(k);
+  if (ks !== EMBED_LAST_KEYS) { EMBED_LAST_KEYS = ks; embedPost({ type: "keys", ...k }); }
+}
+
+function embedInside(x, y) {
+  return EMBED_RECTS.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+}
+
+// el puntero salió de lo que es de la app: que los clics vuelvan a Netflix
+function embedRelease() {
+  const now = performance.now();
+  if (now - EMBED_RELEASED < 100) return;
+  EMBED_RELEASED = now;
+  embedPost({ type: "release" });
+}
+
+function embedOnMessage(e) {
+  if (e.source !== window.parent) return;
+  const d = e.data;
+  if (!d || typeof d !== "object") return;
+  if (d.type === "hello") {
+    EMBED_ORIGIN = e.origin;                 // desde aquí, solo a ese origen
+    EMBED_LAST_ZONES = EMBED_LAST_KEYS = "";
+    embedReport();
+    return;
+  }
+  if (!EMBED_ORIGIN || e.origin !== EMBED_ORIGIN) return;
+  switch (d.type) {
+    case "state":
+      V.onState(d);
+      break;
+    case "key":
+      document.dispatchEvent(new KeyboardEvent("keydown", {
+        key: String(d.key || ""), code: String(d.code || ""), shiftKey: !!d.shiftKey,
+        altKey: !!d.altKey, ctrlKey: !!d.ctrlKey, metaKey: !!d.metaKey,
+        bubbles: true, cancelable: true,
+      }));
+      break;
+    case "episode":
+      embedEpisode(d);
+      break;
+    case "outside-click":
+      closePopup();
+      document.getElementById("help-view").hidden = true;
+      document.getElementById("conj-view").hidden = true;
+      break;
+    case "seek-failed":
+      toast(t("embed.no_seek"), "err");
+      break;
+  }
+}
+
+function initEmbed() {
+  document.body.classList.add("embed");
+  window.addEventListener("message", embedOnMessage);
+  document.addEventListener("pointermove", (e) => {
+    if (!embedInside(e.clientX, e.clientY)) embedRelease();
+  }, true);
+  document.documentElement.addEventListener("mouseleave", embedRelease);
+  setInterval(embedReport, 200);
+  // «estoy viva»: la página de la extensión contesta con hello. No lleva
+  // datos, así que puede ir a cualquier origen.
+  window.parent.postMessage({ type: "alive" }, "*");
+}
+
+if (EMBED) {
+  document.documentElement.classList.add("embed");
+  document.addEventListener("DOMContentLoaded", initEmbed);
+}
+
+// El editor ya está abierto con el texto; el audio y la imagen llegan cuando
+// asbplayer termina de grabar la línea, si el editor sigue en esa línea.
+async function nfFillCard(i) {
+  const r = await nfCapture(i);
+  if (!r || !CARD || CARD.segment_index !== i || document.getElementById("card-panel").hidden) return;
+  CARD.audio_file = r.audio_file;
+  CARD.image_file = r.image_file;
+  const a = document.getElementById("c-audio"), img = document.getElementById("c-image");
+  a.hidden = !r.audio_file;
+  img.hidden = !r.image_file;
+  if (r.audio_file) { a.src = "/media/" + r.audio_file; a.play().catch(() => {}); }
+  if (r.image_file) img.src = "/media/" + r.image_file;
+}

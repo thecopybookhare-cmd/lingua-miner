@@ -140,7 +140,8 @@ $("port-dlg").addEventListener("close", async () => {
   toast(r.port ? t("ts.anki_port", r.port) : t("ts.anki_none"), r.port ? "ok" : "err");
   refreshAnki();
 });
-setInterval(async () => {
+// incrustada no: la ventana de LinguaMiner ya vacía la cola
+if (!EMBED) setInterval(async () => {
   await api("/api/anki/flush", { method: "POST" }).catch(() => {});
   refreshAnki();
 }, 15000);
@@ -481,8 +482,9 @@ async function openSession(sid, opts = {}) {
     if (seg.text_es && (seg.es_b || "es") === base) ES_CACHE[i] = seg.text_es;
   });
   // las sesiones de texto no tienen vídeo: van al lector, no al reproductor.
-  // Netflix (asbplayer) tampoco: el vídeo está en Chrome, aquí los subtítulos
-  const lector = s.source_type === "text" || s.source_type === "asbplayer";
+  // Netflix (asbplayer) tampoco: el vídeo está en Chrome, aquí los subtítulos.
+  // Salvo incrustada sobre Netflix: ahí el reproductor maneja ese vídeo.
+  const lector = !EMBED && (s.source_type === "text" || s.source_type === "asbplayer");
   placeFloaters(lector);
   if (lector) {
     stopPlayback();                     // veníamos de un vídeo: apagarlo
@@ -501,7 +503,9 @@ async function openSession(sid, opts = {}) {
   }
   $("home").hidden = true; $("player").hidden = false; $("reader").hidden = true;
   STALLS = [];
-  if (s.source_type === "stream") {
+  if (EMBED) {
+    PENDING_SEEK = 0;                   // Netflix ya reanuda solo: no se le mueve
+  } else if (s.source_type === "stream") {
     await loadStreamUrl(sid, 0);        // URL fresca (las de yt-dlp caducan)
   } else {
     $("quality-btn").hidden = true;
@@ -510,10 +514,12 @@ async function openSession(sid, opts = {}) {
   // preferencias por defecto de la configuración
   setDual(SETTINGS?.dual_default ?? DUAL);
   setAutopause(SETTINGS?.autopause_default ?? AUTOPAUSE);
-  const sp = SETTINGS?.speed_default ?? 1;
-  $("video").playbackRate = sp;
-  SPEED_IX = Math.max(0, SPEEDS.indexOf(sp));
-  $("speed-btn").textContent = sp + "×";
+  if (!EMBED) {                         // la velocidad de Netflix no se toca
+    const sp = SETTINGS?.speed_default ?? 1;
+    $("video").playbackRate = sp;
+    SPEED_IX = Math.max(0, SPEEDS.indexOf(sp));
+    $("speed-btn").textContent = sp + "×";
+  }
   renderSegs();
   renderOverlay();
   renderSeekMarks();
@@ -819,6 +825,7 @@ function toggleBrowser() {
   if (!p.hidden) scrollBrowserTo(CUR);
 }
 function toggleFullscreen() {
+  if (EMBED) { embedPost({ type: "cmd", op: "fullscreen" }); return; }   // la de Netflix
   const col = $("video-col");
   if (document.fullscreenElement) { document.exitFullscreen(); return; }
   if (col.classList.contains("fake-fs")) { col.classList.remove("fake-fs"); $("fs-btn").classList.remove("alt"); return; }
@@ -935,7 +942,7 @@ function renderSegs() {
   }).join("");
   for (const div of el.querySelectorAll(".seg")) {
     const i = +div.dataset.i;
-    div.querySelector(".time").onclick = () => { $("video").currentTime = SEGS[i].start + OFFSET; $("video").play(); };
+    div.querySelector(".time").onclick = () => { V.currentTime = SEGS[i].start + OFFSET; V.play(); };
     bindTokenEvents(div, i);
   }
 }
@@ -984,7 +991,8 @@ function scrollBrowserTo(i) {
 }
 
 // ---------- video ----------
-const V = $("video");
+// incrustada sobre Netflix, el «vídeo» es el de Netflix (ver embed.js)
+const V = EMBED ? new RemoteVideo() : $("video");
 V.addEventListener("click", () => { V.paused ? V.play() : V.pause(); });
 V.addEventListener("play", () => { $("play-btn").classList.add("alt"); RESUME = false; });
 V.addEventListener("pause", () => { $("play-btn").classList.remove("alt"); });
@@ -1034,7 +1042,7 @@ V.addEventListener("loadedmetadata", () => {
 // guardar la posición para reanudar (limitado a 1 vez / 5 s, y en pausa/salir)
 let LAST_SAVE = 0;
 function saveResume(force) {
-  if (!SESSION || !V.duration || V.currentTime < 1) return;
+  if (EMBED || !SESSION || !V.duration || V.currentTime < 1) return;   // Netflix lleva la suya
   const now = Date.now();
   if (!force && now - LAST_SAVE < 5000) return;
   LAST_SAVE = now;
@@ -1118,13 +1126,14 @@ V.addEventListener("timeupdate", () => {
   $("time-cur").textContent = fmtTime(t);
   const te = t - OFFSET;                 // tiempo en el reloj de los subtítulos
   const i = SEGS.findIndex((s) => te >= s.start && te <= s.end);
-  if (AUTOPAUSE && !V.paused && CUR >= 0 && i !== CUR) {
+  // mientras asbplayer graba una línea (la reproduce), nada de auto-pausa
+  if (AUTOPAUSE && !NF_CAPTURING && !V.paused && CUR >= 0 && i !== CUR) {
     V.pause();
     V.currentTime = Math.max(SEGS[CUR].end + OFFSET - 0.02, SEGS[CUR].start + OFFSET);
     return;
   }
   // condensado: en un hueco sin diálogo, saltar al inicio del próximo segmento
-  if (CONDENSED && !V.paused && !AUTOPAUSE && i < 0) {
+  if (CONDENSED && !NF_CAPTURING && !V.paused && !AUTOPAUSE && i < 0) {
     const nxt = SEGS.find((s) => s.start > te);
     if (nxt) { V.currentTime = nxt.start + OFFSET; }
     else if (te > SEGS[SEGS.length - 1].end) { V.pause(); }
@@ -1359,6 +1368,8 @@ function editFromPopup() {
 
 // minado en segundo plano: crea + envía a Anki sin panel ni pausa
 async function mineQuick(segIndex, selection, paraula_es = "") {
+  // sobre Netflix, asbplayer graba la línea antes: la tarjeta sale con su audio
+  if (EMBED && !SEGS[segIndex]?.audio_file) await nfCapture(segIndex);
   toast(t("ts.card_making"));
   const r = await api("/api/cards/mine", {
     method: "POST",
@@ -1414,6 +1425,8 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   else $("c-image").removeAttribute("src");
   $("card-panel").hidden = false;
   if (p.audio_file) $("c-audio").play().catch(() => {});
+  // sobre Netflix, el audio y la imagen llegan cuando asbplayer graba la línea
+  if (EMBED && !p.audio_file) nfFillCard(segIndex);
 }
 
 $("pad-before").onclick = () => CARD && mine(CARD.segment_index, $("c-paraula").value, PAD.b + 1, PAD.a);
@@ -1488,7 +1501,13 @@ document.addEventListener("keydown", (e) => {
     else { HIDE_CA = !HIDE_CA; renderOverlay(); }
   }
   else if (act === "browser") toggleBrowser();
-  else if (act === "copy" && CUR >= 0) { navigator.clipboard.writeText(SEGS[CUR].text).then(() => toast(t("ts.copied"), "ok")); }
+  else if (act === "copy" && CUR >= 0) {
+    // incrustada y con el foco en Netflix, el portapapeles lo escribe esa página
+    if (EMBED && !document.hasFocus()) {
+      embedPost({ type: "cmd", op: "copy", text: SEGS[CUR].text });
+      toast(t("ts.copied"), "ok");
+    } else navigator.clipboard.writeText(SEGS[CUR].text).then(() => toast(t("ts.copied"), "ok"));
+  }
   else if (act === "mine") {
     const inPop = POP && !$("word-pop").hidden;
     const seg = inPop ? POP.segIndex : HOVER?.segIndex;
@@ -2391,7 +2410,7 @@ $("rec-chip").onclick = () => nextRec();
 
 // ---------- init ----------
 loadSettings();
-loadSessions();
+if (!EMBED) loadSessions();             // incrustada no hay biblioteca que pintar
 refreshAnki();
 
 // ---------- Netflix (asbplayer) ----------
@@ -2480,7 +2499,11 @@ async function pollNetflix() {
   if (r.connected !== NF_CONNECTED) nfState(!!r.connected);
   const first = NF_AFTER < 0;
   NF_AFTER = r.last;
-  if (!first && r.events.length) nfJump(r.events[r.events.length - 1]);
+  // las líneas que graba el overlay sobre Netflix no hacen saltar esta ventana
+  const loud = r.events.filter((e) => !e.quiet);
+  if (!first && loud.length) nfJump(loud[loud.length - 1]);
 }
-setInterval(pollNetflix, 1500);
-pollNetflix();
+if (!EMBED) {                           // incrustada, el overlay ya sigue al vídeo
+  setInterval(pollNetflix, 1500);
+  pollNetflix();
+}

@@ -13,6 +13,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="LinguaMiner">
 <link rel="stylesheet" href="/style.css?v=1.42.0">
+<script>
+  // Incrustada sobre Netflix (extensión «LinguaMiner for Netflix»): la clase
+  // va antes de pintar, para que la biblioteca no aparezca encima del vídeo.
+  if (/[?&]embed=netflix(&|$)/.test(location.search)) document.documentElement.classList.add("embed");
+</script>
 </head>
 <body>
 <!-- sprite de iconos (estilo Lucide: 24×24, trazo 2, sin relleno) -->
@@ -308,6 +313,8 @@
 <!-- fuera de <main>: los avisos tienen que verse igual en el reproductor,
      en el lector y en la biblioteca -->
 <div id="toast" hidden></div>
+<!-- solo incrustada sobre Netflix: «esperando subtítulos», «conecta asbplayer»… -->
+<div id="embed-note" hidden></div>
 
 <div id="settings-view" class="modal-view" hidden>
   <div id="settings-box" class="modal-box">
@@ -554,13 +561,15 @@
 <script>
   // PWA: registra el service worker (solo en contexto seguro: localhost o
   // https del modo compartir por Tailscale). Falla en silencio donde no aplica.
-  if ("serviceWorker" in navigator && (location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname))) {
+  if ("serviceWorker" in navigator && !/[?&]embed=/.test(location.search)
+      && (location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname))) {
     window.addEventListener("load", () => {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     });
   }
 </script>
 <script src="/i18n.js?v=1.42.0"></script>
+<script src="/embed.js?v=1.42.0"></script>
 <script src="/app.js?v=1.42.0"></script>
 </body>
 </html>

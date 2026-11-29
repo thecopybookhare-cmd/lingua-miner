@@ -476,3 +476,16 @@ def test_embed_origins_from_env(monkeypatch):
     assert config.embed_origins() == ["http://127.0.0.1:8990", "http://localhost:1"]
     monkeypatch.delenv("LINGUAMINER_EMBED_ORIGINS")
     assert config.embed_origins() == []
+
+
+# ---------- la app incrustada sobre Netflix ----------
+
+def test_embed_page_served(env):
+    r = env.get("/?embed=netflix")
+    assert r.status_code == 200
+    html = r.text
+    i18n, embed, app_js = (html.index(f"/{n}?v=") for n in ("i18n.js", "embed.js", "app.js"))
+    assert i18n < embed < app_js, "embed.js va entre i18n.js y app.js"
+    assert 'id="embed-note"' in html
+    head = html[:html.index("</head>")]
+    assert "embed=netflix" in head, "la clase embed se pone antes de pintar"
