@@ -289,28 +289,81 @@ def _word_info(selection: str, sentence: str) -> dict:
             "gloss_key": key, "word_es": word_es}
 
 
-def _respelled(pos: str, *terms: str) -> str:
+def _respelled(pos: str, *terms: str, only_one: bool = False) -> str:
     """La entrada de una palabra escrita sin sus acentos: «Adeu» → «adéu».
 
     Netflix escribe «Adeu», el diccionario solo conoce «adéu», y el
-    traductor, con la palabra sin acento, se inventaba «adeo». Si alguno de
-    los términos tiene entrada tal cual, no se toca («te» no pasa a «té»).
-    Si hay varias («italia»: «italià» e «itàlia»), gana la de la categoría de
-    la palabra y, si no, la más frecuente. Si el diccionario falla, '': la
-    tarjeta se hace como antes."""
+    traductor, con la palabra sin acento, se inventaba «adeo». Una palabra
+    que existe no se toca: «te» tiene entrada y no pasa a «té», y «més» no
+    tiene glosas pero sí está en el bidix (ver _known_word). Si hay varias
+    («italia»: «italià» e «itàlia»), gana la de la categoría de la palabra y,
+    si no, la más frecuente; con only_one, ninguna. Si el diccionario falla,
+    '': todo se hace como antes."""
     terms = tuple(t for t in dict.fromkeys(terms) if t)
     want = _GLOSS_POS.get(pos or "", set())
     try:
         if any(wikdict.lookup(t, limit=1) for t in terms):
             return ""
-        for t in terms:
-            cands = wikdict.respellings(t)
-            if cands:
-                return max(cands, key=lambda w: (
-                    any(p in want for _, p in wikdict.lookup(w, limit=12)), nlp.zipf(w)))
+        cands = next((c for t in terms if (c := wikdict.respellings(t))), [])
+        if not cands or (only_one and len(cands) > 1) or _known_word(*terms):
+            return ""
+        return max(cands, key=lambda w: (
+            any(p in want for _, p in wikdict.lookup(w, limit=12)), nlp.zipf(w)))
     except Exception:                                  # noqa: BLE001
-        pass
-    return ""
+        return ""
+
+
+def _known_word(*terms: str) -> bool:
+    """La palabra existe aunque no tenga glosas.
+
+    El diccionario de glosas del catalán tiene unas 3.200 palabras: le faltan
+    «més», «placa» o «sòl», que tienen gemela con acento («mes», «plaça»,
+    «sol»), y sin esto pasaban a ser esas. El bidix de Apertium las conoce.
+    Como va por lemas, cuentan todos los de la forma en el diccionario de
+    formas («salva» → «salvar»), sin el número con que Softcatalà distingue
+    los homógrafos («angles» → «angle1»)."""
+    lemmas = set(terms)
+    for t in terms:
+        lemmas |= {lemma for lemma, _ in forms.lookup(t)}
+    lemmas = {re.sub(r"\d+$", "", x.lower()) for x in lemmas}
+    d = _dict()
+    return any(d.lookup(x) or wikdict.lookup(x, limit=1) for x in lemmas if x)
+
+
+# Palabras del texto: letras, con el punt volat dentro («pel·lícula»); los
+# apóstrofos y guiones las separan («D'acord» → «D», «acord»).
+_LETTERS = re.compile(r"[^\W\d_]+(?:·[^\W\d_]+)*")
+
+
+def _same_case(word: str, like: str) -> str:
+    if len(like) > 1 and like.isupper():
+        return word.upper()
+    return word[:1].upper() + word[1:] if like[:1].isupper() else word
+
+
+def _respell_text(text: str) -> str:
+    """El texto con las palabras escritas sin sus acentos corregidas.
+
+    El traductor deja «Adeu» tal cual («D'acord. Adeu.» → «De acuerdo.
+    Adeu.»); con «Adéu» dice «Adiós». Solo se cambia la que no existe y tiene
+    una única entrada con acentos: «Italia» podría ser «italià» o «itàlia» y
+    se queda como está."""
+    try:
+        maybe = wikdict.respellable({m.group(0) for m in _LETTERS.finditer(text)})
+    except Exception:                                  # noqa: BLE001
+        return text
+
+    def fix(m: re.Match) -> str:
+        w = m.group(0)
+        entry = _respelled("", w, only_one=True) if w in maybe else ""
+        return _same_case(entry, w) if entry else w
+    return _LETTERS.sub(fix, text) if maybe else text
+
+
+def _sentence_es(text: str) -> str:
+    """translate.sentence() con las palabras escritas sin sus acentos ya
+    corregidas (ver _respell_text). La línea original no cambia."""
+    return translate.sentence(_respell_text(text))
 
 
 def _noun_es(lemma: str, genus: str) -> str:
@@ -385,7 +438,7 @@ def _segment_es(sid: str, idx: int) -> str:
     # que es lo que eran las traducciones históricas); otra base lo invalida
     if segs[idx].get("text_es") and segs[idx].get("es_b", "es") == base:
         return segs[idx]["text_es"]
-    es = translate.sentence(segs[idx]["text"])
+    es = _sentence_es(segs[idx]["text"])
     with db.LOCK:
         s2 = db.get_session(CON, sid)
         if not s2:
@@ -670,6 +723,10 @@ def session_detail(sid: str):
                 clean = subs.strip_annotations(re.sub(r"\s+sub\d+$", "", seg["text"]))
                 seg["text"] = clean or seg["text"]
             seg["tokens"] = nlp.tokenize(seg["text"])
+            if seg.get("text_es") and _respell_text(seg["text"]) != seg["text"]:
+                # traducida con «Adeu» tal cual: el frontend la vuelve a pedir
+                seg.pop("text_es")
+                seg.pop("es_b", None)
         db.update_transcript(CON, sid, json.dumps(s["transcript"]),
                              s["model_size"], s["srt_source"],
                              nlp.TOK_VERSION)
@@ -1224,7 +1281,7 @@ def lookup(req: LookupReq):
     if req.session_id and req.segment_index >= 0:
         sentence_es = _segment_es(req.session_id, req.segment_index)
     if not sentence_es and req.sentence:
-        sentence_es = translate.sentence(req.sentence)
+        sentence_es = _sentence_es(req.sentence)
     # las glosas ya no dependen del español: wikdict elige el extracto del
     # Wikcionario que toque según la base activa (es o en)
     glosses = (wikdict.lookup(info["gloss_key"], limit=12)
@@ -1533,7 +1590,7 @@ def _build_preview(s: dict, segment_index: int, selection: str,
     lemma, pos = info["lemma"], info["pos"]
     z = nlp.zipf(selection)
     senses = _senses(selection, lemma) if languages.spanish_sources_active() else []
-    frase_es = translate.sentence(frase)
+    frase_es = _sentence_es(frase)
     word_es = info["word_es"]
     return {
         "paraula": selection,
@@ -1573,7 +1630,7 @@ def _text_preview(s: dict, segs: list, idx: int, selection: str,
     lemma, pos = info["lemma"], info["pos"]
     z = nlp.zipf(selection)
     senses = _senses(selection, lemma) if languages.spanish_sources_active() else []
-    frase_es = translate.sentence(frase)
+    frase_es = _sentence_es(frase)
     word_es = info["word_es"]
     return {
         "paraula": selection,
