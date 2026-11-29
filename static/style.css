@@ -1018,6 +1018,9 @@ body.embed #stage:has(#side-panel:not([hidden])) #overlay-sub { right: 372px; }
 body.embed #toast { top: 18px; bottom: auto; }
 /* asbplayer graba la línea con su propio margen */
 body.embed #pad-before, body.embed #pad-after { display: none; }
+/* asbplayer graba la pestaña tal como se ve: mientras graba una línea, nada
+   de LinguaMiner encima del vídeo, o saldría en la imagen de la tarjeta */
+html.embed.nf-rec body { opacity: 0 !important; }
 #embed-note {
   position: fixed; top: 16px; left: 16px; z-index: 70;
   background: var(--panel2); border: 1px solid var(--line); color: var(--fg);
