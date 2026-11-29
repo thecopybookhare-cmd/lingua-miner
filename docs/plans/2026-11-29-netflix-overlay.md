@@ -31,7 +31,7 @@
 
 ---
 
-### Tarea 1: grabar la línea antes de la tarjeta (servidor)
+### Task 1: grabar la línea antes de la tarjeta (servidor)
 
 **Archivos:** modificar `app/main.py` (bloque «Netflix desde LinguaMiner»). Pruebas en `tests/test_netflix.py`.
 
@@ -57,7 +57,7 @@
 - [ ] **Paso 4:** `pytest tests/test_netflix.py -q` pasa, y también `pytest -q -x`.
 - [ ] **Paso 5:** commit `feat(netflix): record the line through asbplayer before the card`.
 
-### Tarea 2: quién puede meter LinguaMiner en un iframe
+### Task 2: quién puede meter LinguaMiner en un iframe
 
 **Archivos:** modificar `app/config.py` (añadir `EMBED_ORIGINS`) y `app/main.py` (middleware `no_stale_ui`). Pruebas en `tests/test_netflix.py`.
 
@@ -72,7 +72,7 @@
 - [ ] **Paso 4:** pasan.
 - [ ] **Paso 5:** commit `feat(security): only LinguaMiner, the extension and Netflix may frame the app`.
 
-### Tarea 3: modo incrustado en la app
+### Task 3: modo incrustado en la app
 
 **Archivos:**
 - Crear `static/embed.js`, que se carga después de `i18n.js` y antes de `app.js`.
@@ -119,7 +119,7 @@
 - [ ] **Paso 4:** `pytest -q` pasa, con `test_i18n` y `test_assets` incluidos.
 - [ ] **Paso 5:** commit `feat(netflix): the app's player can run embedded over Netflix`.
 
-### Tarea 4: la extensión
+### Task 4: la extensión
 
 **Archivos:** crear `extension/manifest.json`, `content.js`, `page.js`, `overlay.html`, `overlay.js`, `background.js`, `options.html`, `options.js`, `icons/{16,48,128}.png` (con `sips` desde `static/icons/icon-512.png`) y `README.md`. Pruebas en `tests/test_extension.py`.
 
@@ -149,7 +149,7 @@
 - [ ] **Paso 4:** pasan. `node --check` en cada `.js` (si hay Node).
 - [ ] **Paso 5:** commit `feat(extension): LinguaMiner for Netflix (overlay, keys, seeking)`.
 
-### Tarea 5: arnés de punta a punta
+### Task 5: arnés de punta a punta
 
 **Archivos:** crear `scripts/netflix_harness/{fake-netflix.html, serve.py, fake_asb.py, README.md}`.
 
@@ -176,7 +176,7 @@
 - [ ] **Paso 3:** arreglar lo que falle (vuelve a las tareas 3 y 4) hasta que todo pase.
 - [ ] **Paso 4:** commit `test(netflix): end-to-end harness for the overlay`.
 
-### Tarea 6: versión, guía y PR
+### Task 6: versión, guía y PR
 
 **Archivos:** `pyproject.toml`, `uv.lock`, `static/index.html` (`?v=`), `static/sw.js` (`CACHE` y `/embed.js` en `SHELL`), `docs/netflix.md` (reescrita para la extensión), `README.md`, ⚙️ → Netflix (`set.asb_desc` y `set.asb_how` en `i18n.js`, con un enlace a la guía), y el estado de la spec y del plan.
 
@@ -189,7 +189,7 @@
 - [ ] **Paso 3:** `pytest -q` y `ruff check app tests scripts` pasan.
 - [ ] **Paso 4:** push y PR apilado sobre `feat/asbplayer-bridge`, título `v1.43.0: LinguaMiner subtitles on top of Netflix`.
 
-### Tarea 7: prueba real con Tomás
+### Task 7: prueba real con Tomás
 
 - [ ] Él carga la extensión y ajusta asbplayer. Ve un episodio, pasa el ratón por las palabras, prueba las teclas y crea una tarjeta con Q y otra con el editor.
 - [ ] Yo reviso, sin escribir, `desktop.log`, la sesión y las tarjetas en `app.db`, y las notas en Anki (:8767, `notesInfo`).
