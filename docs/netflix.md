@@ -74,8 +74,8 @@ Netflix's own subtitles hide while it's there.
   move away, as in LinguaMiner.
 - **Click a word** to pin the popup, then use ➕ (straight to Anki) or ✏️
   (open the editor first).
-- The editor opens at once. The line's audio and image arrive a few seconds
-  later, once asbplayer has recorded them.
+- The editor opens once asbplayer has recorded the line, a few seconds
+  later, with its audio and image already in it.
 
 The extension's icon in Chrome's toolbar turns the LinguaMiner line on and
 off. When it's off, Netflix and its keys work as usual.
@@ -109,7 +109,9 @@ icon. Typing in Netflix's search box works as usual.
 ## What to expect
 
 - **Each card replays its line once.** asbplayer records the audio by
-  playing the line, which takes 2–5 seconds.
+  playing the line, which takes 2–5 seconds. The LinguaMiner line hides
+  meanwhile: asbplayer records the tab as it looks, so it would end up in the
+  card's image.
 - **If LinguaMiner is closed,** Netflix works as usual, with a short note to
   open it. When you do, the line comes back by itself.
 - **If asbplayer isn't connected,** the line waits for it. A card mined
