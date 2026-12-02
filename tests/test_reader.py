@@ -211,4 +211,4 @@ def test_dragging_a_phrase_is_not_replaced_by_the_hover_popup():
     bloque = APP_JS[APP_JS.index("function bindTokenEvents"):APP_JS.index("function scheduleClose")]
     onclick = bloque[bloque.index("container.onclick"):]
     assert "clearTimeout(HOVER_TIMER)" in onclick
-    assert "if (!PINNED) openPopup(segIndex, tok.textContent, tok, false)" in bloque
+    assert "if (!PINNED) openPopup(segIndex, tok.textContent, tok, false, onLine)" in bloque
