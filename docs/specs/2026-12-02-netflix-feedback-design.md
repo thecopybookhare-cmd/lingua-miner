@@ -86,8 +86,9 @@ de cualquier otro reproductor de la app.
 
 - La línea de la palabra sigue en pantalla mientras su popup está abierto.
 - Sobre Netflix, una barra de comprensión que baja al llevar el ratón arriba.
-- Tarjetas de Netflix fluidas y del tamaño de las demás, con lo que hay que
-  tocar en asbplayer explicado dentro de la app y un aviso si llegan grandes.
+- Tarjetas de Netflix fluidas y del tamaño de las demás, sin configurar
+  asbplayer a mano: un archivo de ajustes listo para importar, la guía y un
+  aviso si las imágenes llegan grandes.
 - Una guía de Netflix dentro de la app, en español, catalán e inglés, que se
   marca sola a medida que cada paso queda hecho.
 
@@ -99,14 +100,18 @@ de cualquier otro reproductor de la app.
 - Quitar las franjas negras de la imagen animada: asbplayer solo las recorta
   en capturas fijas.
 - Subir la extensión a la Chrome Web Store.
+- Cambiar los ajustes de asbplayer sin que la persona importe el archivo: ni
+  su WebSocket ni otra vía pública lo permiten.
+- El rediseño visual de la app: va después, como proyecto aparte, y también
+  cubrirá la guía y la barra nuevas.
 - Publicar la release: eso espera el OK de Tomás.
 
 ## Anti-objetivos
 
 - Que algo de LinguaMiner salga en la imagen de una tarjeta (la capa entera
   se esconde mientras asbplayer graba, `html.nf-rec`; la barra también).
-- Que la barra o la guía tapen o roben clics a los controles de Netflix o a
-  la barra de asbplayer.
+- Que la barra tape o robe clics a los controles de Netflix o a la barra de
+  asbplayer.
 - Que la barra moleste mientras se mira: no se ve hasta que el ratón va
   arriba.
 - Saltos de vídeo para arreglar la línea: en Netflix cada salto recarga el
@@ -128,7 +133,7 @@ de cualquier otro reproductor de la app.
 |---|---|---|
 | 1. Línea | Fijar la línea del popup en la app mientras está abierto | Volver el vídeo al final de la línea: en Netflix cada salto recarga el vídeo y se nota |
 | 2. Barra | Dentro de la capa de la app (`?embed=netflix`), con los números de `updateComp`; la extensión avisa cuando el ratón llega arriba | Dibujarla desde `content.js`: duplicaría el cálculo y el estado de las palabras |
-| 3/4. Imagen | El ajuste de asbplayer, explicado en la guía, y un aviso de LinguaMiner si llega una imagen grande | Achicarla en LinguaMiner: hace falta una librería nueva y no arregla los fps (los cuadros no grabados no existen) |
+| 3/4. Imagen | Los ajustes de asbplayer en un archivo para importar, explicados en la guía, y un aviso de LinguaMiner si llega una imagen grande | Achicarla en LinguaMiner: hace falta una librería nueva y no arregla los fps (los cuadros no grabados no existen). Ajustarlos solos al conectar: asbplayer no lo permite |
 | 5. Guía | El botón 🍿 Netflix abre una guía con pasos que se marcan solos | Un icono nuevo en la cabecera, o ampliar la sección de Ajustes |
 
 ## Diseño
@@ -169,6 +174,9 @@ Decidido por Tomás:
   distintas. Son los mismos números que `updateComp()` (que se amplía para
   contar también «aprendiendo»), y se actualiza al cambiar el estado de una
   palabra.
+- **Los cinco estados en tres tramos (mi decisión):** «conocida» en verde;
+  «aprendiendo» y «seguimiento» juntas en amarillo; «nueva» en rojo;
+  «ignorada» no cuenta, como hoy en `updateComp()`.
 - **Dónde (mi decisión):** centrada arriba, debajo de la barra de asbplayer
   (que ocupa unos 50 px arriba al centro). No llega a los bordes, donde
   Netflix pone la flecha de volver y su menú.
@@ -183,11 +191,50 @@ Decidido por Tomás:
 - Sin sesión (esperando subtítulos) no hay barra. Con `nf-rec` no se ve.
 - El texto tiene la explicación de qué cuenta (`title`), como el `comp-chip`.
 
-### 3 y 4. La imagen: ajuste en asbplayer, guía y aviso
+### 3 y 4. La imagen: ajustes de asbplayer de fábrica, guía y aviso
 
-- La guía (punto 5) pide en asbplayer:
-  - **Minado → Captura de imagen → Anchura máxima de captura = 420**, y la
-    altura en 0;
+Tomás quiere que esto venga de fábrica, porque mucha gente no va a
+configurarlo a mano. asbplayer no deja que otro programa cambie sus ajustes,
+pero **importa un archivo de ajustes parcial**: solo cambia las claves que
+trae el archivo, y deja el resto como estaba. Lo dice el código de asbplayer:
+`mergeImportedSettings` y `validateSettings` en
+`common/settings/import-export/settings-import-export.ts`, y el esquema es
+`.partial()`. Tomás aprobó este camino el 2026-12-02.
+
+- **Archivo «Ajustes para asbplayer»:** un botón de la guía (y de la sección
+  de Ajustes) descarga `linguaminer-asbplayer.json`, hecho para esta
+  instalación:
+
+  | Clave de asbplayer | Valor |
+  |---|---|
+  | `webSocketClientEnabled` | `true` |
+  | `webSocketServerUrl` | `ws://127.0.0.1:<puerto>/ws` |
+  | `ankiConnectUrl` | `http://127.0.0.1:<puerto>/ankiconnect` |
+  | `noteType` | el que ya muestra Ajustes (`CatalaMiner` en instalaciones viejas) |
+  | `sentenceField` · `wordField` · `definitionField` | `Frase` · `Paraula` · `Definicio` |
+  | `audioField` · `imageField` · `sourceField` | `Audio` · `Imatge` · `Font` |
+  | `streamingAutoSync` | `true` (cargar solos los subtítulos detectados) |
+  | `streamingDisplaySubtitles` | `false` (la línea la pone LinguaMiner) |
+  | `streamingRecordMedia` · `streamingTakeScreenshot` | `true` · `true` |
+  | `streamingMediaFragmentFormat` | `"webp"` (Animated WebP) |
+  | `streamingAnimatedImageFps` | `25` |
+  | `maxImageWidth` · `maxImageHeight` | `420` · `0` |
+
+  - El puerto es el que usa el servidor que contesta.
+  - Todas las claves existen desde asbplayer 1.23.0, la versión que trajo
+    las imágenes animadas. La guía pide 1.23 o más nueva; Chrome la actualiza
+    sola.
+  - El mismo patrón de descarga que ya usa la app (`Content-Disposition:
+    attachment`, como `linguaminer-paraules.json`), que funciona en la
+    ventana de escritorio (`ALLOW_DOWNLOADS`).
+- **Importarlo:** en asbplayer, **Ajustes → Otros → «Importar Ajustes»** →
+  el archivo. Después la guía marca «asbplayer conectado», porque el archivo
+  trae la dirección del WebSocket.
+- **A mano, para quien prefiera:** la guía conserva los mismos datos con
+  botones de copiar, plegados bajo «Configurarlo a mano». Los nombres van
+  como en la interfaz de asbplayer:
+  - **Minado → Captura de imagen → Anchura máxima de captura = 420** (la
+    altura en 0);
   - **Streaming de Video → Formato de captura = Animated WebP**,
     **Animated image FPS = 25**.
 - **Aviso:**
@@ -202,6 +249,13 @@ Decidido por Tomás:
   - Sobre Netflix va como aviso de la capa, al volver la captura.
   - El último ancho visto queda en memoria para la guía.
 - La tarjeta se crea igual, sin esperar al aviso ni depender de él.
+- Si la imagen no viene de una captura de la capa (una nota hecha con el
+  diálogo de asbplayer), el aviso sale en la ventana de LinguaMiner y en la
+  guía.
+- **Mazo de las notas de asbplayer (mi decisión):** una nota LinguaMiner que
+  pasa por `/ankiconnect` va al mazo del idioma de estudio (`_deck_for`), como
+  las tarjetas que hace LinguaMiner. Así el archivo no fija un mazo en
+  asbplayer, y las tarjetas hechas con su diálogo no caen en otro mazo.
 
 ### 5. La guía de Netflix
 
@@ -209,12 +263,13 @@ Decidido por Tomás: **el botón 🍿 Netflix de la biblioteca la abre.**
 
 ```
 🍿 Netflix: cómo empezar
- ✓ 1. asbplayer instalado y conectado                  [Chrome Web Store]
- ✓ 2. Ajustes de asbplayer      WebSocket [Copiar]  AnkiConnect [Copiar]
-      tipo de nota CatalaMiner · campos · Animated WebP 25 fps · 420 px
+ ✓ 1. Instala asbplayer (1.23 o más nueva)                  [Chrome Web Store]
+ ✓ 2. Ajustes de asbplayer: [Descargar «Ajustes para asbplayer»]
+      asbplayer → Ajustes → Otros → «Importar Ajustes» → ese archivo
+      ▸ Configurarlo a mano (direcciones con [Copiar], campos, 420 px, 25 fps)
  ○ 3. Extensión de LinguaMiner    [Abrir la carpeta] [Copiar chrome://extensions]
  ○ 4. Idioma de estudio = el del episodio (ahora: Deutsch)
- ○ 5. Episodio con subtítulos; si no sale la línea, Ctrl+Shift+F en asbplayer
+ ○ 5. Episodio con subtítulos; si no sale la línea, ⌃ Control+Shift+F en asbplayer
    6. Cómo minar: ratón sobre la palabra · Q · Shift+Q · barra arriba
  ─ Sin la extensión: [Abrir aquí el episodio de asbplayer]   Guía completa ↗
 ```
@@ -223,13 +278,21 @@ Decidido por Tomás: **el botón 🍿 Netflix de la biblioteca la abre.**
 
   | Paso | Cuándo se marca ✓ |
   |---|---|
-  | asbplayer | Conectado por WebSocket (`/api/asbplayer/status`) |
-  | Ajustes de asbplayer | Ha llegado una nota por `/ankiconnect` desde que se abrió la app |
+  | asbplayer instalado | Conectado por WebSocket (`/api/asbplayer/status`) |
+  | Ajustes de asbplayer | Conectado, y ha llegado una nota por `/ankiconnect` desde que se abrió la app |
   | Imagen | Aviso ⚠ si el último ancho visto pasa de 800 px |
-  | Extensión | La capa de Netflix ha abierto una sesión desde que se abrió la app |
+  | Extensión | La capa abrió una sesión (`site: "netflix"` en `/api/asbplayer/open`) desde que se abrió la app |
   | Idioma | Sin ✓; muestra el idioma de estudio actual |
   | Subtítulos | asbplayer tiene subtítulos cargados en un vídeo |
   | Cómo minar | Texto, sin ✓ |
+
+- **El atajo de subtítulos de asbplayer** es `MacCtrl+Shift+F`: en Mac,
+  **⌃ Control+Shift+F**, no Cmd; en Windows y Linux, **Ctrl+Shift+F**. La guía
+  y los avisos muestran el del sistema de quien la lee.
+- **Solo en la ventana de LinguaMiner** (Tomás la pidió «dentro del menú de
+  LinguaMiner»). Sobre Netflix no hay guía. Los avisos de la capa
+  («Conecta asbplayer…», «Esperando los subtítulos…») suman una línea: la
+  guía está en LinguaMiner → 🍿 Netflix.
 
 - **Datos y botones:** las direcciones y el tipo de nota salen de lo que ya
   usa Ajustes (puerto real, tipo de nota real). La tabla de campos es la de
@@ -265,6 +328,9 @@ Decidido por Tomás: **el botón 🍿 Netflix de la biblioteca la abre.**
 ## Cómo se comprueba
 
 - **pytest:**
+  - el archivo «Ajustes para asbplayer»: las claves y valores de la tabla, el
+    puerto real y el tipo de nota real;
+  - una nota LinguaMiner que pasa por `/ankiconnect` va al mazo del idioma;
   - el ancho de WebP (VP8X, VP8, VP8L) y JPEG, también con archivos rotos;
   - el aviso de imagen grande en la captura y en `/ankiconnect`, una sola
     vez por ejecución;
@@ -278,6 +344,8 @@ Decidido por Tomás: **el botón 🍿 Netflix de la biblioteca la abre.**
   - La guía se marca sola con el falso asbplayer.
   - `scripts/netflix_harness/README.md` suma estos puntos.
 - **Netflix real, con Tomás:**
+  - el archivo se importa en su asbplayer sin error y deja los ajustes de la
+    tabla;
   - la línea se queda;
   - la barra baja y no choca con asbplayer;
   - con 420 px, los cuadros de la tarjeta nueva se miden con `webpinfo` (se
