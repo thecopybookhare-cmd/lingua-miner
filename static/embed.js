@@ -212,10 +212,39 @@ function embedEpisode(d) {
 }
 
 const EMBED_ZONES = ["overlay-ca", "overlay-es", "word-pop", "card-panel", "side-panel",
-  "help-view", "conj-view", "toast", "embed-note"];
+  "help-view", "conj-view", "toast", "embed-note", "nf-bar"];
+
+// ---------- la barra de comprensión: baja al llevar el ratón arriba ----------
+// content.js avisa («top») cuando el puntero entra o sale de la franja de
+// arriba de Netflix. Visible, la barra es zona de la app: el puntero sobre ella
+// ya no es de Netflix, y lo sigue el pointermove de initEmbed.
+const NFB_BAND = 90;              // px: la franja de arriba (la misma que content.js)
+const NFB_HIDE_MS = 1000;
+let NFB_TIMER = null;
+let NFB_WANT = false;             // el ratón está arriba: si aún no hay datos, baja al tenerlos
+
+function nfBarInside(x, y) {
+  const bar = document.getElementById("nf-bar");
+  if (!bar || !bar.classList.contains("show") || x < 0) return false;
+  const r = bar.getBoundingClientRect();
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+
+function nfBarHover(on) {
+  const bar = document.getElementById("nf-bar");
+  if (!bar) return;
+  clearTimeout(NFB_TIMER);
+  NFB_WANT = on;
+  if (on) { if (!bar.hidden) bar.classList.add("show"); return; }
+  NFB_TIMER = setTimeout(() => {
+    if (!nfBarInside(EMBED_PX, EMBED_PY)) bar.classList.remove("show");
+  }, NFB_HIDE_MS);
+}
 
 function embedRect(el) {
   if (!el || el.hidden) return null;
+  // escondida arriba no cuenta: si no, robaría clics a la barra de Netflix
+  if (el.id === "nf-bar" && !el.classList.contains("show")) return null;
   const cs = getComputedStyle(el);
   if (cs.display === "none" || cs.visibility === "hidden") return null;
   const r = el.getBoundingClientRect();
@@ -302,6 +331,9 @@ function embedOnMessage(e) {
       if (el) el.click();
       break;
     }
+    case "top":
+      nfBarHover(!!d.on);
+      break;
     case "outside-click":
       closePopup();
       document.getElementById("help-view").hidden = true;
@@ -318,8 +350,12 @@ function initEmbed() {
   window.addEventListener("message", embedOnMessage);
   for (const type of ["pointermove", "pointerdown"]) {
     document.addEventListener(type, (e) => {
+      const wasOnBar = nfBarInside(EMBED_PX, EMBED_PY);
       EMBED_PX = e.clientX;
       EMBED_PY = e.clientY;
+      // salió de la barra hacia abajo: se esconde como al salir de la franja
+      if (type === "pointermove" && wasOnBar && !nfBarInside(e.clientX, e.clientY)
+          && e.clientY >= NFB_BAND) nfBarHover(false);
       if (type === "pointermove" && !embedInside(e.clientX, e.clientY)) embedRelease();
     }, true);
   }

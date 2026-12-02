@@ -1021,6 +1021,30 @@ body.embed #pad-before, body.embed #pad-after { display: none; }
 /* asbplayer graba la pestaña tal como se ve: mientras graba una línea, nada
    de LinguaMiner encima del vídeo, o saldría en la imagen de la tarjeta */
 html.embed.nf-rec body { opacity: 0 !important; }
+/* la comprensión del episodio: escondida arriba, baja al llevar el ratón al
+   borde (mensaje «top» de la extensión). Debajo de la barra de asbplayer, que
+   ocupa unos 50 px arriba al centro; lejos de las esquinas de Netflix. */
+#nf-bar { display: none; }
+body.embed #nf-bar {
+  display: flex; align-items: center; gap: 12px;
+  position: fixed; top: 56px; left: 50%; z-index: 65;
+  width: max-content; max-width: min(560px, calc(100vw - 32px));
+  transform: translate(-50%, calc(-100% - 72px));
+  transition: transform .25s ease;
+  background: var(--panel2); border: 1px solid var(--line); color: var(--fg);
+  font-family: var(--display); font-weight: 600; font-size: 13px;
+  padding: 8px 14px; border-radius: 999px; box-shadow: 0 10px 34px #00000080;
+}
+body.embed #nf-bar.show { transform: translate(-50%, 0); }
+body.embed #nf-bar[hidden] { display: none; }
+#nf-bar .nfb-track {
+  display: flex; width: 150px; height: 8px; border-radius: 999px; overflow: hidden;
+  background: var(--line); flex: none;
+}
+#nf-bar .nfb-k { background: var(--green); }
+#nf-bar .nfb-l { background: var(--amber); }
+#nf-bar .nfb-n { background: var(--red); }
+#nf-bar-text { white-space: nowrap; }
 #embed-note {
   position: fixed; top: 16px; left: 16px; z-index: 70;
   background: var(--panel2); border: 1px solid var(--line); color: var(--fg);

@@ -759,11 +759,11 @@ async function setStatus(lemma, status) {
   toast(`"${r.lemma}" → ${t("stx." + status)}`);
 }
 
-// score de comprensión estilo Migaku: % de palabras del contenido que ya conoces
-function updateComp() {
-  const chip = $("comp-chip");
-  if (!SEGS.length) { chip.hidden = true; return; }
-  let total = 0, known = 0;
+// Comprensión estilo Migaku: de las palabras del contenido (sin las
+// ignoradas), cuántas conoces, cuántas estás aprendiendo («seguimiento»
+// cuenta aquí) y cuántas son nuevas; newCount = lemas nuevos distintos.
+function compStats() {
+  let total = 0, known = 0, learning = 0, unknown = 0;
   const newLemmas = new Set();
   for (const seg of SEGS)
     for (const t of (seg.tokens || []))
@@ -772,15 +772,47 @@ function updateComp() {
         if (st === "ignored") continue;
         total++;
         if (st === "known") known++;
-        else if (st === "unknown") newLemmas.add(t.lemma);
+        else if (st === "unknown") { unknown++; newLemmas.add(t.lemma); }
+        else learning++;                     // learning y tracking
       }
-  if (!total) { chip.hidden = true; return; }
-  const pct = Math.round((known / total) * 100);
-  chip.innerHTML = `<svg class="ic ic-xs"><use href="#i-chart"/></svg>` + esc(t("chip.comp", pct, newLemmas.size));
+  return { total, known, learning, unknown, newCount: newLemmas.size };
+}
+
+// ¿el contenido está a tu nivel? Escala de LinguaMiner (Tomás, dic-2026): solo
+// cuentan como conocidas las palabras marcadas o minadas, así que lo que se
+// entiende de verdad es más; por eso no es la de 95–98 % de la investigación.
+function compLevel(pct) {
+  return pct >= 90 ? "easy" : pct >= 75 ? "fit" : pct >= 60 ? "hard" : "vhard";
+}
+
+function updateComp() {
+  const chip = $("comp-chip");
+  const s = compStats();
+  if (EMBED) renderNfBar(s);
+  if (!s.total) { chip.hidden = true; return; }
+  const pct = Math.round((s.known / s.total) * 100);
+  chip.innerHTML = `<svg class="ic ic-xs"><use href="#i-chart"/></svg>` + esc(t("chip.comp", pct, s.newCount));
   chip.hidden = false;
   chip.className = "badge " + (pct >= 90 ? "up" : pct >= 60 ? "pending" : "");
   updateRecs();
   if (!$("side-panel").hidden && PANEL_TAB === "words") renderWords();
+}
+
+// la barra de arriba sobre Netflix (ver nfBarHover en embed.js)
+function renderNfBar(s) {
+  const bar = $("nf-bar");
+  if (!bar) return;
+  if (!s.total) { bar.hidden = true; return; }
+  const part = (n) => ((n / s.total) * 100).toFixed(1) + "%";
+  bar.querySelector(".nfb-k").style.width = part(s.known);
+  bar.querySelector(".nfb-l").style.width = part(s.learning);
+  bar.querySelector(".nfb-n").style.width = part(s.unknown);
+  const pct = Math.round((s.known / s.total) * 100);
+  const lvl = compLevel(pct);
+  $("nf-bar-text").textContent = t("nfb.text", pct, t("lvl." + lvl), s.newCount);
+  bar.dataset.level = lvl;
+  bar.hidden = false;
+  if (NFB_WANT) bar.classList.add("show");   // el ratón ya estaba arriba
 }
 
 // ---------- toggles ----------
