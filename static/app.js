@@ -888,12 +888,15 @@ function tokenHtml(seg) {
 }
 
 function bindTokenEvents(container, segIndex) {
+  // una palabra de la línea en pantalla (no de la lista ni del lector): su
+  // popup deja esa línea fija mientras el vídeo está en pausa
+  const onLine = container.id === "overlay-ca";
   for (const tok of container.querySelectorAll(".t")) {
     tok.onclick = (ev) => {
       ev.stopPropagation();
       clearTimeout(HOVER_TIMER);       // el hover pendiente no debe pisar este popup
       const sel = window.getSelection().toString().trim();
-      openPopup(segIndex, sel || tok.textContent, tok, true);
+      openPopup(segIndex, sel || tok.textContent, tok, true, onLine);
     };
     tok.onmouseenter = () => {
       HOVER = { segIndex, text: tok.textContent, lemma: tok.dataset.l, el: tok };
@@ -901,7 +904,7 @@ function bindTokenEvents(container, segIndex) {
       if (PINNED) return;
       clearTimeout(HOVER_TIMER);
       HOVER_TIMER = setTimeout(
-        () => { if (!PINNED) openPopup(segIndex, tok.textContent, tok, false); }, 180);
+        () => { if (!PINNED) openPopup(segIndex, tok.textContent, tok, false, onLine); }, 180);
     };
     tok.onmouseleave = () => {
       if (HOVER && HOVER.el === tok) HOVER = null;
@@ -923,7 +926,7 @@ function bindTokenEvents(container, segIndex) {
     // frase por el de esa palabra sola.
     clearTimeout(HOVER_TIMER);
     const first = s.anchorNode.parentElement?.closest(".t") || container.querySelector(".t");
-    if (first) openPopup(segIndex, sel, first, true);
+    if (first) openPopup(segIndex, sel, first, true, onLine);
   };
 }
 
@@ -1125,7 +1128,7 @@ V.addEventListener("timeupdate", () => {
   if (!seeking && V.duration) $("seek").value = Math.round((t / V.duration) * 1000);
   $("time-cur").textContent = fmtTime(t);
   const te = t - OFFSET;                 // tiempo en el reloj de los subtítulos
-  const i = SEGS.findIndex((s) => te >= s.start && te <= s.end);
+  let i = SEGS.findIndex((s) => te >= s.start && te <= s.end);
   // mientras asbplayer graba una línea (la reproduce), nada de auto-pausa
   if (AUTOPAUSE && !NF_CAPTURING && !V.paused && CUR >= 0 && i !== CUR) {
     V.pause();
@@ -1138,6 +1141,11 @@ V.addEventListener("timeupdate", () => {
     if (nxt) { V.currentTime = nxt.start + OFFSET; }
     else if (te > SEGS[SEGS.length - 1].end) { V.pause(); }
   }
+  // Con el popup de una palabra de la línea abierto y el vídeo en pausa, la
+  // línea se queda. El hover pausa 180 ms después de entrar en la palabra (y
+  // sobre Netflix la pausa viaja por mensajes): si en ese rato la línea
+  // terminaba, quedaba el popup solo (prueba real en Netflix, dic-2026).
+  if (V.paused && POP?.hold && !$("word-pop").hidden) i = POP.segIndex;
   setCur(i);
 });
 
@@ -1147,7 +1155,7 @@ function markStatusButtons(st) {
     b.classList.toggle("on", b.dataset.st === st);
 }
 
-async function openPopup(segIndex, selection, anchorEl, pin) {
+async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
   if (pin && POP && !$("word-pop").hidden &&
       POP.selection === selection && POP.segIndex === segIndex) {
     closePopup();
@@ -1155,8 +1163,11 @@ async function openPopup(segIndex, selection, anchorEl, pin) {
   }
   if (!V.paused) { V.pause(); RESUME = !pin; }
   PINNED = !!pin;
-  POP = { segIndex, selection, anchor: anchorEl,
+  POP = { segIndex, selection, anchor: anchorEl, hold: onLine,
           lemma: (anchorEl.dataset?.l || selection).toLowerCase() };
+  // la línea de la palabra ya se había ido (el hover llegó en su final):
+  // vuelve, y el popup se re-ancla a su palabra (refindAnchor)
+  if (onLine && CUR !== segIndex) setCur(segIndex);
   $("wp-word").textContent = selection;
   $("wp-ipa").textContent = "";
   $("wp-meta").textContent = "…";
