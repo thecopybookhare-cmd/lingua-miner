@@ -241,6 +241,15 @@ function nfBarHover(on) {
   }, NFB_HIDE_MS);
 }
 
+// El puntero sobre la capa (una zona de la app) no lo ve content.js. Pasa al
+// bajar la barra: su zona cruza un instante bajo el puntero quieto y la capa
+// se queda con él; el siguiente movimiento solo llega aquí. Así que aquí
+// también se decide: arriba, o sobre la barra, se ve; fuera, se esconde.
+function nfBarFollow(x, y) {
+  const want = y < NFB_BAND || nfBarInside(x, y);
+  if (want !== NFB_WANT) nfBarHover(want);
+}
+
 function embedRect(el) {
   if (!el || el.hidden) return null;
   // escondida arriba no cuenta: si no, robaría clics a la barra de Netflix
@@ -300,6 +309,33 @@ function embedRelease() {
   embedPost({ type: "release" });
 }
 
+// La extensión que necesita esta versión de la app. Tras actualizar
+// LinguaMiner, Chrome sigue con el content.js de antes hasta que se recarga la
+// extensión: sin esto, lo nuevo (la barra de comprensión) no aparecería y
+// nadie sabría por qué.
+const EXT_MIN = "1.44.0";
+let EMBED_EXT_WARNED = false;
+
+function verLess(a, b) {
+  const pa = a.split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = b.split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) < (pb[i] || 0);
+  }
+  return false;
+}
+
+function embedCheckExt(ext) {
+  if (EMBED_EXT_WARNED || (ext && !verLess(ext, EXT_MIN))) return;
+  EMBED_EXT_WARNED = true;
+  toast(t("embed.ext_old"), "err", { label: t("embed.copy_ext"), fn: () => {
+    const text = "chrome://extensions";
+    if (!document.hasFocus()) embedPost({ type: "cmd", op: "copy", text });
+    else navigator.clipboard?.writeText(text).catch(() => embedPost({ type: "cmd", op: "copy", text }));
+    toast(t("ts.copied"), "ok");
+  } });
+}
+
 function embedOnMessage(e) {
   if (e.source !== window.parent) return;
   const d = e.data;
@@ -308,6 +344,7 @@ function embedOnMessage(e) {
     EMBED_ORIGIN = e.origin;                 // desde aquí, solo a ese origen
     EMBED_LAST_ZONES = EMBED_LAST_KEYS = "";
     embedReport();
+    embedCheckExt(String(d.ext || ""));
     return;
   }
   if (!EMBED_ORIGIN || e.origin !== EMBED_ORIGIN) return;
@@ -350,12 +387,9 @@ function initEmbed() {
   window.addEventListener("message", embedOnMessage);
   for (const type of ["pointermove", "pointerdown"]) {
     document.addEventListener(type, (e) => {
-      const wasOnBar = nfBarInside(EMBED_PX, EMBED_PY);
       EMBED_PX = e.clientX;
       EMBED_PY = e.clientY;
-      // salió de la barra hacia abajo: se esconde como al salir de la franja
-      if (type === "pointermove" && wasOnBar && !nfBarInside(e.clientX, e.clientY)
-          && e.clientY >= NFB_BAND) nfBarHover(false);
+      if (type === "pointermove") nfBarFollow(e.clientX, e.clientY);
       if (type === "pointermove" && !embedInside(e.clientX, e.clientY)) embedRelease();
     }, true);
   }
