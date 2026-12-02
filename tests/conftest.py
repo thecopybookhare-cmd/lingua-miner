@@ -13,6 +13,27 @@ def no_forms_download(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_real_anki(monkeypatch):
+    """Ningún test habla con un Anki de verdad: en el Mac de Tomás el suyo
+    escucha en 8767, uno de los puertos que prueba la app. Las notas que
+    pasan por /ankiconnect piden mazos y crean el del idioma; sin esto, una
+    prueba que no simulara AnkiConnect podía tocar su colección. Las pruebas
+    que simulan requests.post (o anki.invoke) siguen igual: su parche manda."""
+    import requests
+
+    from app import anki, config
+    real_post = requests.post
+
+    def guarded(url, *args, **kwargs):
+        if any(str(url).rstrip("/").endswith(f":{p}") for p in config.ANKI_PORTS):
+            raise requests.ConnectionError(f"tests: sin AnkiConnect real ({url})")
+        return real_post(url, *args, **kwargs)
+
+    monkeypatch.setattr(requests, "post", guarded)
+    monkeypatch.setattr(anki, "_PORT", None)
+
+
+@pytest.fixture(autouse=True)
 def isolated_settings(monkeypatch, tmp_path):
     """Los tests nunca leen/escriben el settings.json real del usuario.
     Se parchea en config: main Y languages.active_code() la comparten."""
