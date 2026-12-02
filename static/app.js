@@ -15,7 +15,9 @@ let TOAST_T = null;
 // el tercer argumento pinta un botón dentro del aviso. Lo pide el "deshacer"
 // del lector: dar un recuento sin marcha atrás es lo que hace que la gente
 // desconfíe de su propio contador.
-const toast = (msg, cls = "ok", accion = null) => {
+// `ms`: cuánto se ve (por defecto 2,6 s, o 7 s con botón); los avisos largos
+// necesitan más para leerse.
+const toast = (msg, cls = "ok", accion = null, ms = null) => {
   const t = $("toast");
   clearTimeout(TOAST_T);
   t.textContent = msg; t.className = cls; t.hidden = false;
@@ -26,7 +28,7 @@ const toast = (msg, cls = "ok", accion = null) => {
     b.onclick = () => { t.hidden = true; accion.fn(); };
     t.appendChild(b);
   }
-  TOAST_T = setTimeout(() => (t.hidden = true), accion ? 7000 : 2600);
+  TOAST_T = setTimeout(() => (t.hidden = true), ms ?? (accion ? 7000 : 2600));
 };
 
 let SESSION = null, SEGS = [], CARD = null, PAD = { b: 0, a: 0 };
@@ -2541,6 +2543,9 @@ async function pollNetflix() {
   const r = await api("/api/asbplayer/events?after=" + NF_AFTER).catch(() => null);
   if (!r) return;
   if (r.connected !== NF_CONNECTED) nfState(!!r.connected);
+  // una imagen enorme de asbplayer (diálogo, Ctrl+Shift+Z): la tarjeta irá a
+  // pocos fps. El servidor la da una vez por ejecución.
+  if (r.image_warning) toast(t("ts.big_image", r.image_warning), "err", null, 10000);
   const first = NF_AFTER < 0;
   NF_AFTER = r.last;
   // las líneas que graba el overlay sobre Netflix no hacen saltar esta ventana

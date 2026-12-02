@@ -27,6 +27,7 @@ from . import (
     examples,
     failures,
     forms,
+    imgsize,
     ipa,
     jobs,
     languages,
@@ -1970,6 +1971,8 @@ def _ankiconnect(payload) -> dict:
     card = None
     if action in ("addNote", "guiAddCards") and isinstance(note, dict):
         card = _enrich_note(note)
+        if card is not None:
+            _nf_image_seen(_note_picture(note), quiet=False)
     try:
         resp = anki.forward(payload, pref)
     except Exception as e:                              # noqa: BLE001
@@ -2023,6 +2026,67 @@ _ASB_N = 0
 # llegue la grabación.
 _ASB_QUIET: set[str] = set()
 _ASB_COND = threading.Condition()
+
+# Lo que la guía de Netflix necesita saber, y el aviso de imagen grande. Sin
+# «Anchura máxima de captura», asbplayer graba la ventana entera (3420×2148 en
+# un Mac retina) y la tarjeta sale a ~2 fps: se avisa una vez por ejecución.
+BIG_IMAGE_WIDTH = 800
+_NF_LOCK = threading.Lock()
+
+
+def _nf_fresh() -> dict:
+    return {"ext_seen": 0.0, "note_seen": 0.0, "image": None,
+            "image_warned": False, "pending_warning": None}
+
+
+_NF_STATE = _nf_fresh()
+
+
+def _nf_reset():
+    """Para las pruebas: el estado de una app recién abierta."""
+    with _NF_LOCK:
+        _NF_STATE.clear()
+        _NF_STATE.update(_nf_fresh())
+
+
+def _nf_image_seen(data: bytes, quiet: bool) -> int | None:
+    """Apunta el tamaño de una imagen de asbplayer. La primera vez que pasa de
+    BIG_IMAGE_WIDTH devuelve su ancho, para avisar. Si no la pidió la capa
+    (`quiet`), el aviso queda además para la ventana de LinguaMiner."""
+    dims = imgsize.dimensions(data or b"")
+    if not dims:
+        return None
+    with _NF_LOCK:
+        _NF_STATE["image"] = {"width": dims[0], "height": dims[1]}
+        if dims[0] <= BIG_IMAGE_WIDTH or _NF_STATE["image_warned"]:
+            return None
+        _NF_STATE["image_warned"] = True
+        if not quiet:
+            _NF_STATE["pending_warning"] = dims[0]
+        return dims[0]
+
+
+def _nf_take_warning() -> int | None:
+    """El aviso pendiente para la ventana de LinguaMiner, una sola vez."""
+    with _NF_LOCK:
+        w, _NF_STATE["pending_warning"] = _NF_STATE["pending_warning"], None
+        return w
+
+
+def _note_picture(note: dict) -> bytes:
+    """Los bytes de la imagen que trae una nota de asbplayer (base64)."""
+    import base64
+    item = note.get("picture")
+    if isinstance(item, list):
+        item = item[0] if item else None
+    if not isinstance(item, dict) or not item.get("data"):
+        return b""
+    try:
+        return base64.b64decode(item["data"])
+    except ValueError:
+        return b""
+
+
 _WORDS = re.compile(r"\w+")
 _SOURCE_RE = re.compile(
     r"^(?P<name>.*?)\s*\((?P<h>\d+)h(?P<m>\d+)m(?P<s>[\d.]+)s\)\s*$")
@@ -2213,6 +2277,7 @@ def _asb_capture(note: dict) -> dict:
     name, ts = _asb_source(ankiproxy.plain(f.get("Font")))
     audio = _asb_save_media(note.get("audio"), "mp3")
     image = _asb_save_media(note.get("picture"), "jpeg")
+    picture = _note_picture(note) if image else b""
     if _asb_find(name) is None and asbws.HUB.connected:
         try:
             _asb_open(name)              # el episodio entero, si asbplayer está conectado
@@ -2251,12 +2316,14 @@ def _asb_capture(note: dict) -> dict:
                 shutil.copyfile(config.MEDIA_DIR / image, thumb)
             except OSError:
                 pass
+        quiet = s["id"] in _ASB_QUIET
+        warn = _nf_image_seen(picture, quiet) if picture else None
         _ASB_N += 1
         lang = _asb_track_lang(name)
         _ASB_EVENTS.append({"n": _ASB_N, "session_id": s["id"], "segment_index": idx,
                             "title": s["title"],
                             "track_lang": lang if lang and lang != _lang() else "",
-                            "quiet": s["id"] in _ASB_QUIET})
+                            "quiet": quiet, "image_warning": warn})
         del _ASB_EVENTS[:-50]
     with _ASB_COND:
         _ASB_COND.notify_all()           # /api/asbplayer/capture espera esto
@@ -2442,7 +2509,8 @@ def asb_capture_line(req: AsbCaptureReq):
     got = json.loads(db.get_session(CON, sid)["transcript_json"])[ev["segment_index"]]
     return {"segment_index": ev["segment_index"],
             "audio_file": got.get("audio_file", ""),
-            "image_file": got.get("image_file", "")}
+            "image_file": got.get("image_file", ""),
+            "image_warning": ev.get("image_warning")}
 
 
 @app.get("/api/asbplayer/events")
@@ -2450,12 +2518,16 @@ def asb_events(after: int = -1):
     """Líneas capturadas con la tecla. after=-1: solo el contador actual (la
     interfaz empieza a escuchar desde ahí)."""
     n = _ASB_N
+    # una imagen grande que no pidió la capa (diálogo de asbplayer, Ctrl+Shift+Z):
+    # el aviso lo da la ventana de LinguaMiner, una vez
+    warn = _nf_take_warning()
     if after < 0:
-        return {"last": n, "events": [], "connected": asbws.HUB.connected}
+        return {"last": n, "events": [], "connected": asbws.HUB.connected,
+                "image_warning": warn}
     if after > n:                         # el servidor se reinició
         after = 0
     return {"last": n, "events": [e for e in list(_ASB_EVENTS) if e["n"] > after],
-            "connected": asbws.HUB.connected}
+            "connected": asbws.HUB.connected, "image_warning": warn}
 
 
 # ---------- vocabulario (Language Reactor) ----------

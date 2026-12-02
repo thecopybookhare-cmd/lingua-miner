@@ -157,6 +157,10 @@ async function nfCapture(i) {
     if (!r || r.error) { toast(errMsg(r, t("err.asb_offline")), "err"); return null; }
     const seg = SEGS[r.segment_index];
     if (seg) { seg.audio_file = r.audio_file; seg.image_file = r.image_file; }
+    // asbplayer grabó la ventana entera: la tarjeta irá a pocos fps. Después
+    // de los avisos de la tarjeta, que si no lo taparían enseguida.
+    if (r.image_warning)
+      setTimeout(() => toast(t("ts.big_image", r.image_warning), "err", null, 10000), 3000);
     return r;
   } catch (e) {
     return null;
