@@ -124,6 +124,55 @@ def test_japanese_word_field_wins_over_english_meaning():
     assert vocab.pick_fields(notes, "ja") == {"Kaishi": "Word"}
 
 
+def test_traditional_chinese_counts_as_chinese():
+    """La lista de wordfreq es de chino simplificado: un mazo de cantonés en
+    caracteres tradicionales (學校, no 学校) también tiene su campo."""
+    notes = [_note("Cantonés", [("Meaning", m), ("Word", w)]) for w, m in
+             [("學校", "school"), ("老師", "teacher"), ("電話", "telephone"),
+              ("時間", "time"), ("醫生", "doctor")]]
+    assert vocab.pick_fields(notes, "yue") == {"Cantonés": "Word"}
+
+
+def test_elided_words_count_as_french():
+    """wordfreq parte «l'eau» en l + eau (y deja «aujourd'hui» entera): una
+    entrada con elisión o guion vota por sus partes."""
+    notes = [_note("Basic", [("Front", f), ("Back", b)]) for f, b in
+             [("water", "l'eau"), ("it is", "c'est"), ("the man", "l'homme"),
+              ("perhaps", "peut-être"), ("today", "aujourd'hui")]]
+    assert vocab.pick_fields(notes, "fr") == {"Basic": "Back"}
+
+
+def test_a_gender_or_lesson_field_does_not_beat_the_word():
+    """«masculin» o «Leçon 3» son francés y salen en todas las notas, pero
+    repiten unos pocos valores: gana el campo con más entradas distintas."""
+    rows = [("Leçon 1", "masculin", "un chat", "cat"),
+            ("Leçon 1", "féminin", "une maison", "house"),
+            ("Leçon 2", "masculin", "un chien", "dog"),
+            ("Leçon 2", "féminin", "la porte", "door"),
+            ("Leçon 3", "masculin", "le pain", "bread"),
+            ("Leçon 3", "féminin", "la ville", "city")]
+    notes = [_note("Vocab", [("Lesson", le), ("Gender", g), ("Word", w), ("English", e)])
+             for le, g, w, e in rows]
+    assert vocab.pick_fields(notes, "fr") == {"Vocab": "Word"}
+
+
+def test_the_bare_word_beats_the_word_with_article():
+    """Como en un mazo real de 5.000: «but» no cuenta como francés (en inglés
+    es mucho más frecuente), pero «le but» pasaba gracias al «le», y el campo
+    con artículo le ganaba al de la palabra sola: se sembraban «le» y «la»."""
+    rows = [("camp", "le camp"), ("mission", "la mission"), ("soleil", "le soleil"),
+            ("arrière", "l'arrière"), ("but", "le but"), ("joli", "joli")]
+    notes = [_note("5000", [("Word with article", a), ("Word", w)]) for w, a in rows]
+    assert vocab.pick_fields(notes, "fr") == {"5000": "Word"}
+
+
+def test_clean_field_drops_stress_marks_but_keeps_accents():
+    """Los mazos de ruso marcan el acento (соба́ка, con U+0301) y los subtítulos
+    no. En NFC la é del francés es una sola letra y se queda."""
+    assert vocab.clean_field("соба́ка") == "собака"
+    assert vocab.clean_field("café") == "café"
+
+
 def _seed(con, notes, lang="fr"):
     from app import anki
     with patch.object(anki, "studied_notes", return_value=notes):
@@ -154,6 +203,16 @@ def test_the_longest_interval_wins_for_a_repeated_word(tmp_path):
     _seed(con, [_note("M", [("Word", "camp")], interval=3),
                 _note("M", [("Word", "le camp")], interval=40)])
     assert db.word_statuses(con, "fr")["camp"] == "known"
+
+
+def test_russian_deck_with_stress_marks_seeds_whole_words(tmp_path):
+    """Sin quitar el acento, «соба́ка» se partía en «соба» y «ка»."""
+    con = _con(tmp_path)
+    notes = [_note("RU", [("Word", w), ("Meaning", m)]) for w, m in
+             [("соба́ка", "dog"), ("го́род", "city"),
+              ("рабо́тать", "to work"), ("кни́га", "book")]]
+    _seed(con, notes, lang="ru")
+    assert set(db.word_statuses(con, "ru")) == {"собака", "город", "работать", "книга"}
 
 
 def test_nothing_studied_reads_zero(tmp_path):

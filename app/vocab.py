@@ -109,11 +109,16 @@ def _rank_list(code: str) -> dict[str, int]:
 
 
 def clean_field(value: str) -> str:
-    """El texto de un campo de Anki: sin HTML, sin [sound:…], sin entidades."""
+    """El texto de un campo de Anki: sin HTML, sin [sound:…], sin entidades y
+    sin las tildes con que los mazos de ruso marcan el acento (соба́ка), que
+    los subtítulos no llevan. Antes pasa a NFC: así la é del francés es una
+    sola letra y conserva la suya."""
     import html
     import re
+    import unicodedata
     text = re.sub(r"\[sound:[^\]]*\]", " ", value or "")
     text = html.unescape(re.sub(r"<[^>]+>", " ", text))
+    text = unicodedata.normalize("NFC", text).replace("́", "").replace("̀", "")
     return " ".join(text.split())
 
 
@@ -127,11 +132,22 @@ def _entry_words(text: str) -> list[str]:
     return words if 1 <= len(words) <= 3 else []
 
 
+def _key(word: str, code: str) -> str:
+    """Cómo se busca una palabra en la lista de wordfreq: en minúsculas, con
+    apóstrofo recto y, en chino, en simplificado. La lista es de chino
+    simplificado (學校 está como 学校), y el cantonés usa la misma."""
+    w = word.lower().replace("’", "'")
+    if code == "zh":
+        from wordfreq.chinese import simplify_chinese
+        w = simplify_chinese(w)
+    return w
+
+
 def _in_language(word: str, code: str) -> bool:
     """¿La palabra es del idioma? Tiene que estar en su lista y no ser mucho
     más frecuente en español o en inglés: «buenos» sale en textos franceses
     (rango 12.731), pero en español es la 301."""
-    w = word.lower().replace("’", "'")
+    w = _key(word, code)
     rank = _rank_list(code).get(w)
     if rank is None:
         return False
@@ -143,19 +159,33 @@ def _in_language(word: str, code: str) -> bool:
     return True
 
 
-def _entry_in_language(text: str, code: str) -> bool:
-    """Al menos la mitad de sus palabras son del idioma. Las letras sueltas no
-    votan: «(n.f) mother» no es francés por la «n» y la «f»."""
-    votes = [w for w in _entry_words(text) if not (len(w) == 1 and w.isascii())]
-    return bool(votes) and 2 * sum(_in_language(w, code) for w in votes) >= len(votes)
+def _voters(text: str, code: str) -> list[str]:
+    """Las palabras de una entrada que votan su idioma. wordfreq parte las
+    elisiones y los guiones (l'eau → l, eau; peut-être → peut, être) pero deja
+    enteras otras palabras (aujourd'hui), así que la que no está entera en la
+    lista vota por sus partes. Las letras sueltas no votan: «(n.f) mother» no
+    es francés por la «n» y la «f»."""
+    import re
+    out: list[str] = []
+    for w in _entry_words(text):
+        parts = [w] if _key(w, code) in _rank_list(code) else re.split(r"['’-]", w)
+        out += [p for p in parts if p and not (len(p) == 1 and p.isascii())]
+    return out
 
 
 def pick_fields(notes: list[dict], lang: str) -> dict[str, str]:
     """{tipo de nota: campo} con la palabra en el idioma que estudias.
 
-    Gana el campo con más entradas cortas en el idioma; en empate, el que va
-    antes. Un tipo de nota sin ningún campo que acierte en el 30 % de sus
-    notas no se lee (será de otro idioma)."""
+    Una entrada es del idioma si todas las palabras que votan lo son. Con la
+    mitad bastaba un artículo: «le but» pasaba por el «le» y el campo con
+    artículo le ganaba al de la palabra sola.
+
+    Un campo cuenta si sus entradas son del idioma en al menos el 30 % de las
+    notas de su tipo; si no cuenta ninguno, el tipo no se lee (será de otro
+    idioma). Entre los que cuentan gana el de más entradas distintas: un
+    campo de género («masculin», «féminin») o de lección acierta en todas las
+    notas, pero repite dos o tres valores. En empate, el de menos palabras por
+    entrada (la palabra sola antes que con artículo) y luego el que va antes."""
     from . import languages
     code = languages.PROFILES[lang]["wordfreq"]
     by_model: dict[str, list[dict]] = {}
@@ -164,17 +194,22 @@ def pick_fields(notes: list[dict], lang: str) -> dict[str, str]:
     out: dict[str, str] = {}
     for model, group in by_model.items():
         hits: dict[str, int] = {}
+        words: dict[str, int] = {}
+        seen: dict[str, set[str]] = {}
         order: dict[str, int] = {}
         for n in group:
             for name, (pos, value) in n["fields"].items():
                 order[name] = min(order.get(name, pos), pos)
-                if _entry_in_language(clean_field(value), code):
+                text = clean_field(value)
+                votes = _voters(text, code)
+                if votes and all(_in_language(w, code) for w in votes):
                     hits[name] = hits.get(name, 0) + 1
-        if not hits:
-            continue
-        best = max(hits, key=lambda f: (hits[f], -order[f]))
-        if hits[best] >= _MIN_SCORE * len(group):
-            out[model] = best
+                    words[name] = words.get(name, 0) + len(votes)
+                    seen.setdefault(name, set()).add(text.casefold())
+        valid = [f for f in hits if hits[f] >= _MIN_SCORE * len(group)]
+        if valid:
+            out[model] = max(valid, key=lambda f: (len(seen[f]), hits[f],
+                                                   -words[f], -order[f]))
     return out
 
 
