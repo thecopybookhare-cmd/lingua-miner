@@ -484,14 +484,21 @@
       <div id="set-keys"></div>
       <button id="set-keys-reset" class="small" data-i18n="set.keys_reset">Restaurar predeterminados</button>
     </section>
-    <section id="seed-section" hidden>
+    <section id="seed-section">
       <h3 data-i18n="set.sec_seed">Vocabulario que ya sabes</h3>
-      <p class="dim" data-i18n="set.seed_note">¿Ya estudias este idioma en Anki? Marca como conocidas las palabras de un mazo tuyo — no toca lo que ya hayas marcado.</p>
-      <div class="set-row">
-        <select id="seed-deck"></select>
-        <button id="seed-btn" class="small" data-i18n="set.seed_btn">Marcar como conocidas</button>
+      <div id="seed-anki" hidden>
+        <p class="dim" data-i18n="set.seed_note">¿Ya estudias este idioma en Anki? Elige un mazo tuyo: las tarjetas con intervalo de 21 días o más quedan como conocidas, y las demás que ya estudiaste, como aprendiendo. Las nuevas no cuentan, y no se toca lo que ya marcaste.</p>
+        <div class="set-row">
+          <select id="seed-deck"></select>
+          <button id="seed-btn" class="small" data-i18n="set.seed_btn">Importar del mazo</button>
+        </div>
+        <p class="dim" id="seed-status"></p>
       </div>
-      <p class="dim" id="seed-status"></p>
+      <p class="dim" data-i18n="set.level_note">¿Prefieres partir de la frecuencia? Marca como conocidas las palabras más frecuentes del idioma, hasta donde elijas.</p>
+      <div class="set-row">
+        <button id="set-level-btn" class="small" data-i18n="words.level_btn">Establecer nivel de vocabulario</button>
+      </div>
+      <p class="dim" id="set-level-status"></p>
       <p class="dim" data-i18n="set.seedfile_note">¿Vienes de Migaku, jpdb o LingQ? Sube su exportación de vocabulario y se marcan como conocidas. Vale txt, csv, tsv o json.</p>
       <div class="set-row">
         <label class="filebtn small"><span data-i18n="set.seedfile_btn">Importar lista de palabras</span>

@@ -205,3 +205,17 @@ def test_seed_job_reports_friendly_error_when_anki_drops(tmp_path):
     assert j["status"] == "error"
     assert "Anki dejó de responder" in j["message"]
     assert "HTTPConnectionPool" not in j["message"]
+
+
+def test_settings_level_and_seed_layout():
+    """El nivel por frecuencia y la lista de palabras no necesitan Anki: la
+    sección se ve siempre, y solo la parte del mazo depende de que haya mazos."""
+    import re
+    from pathlib import Path
+    html = (Path(__file__).resolve().parent.parent / "static" / "index.html").read_text(
+        encoding="utf-8")
+    sec = re.search(r'<section id="seed-section"([^>]*)>(.*?)</section>', html, re.S)
+    assert sec and "hidden" not in sec.group(1)
+    body = sec.group(2)
+    assert re.search(r'id="seed-anki"[^>]*\bhidden\b', body)
+    assert 'id="set-level-btn"' in body and 'id="set-level-status"' in body
