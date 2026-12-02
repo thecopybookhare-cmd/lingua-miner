@@ -243,3 +243,15 @@ def test_notes_of_other_types_keep_their_deck(tmp_path, monkeypatch):
     _post(c, _note({"Front": "Kunst", "Back": "Das ist Kunst."}, model="Basic"))
     assert _sent_note(sent)["deckName"] == "Netflix"
     assert "createDeck" not in calls
+
+
+def test_a_note_for_the_other_name_gets_the_note_type_anki_has(tmp_path, monkeypatch):
+    # el archivo de ajustes hecho con Anki cerrado dice «LinguaMiner», y una
+    # instalación de antes del cambio de nombre solo tiene «CatalaMiner»: la
+    # nota va al que existe, o Anki la rechaza («model was not found»)
+    c, sent = _client(tmp_path, monkeypatch)
+    monkeypatch.setattr(anki, "model_in_use", lambda: config.NOTE_TYPE_LEGACY)
+    monkeypatch.setattr(anki, "invoke", lambda action, **kw: ["LinguaMiner::Deutsch"])
+    _post(c, _note({"Paraula": "Kunst", "Frase": "Das ist Kunst."}))      # modelName LinguaMiner
+    assert _sent_note(sent)["modelName"] == config.NOTE_TYPE_LEGACY
+    assert _sent_note(sent)["fields"]["ParaulaES"] == "die Kunst — el arte", "y se completa igual"

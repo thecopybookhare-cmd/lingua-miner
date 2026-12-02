@@ -1980,6 +1980,12 @@ def _ankiconnect(payload) -> dict:
         # asbplayer aunque nunca hayas mandado una tarjeta desde la app
         _guarded(anki.ensure_note_type, _settings()["card_layout"])
     card = None
+    if (action in ("addNote", "guiAddCards") and isinstance(note, dict)
+            and note.get("modelName") in (config.NOTE_TYPE, config.NOTE_TYPE_LEGACY)):
+        # al tipo de nota que tiene este Anki: el archivo de ajustes hecho con
+        # Anki cerrado dice «LinguaMiner», y una instalación de antes del
+        # cambio de nombre solo tiene «CatalaMiner» (Anki rechazaría la nota)
+        note["modelName"] = _guarded(anki.model_in_use, default=note["modelName"])
     if action in ("addNote", "guiAddCards") and isinstance(note, dict):
         card = _enrich_note(note)
         if card is not None:
