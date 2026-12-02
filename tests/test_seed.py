@@ -181,14 +181,31 @@ def _seed(con, notes, lang="fr"):
 
 def test_seed_marks_known_and_learning_by_interval(tmp_path):
     con = _con(tmp_path)
-    db.set_word_status(con, "mère", "learning", "fr")      # lo puso el usuario
     notes = [_note("FR1Kv1", [("Index", "1"), ("Target", "mère")], interval=30),
              _note("FR1Kv1", [("Index", "2"), ("Target", "père")], interval=3)]
     r = _seed(con, notes)
-    assert r == {"known": 0, "learning": 1, "skipped": 1, "read": 2, "fields": ["Target"]}
+    assert r == {"known": 1, "learning": 1, "skipped": 0, "read": 2, "fields": ["Target"]}
     st = db.word_statuses(con, "fr")
-    assert st["mère"] == "learning"          # NO se pisa lo ya marcado
+    assert st["mère"] == "known"             # 30 días
     assert st["père"] == "learning"          # 3 días: aún no es conocida
+
+
+def test_reimporting_only_promotes_learning_to_known(tmp_path):
+    """Se eligió (3-dic) que volver a importar suba a conocida la palabra en
+    aprendiendo cuya tarjeta ya maduró. Lo demás que ya tiene estado no se
+    toca: una conocida no baja, y lo ignorado o seguido se queda como está."""
+    con = _con(tmp_path)
+    for lemma, status in [("mère", "learning"), ("père", "learning"), ("faire", "known"),
+                          ("avoir", "ignored"), ("être", "tracking")]:
+        db.set_word_status(con, lemma, status, "fr")
+    notes = [_note("FR1Kv1", [("Index", str(i)), ("Target", w)], interval=iv)
+             for i, (w, iv) in enumerate([("mère", 30), ("père", 3), ("faire", 3),
+                                          ("avoir", 40), ("être", 40)])]
+    r = _seed(con, notes)
+    assert (r["known"], r["learning"], r["skipped"]) == (1, 0, 4)
+    assert db.word_statuses(con, "fr") == {"mère": "known", "père": "learning",
+                                           "faire": "known", "avoir": "ignored",
+                                           "être": "tracking"}
 
 
 def test_two_word_entries_count_each_word(tmp_path):

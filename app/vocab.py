@@ -248,14 +248,19 @@ def deck_statuses(notes: list[dict], lang: str) -> tuple[dict[str, str], list[st
 def seed_from_anki(con, deck: str, lang: str = "ca") -> dict:
     """Siembra el vocabulario con lo que ya estudiaste en un mazo de Anki.
 
-    Nunca pisa un estado existente: lo que marcaste a mano manda."""
+    Lo que ya tiene estado no se toca, con una excepción que pidió el usuario
+    (3-dic): al volver a importar, la palabra en aprendiendo cuya tarjeta ya
+    maduró pasa a conocida. Si no, las de un mazo que estás estudiando se
+    quedarían en aprendiendo para siempre. Una conocida nunca baja, y lo
+    ignorado o seguido no se mira."""
     from . import anki, db
     notes = anki.studied_notes(deck)
     statuses, fields = deck_statuses(notes, lang)
     current = db.word_statuses(con, lang)
     counts = {"known": 0, "learning": 0, "skipped": 0}
     for lemma, status in statuses.items():
-        if lemma in current:
+        now = current.get(lemma)
+        if now is not None and not (now == "learning" and status == "known"):
             counts["skipped"] += 1
             continue
         db.set_word_status(con, lemma, status, lang)

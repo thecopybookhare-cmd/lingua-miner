@@ -242,16 +242,25 @@ skips the gaps between lines while you watch.
 ## 9. Bringing in words you already know
 
 If you already study this language in Anki, don't start from zero. Go to ⚙️ →
-*Vocabulary you already know*, pick one of your decks, and the app marks those
-words as known.
+*Vocabulary you already know* and pick one of your decks. Only the cards you've
+studied count: with an interval of 21 days or more the word becomes known, with
+less it becomes learning. New cards are left out.
 
-It reads the first field of each note, strips the HTML and audio tags, and
-skips anything that looks like a sentence rather than a word. **It never
-overwrites a status you set yourself** — it only fills in blanks.
+You don't have to say which field holds the word. For each note type the app
+picks the field whose entries are words in the language you study, so a deck
+that starts with a card number, or whose front is the translation, works too.
+When it's done it tells you which field it read.
 
-After that, word states also keep syncing from your Anki review intervals, so a
-word you've matured stops being highlighted in the video without you doing
-anything.
+It doesn't touch words that already have a status, with one exception: if you
+import the deck again later, words you were learning whose cards have matured
+become known. Words you mine in the app keep syncing from your Anki reviews on
+their own, but words from an imported deck only update when you import it
+again.
+
+Rather start from frequency? The same section has **Set vocabulary level**: it
+marks the most frequent words of the language as known, up to where you choose
+(the player's *Words* tab has it too). Coming from Migaku, jpdb or LingQ?
+**Import a word list** takes their vocabulary export.
 
 ## 10. Settings worth knowing
 
