@@ -21,43 +21,61 @@ voice and the scene.
 
 ## Setup (once)
 
+**🍿 Netflix** in LinguaMiner's library opens a guide with these steps. Each
+one ticks itself off once LinguaMiner sees it done.
+
 1. **Chrome** (or another Chromium browser). In Firefox, asbplayer can't
    record audio from DRM video.
 2. Install [asbplayer](https://chromewebstore.google.com/detail/asbplayer-language-learni/hkledmpjpaehamkiehglnbelcpdflcab)
-   (v1.23 or later).
-3. In LinguaMiner, open ⚙️ *Settings → Netflix and other sites*. It shows two
-   addresses and the note type to use.
-4. In asbplayer's settings:
-   - **Misc → Enable WebSocket client**: on. **WebSocket Server URL**:
-     `ws://127.0.0.1:8977/ws`. LinguaMiner's settings then say *● asbplayer
-     connected*.
-   - **Anki → AnkiConnect URL**: `http://127.0.0.1:8977/ankiconnect`.
-   - **Anki → Note type**: the one LinguaMiner shows, usually `LinguaMiner`.
-     If you installed before the rename it's `CatalaMiner`, with the same
-     fields.
-   - **Anki → Card fields**:
-
-     | asbplayer | LinguaMiner note field |
-     |---|---|
-     | Sentence | `Frase` |
-     | Word | `Paraula` |
-     | Definition | `Definicio` |
-     | Audio | `Audio` |
-     | Image | `Imatge` |
-     | Source | `Font` |
-
-   - **Auto-load detected subtitles**: on. asbplayer then picks the subtitle
-     track for each episode by itself.
-   - **Display subtitles**: off. LinguaMiner shows the line; asbplayer's
-     would appear twice.
-   - The **image format**: animated **WebP**. The card's image then moves,
-     like the GIFs LinguaMiner makes from your own videos.
-5. Load **LinguaMiner for Netflix**:
+   (v1.23 or later; Chrome keeps it up to date).
+3. **Set up asbplayer in one step.** In the guide (or ⚙️ *Settings → Netflix
+   and other sites*), click **LinguaMiner settings for asbplayer**. In
+   asbplayer, open **Settings → Misc → Import Settings** and pick the file
+   (`linguaminer-asbplayer.json`). asbplayer only changes the settings in
+   the file and keeps everything else. LinguaMiner's settings then say
+   *● asbplayer connected*.
+4. Load **LinguaMiner for Netflix**:
    1. Open `chrome://extensions` and turn on **Developer mode** (top right).
    2. Click **Load unpacked** and pick the `extension` folder inside your
-      LinguaMiner folder.
-6. In LinguaMiner, the study language must be the show's language. If the
+      LinguaMiner folder. The guide's **Open the folder** button shows it.
+5. In LinguaMiner, the study language must be the show's language. If the
    subtitles are in another one, LinguaMiner warns you.
+
+### What the settings file sets (or set it by hand)
+
+The guide shows the same values, with copy buttons, under *Set it up by
+hand*.
+
+- **Misc → Enable WebSocket client**: on. **WebSocket Server URL**:
+  `ws://127.0.0.1:8977/ws`.
+- **Anki → Anki Connect URL**: `http://127.0.0.1:8977/ankiconnect`.
+- **Anki → Note Type**: the one LinguaMiner shows, usually `LinguaMiner`.
+  If you installed before the rename it's `CatalaMiner`, with the same
+  fields.
+- **Anki → fields**:
+
+  | asbplayer | LinguaMiner note field |
+  |---|---|
+  | Sentence Field | `Frase` |
+  | Word Field | `Paraula` |
+  | Definition Field | `Definicio` |
+  | Audio Field | `Audio` |
+  | Image Field | `Imatge` |
+  | Source Field | `Font` |
+
+- **Streaming Video → Auto-load detected subtitles**: on. asbplayer then
+  picks the subtitle track for each episode by itself.
+- **Streaming Video → Display subtitles**: off. LinguaMiner shows the line;
+  asbplayer's would appear twice.
+- **Streaming Video → Capture format**: Animated WebP, **Animated image
+  FPS**: 25. The card's image moves, like the GIFs LinguaMiner makes from
+  your own videos.
+- **Mining → Image capture → Max capture width**: 420 (height: 0, no
+  limit). Without it asbplayer records the whole window (3420×2148 on a
+  retina Mac), and compressing each frame takes it about half a second: the
+  image comes out at ~2 fps whatever the fps setting, and weighs 0.6–1.5 MB.
+  At 420 px a 3-second line at 25 fps weighs about 450 KB. If an image
+  arrives wider than 800 px, LinguaMiner says so.
 
 Keep LinguaMiner open while you watch. You can minimise it, but closing it
 turns the subtitles off. Anki can stay closed: cards wait in the queue, with
@@ -67,11 +85,19 @@ their audio and image.
 
 Open an episode on netflix.com with subtitles in the language you study. If
 asbplayer doesn't pick the track by itself, choose it once with its track
-picker (`Ctrl+Shift+F`). The LinguaMiner line then shows over the video.
-Netflix's own subtitles hide while it's there.
+picker: **⌃ Control+Shift+F** on a Mac (Control, not ⌘), **Ctrl+Shift+F**
+elsewhere. The LinguaMiner line then shows over the video. Netflix's own
+subtitles hide while it's there.
 
 - **Hover a word** to see its meaning. The video pauses and resumes when you
-  move away, as in LinguaMiner.
+  move away, as in LinguaMiner. The line stays on screen while the popup is
+  open, even if you reached the word at the very end of the line.
+- **Move the mouse to the top** of the video to see how much of the episode
+  you understand: the bar shows the words you know (green), are learning
+  (yellow) and new ones (red), the % known and whether the episode is at
+  your level (90 % or more: comfortable · 75–89 %: at your level · 60–74 %:
+  challenging · under 60 %: hard). Only the words you marked or mined count
+  as known, so you understand more than it says.
 - **Click a word** to pin the popup, then use ➕ (straight to Anki) or ✏️
   (open the editor first).
 - The editor opens once asbplayer has recorded the line, a few seconds
@@ -119,7 +145,8 @@ icon. Typing in Netflix's search box works as usual.
 - **Netflix changes its page from time to time.** asbplayer usually needs an
   update; check its releases if the subtitles stop showing up. When
   LinguaMiner updates, reload the extension in `chrome://extensions` (the
-  circular arrow on its card).
+  circular arrow on its card). If the extension is older than the app needs,
+  a note over Netflix says so.
 - **Only this computer can use any of this.** Other devices in share mode
   can't, and neither can web pages. Only browser extensions, asbplayer's own
   site and localhost get through.
@@ -128,8 +155,9 @@ icon. Typing in Netflix's search box works as usual.
 
 ## Without the extension
 
-LinguaMiner also works with asbplayer alone. **🍿 Netflix** in the library
-opens the episode's subtitles as a session you can read and mine. Clicking a
+LinguaMiner also works with asbplayer alone. In the **🍿 Netflix** guide,
+*Without the extension: open asbplayer's episode here* opens the episode's
+subtitles as a session you can read and mine. Clicking a
 line's time moves Netflix there. **`Ctrl+Shift+Z`** in Netflix captures the
 line that's playing, and LinguaMiner jumps to it so you can pick the word.
 Nothing follows the video, though, which is why the extension exists.
