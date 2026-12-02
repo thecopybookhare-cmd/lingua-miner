@@ -9,8 +9,8 @@ Uso: python scripts/netflix_harness/serve.py --videos DIR [--port 8990]
 Ver scripts/netflix_harness/README.md.
 """
 import argparse
-import io
 import http.server
+import io
 import json
 import re
 from pathlib import Path
