@@ -248,6 +248,39 @@ def deck_words(deck: str, max_notes: int = 5000) -> list[str]:
     return words
 
 
+def studied_notes(deck: str, max_cards: int = 50_000) -> list[dict]:
+    """Notas de un mazo con alguna tarjeta ya estudiada, para sembrar el
+    vocabulario que YA sabes.
+
+    Las tarjetas nuevas no cuentan: un mazo de 5.000 palabras recién bajado
+    no dice nada de tu nivel. Antes se leían todas las notas (y solo su primer
+    campo, que en Refold FR1K es el número de la tarjeta).
+
+    Devuelve [{"model", "fields": {nombre: (orden, valor)}, "interval"}], con
+    el intervalo mayor de las tarjetas de la nota en días. En aprendizaje
+    Anki lo guarda en segundos y negativo: cuenta como 0.
+    """
+    cids = invoke("findCards", query=f'"deck:{deck}" -is:new') or []
+    ivl: dict[int, int] = {}
+    for i in range(0, min(len(cids), max_cards), 500):     # por lotes
+        for c in invoke("cardsInfo", cards=cids[i:i + 500]) or []:
+            nid = c.get("note")
+            if nid is not None:
+                ivl[nid] = max(ivl.get(nid, 0), max(0, int(c.get("interval") or 0)))
+    nids = list(ivl)
+    out: list[dict] = []
+    for i in range(0, len(nids), 200):
+        for n in invoke("notesInfo", notes=nids[i:i + 200]) or []:
+            fields = n.get("fields") or {}
+            out.append({
+                "model": n.get("modelName") or "",
+                "fields": {k: (int(f.get("order", 0)), f.get("value") or "")
+                           for k, f in fields.items()},
+                "interval": ivl.get(n.get("noteId"), 0),
+            })
+    return out
+
+
 def find_cards(query: str) -> list[int]:
     return invoke("findCards", query=query) or []
 
