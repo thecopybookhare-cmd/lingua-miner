@@ -247,10 +247,12 @@ function nfBarHover(on) {
 
 // El puntero sobre la capa (una zona de la app) no lo ve content.js. Pasa al
 // bajar la barra: su zona cruza un instante bajo el puntero quieto y la capa
-// se queda con él; el siguiente movimiento solo llega aquí. Así que aquí
-// también se decide: arriba, o sobre la barra, se ve; fuera, se esconde.
+// se queda con él; el siguiente movimiento solo llega aquí. Aquí la barra
+// solo se mantiene (sobre ella, o aún arriba) o se esconde: bajarla es cosa de
+// content.js, con el puntero sobre Netflix. Si no, bajaba también al pasar
+// por arriba de la lista (G), del editor o de la ayuda, y les quitaba clics.
 function nfBarFollow(x, y) {
-  const want = y < NFB_BAND || nfBarInside(x, y);
+  const want = nfBarInside(x, y) || (NFB_WANT && y < NFB_BAND);
   if (want !== NFB_WANT) nfBarHover(want);
 }
 

@@ -1050,7 +1050,8 @@ html.embed.nf-rec body { opacity: 0 !important; }
 #nf-bar { display: none; }
 body.embed #nf-bar {
   display: flex; align-items: center; gap: 12px;
-  position: fixed; top: 56px; left: 50%; z-index: 65;
+  position: fixed; top: 56px; left: 50%;
+  z-index: 25;             /* bajo la lista (30), el editor (40), el popup y la ayuda */
   width: max-content; max-width: min(560px, calc(100vw - 32px));
   transform: translate(-50%, calc(-100% - 72px));
   transition: transform .25s ease;
@@ -1068,9 +1069,12 @@ body.embed #nf-bar[hidden] { display: none; }
 #nf-bar .nfb-l { background: var(--amber); }
 #nf-bar .nfb-n { background: var(--red); }
 #nf-bar-text { white-space: nowrap; }
+/* el aviso es zona de la app: ancho, tapaba arriba al centro la barra de
+   asbplayer, justo mientras se esperan sus subtítulos. Así hace varias líneas */
 #embed-note {
   position: fixed; top: 16px; left: 16px; z-index: 70;
+  max-width: min(420px, calc(100vw - 32px)); line-height: 1.4;
   background: var(--panel2); border: 1px solid var(--line); color: var(--fg);
   font-family: var(--display); font-weight: 600; font-size: 13px;
-  padding: 8px 14px; border-radius: 999px; box-shadow: 0 10px 34px #00000080;
+  padding: 8px 14px; border-radius: 14px; box-shadow: 0 10px 34px #00000080;
 }
