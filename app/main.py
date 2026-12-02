@@ -3,8 +3,11 @@ import json
 import logging
 import re
 import shutil
+import subprocess
+import sys
 import tempfile
 import threading
+import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -149,6 +152,8 @@ _ADMIN_POSTS = {
     "/ankiconnect",
     # crear sesiones y mover el Netflix del anfitrión
     "/api/asbplayer/open", "/api/asbplayer/seek", "/api/asbplayer/capture",
+    # abre una ventana del Finder / Explorador en el anfitrión
+    "/api/netflix/reveal-extension",
 }
 
 
@@ -1960,6 +1965,9 @@ def _ankiconnect(payload) -> dict:
     action = payload["action"]
     params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
     note = params.get("note")
+    if isinstance(note, dict) and note.get("modelName") in (config.NOTE_TYPE,
+                                                             config.NOTE_TYPE_LEGACY):
+        _NF_STATE["note_seen"] = time.time()   # la guía: asbplayer ya llega aquí
     if action == "addNote" and _asb_is_capture(note):
         # Ctrl+Shift+Z en Netflix: la línea va a LinguaMiner, no a Anki (ni
         # hace falta que Anki esté abierto); la palabra se elige allí
@@ -2427,19 +2435,64 @@ def asb_settings_file(request: Request):
         "Content-Disposition": "attachment; filename=linguaminer-asbplayer.json"})
 
 
-@app.get("/api/asbplayer/status")
-def asb_status():
-    if not asbws.HUB.connected:
-        return {"connected": False, "media": []}
+def _asb_bound_media() -> list[dict]:
+    """Los vídeos que asbplayer tiene abiertos, con los subtítulos cargados."""
     try:
         res = asbws.HUB.call("get-bound-media", timeout=3) or {}
     except asbws.AsbError:
         res = {}
-    media = [{"id": m.get("id"), "title": m.get("title") or "",
-              "active": bool(m.get("active")),
-              "subtitles": [t.get("fileName") or "" for t in m.get("loadedSubtitles") or []]}
-             for m in res.get("media") or []]
-    return {"connected": True, "media": media}
+    return [{"id": m.get("id"), "title": m.get("title") or "",
+             "active": bool(m.get("active")),
+             "subtitles": [t.get("fileName") or "" for t in m.get("loadedSubtitles") or []]}
+            for m in res.get("media") or []]
+
+
+@app.get("/api/asbplayer/status")
+def asb_status():
+    if not asbws.HUB.connected:
+        return {"connected": False, "media": []}
+    return {"connected": True, "media": _asb_bound_media()}
+
+
+@app.get("/api/netflix/guide")
+def netflix_guide(request: Request):
+    """Lo que la guía de Netflix (🍿) marca sola, paso a paso, mientras está
+    abierta. «Desde que se abrió la app»: el estado vive en memoria."""
+    asb = asbws.HUB.connected
+    port = request.url.port or 8977
+    code = _lang()
+    with _NF_LOCK:
+        image = dict(_NF_STATE["image"]) if _NF_STATE["image"] else None
+        ext, notes = _NF_STATE["ext_seen"] > 0, _NF_STATE["note_seen"] > 0
+    return {
+        "asb": asb,
+        "subs": asb and any(m["subtitles"] for m in _asb_bound_media()),
+        "ext": ext,
+        "notes": notes,
+        "image": image,
+        "big_image": bool(image and image["width"] > BIG_IMAGE_WIDTH),
+        "language": {"code": code,
+                     "name": languages.PROFILES.get(code, {}).get("name", code)},
+        "ws_url": f"ws://127.0.0.1:{port}/ws",
+        "anki_url": f"http://127.0.0.1:{port}/ankiconnect",
+        "note_type": _asb_note_type(),
+    }
+
+
+@app.post("/api/netflix/reveal-extension")
+def netflix_reveal_extension():
+    """Abre en el Finder / Explorador la carpeta de la extensión, para
+    cargarla en chrome://extensions → «Cargar descomprimida». Solo desde el
+    equipo (_ADMIN_POSTS), y nunca una ruta que mande el cliente."""
+    folder = config.EXTENSION_DIR
+    if not folder.is_dir():
+        return _err("err.no_extension", "no encuentro la carpeta de la extensión", 404)
+    cmd = {"darwin": "open", "win32": "explorer"}.get(sys.platform, "xdg-open")
+    try:
+        subprocess.Popen([cmd, str(folder)])
+    except OSError as e:
+        return _err("err.no_extension", f"no pude abrir la carpeta: {e}", 500)
+    return {"ok": True, "path": str(folder)}
 
 
 class AsbOpenReq(BaseModel):
@@ -2453,7 +2506,10 @@ def asb_open(req: AsbOpenReq):
     if not asbws.HUB.connected:
         return _err("err.asb_offline", "asbplayer no está conectado", 409)
     try:
-        return {"session_id": _asb_open(req.name, req.site, req.title)}
+        sid = _asb_open(req.name, req.site, req.title)
+        if req.site == "netflix":
+            _NF_STATE["ext_seen"] = time.time()    # la guía: la extensión funciona
+        return {"session_id": sid}
     except asbws.AsbError as e:
         if str(e) in ("no-media", "no-subtitles"):
             return _err("err.asb_no_media", "asbplayer no tiene un vídeo con subtítulos", 404)
