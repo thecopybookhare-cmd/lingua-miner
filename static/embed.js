@@ -132,10 +132,10 @@ let EMBED_PX = -1, EMBED_PY = -1;      // último sitio del puntero dentro de la
 let EMBED_EP = "", EMBED_TITLE = "", EMBED_RETRY = null;
 let EMBED_OLD = null, EMBED_OLD_UNTIL = 0;   // sesión del episodio anterior
 
-function embedNote(key) {
+function embedNote(key, ...args) {
   const el = document.getElementById("embed-note");
   if (!el) return;
-  el.textContent = key ? t(key) : "";
+  el.textContent = key ? t(key, ...args) : "";
   el.hidden = !key;
 }
 
@@ -186,13 +186,13 @@ async function embedOpen() {
   }
   if (!r || r.error) {
     const offline = !r || r.error_key === "err.asb_offline";
-    embedNote(offline ? "embed.asb_offline" : "embed.waiting_subs");
+    embedNote(offline ? "embed.asb_offline" : "embed.waiting_subs", ASB_PICK);
     again(offline ? 3000 : 2000);
     return;
   }
   // episodio nuevo: asbplayer tarda un momento en cargar su pista
   if (r.session_id === EMBED_OLD && Date.now() < EMBED_OLD_UNTIL) {
-    embedNote("embed.waiting_subs");
+    embedNote("embed.waiting_subs", ASB_PICK);
     again(2000);
     return;
   }

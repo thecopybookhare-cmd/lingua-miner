@@ -650,6 +650,29 @@ button.small { font-size: 12px; padding: 6px 10px; }
 #share-note { margin-top: 8px; }
 .asb-guide { color: var(--vio); }
 #asb-ws-state.on { color: var(--green, #4caf7d); }
+.asb-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+/* 🍿 la guía de Netflix: pasos que se marcan solos */
+.nfg-steps { list-style: none; margin: 12px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.nfg-step { display: grid; grid-template-columns: 26px 1fr; gap: 4px 10px; align-items: start;
+  padding: 10px 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); }
+.nfg-mark { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 13px; font-weight: 700; border: 2px solid var(--line); color: var(--dim, #8a8fa3); }
+.nfg-step.done .nfg-mark { background: var(--green); border-color: var(--green); color: #10131c; }
+.nfg-step.warn .nfg-mark { background: var(--amber); border-color: var(--amber); color: #10131c; }
+.nfg-step h4 { margin: 1px 0 2px; font-size: 14px; }
+.nfg-step p { margin: 2px 0; font-size: 13.5px; line-height: 1.45; }
+.nfg-body { min-width: 0; }
+.nfg-btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 2px; }
+.nfg-btns a { color: var(--vio); font-size: 13px; align-self: center; }
+.nfg-warn { color: var(--amber); }
+.nfg-manual { margin-top: 6px; font-size: 13px; }
+.nfg-manual summary { cursor: pointer; color: var(--vio); }
+.nfg-kv { display: grid; grid-template-columns: max-content 1fr auto; gap: 4px 10px; align-items: center; margin: 6px 0; }
+.nfg-kv code { word-break: break-all; }
+.nfg-manual ul { margin: 6px 0; padding-left: 18px; }
+.nfg-foot { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 12px; font-size: 13px; }
+.nfg-foot a { color: var(--vio); }
 /* Netflix (asbplayer): subtítulos, una línea por párrafo, con su hora */
 .rd-ts { font-size: 12px; padding: 1px 7px; margin-right: 8px; vertical-align: 2px;
   color: var(--dim); background: transparent; border: 1px solid var(--line);

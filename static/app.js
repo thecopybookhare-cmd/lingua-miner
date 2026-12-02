@@ -1515,6 +1515,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     closePopup(); $("card-panel").hidden = true;
     $("stats-view").hidden = true; $("settings-view").hidden = true; $("help-view").hidden = true; $("conj-view").hidden = true;
+    if (!$("nf-guide-view").hidden) closeNfGuide();
     if ($("video-col").classList.contains("fake-fs")) { $("video-col").classList.remove("fake-fs"); $("fs-btn").classList.remove("alt"); }
     return;
   }
@@ -2507,7 +2508,89 @@ async function openNetflix(name = null) {
   if (!r || r.error) { toast(errMsg(r, t("err.asb_offline")), "err"); return; }
   openSession(r.session_id);
 }
-$("nf-btn").onclick = () => openNetflix();
+// ---------- 🍿 la guía de Netflix ----------
+// Para que alguien que no es Tomás llegue solo a su primera tarjeta: los pasos
+// se marcan solos con lo que ve el servidor (/api/netflix/guide).
+// El selector de pistas de asbplayer es MacCtrl+Shift+F: en Mac, Control, no Cmd.
+const ASB_PICK = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "")
+  ? "⌃ Control+Shift+F" : "Ctrl+Shift+F";
+let NFG_TIMER = null;
+
+function downloadAsbSettings() {
+  const a = document.createElement("a");
+  a.href = "/api/asbplayer/settings-file";
+  a.download = "linguaminer-asbplayer.json";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+function copyText(text) {
+  navigator.clipboard?.writeText(text).then(() => toast(t("ts.copied"), "ok")).catch(() => {});
+}
+
+// La estructura está en index.html (data-i18n); cada 2 s solo cambian las
+// marcas y los datos, así no se cierra «Configurarlo a mano» mientras lees.
+function renderNfGuide(st) {
+  const mark = (li, state) => {           // "done" ✓ · "warn" ! · "" pendiente · null sin marca
+    li.classList.toggle("done", state === "done");
+    li.classList.toggle("warn", state === "warn");
+    li.querySelector(".nfg-mark").textContent =
+      state === "done" ? "✓" : state === "warn" ? "!" : state === null ? "·" : "";
+  };
+  mark($("nfg-st-asb"), st.asb ? "done" : "");
+  mark($("nfg-st-settings"), st.big_image ? "warn" : st.asb && st.notes ? "done" : "");
+  mark($("nfg-st-ext"), st.ext ? "done" : "");
+  mark($("nfg-st-lang"), null);
+  mark($("nfg-st-subs"), st.subs ? "done" : "");
+  mark($("nfg-st-mine"), null);
+  $("nfg-big").hidden = !st.big_image;
+  if (st.big_image) $("nfg-big").textContent = t("nfg.big_image", st.image.width);
+  $("nfg-ws").textContent = st.ws_url;
+  $("nfg-anki").textContent = st.anki_url;
+  $("nfg-model").textContent = st.note_type;
+  $("nfg-lang").textContent = t("nfg.s4", st.language.name);
+  $("nfg-subs").textContent = t("nfg.s5", ASB_PICK);
+  const lines = t("nfg.manual_list").split("\n");
+  if ($("nfg-manual-list").dataset.lang !== UILANG) {
+    $("nfg-manual-list").innerHTML = lines.map((l) => `<li>${esc(l)}</li>`).join("");
+    $("nfg-manual-list").dataset.lang = UILANG;
+  }
+}
+
+$("nfg-settings").onclick = downloadAsbSettings;
+$("nfg-copy-ext").onclick = () => copyText("chrome://extensions");
+$("nfg-ws-copy").onclick = () => copyText($("nfg-ws").textContent);
+$("nfg-anki-copy").onclick = () => copyText($("nfg-anki").textContent);
+$("nfg-model-copy").onclick = () => copyText($("nfg-model").textContent);
+$("nfg-reveal").onclick = async () => {
+  const r = await api("/api/netflix/reveal-extension", { method: "POST" }).catch(() => null);
+  if (!r || r.error) toast(errMsg(r, t("err.no_extension")), "err");
+};
+
+async function refreshNfGuide() {
+  if ($("nf-guide-view").hidden) { closeNfGuide(); return; }
+  const st = await api("/api/netflix/guide").catch(() => null);
+  if (st && !st.error) renderNfGuide(st);
+}
+
+function openNfGuide() {
+  $("nf-guide-view").hidden = false;
+  refreshNfGuide();
+  clearInterval(NFG_TIMER);
+  NFG_TIMER = setInterval(refreshNfGuide, 2000);
+}
+
+function closeNfGuide() {
+  $("nf-guide-view").hidden = true;
+  clearInterval(NFG_TIMER);
+  NFG_TIMER = null;
+}
+
+$("nf-btn").onclick = () => openNfGuide();
+$("nf-guide-close").onclick = closeNfGuide;
+$("nf-guide-view").onclick = (e) => { if (e.target === $("nf-guide-view")) closeNfGuide(); };
+$("nfg-two-windows").onclick = () => { closeNfGuide(); openNetflix(); };
+$("asb-open-guide").onclick = () => { $("settings-view").hidden = true; openNfGuide(); };
+$("asb-settings-file").onclick = downloadAsbSettings;
 $("reader-nf").onclick = () => {
   const mp = SESSION?.media_path || "";
   openNetflix(mp.includes(":") ? mp.slice(mp.indexOf(":") + 1) : null);
@@ -2544,8 +2627,12 @@ async function pollNetflix() {
   if (!r) return;
   if (r.connected !== NF_CONNECTED) nfState(!!r.connected);
   // una imagen enorme de asbplayer (diálogo, Ctrl+Shift+Z): la tarjeta irá a
-  // pocos fps. El servidor la da una vez por ejecución.
-  if (r.image_warning) toast(t("ts.big_image", r.image_warning), "err", null, 10000);
+  // pocos fps. El servidor la da una vez por ejecución. Después del aviso de
+  // la línea capturada («elige la palabra»), que si no lo taparía enseguida.
+  if (r.image_warning) {
+    const w = r.image_warning;
+    setTimeout(() => toast(t("ts.big_image", w), "err", null, 10000), 3000);
+  }
   const first = NF_AFTER < 0;
   NF_AFTER = r.last;
   // las líneas que graba el overlay sobre Netflix no hacen saltar esta ventana
