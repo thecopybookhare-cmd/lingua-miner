@@ -1885,6 +1885,9 @@ def _enrich_note(note: dict) -> dict | None:
     f = note.get("fields")
     if not isinstance(f, dict):
         return None
+    # al mazo del idioma que estudias, como las tarjetas que hace LinguaMiner:
+    # el de los ajustes de asbplayer es uno solo para todos los idiomas
+    note["deckName"] = _deck_for(_lang())
     plain, esc = ankiproxy.plain, ankiproxy.esc
 
     def empty(k):
@@ -1973,6 +1976,9 @@ def _ankiconnect(payload) -> dict:
         card = _enrich_note(note)
         if card is not None:
             _nf_image_seen(_note_picture(note), quiet=False)
+        if (note.get("modelName") in (config.NOTE_TYPE, config.NOTE_TYPE_LEGACY)
+                and note.get("deckName")):
+            _guarded(anki.ensure_deck, note["deckName"], default=None)
     try:
         resp = anki.forward(payload, pref)
     except Exception as e:                              # noqa: BLE001

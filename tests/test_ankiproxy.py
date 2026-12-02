@@ -219,3 +219,27 @@ def test_settings_show_the_note_type_to_pick(tmp_path, monkeypatch):
     monkeypatch.setattr(anki, "find_port", lambda p=None: (None, {}))
     assert c.get("/api/anki/status").json()["model"] == config.NOTE_TYPE
 
+
+
+# ---------- el mazo: el del idioma que estudias ----------
+
+def test_dialog_note_goes_to_the_language_deck(tmp_path, monkeypatch):
+    # una tarjeta hecha con el diálogo de asbplayer llega con el mazo de sus
+    # ajustes («Netflix»); va al del idioma, como las que hace LinguaMiner
+    c, sent = _client(tmp_path, monkeypatch)            # idioma: alemán
+    c.post("/api/anki/deck", json={"deck": "LinguaMiner::Deutsch"})
+    calls = []
+    monkeypatch.setattr(anki, "invoke", lambda action, **kw: calls.append((action, kw))
+                        or {"deckNames": ["Default", "Netflix"]}.get(action))
+    _post(c, _note({"Paraula": "Kunst", "Frase": "Das ist Kunst."}))
+    assert _sent_note(sent)["deckName"] == "LinguaMiner::Deutsch"
+    assert ("createDeck", {"deck": "LinguaMiner::Deutsch"}) in calls, "el mazo aún no existía"
+
+
+def test_notes_of_other_types_keep_their_deck(tmp_path, monkeypatch):
+    c, sent = _client(tmp_path, monkeypatch)
+    calls = []
+    monkeypatch.setattr(anki, "invoke", lambda action, **kw: calls.append(action) or ["Default"])
+    _post(c, _note({"Front": "Kunst", "Back": "Das ist Kunst."}, model="Basic"))
+    assert _sent_note(sent)["deckName"] == "Netflix"
+    assert "createDeck" not in calls
