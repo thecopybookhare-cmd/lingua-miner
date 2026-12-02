@@ -12,21 +12,6 @@ def _con(tmp_path):
     return main.CON
 
 
-def test_deck_words_cleans_html_and_drops_sentences():
-    from app import anki
-    notes = [
-        {"fields": {"Front": {"value": "<b>gos</b>", "order": 0},
-                    "Back": {"value": "perro", "order": 1}}},
-        {"fields": {"Front": {"value": "casa [sound:c.mp3]", "order": 0}}},
-        {"fields": {"Front": {"value": "una frase entera que no es vocabulario",
-                              "order": 0}}},        # >3 palabras: se descarta
-        {"fields": {}},                              # nota vacía: se ignora
-    ]
-    with patch.object(anki, "invoke", side_effect=lambda a, **k:
-                      [1, 2, 3, 4] if a == "findNotes" else notes):
-        assert anki.deck_words("Mazo") == ["gos", "casa"]
-
-
 def _fake_invoke(cards, notes, calls=None):
     """AnkiConnect falso: findCards → ids, cardsInfo → tarjetas, notesInfo → notas."""
     def invoke(action, **kw):
@@ -79,17 +64,112 @@ def test_studied_notes_batches_large_decks():
     assert all(len(kw["notes"]) <= 200 for a, kw in calls if a == "notesInfo")
 
 
-def test_seed_marks_known_without_touching_existing(tmp_path):
-    con = _con(tmp_path)
-    db.set_word_status(con, "gos", "learning", "ca")     # progreso previo
+def _note(model, pairs, interval=30):
+    """Una nota como la devuelve anki.studied_notes; los campos van en orden."""
+    return {"model": model, "interval": interval,
+            "fields": {name: (i, value) for i, (name, value) in enumerate(pairs)}}
+
+
+def _fr1k(interval=30):
+    """Con la forma de Refold FR1K: el primer campo es el número de la tarjeta."""
+    rows = [("1", "être", "1. (v) to be 2. (n.m) being, creature", "Elle est ici."),
+            ("2", "une mère", "1. (n.f) mother", "Ma mère parle."),
+            ("3", "avoir", "1. (v) to have, to own", "Nous avons un chat."),
+            ("4", "un père", "1. (n.m) father", "Mon père lit."),
+            ("5", "faire", "1. (v) to do, to make", "Il fait beau.")]
+    return [_note("FR1Kv1", [("Index", i), ("Target", t), ("Definition", d),
+                             ("Example Sentence", s), ("target_audio", "[sound:t.mp3]")],
+                  interval) for i, t, d, s in rows]
+
+
+def _es_fr(interval=30):
+    """Como «Frances 500 palabras mas usadas»: el anverso es la traducción."""
+    rows = [("Saludos y cortesía", "Salutations et courtoisie [sound:a.mp3]"),
+            ("buenos días", "bonjour [sound:b.mp3]"), ("señor", "monsieur"),
+            ("señora", "madame"), ("gracias", "<div>merci</div>")]
+    return [_note("Basic+", [("Front", f), ("Back", b)], interval) for f, b in rows]
+
+
+def test_picks_the_word_field_not_the_index():
+    assert vocab.pick_fields(_fr1k(), "fr") == {"FR1Kv1": "Target"}
+
+
+def test_picks_the_target_side_not_the_translation():
+    assert vocab.pick_fields(_es_fr(), "fr") == {"Basic+": "Back"}
+
+
+def test_no_field_when_the_deck_is_in_another_language():
+    notes = [_note("Basic", [("Front", f), ("Back", b)]) for f, b in
+             [("perro", "dog"), ("comer", "to eat"), ("agua", "water"), ("casa", "house")]]
+    assert vocab.pick_fields(notes, "fr") == {}
+
+
+def test_each_note_type_gets_its_own_field():
+    notes = _fr1k() + _es_fr() + [_note("Otro", [("Front", "12"), ("Back", "34")])]
+    assert vocab.pick_fields(notes, "fr") == {"FR1Kv1": "Target", "Basic+": "Back"}
+
+
+def test_catalan_field_wins_over_spanish_translation():
+    """Idiomas cercanos: «casa» cuenta para los dos, pero el catalán gana."""
+    notes = [_note("Basic", [("Front", c), ("Back", e)]) for c, e in
+             [("gos", "perro"), ("noi", "chico"), ("menjar", "comer"),
+              ("petit", "pequeño"), ("casa", "casa")]]
+    assert vocab.pick_fields(notes, "ca") == {"Basic": "Front"}
+
+
+def test_japanese_word_field_wins_over_english_meaning():
+    """Sin espacios entre palabras: la entrada entera es una sola."""
+    notes = [_note("Kaishi", [("Word", w), ("Meaning", m)]) for w, m in
+             [("学校", "school"), ("先生", "teacher"), ("水", "water"), ("電車", "train")]]
+    assert vocab.pick_fields(notes, "ja") == {"Kaishi": "Word"}
+
+
+def _seed(con, notes, lang="fr"):
     from app import anki
-    with patch.object(anki, "deck_words", return_value=["gos", "casa", "llibre"]), \
-         patch.object(main.nlp, "analyze_selection", side_effect=lambda w, c="": (w, "NOUN")):
-        r = vocab.seed_from_anki(con, "Mazo", "ca")
-    st = db.word_statuses(con, "ca")
-    assert st["gos"] == "learning"          # NO se pisa lo ya marcado
-    assert st["casa"] == "known" and st["llibre"] == "known"
-    assert r == {"marked": 2, "skipped": 1, "read": 3}
+    with patch.object(anki, "studied_notes", return_value=notes):
+        return vocab.seed_from_anki(con, "Mazo", lang)
+
+
+def test_seed_marks_known_and_learning_by_interval(tmp_path):
+    con = _con(tmp_path)
+    db.set_word_status(con, "mère", "learning", "fr")      # lo puso el usuario
+    notes = [_note("FR1Kv1", [("Index", "1"), ("Target", "mère")], interval=30),
+             _note("FR1Kv1", [("Index", "2"), ("Target", "père")], interval=3)]
+    r = _seed(con, notes)
+    assert r == {"known": 0, "learning": 1, "skipped": 1, "read": 2, "fields": ["Target"]}
+    st = db.word_statuses(con, "fr")
+    assert st["mère"] == "learning"          # NO se pisa lo ya marcado
+    assert st["père"] == "learning"          # 3 días: aún no es conocida
+
+
+def test_two_word_entries_count_each_word(tmp_path):
+    con = _con(tmp_path)
+    _seed(con, [_note("FR1Kv1", [("Index", "2"), ("Target", "une mère")], interval=30)])
+    st = db.word_statuses(con, "fr")
+    assert st.get("une") == "known" and st.get("mère") == "known"
+
+
+def test_the_longest_interval_wins_for_a_repeated_word(tmp_path):
+    con = _con(tmp_path)
+    _seed(con, [_note("M", [("Word", "camp")], interval=3),
+                _note("M", [("Word", "le camp")], interval=40)])
+    assert db.word_statuses(con, "fr")["camp"] == "known"
+
+
+def test_nothing_studied_reads_zero(tmp_path):
+    con = _con(tmp_path)
+    assert _seed(con, []) == {"known": 0, "learning": 0, "skipped": 0,
+                              "read": 0, "fields": []}
+
+
+def test_no_field_marks_nothing(tmp_path):
+    con = _con(tmp_path)
+    notes = [_note("Basic", [("Front", f), ("Back", b)]) for f, b in
+             [("perro", "dog"), ("comer", "to eat"), ("agua", "water")]]
+    r = _seed(con, notes)
+    assert r["fields"] == [] and r["read"] == 3
+    assert r["known"] == r["learning"] == 0
+    assert db.word_statuses(con, "fr") == {}
 
 
 def test_seed_endpoint_rejects_unknown_deck(tmp_path):

@@ -82,7 +82,147 @@ def seed_words(con, words: list[str], lang: str = "ca") -> dict:
     return {"marked": marked, "skipped": skipped, "read": len(words)}
 
 
+# ---------- sembrado desde un mazo de Anki ----------
+#
+# Antes se leía el primer campo de cada nota, estudiada o no. En los mazos de
+# francés de un usuario eso daba: Refold FR1K, 0 palabras (el primer campo es el
+# número de tarjeta); «Frances 500…», palabras españolas marcadas como
+# francesas (el anverso es la traducción); y el de 5.000, 5.000 «conocidas»
+# con 64 tarjetas estudiadas. Ahora cuenta solo lo estudiado, y de cada tipo
+# de nota se lee el campo que está en el idioma que estudias.
+
+KNOWN_IVL = 21          # días: la misma regla que /api/anki/sync-statuses
+_TOP = 100_000          # palabras de wordfreq con las que se decide el idioma
+_RATIO = 8              # cuánto peor puede ser su rango que en español o inglés
+_MIN_SCORE = 0.3        # parte de las notas en las que el campo tiene que acertar
+_BASES = ("es", "en")   # las lenguas base de la app: de ahí suelen ser las traducciones
+_RANK_LISTS: dict[str, dict[str, int]] = {}
+
+
+def _rank_list(code: str) -> dict[str, int]:
+    """{palabra: rango} de wordfreq. Sin tokenizar: vale también para el
+    japonés y el chino, que para tokenizar pedirían MeCab o jieba."""
+    if code not in _RANK_LISTS:
+        from wordfreq import top_n_list
+        _RANK_LISTS[code] = {w: i for i, w in enumerate(top_n_list(code, _TOP), start=1)}
+    return _RANK_LISTS[code]
+
+
+def clean_field(value: str) -> str:
+    """El texto de un campo de Anki: sin HTML, sin [sound:…], sin entidades."""
+    import html
+    import re
+    text = re.sub(r"\[sound:[^\]]*\]", " ", value or "")
+    text = html.unescape(re.sub(r"<[^>]+>", " ", text))
+    return " ".join(text.split())
+
+
+def _entry_words(text: str) -> list[str]:
+    """Las palabras de una entrada de vocabulario (1–3, ≤ 40 caracteres); []
+    si no lo es: vacía, un número, una frase entera."""
+    from .nlp import _WORDLIKE
+    if not text or len(text) > 40:
+        return []
+    words = _WORDLIKE.findall(text)
+    return words if 1 <= len(words) <= 3 else []
+
+
+def _in_language(word: str, code: str) -> bool:
+    """¿La palabra es del idioma? Tiene que estar en su lista y no ser mucho
+    más frecuente en español o en inglés: «buenos» sale en textos franceses
+    (rango 12.731), pero en español es la 301."""
+    w = word.lower().replace("’", "'")
+    rank = _rank_list(code).get(w)
+    if rank is None:
+        return False
+    for base in _BASES:
+        if base != code:
+            other = _rank_list(base).get(w)
+            if other is not None and rank > _RATIO * other:
+                return False
+    return True
+
+
+def _entry_in_language(text: str, code: str) -> bool:
+    """Al menos la mitad de sus palabras son del idioma. Las letras sueltas no
+    votan: «(n.f) mother» no es francés por la «n» y la «f»."""
+    votes = [w for w in _entry_words(text) if not (len(w) == 1 and w.isascii())]
+    return bool(votes) and 2 * sum(_in_language(w, code) for w in votes) >= len(votes)
+
+
+def pick_fields(notes: list[dict], lang: str) -> dict[str, str]:
+    """{tipo de nota: campo} con la palabra en el idioma que estudias.
+
+    Gana el campo con más entradas cortas en el idioma; en empate, el que va
+    antes. Un tipo de nota sin ningún campo que acierte en el 30 % de sus
+    notas no se lee (será de otro idioma)."""
+    from . import languages
+    code = languages.PROFILES[lang]["wordfreq"]
+    by_model: dict[str, list[dict]] = {}
+    for n in notes:
+        by_model.setdefault(n["model"], []).append(n)
+    out: dict[str, str] = {}
+    for model, group in by_model.items():
+        hits: dict[str, int] = {}
+        order: dict[str, int] = {}
+        for n in group:
+            for name, (pos, value) in n["fields"].items():
+                order[name] = min(order.get(name, pos), pos)
+                if _entry_in_language(clean_field(value), code):
+                    hits[name] = hits.get(name, 0) + 1
+        if not hits:
+            continue
+        best = max(hits, key=lambda f: (hits[f], -order[f]))
+        if hits[best] >= _MIN_SCORE * len(group):
+            out[model] = best
+    return out
+
+
+def _entry_lemmas(text: str, forms, nlp) -> list[str]:
+    """Lemas de una entrada. Una palabra sola va por _lemma_of (spaCy sin
+    contexto se equivoca, ver arriba). «une mère» o «l'eau» pasan por el
+    mismo tokenizador que los subtítulos, así las claves coinciden."""
+    words = _entry_words(text)
+    if not words:
+        return []
+    if len(words) == 1 and not any(a in words[0] for a in "'’"):
+        return [_lemma_of(words[0], forms, nlp)]
+    return [t["lemma"] for t in nlp.tokenize(text) if t["is_word"] and t["lemma"]]
+
+
+def deck_statuses(notes: list[dict], lang: str) -> tuple[dict[str, str], list[str]]:
+    """({lema: "known"|"learning"}, campos leídos) de las notas estudiadas.
+
+    Con 21 días o más de intervalo la palabra es conocida; con menos, la
+    estás aprendiendo. Si sale en varias notas, manda la de intervalo mayor."""
+    from . import forms, nlp
+    fields = pick_fields(notes, lang)
+    longest: dict[str, int] = {}
+    for n in notes:
+        field = fields.get(n["model"])
+        if field is None or field not in n["fields"]:
+            continue
+        for lemma in _entry_lemmas(clean_field(n["fields"][field][1]), forms, nlp):
+            if lemma and nlp.is_wordlike(lemma):
+                longest[lemma] = max(longest.get(lemma, 0), n["interval"])
+    statuses = {lm: "known" if iv >= KNOWN_IVL else "learning"
+                for lm, iv in longest.items()}
+    return statuses, list(dict.fromkeys(fields.values()))
+
+
 def seed_from_anki(con, deck: str, lang: str = "ca") -> dict:
-    """El mismo sembrado, leyendo el primer campo de un mazo de Anki."""
-    from . import anki
-    return seed_words(con, anki.deck_words(deck), lang)
+    """Siembra el vocabulario con lo que ya estudiaste en un mazo de Anki.
+
+    Nunca pisa un estado existente: lo que marcaste a mano manda."""
+    from . import anki, db
+    notes = anki.studied_notes(deck)
+    statuses, fields = deck_statuses(notes, lang)
+    current = db.word_statuses(con, lang)
+    counts = {"known": 0, "learning": 0, "skipped": 0}
+    for lemma, status in statuses.items():
+        if lemma in current:
+            counts["skipped"] += 1
+            continue
+        db.set_word_status(con, lemma, status, lang)
+        counts[status] += 1
+    return {**counts, "read": len(notes), "fields": fields}
