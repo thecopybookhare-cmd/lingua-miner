@@ -2410,6 +2410,23 @@ async def asbplayer_ws(ws: WebSocket):
     await asbws.HUB.serve(ws)
 
 
+def _asb_note_type() -> str:
+    """El tipo de nota que hay que elegir en asbplayer: el que ya usa tu Anki
+    (CatalaMiner en instalaciones viejas), o LinguaMiner si Anki está cerrado."""
+    up = anki.find_port(_settings().get("anki_port"))[0] is not None
+    return _guarded(anki.model_in_use, default=config.NOTE_TYPE) if up else config.NOTE_TYPE
+
+
+@app.get("/api/asbplayer/settings-file")
+def asb_settings_file(request: Request):
+    """«Ajustes para asbplayer»: un archivo para importar en asbplayer
+    (Ajustes → Otros → «Importar Ajustes») con todo lo que necesita."""
+    from . import asbsettings
+    body = asbsettings.settings(request.url.port or 8977, _asb_note_type())
+    return JSONResponse(body, headers={
+        "Content-Disposition": "attachment; filename=linguaminer-asbplayer.json"})
+
+
 @app.get("/api/asbplayer/status")
 def asb_status():
     if not asbws.HUB.connected:
