@@ -170,3 +170,18 @@ def test_reveal_without_the_folder_is_404(monkeypatch, tmp_path):
 
 def test_reveal_is_host_only():
     assert "/api/netflix/reveal-extension" in main._ADMIN_POSTS
+
+
+def test_the_guide_warns_before_overwriting_asbplayer_settings():
+    # el archivo cambia los ajustes de Anki de asbplayer y apaga sus
+    # subtítulos en todas las webs: quien ya usa asbplayer con Anki tiene que
+    # saberlo antes (revisión final de la rama, dic-2026)
+    import re
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / "static" / "i18n.js").read_text(encoding="utf-8")
+    texts = re.findall(r'"nfg\.s2": "((?:[^"\\]|\\.)*)"', src)
+    assert len(texts) == 3, "es, ca y en"
+    for text, export in zip(texts, ("Exportar Ajustes", "Export Settings", "Export Settings"),
+                            strict=True):
+        assert export in text, text
+        assert "Solo cambia lo que LinguaMiner necesita" not in text

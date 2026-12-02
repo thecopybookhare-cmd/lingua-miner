@@ -32,8 +32,11 @@ one ticks itself off once LinguaMiner sees it done.
    and other sites*), click **LinguaMiner settings for asbplayer**. In
    asbplayer, open **Settings → Misc → Import Settings** and pick the file
    (`linguaminer-asbplayer.json`). asbplayer only changes the settings in
-   the file and keeps everything else. LinguaMiner's settings then say
-   *● asbplayer connected*.
+   the file and keeps everything else. Those are its Anki settings (address,
+   note type and fields) and the image size, and it turns off asbplayer's own
+   subtitles on every site. **If you already use asbplayer with Anki, save
+   your settings first** with **Settings → Misc → Export Settings**.
+   LinguaMiner's settings then say *● asbplayer connected*.
 4. Load **LinguaMiner for Netflix**:
    1. Open `chrome://extensions` and turn on **Developer mode** (top right).
    2. Click **Load unpacked** and pick the `extension` folder inside your
