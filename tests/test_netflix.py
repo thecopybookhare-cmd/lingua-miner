@@ -17,6 +17,7 @@ from starlette.websockets import WebSocketDisconnect
 
 import app.main as main
 from app import anki, asbws, config
+from tests import imgbytes
 
 EXT = "chrome-extension://hkledmpjpaehamkiehglnbelcpdflcab"
 TRACK = "Génesis S01E01 Episodio 1 - ca - Catalán [CC].nfimsc"
@@ -38,8 +39,9 @@ class FakeHub:
     donde quedó el último salto y la manda a /ankiconnect sin palabra, como
     hace asbplayer de verdad."""
 
-    def __init__(self, cues=CUES, published=True, media=None, capture=True):
+    def __init__(self, cues=CUES, published=True, media=None, capture=True, picture=b"JPG"):
         self.connected = True
+        self.picture = picture
         self.cues = cues
         self.published = published
         self.media = media if media is not None else [NETFLIX]
@@ -62,12 +64,17 @@ class FakeHub:
                 m, s = divmod(rest, 60)
                 main._ankiconnect(_capture_body(
                     params["fields"]["Frase"],
-                    f"{TRACK} ({int(h):02d}h{int(m):02d}m{s:04.1f}s)"))
+                    f"{TRACK} ({int(h):02d}h{int(m):02d}m{s:04.1f}s)", self.picture))
             return {"published": self.published}
         return {}
 
     def methods(self):
         return [m for m, _ in self.calls]
+
+
+@pytest.fixture(autouse=True)
+def _nf_fresh():
+    main._nf_reset()
 
 
 @pytest.fixture
@@ -104,15 +111,16 @@ def _online(monkeypatch, **kw):
     return hub
 
 
-def _capture_body(frase, source):
+def _capture_body(frase, source, picture=b"JPG"):
     """La nota que manda asbplayer al exportar sin palabra, con audio e imagen."""
+    pic_name = "asbp_x.webp" if picture[:4] == b"RIFF" else "asbp_x.jpeg"
     return {"action": "addNote", "version": 6, "params": {"note": {
         "deckName": "Netflix", "modelName": config.NOTE_TYPE_LEGACY, "tags": [],
         "fields": {"Frase": frase, "Font": source},
         "options": {"allowDuplicate": True},
         "audio": {"filename": "asbp_x.mp3", "data": base64.b64encode(b"MP3").decode(),
                   "fields": ["Audio"]},
-        "picture": {"filename": "asbp_x.jpeg", "data": base64.b64encode(b"JPG").decode(),
+        "picture": {"filename": pic_name, "data": base64.b64encode(picture).decode(),
                     "fields": ["Imatge"]}}}}
 
 
@@ -398,6 +406,48 @@ def test_real_hub_ping_and_a_call(env, monkeypatch):
         hub.call("get-bound-media")
 
 
+def _answer_one_call(ws, hub, method="get-bound-media"):
+    """hub.call desde otro hilo, contestado por `ws`; devuelve el resultado."""
+    out = {}
+    t = threading.Thread(target=lambda: out.setdefault("r", hub.call(method, timeout=3)))
+    t.start()
+    req = json.loads(ws.receive_text())
+    ws.send_text(json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": {"media": []}}))
+    t.join(5)
+    return out.get("r")
+
+
+def test_a_test_connection_from_asbplayer_settings_does_not_drop_the_real_one(env, monkeypatch):
+    """La pestaña Misc de los ajustes de asbplayer, donde está «Importar
+    ajustes», abre su propia conexión al mostrarse: un PING y se cierra. La
+    de la extensión sigue abierta, contestando PINGs, así que no reconecta.
+    Si el hub la olvida, la capa de Netflix recibe 409 hasta reiniciar la
+    app (le pasó al usuario el 4-dic, al importar el archivo de ajustes)."""
+    hub = asbws.Hub()
+    monkeypatch.setattr(asbws, "HUB", hub)
+    with env.websocket_connect("/ws", headers={"Origin": EXT}) as extension:
+        extension.send_text("PING")
+        assert extension.receive_text() == "PONG"
+        with env.websocket_connect("/ws", headers={"Origin": EXT}) as probe:
+            probe.send_text("PING")
+            assert probe.receive_text() == "PONG"
+        assert hub.connected
+        assert _answer_one_call(extension, hub) == {"media": []}
+
+
+def test_a_newer_connection_takes_the_calls(env, monkeypatch):
+    """Cuando asbplayer reconecta, las peticiones van a la conexión nueva."""
+    hub = asbws.Hub()
+    monkeypatch.setattr(asbws, "HUB", hub)
+    with env.websocket_connect("/ws", headers={"Origin": EXT}) as old:
+        old.send_text("PING")
+        assert old.receive_text() == "PONG"
+        with env.websocket_connect("/ws", headers={"Origin": EXT}) as new:
+            new.send_text("PING")
+            assert new.receive_text() == "PONG"
+            assert _answer_one_call(new, hub) == {"media": []}
+
+
 # ---------- el overlay sobre Netflix: grabar antes de la tarjeta ----------
 
 TRACK2 = "Génesis S01E02 Episodio 2 - ca - Catalán [CC].nfimsc"
@@ -534,3 +584,40 @@ def test_embed_page_served(env):
     assert 'id="embed-note"' in html
     head = html[:html.index("</head>")]
     assert "embed=netflix" in head, "la clase embed se pone antes de pintar"
+
+
+# ---------- el tamaño de la imagen (asbplayer sin «Anchura máxima de captura») ----------
+BIG = imgbytes.vp8x(3420, 2148)          # la ventana entera en retina: ~2 fps
+SMALL = imgbytes.vp8x(420, 264)
+
+
+def test_a_big_capture_image_warns_once(env, monkeypatch):
+    _online(monkeypatch, picture=BIG)
+    sid = _open(env).json()["session_id"]
+    first = _capture_line(env, sid, 1).json()
+    second = _capture_line(env, sid, 2).json()
+    assert first["image_warning"] == 3420
+    assert second["image_warning"] is None, "una vez por ejecución"
+    # la capa ya avisó: la ventana de LinguaMiner no lo repite
+    assert env.get("/api/asbplayer/events?after=0").json()["image_warning"] is None
+
+
+def test_a_small_capture_image_does_not_warn(env, monkeypatch):
+    _online(monkeypatch, picture=SMALL)
+    sid = _open(env).json()["session_id"]
+    assert _capture_line(env, sid, 1).json()["image_warning"] is None
+    assert env.get("/api/asbplayer/events?after=0").json()["image_warning"] is None
+
+
+def test_a_big_dialog_note_warns_the_main_window_once(env, monkeypatch):
+    # una tarjeta del diálogo de asbplayer (con palabra): va a Anki, y el
+    # aviso lo da la ventana de LinguaMiner
+    _offline(monkeypatch)
+    monkeypatch.setattr(anki, "find_port", lambda p=None: (8765, {}))
+    monkeypatch.setattr(anki, "forward", lambda payload, pref=None: {"result": 1, "error": None})
+    body = _capture_body("Que comenci.", f"{TRACK} (00h09m05.4s)", BIG)
+    body["params"]["note"]["fields"]["Paraula"] = "comenci"
+    r = env.post("/ankiconnect", content=json.dumps(body), headers={"Origin": EXT})
+    assert r.json()["error"] is None
+    assert env.get("/api/asbplayer/events?after=0").json()["image_warning"] == 3420
+    assert env.get("/api/asbplayer/events?after=0").json()["image_warning"] is None

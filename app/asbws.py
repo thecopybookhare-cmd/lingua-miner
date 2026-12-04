@@ -26,30 +26,48 @@ class NotConnected(AsbError):
     pass
 
 
+class _Conn:
+    """Una conexión abierta: su WebSocket, el bucle de asyncio que la atiende
+    y un cerrojo para que dos envíos no se mezclen."""
+    __slots__ = ("ws", "loop", "lock")
+
+    def __init__(self, ws, loop: asyncio.AbstractEventLoop):
+        self.ws, self.loop, self.lock = ws, loop, asyncio.Lock()
+
+
 class Hub:
     def __init__(self):
-        self._ws = None
-        self._loop: asyncio.AbstractEventLoop | None = None
-        self._send_lock: asyncio.Lock | None = None
-        self._pending: dict[str, asyncio.Future] = {}
+        self._conns: list[_Conn] = []      # abiertas, de la más vieja a la más nueva
+        self._pending: dict[str, tuple[_Conn, asyncio.Future]] = {}
         self._guard = threading.Lock()
 
     @property
     def connected(self) -> bool:
-        return self._ws is not None
+        return bool(self._conns)
+
+    def _current(self) -> _Conn | None:
+        with self._guard:
+            return self._conns[-1] if self._conns else None
 
     async def serve(self, ws):
-        """Atiende una conexión de asbplayer hasta que se cierre. Una nueva
-        sustituye a la anterior (asbplayer reconecta solo)."""
+        """Atiende una conexión de asbplayer hasta que se cierre.
+
+        Puede haber varias abiertas a la vez. La de la extensión dura; la
+        pestaña Misc de los ajustes de asbplayer abre otra al mostrarse (y al
+        cambiar la URL), manda un PING y la cierra. Las peticiones van a la
+        más reciente que siga abierta: si asbplayer reconecta, a la nueva; si
+        se cierra la de prueba, vuelve la de la extensión. Cuando solo se
+        guardaba la última, cerrar la de prueba dejaba a asbplayer por
+        desconectado con la extensión todavía conectada."""
         await ws.accept()
+        conn = _Conn(ws, asyncio.get_running_loop())
         with self._guard:
-            self._ws, self._loop = ws, asyncio.get_running_loop()
-            self._send_lock = asyncio.Lock()
+            self._conns.append(conn)
         try:
             while True:
                 msg = await ws.receive_text()
                 if msg == "PING":
-                    await self._send(ws, "PONG")
+                    await self._send(conn, "PONG")
                     continue
                 try:
                     data = json.loads(msg)
@@ -60,45 +78,44 @@ class Hub:
                 rid = data.get("id")
                 if "method" in data and rid is not None:
                     # asbplayer no pide nada al servidor; si lo hace, se le dice
-                    await self._send(ws, json.dumps({
+                    await self._send(conn, json.dumps({
                         "jsonrpc": "2.0", "id": rid,
                         "error": {"code": -32601, "message": "Method not found"}}))
                     continue
-                fut = self._pending.pop(str(rid), None) if rid is not None else None
-                if fut is not None and not fut.done():
-                    fut.set_result(data)
+                with self._guard:
+                    item = self._pending.pop(str(rid), None) if rid is not None else None
+                if item is not None and not item[1].done():
+                    item[1].set_result(data)
         except Exception:                               # noqa: BLE001
             pass                                        # desconexión
         finally:
             with self._guard:
-                if self._ws is ws:
-                    self._ws = None
-                    for fut in self._pending.values():
-                        if not fut.done():
-                            fut.set_exception(NotConnected("asbplayer se desconectó"))
-                    self._pending.clear()
+                self._conns.remove(conn)
+                lost = [rid for rid, (c, _) in self._pending.items() if c is conn]
+                futs = [self._pending.pop(rid)[1] for rid in lost]
+            for fut in futs:
+                if not fut.done():
+                    fut.set_exception(NotConnected("asbplayer se desconectó"))
 
-    async def _send(self, ws, text: str):
-        lock = self._send_lock
-        if lock is None:
-            await ws.send_text(text)
-            return
-        async with lock:
-            await ws.send_text(text)
+    @staticmethod
+    async def _send(conn: _Conn, text: str):
+        async with conn.lock:
+            await conn.ws.send_text(text)
 
-    async def _call(self, method: str, params: dict, timeout: float):
-        ws = self._ws
-        if ws is None:
-            raise NotConnected("asbplayer no está conectado")
+    async def _call(self, conn: _Conn, method: str, params: dict, timeout: float):
         rid = uuid.uuid4().hex
         fut = asyncio.get_running_loop().create_future()
-        self._pending[rid] = fut
+        with self._guard:
+            if conn not in self._conns:
+                raise NotConnected("asbplayer se desconectó")
+            self._pending[rid] = (conn, fut)
         try:
-            await self._send(ws, json.dumps({"jsonrpc": "2.0", "id": rid,
-                                             "method": method, "params": params}))
+            await self._send(conn, json.dumps({"jsonrpc": "2.0", "id": rid,
+                                               "method": method, "params": params}))
             data = await asyncio.wait_for(fut, timeout)
         finally:
-            self._pending.pop(rid, None)
+            with self._guard:
+                self._pending.pop(rid, None)
         if data.get("error"):
             err = data["error"]
             raise AsbError(err.get("message") if isinstance(err, dict) else str(err))
@@ -107,12 +124,11 @@ class Hub:
     def call(self, method: str, params: dict | None = None, timeout: float = 5.0):
         """Petición a asbplayer desde un hilo; devuelve su `result`.
         No llamar desde el propio bucle de asyncio (se bloquearía)."""
-        with self._guard:
-            loop, ws = self._loop, self._ws
-        if ws is None or loop is None:
+        conn = self._current()
+        if conn is None:
             raise NotConnected("asbplayer no está conectado")
         fut = asyncio.run_coroutine_threadsafe(
-            self._call(method, params or {}, timeout), loop)
+            self._call(conn, method, params or {}, timeout), conn.loop)
         try:
             return fut.result(timeout + 1)
         except TimeoutError as e:        # en 3.11+ también el de asyncio y concurrent

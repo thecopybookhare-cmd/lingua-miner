@@ -300,11 +300,16 @@ def build_note(card: dict, deck: str, model: str | None = None) -> dict:
     }
 
 
+def ensure_deck(deck: str) -> None:
+    """Crea el mazo si aún no está: AnkiConnect no lo crea al añadir la nota."""
+    if deck not in (invoke("deckNames") or []):
+        invoke("createDeck", deck=deck)
+
+
 def send_card(card: dict, deck: str, layout: str = "reading") -> int:
     """Upload media + note. Raises AnkiError/requests errors if Anki is down."""
     model = ensure_note_type(layout)
-    if deck not in invoke("deckNames"):
-        invoke("createDeck", deck=deck)
+    ensure_deck(deck)
     for key in ("audio_file", "image_file"):
         name = card.get(key)
         if name:

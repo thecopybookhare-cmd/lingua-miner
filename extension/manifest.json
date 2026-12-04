@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LinguaMiner for Netflix",
-  "version": "1.43.0",
+  "version": "1.44.0",
   "description": "LinguaMiner's subtitles on top of Netflix: hover a word for its meaning and mine cards with the app's keys.",
   "minimum_chrome_version": "111",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },

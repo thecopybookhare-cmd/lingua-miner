@@ -650,6 +650,29 @@ button.small { font-size: 12px; padding: 6px 10px; }
 #share-note { margin-top: 8px; }
 .asb-guide { color: var(--vio); }
 #asb-ws-state.on { color: var(--green, #4caf7d); }
+.asb-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+/* 🍿 la guía de Netflix: pasos que se marcan solos */
+.nfg-steps { list-style: none; margin: 12px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.nfg-step { display: grid; grid-template-columns: 26px 1fr; gap: 4px 10px; align-items: start;
+  padding: 10px 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); }
+.nfg-mark { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 13px; font-weight: 700; border: 2px solid var(--line); color: var(--dim, #8a8fa3); }
+.nfg-step.done .nfg-mark { background: var(--green); border-color: var(--green); color: #10131c; }
+.nfg-step.warn .nfg-mark { background: var(--amber); border-color: var(--amber); color: #10131c; }
+.nfg-step h4 { margin: 1px 0 2px; font-size: 14px; }
+.nfg-step p { margin: 2px 0; font-size: 13.5px; line-height: 1.45; }
+.nfg-body { min-width: 0; }
+.nfg-btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 2px; }
+.nfg-btns a { color: var(--vio); font-size: 13px; align-self: center; }
+.nfg-warn { color: var(--amber); }
+.nfg-manual { margin-top: 6px; font-size: 13px; }
+.nfg-manual summary { cursor: pointer; color: var(--vio); }
+.nfg-kv { display: grid; grid-template-columns: max-content 1fr auto; gap: 4px 10px; align-items: center; margin: 6px 0; }
+.nfg-kv code { word-break: break-all; }
+.nfg-manual ul { margin: 6px 0; padding-left: 18px; }
+.nfg-foot { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 12px; font-size: 13px; }
+.nfg-foot a { color: var(--vio); }
 /* Netflix (asbplayer): subtítulos, una línea por párrafo, con su hora */
 .rd-ts { font-size: 12px; padding: 1px 7px; margin-right: 8px; vertical-align: 2px;
   color: var(--dim); background: transparent; border: 1px solid var(--line);
@@ -1021,9 +1044,37 @@ body.embed #pad-before, body.embed #pad-after { display: none; }
 /* asbplayer graba la pestaña tal como se ve: mientras graba una línea, nada
    de LinguaMiner encima del vídeo, o saldría en la imagen de la tarjeta */
 html.embed.nf-rec body { opacity: 0 !important; }
-#embed-note {
-  position: fixed; top: 16px; left: 16px; z-index: 70;
+/* la comprensión del episodio: escondida arriba, baja al llevar el ratón al
+   borde (mensaje «top» de la extensión). Debajo de la barra de asbplayer, que
+   ocupa unos 50 px arriba al centro; lejos de las esquinas de Netflix. */
+#nf-bar { display: none; }
+body.embed #nf-bar {
+  display: flex; align-items: center; gap: 12px;
+  position: fixed; top: 56px; left: 50%;
+  z-index: 25;             /* bajo la lista (30), el editor (40), el popup y la ayuda */
+  width: max-content; max-width: min(560px, calc(100vw - 32px));
+  transform: translate(-50%, calc(-100% - 72px));
+  transition: transform .25s ease;
   background: var(--panel2); border: 1px solid var(--line); color: var(--fg);
   font-family: var(--display); font-weight: 600; font-size: 13px;
   padding: 8px 14px; border-radius: 999px; box-shadow: 0 10px 34px #00000080;
+}
+body.embed #nf-bar.show { transform: translate(-50%, 0); }
+body.embed #nf-bar[hidden] { display: none; }
+#nf-bar .nfb-track {
+  display: flex; width: 150px; height: 8px; border-radius: 999px; overflow: hidden;
+  background: var(--line); flex: none;
+}
+#nf-bar .nfb-k { background: var(--green); }
+#nf-bar .nfb-l { background: var(--amber); }
+#nf-bar .nfb-n { background: var(--red); }
+#nf-bar-text { white-space: nowrap; }
+/* el aviso es zona de la app: ancho, tapaba arriba al centro la barra de
+   asbplayer, justo mientras se esperan sus subtítulos. Así hace varias líneas */
+#embed-note {
+  position: fixed; top: 16px; left: 16px; z-index: 70;
+  max-width: min(420px, calc(100vw - 32px)); line-height: 1.4;
+  background: var(--panel2); border: 1px solid var(--line); color: var(--fg);
+  font-family: var(--display); font-weight: 600; font-size: 13px;
+  padding: 8px 14px; border-radius: 14px; box-shadow: 0 10px 34px #00000080;
 }

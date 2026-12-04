@@ -3,8 +3,11 @@ import json
 import logging
 import re
 import shutil
+import subprocess
+import sys
 import tempfile
 import threading
+import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -27,6 +30,7 @@ from . import (
     examples,
     failures,
     forms,
+    imgsize,
     ipa,
     jobs,
     languages,
@@ -148,6 +152,8 @@ _ADMIN_POSTS = {
     "/ankiconnect",
     # crear sesiones y mover el Netflix del anfitrión
     "/api/asbplayer/open", "/api/asbplayer/seek", "/api/asbplayer/capture",
+    # abre una ventana del Finder / Explorador en el anfitrión
+    "/api/netflix/reveal-extension",
 }
 
 
@@ -1884,6 +1890,9 @@ def _enrich_note(note: dict) -> dict | None:
     f = note.get("fields")
     if not isinstance(f, dict):
         return None
+    # al mazo del idioma que estudias, como las tarjetas que hace LinguaMiner:
+    # el de los ajustes de asbplayer es uno solo para todos los idiomas
+    note["deckName"] = _deck_for(_lang())
     plain, esc = ankiproxy.plain, ankiproxy.esc
 
     def empty(k):
@@ -1956,6 +1965,9 @@ def _ankiconnect(payload) -> dict:
     action = payload["action"]
     params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
     note = params.get("note")
+    if isinstance(note, dict) and note.get("modelName") in (config.NOTE_TYPE,
+                                                             config.NOTE_TYPE_LEGACY):
+        _NF_STATE["note_seen"] = time.time()   # la guía: asbplayer ya llega aquí
     if action == "addNote" and _asb_is_capture(note):
         # Ctrl+Shift+Z en Netflix: la línea va a LinguaMiner, no a Anki (ni
         # hace falta que Anki esté abierto); la palabra se elige allí
@@ -1968,8 +1980,19 @@ def _ankiconnect(payload) -> dict:
         # asbplayer aunque nunca hayas mandado una tarjeta desde la app
         _guarded(anki.ensure_note_type, _settings()["card_layout"])
     card = None
+    if (action in ("addNote", "guiAddCards") and isinstance(note, dict)
+            and note.get("modelName") in (config.NOTE_TYPE, config.NOTE_TYPE_LEGACY)):
+        # al tipo de nota que tiene este Anki: el archivo de ajustes hecho con
+        # Anki cerrado dice «LinguaMiner», y una instalación de antes del
+        # cambio de nombre solo tiene «CatalaMiner» (Anki rechazaría la nota)
+        note["modelName"] = _guarded(anki.model_in_use, default=note["modelName"])
     if action in ("addNote", "guiAddCards") and isinstance(note, dict):
         card = _enrich_note(note)
+        if card is not None:
+            _nf_image_seen(_note_picture(note), quiet=False)
+        if (note.get("modelName") in (config.NOTE_TYPE, config.NOTE_TYPE_LEGACY)
+                and note.get("deckName")):
+            _guarded(anki.ensure_deck, note["deckName"], default=None)
     try:
         resp = anki.forward(payload, pref)
     except Exception as e:                              # noqa: BLE001
@@ -2023,6 +2046,67 @@ _ASB_N = 0
 # llegue la grabación.
 _ASB_QUIET: set[str] = set()
 _ASB_COND = threading.Condition()
+
+# Lo que la guía de Netflix necesita saber, y el aviso de imagen grande. Sin
+# «Anchura máxima de captura», asbplayer graba la ventana entera (3420×2148 en
+# un Mac retina) y la tarjeta sale a ~2 fps: se avisa una vez por ejecución.
+BIG_IMAGE_WIDTH = 800
+_NF_LOCK = threading.Lock()
+
+
+def _nf_fresh() -> dict:
+    return {"ext_seen": 0.0, "note_seen": 0.0, "image": None,
+            "image_warned": False, "pending_warning": None}
+
+
+_NF_STATE = _nf_fresh()
+
+
+def _nf_reset():
+    """Para las pruebas: el estado de una app recién abierta."""
+    with _NF_LOCK:
+        _NF_STATE.clear()
+        _NF_STATE.update(_nf_fresh())
+
+
+def _nf_image_seen(data: bytes, quiet: bool) -> int | None:
+    """Apunta el tamaño de una imagen de asbplayer. La primera vez que pasa de
+    BIG_IMAGE_WIDTH devuelve su ancho, para avisar. Si no la pidió la capa
+    (`quiet`), el aviso queda además para la ventana de LinguaMiner."""
+    dims = imgsize.dimensions(data or b"")
+    if not dims:
+        return None
+    with _NF_LOCK:
+        _NF_STATE["image"] = {"width": dims[0], "height": dims[1]}
+        if dims[0] <= BIG_IMAGE_WIDTH or _NF_STATE["image_warned"]:
+            return None
+        _NF_STATE["image_warned"] = True
+        if not quiet:
+            _NF_STATE["pending_warning"] = dims[0]
+        return dims[0]
+
+
+def _nf_take_warning() -> int | None:
+    """El aviso pendiente para la ventana de LinguaMiner, una sola vez."""
+    with _NF_LOCK:
+        w, _NF_STATE["pending_warning"] = _NF_STATE["pending_warning"], None
+        return w
+
+
+def _note_picture(note: dict) -> bytes:
+    """Los bytes de la imagen que trae una nota de asbplayer (base64)."""
+    import base64
+    item = note.get("picture")
+    if isinstance(item, list):
+        item = item[0] if item else None
+    if not isinstance(item, dict) or not item.get("data"):
+        return b""
+    try:
+        return base64.b64decode(item["data"])
+    except ValueError:
+        return b""
+
+
 _WORDS = re.compile(r"\w+")
 _SOURCE_RE = re.compile(
     r"^(?P<name>.*?)\s*\((?P<h>\d+)h(?P<m>\d+)m(?P<s>[\d.]+)s\)\s*$")
@@ -2213,6 +2297,7 @@ def _asb_capture(note: dict) -> dict:
     name, ts = _asb_source(ankiproxy.plain(f.get("Font")))
     audio = _asb_save_media(note.get("audio"), "mp3")
     image = _asb_save_media(note.get("picture"), "jpeg")
+    picture = _note_picture(note) if image else b""
     if _asb_find(name) is None and asbws.HUB.connected:
         try:
             _asb_open(name)              # el episodio entero, si asbplayer está conectado
@@ -2251,12 +2336,14 @@ def _asb_capture(note: dict) -> dict:
                 shutil.copyfile(config.MEDIA_DIR / image, thumb)
             except OSError:
                 pass
+        quiet = s["id"] in _ASB_QUIET
+        warn = _nf_image_seen(picture, quiet) if picture else None
         _ASB_N += 1
         lang = _asb_track_lang(name)
         _ASB_EVENTS.append({"n": _ASB_N, "session_id": s["id"], "segment_index": idx,
                             "title": s["title"],
                             "track_lang": lang if lang and lang != _lang() else "",
-                            "quiet": s["id"] in _ASB_QUIET})
+                            "quiet": quiet, "image_warning": warn})
         del _ASB_EVENTS[:-50]
     with _ASB_COND:
         _ASB_COND.notify_all()           # /api/asbplayer/capture espera esto
@@ -2337,19 +2424,81 @@ async def asbplayer_ws(ws: WebSocket):
     await asbws.HUB.serve(ws)
 
 
-@app.get("/api/asbplayer/status")
-def asb_status():
-    if not asbws.HUB.connected:
-        return {"connected": False, "media": []}
+def _asb_note_type() -> str:
+    """El tipo de nota que hay que elegir en asbplayer: el que ya usa tu Anki
+    (CatalaMiner en instalaciones viejas), o LinguaMiner si Anki está cerrado."""
+    up = anki.find_port(_settings().get("anki_port"))[0] is not None
+    return _guarded(anki.model_in_use, default=config.NOTE_TYPE) if up else config.NOTE_TYPE
+
+
+@app.get("/api/asbplayer/settings-file")
+def asb_settings_file(request: Request):
+    """«Ajustes para asbplayer»: un archivo para importar en asbplayer
+    (Ajustes → Otros → «Importar Ajustes») con todo lo que necesita."""
+    from . import asbsettings
+    body = asbsettings.settings(request.url.port or 8977, _asb_note_type())
+    return JSONResponse(body, headers={
+        "Content-Disposition": "attachment; filename=linguaminer-asbplayer.json"})
+
+
+def _asb_bound_media() -> list[dict]:
+    """Los vídeos que asbplayer tiene abiertos, con los subtítulos cargados."""
     try:
         res = asbws.HUB.call("get-bound-media", timeout=3) or {}
     except asbws.AsbError:
         res = {}
-    media = [{"id": m.get("id"), "title": m.get("title") or "",
-              "active": bool(m.get("active")),
-              "subtitles": [t.get("fileName") or "" for t in m.get("loadedSubtitles") or []]}
-             for m in res.get("media") or []]
-    return {"connected": True, "media": media}
+    return [{"id": m.get("id"), "title": m.get("title") or "",
+             "active": bool(m.get("active")),
+             "subtitles": [t.get("fileName") or "" for t in m.get("loadedSubtitles") or []]}
+            for m in res.get("media") or []]
+
+
+@app.get("/api/asbplayer/status")
+def asb_status():
+    if not asbws.HUB.connected:
+        return {"connected": False, "media": []}
+    return {"connected": True, "media": _asb_bound_media()}
+
+
+@app.get("/api/netflix/guide")
+def netflix_guide(request: Request):
+    """Lo que la guía de Netflix (🍿) marca sola, paso a paso, mientras está
+    abierta. «Desde que se abrió la app»: el estado vive en memoria."""
+    asb = asbws.HUB.connected
+    port = request.url.port or 8977
+    code = _lang()
+    with _NF_LOCK:
+        image = dict(_NF_STATE["image"]) if _NF_STATE["image"] else None
+        ext, notes = _NF_STATE["ext_seen"] > 0, _NF_STATE["note_seen"] > 0
+    return {
+        "asb": asb,
+        "subs": asb and any(m["subtitles"] for m in _asb_bound_media()),
+        "ext": ext,
+        "notes": notes,
+        "image": image,
+        "big_image": bool(image and image["width"] > BIG_IMAGE_WIDTH),
+        "language": {"code": code,
+                     "name": languages.PROFILES.get(code, {}).get("name", code)},
+        "ws_url": f"ws://127.0.0.1:{port}/ws",
+        "anki_url": f"http://127.0.0.1:{port}/ankiconnect",
+        "note_type": _asb_note_type(),
+    }
+
+
+@app.post("/api/netflix/reveal-extension")
+def netflix_reveal_extension():
+    """Abre en el Finder / Explorador la carpeta de la extensión, para
+    cargarla en chrome://extensions → «Cargar descomprimida». Solo desde el
+    equipo (_ADMIN_POSTS), y nunca una ruta que mande el cliente."""
+    folder = config.EXTENSION_DIR
+    if not folder.is_dir():
+        return _err("err.no_extension", "no encuentro la carpeta de la extensión", 404)
+    cmd = {"darwin": "open", "win32": "explorer"}.get(sys.platform, "xdg-open")
+    try:
+        subprocess.Popen([cmd, str(folder)])
+    except OSError as e:
+        return _err("err.no_extension", f"no pude abrir la carpeta: {e}", 500)
+    return {"ok": True, "path": str(folder)}
 
 
 class AsbOpenReq(BaseModel):
@@ -2363,7 +2512,10 @@ def asb_open(req: AsbOpenReq):
     if not asbws.HUB.connected:
         return _err("err.asb_offline", "asbplayer no está conectado", 409)
     try:
-        return {"session_id": _asb_open(req.name, req.site, req.title)}
+        sid = _asb_open(req.name, req.site, req.title)
+        if req.site == "netflix":
+            _NF_STATE["ext_seen"] = time.time()    # la guía: la extensión funciona
+        return {"session_id": sid}
     except asbws.AsbError as e:
         if str(e) in ("no-media", "no-subtitles"):
             return _err("err.asb_no_media", "asbplayer no tiene un vídeo con subtítulos", 404)
@@ -2442,7 +2594,8 @@ def asb_capture_line(req: AsbCaptureReq):
     got = json.loads(db.get_session(CON, sid)["transcript_json"])[ev["segment_index"]]
     return {"segment_index": ev["segment_index"],
             "audio_file": got.get("audio_file", ""),
-            "image_file": got.get("image_file", "")}
+            "image_file": got.get("image_file", ""),
+            "image_warning": ev.get("image_warning")}
 
 
 @app.get("/api/asbplayer/events")
@@ -2450,12 +2603,16 @@ def asb_events(after: int = -1):
     """Líneas capturadas con la tecla. after=-1: solo el contador actual (la
     interfaz empieza a escuchar desde ahí)."""
     n = _ASB_N
+    # una imagen grande que no pidió la capa (diálogo de asbplayer, Ctrl+Shift+Z):
+    # el aviso lo da la ventana de LinguaMiner, una vez
+    warn = _nf_take_warning()
     if after < 0:
-        return {"last": n, "events": [], "connected": asbws.HUB.connected}
+        return {"last": n, "events": [], "connected": asbws.HUB.connected,
+                "image_warning": warn}
     if after > n:                         # el servidor se reinició
         after = 0
     return {"last": n, "events": [e for e in list(_ASB_EVENTS) if e["n"] > after],
-            "connected": asbws.HUB.connected}
+            "connected": asbws.HUB.connected, "image_warning": warn}
 
 
 # ---------- vocabulario (Language Reactor) ----------

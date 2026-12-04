@@ -15,7 +15,9 @@ let TOAST_T = null;
 // el tercer argumento pinta un botón dentro del aviso. Lo pide el "deshacer"
 // del lector: dar un recuento sin marcha atrás es lo que hace que la gente
 // desconfíe de su propio contador.
-const toast = (msg, cls = "ok", accion = null) => {
+// `ms`: cuánto se ve (por defecto 2,6 s, o 7 s con botón); los avisos largos
+// necesitan más para leerse.
+const toast = (msg, cls = "ok", accion = null, ms = null) => {
   const t = $("toast");
   clearTimeout(TOAST_T);
   t.textContent = msg; t.className = cls; t.hidden = false;
@@ -26,7 +28,7 @@ const toast = (msg, cls = "ok", accion = null) => {
     b.onclick = () => { t.hidden = true; accion.fn(); };
     t.appendChild(b);
   }
-  TOAST_T = setTimeout(() => (t.hidden = true), accion ? 7000 : 2600);
+  TOAST_T = setTimeout(() => (t.hidden = true), ms ?? (accion ? 7000 : 2600));
 };
 
 let SESSION = null, SEGS = [], CARD = null, PAD = { b: 0, a: 0 };
@@ -759,11 +761,11 @@ async function setStatus(lemma, status) {
   toast(`"${r.lemma}" → ${t("stx." + status)}`);
 }
 
-// score de comprensión estilo Migaku: % de palabras del contenido que ya conoces
-function updateComp() {
-  const chip = $("comp-chip");
-  if (!SEGS.length) { chip.hidden = true; return; }
-  let total = 0, known = 0;
+// Comprensión estilo Migaku: de las palabras del contenido (sin las
+// ignoradas), cuántas conoces, cuántas estás aprendiendo («seguimiento»
+// cuenta aquí) y cuántas son nuevas; newCount = lemas nuevos distintos.
+function compStats() {
+  let total = 0, known = 0, learning = 0, unknown = 0;
   const newLemmas = new Set();
   for (const seg of SEGS)
     for (const t of (seg.tokens || []))
@@ -772,15 +774,47 @@ function updateComp() {
         if (st === "ignored") continue;
         total++;
         if (st === "known") known++;
-        else if (st === "unknown") newLemmas.add(t.lemma);
+        else if (st === "unknown") { unknown++; newLemmas.add(t.lemma); }
+        else learning++;                     // learning y tracking
       }
-  if (!total) { chip.hidden = true; return; }
-  const pct = Math.round((known / total) * 100);
-  chip.innerHTML = `<svg class="ic ic-xs"><use href="#i-chart"/></svg>` + esc(t("chip.comp", pct, newLemmas.size));
+  return { total, known, learning, unknown, newCount: newLemmas.size };
+}
+
+// ¿el contenido está a tu nivel? Escala de LinguaMiner (Tomás, dic-2026): solo
+// cuentan como conocidas las palabras marcadas o minadas, así que lo que se
+// entiende de verdad es más; por eso no es la de 95–98 % de la investigación.
+function compLevel(pct) {
+  return pct >= 90 ? "easy" : pct >= 75 ? "fit" : pct >= 60 ? "hard" : "vhard";
+}
+
+function updateComp() {
+  const chip = $("comp-chip");
+  const s = compStats();
+  if (EMBED) renderNfBar(s);
+  if (!s.total) { chip.hidden = true; return; }
+  const pct = Math.round((s.known / s.total) * 100);
+  chip.innerHTML = `<svg class="ic ic-xs"><use href="#i-chart"/></svg>` + esc(t("chip.comp", pct, s.newCount));
   chip.hidden = false;
   chip.className = "badge " + (pct >= 90 ? "up" : pct >= 60 ? "pending" : "");
   updateRecs();
   if (!$("side-panel").hidden && PANEL_TAB === "words") renderWords();
+}
+
+// la barra de arriba sobre Netflix (ver nfBarHover en embed.js)
+function renderNfBar(s) {
+  const bar = $("nf-bar");
+  if (!bar) return;
+  if (!s.total) { bar.hidden = true; return; }
+  const part = (n) => ((n / s.total) * 100).toFixed(1) + "%";
+  bar.querySelector(".nfb-k").style.width = part(s.known);
+  bar.querySelector(".nfb-l").style.width = part(s.learning);
+  bar.querySelector(".nfb-n").style.width = part(s.unknown);
+  const pct = Math.round((s.known / s.total) * 100);
+  const lvl = compLevel(pct);
+  $("nf-bar-text").textContent = t("nfb.text", pct, t("lvl." + lvl), s.newCount);
+  bar.dataset.level = lvl;
+  bar.hidden = false;
+  if (NFB_WANT) bar.classList.add("show");   // el ratón ya estaba arriba
 }
 
 // ---------- toggles ----------
@@ -888,12 +922,15 @@ function tokenHtml(seg) {
 }
 
 function bindTokenEvents(container, segIndex) {
+  // una palabra de la línea en pantalla (no de la lista ni del lector): su
+  // popup deja esa línea fija mientras el vídeo está en pausa
+  const onLine = container.id === "overlay-ca";
   for (const tok of container.querySelectorAll(".t")) {
     tok.onclick = (ev) => {
       ev.stopPropagation();
       clearTimeout(HOVER_TIMER);       // el hover pendiente no debe pisar este popup
       const sel = window.getSelection().toString().trim();
-      openPopup(segIndex, sel || tok.textContent, tok, true);
+      openPopup(segIndex, sel || tok.textContent, tok, true, onLine);
     };
     tok.onmouseenter = () => {
       HOVER = { segIndex, text: tok.textContent, lemma: tok.dataset.l, el: tok };
@@ -901,7 +938,7 @@ function bindTokenEvents(container, segIndex) {
       if (PINNED) return;
       clearTimeout(HOVER_TIMER);
       HOVER_TIMER = setTimeout(
-        () => { if (!PINNED) openPopup(segIndex, tok.textContent, tok, false); }, 180);
+        () => { if (!PINNED) openPopup(segIndex, tok.textContent, tok, false, onLine); }, 180);
     };
     tok.onmouseleave = () => {
       if (HOVER && HOVER.el === tok) HOVER = null;
@@ -923,7 +960,7 @@ function bindTokenEvents(container, segIndex) {
     // frase por el de esa palabra sola.
     clearTimeout(HOVER_TIMER);
     const first = s.anchorNode.parentElement?.closest(".t") || container.querySelector(".t");
-    if (first) openPopup(segIndex, sel, first, true);
+    if (first) openPopup(segIndex, sel, first, true, onLine);
   };
 }
 
@@ -1125,7 +1162,7 @@ V.addEventListener("timeupdate", () => {
   if (!seeking && V.duration) $("seek").value = Math.round((t / V.duration) * 1000);
   $("time-cur").textContent = fmtTime(t);
   const te = t - OFFSET;                 // tiempo en el reloj de los subtítulos
-  const i = SEGS.findIndex((s) => te >= s.start && te <= s.end);
+  let i = SEGS.findIndex((s) => te >= s.start && te <= s.end);
   // mientras asbplayer graba una línea (la reproduce), nada de auto-pausa
   if (AUTOPAUSE && !NF_CAPTURING && !V.paused && CUR >= 0 && i !== CUR) {
     V.pause();
@@ -1138,6 +1175,11 @@ V.addEventListener("timeupdate", () => {
     if (nxt) { V.currentTime = nxt.start + OFFSET; }
     else if (te > SEGS[SEGS.length - 1].end) { V.pause(); }
   }
+  // Con el popup de una palabra de la línea abierto y el vídeo en pausa, la
+  // línea se queda. El hover pausa 180 ms después de entrar en la palabra (y
+  // sobre Netflix la pausa viaja por mensajes): si en ese rato la línea
+  // terminaba, quedaba el popup solo (prueba real en Netflix, dic-2026).
+  if (V.paused && POP?.hold && !$("word-pop").hidden) i = POP.segIndex;
   setCur(i);
 });
 
@@ -1147,7 +1189,7 @@ function markStatusButtons(st) {
     b.classList.toggle("on", b.dataset.st === st);
 }
 
-async function openPopup(segIndex, selection, anchorEl, pin) {
+async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
   if (pin && POP && !$("word-pop").hidden &&
       POP.selection === selection && POP.segIndex === segIndex) {
     closePopup();
@@ -1155,8 +1197,11 @@ async function openPopup(segIndex, selection, anchorEl, pin) {
   }
   if (!V.paused) { V.pause(); RESUME = !pin; }
   PINNED = !!pin;
-  POP = { segIndex, selection, anchor: anchorEl,
+  POP = { segIndex, selection, anchor: anchorEl, hold: onLine,
           lemma: (anchorEl.dataset?.l || selection).toLowerCase() };
+  // la línea de la palabra ya se había ido (el hover llegó en su final):
+  // vuelve, y el popup se re-ancla a su palabra (refindAnchor)
+  if (onLine && CUR !== segIndex) setCur(segIndex);
   $("wp-word").textContent = selection;
   $("wp-ipa").textContent = "";
   $("wp-meta").textContent = "…";
@@ -1470,6 +1515,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     closePopup(); $("card-panel").hidden = true;
     $("stats-view").hidden = true; $("settings-view").hidden = true; $("help-view").hidden = true; $("conj-view").hidden = true;
+    if (!$("nf-guide-view").hidden) closeNfGuide();
     if ($("video-col").classList.contains("fake-fs")) { $("video-col").classList.remove("fake-fs"); $("fs-btn").classList.remove("alt"); }
     return;
   }
@@ -2462,7 +2508,89 @@ async function openNetflix(name = null) {
   if (!r || r.error) { toast(errMsg(r, t("err.asb_offline")), "err"); return; }
   openSession(r.session_id);
 }
-$("nf-btn").onclick = () => openNetflix();
+// ---------- 🍿 la guía de Netflix ----------
+// Para que alguien que no es Tomás llegue solo a su primera tarjeta: los pasos
+// se marcan solos con lo que ve el servidor (/api/netflix/guide).
+// El selector de pistas de asbplayer es MacCtrl+Shift+F: en Mac, Control, no Cmd.
+const ASB_PICK = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "")
+  ? "⌃ Control+Shift+F" : "Ctrl+Shift+F";
+let NFG_TIMER = null;
+
+function downloadAsbSettings() {
+  const a = document.createElement("a");
+  a.href = "/api/asbplayer/settings-file";
+  a.download = "linguaminer-asbplayer.json";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+function copyText(text) {
+  navigator.clipboard?.writeText(text).then(() => toast(t("ts.copied"), "ok")).catch(() => {});
+}
+
+// La estructura está en index.html (data-i18n); cada 2 s solo cambian las
+// marcas y los datos, así no se cierra «Configurarlo a mano» mientras lees.
+function renderNfGuide(st) {
+  const mark = (li, state) => {           // "done" ✓ · "warn" ! · "" pendiente · null sin marca
+    li.classList.toggle("done", state === "done");
+    li.classList.toggle("warn", state === "warn");
+    li.querySelector(".nfg-mark").textContent =
+      state === "done" ? "✓" : state === "warn" ? "!" : state === null ? "·" : "";
+  };
+  mark($("nfg-st-asb"), st.asb ? "done" : "");
+  mark($("nfg-st-settings"), st.big_image ? "warn" : st.asb && st.notes ? "done" : "");
+  mark($("nfg-st-ext"), st.ext ? "done" : "");
+  mark($("nfg-st-lang"), null);
+  mark($("nfg-st-subs"), st.subs ? "done" : "");
+  mark($("nfg-st-mine"), null);
+  $("nfg-big").hidden = !st.big_image;
+  if (st.big_image) $("nfg-big").textContent = t("nfg.big_image", st.image.width);
+  $("nfg-ws").textContent = st.ws_url;
+  $("nfg-anki").textContent = st.anki_url;
+  $("nfg-model").textContent = st.note_type;
+  $("nfg-lang").textContent = t("nfg.s4", st.language.name);
+  $("nfg-subs").textContent = t("nfg.s5", ASB_PICK);
+  const lines = t("nfg.manual_list").split("\n");
+  if ($("nfg-manual-list").dataset.lang !== UILANG) {
+    $("nfg-manual-list").innerHTML = lines.map((l) => `<li>${esc(l)}</li>`).join("");
+    $("nfg-manual-list").dataset.lang = UILANG;
+  }
+}
+
+$("nfg-settings").onclick = downloadAsbSettings;
+$("nfg-copy-ext").onclick = () => copyText("chrome://extensions");
+$("nfg-ws-copy").onclick = () => copyText($("nfg-ws").textContent);
+$("nfg-anki-copy").onclick = () => copyText($("nfg-anki").textContent);
+$("nfg-model-copy").onclick = () => copyText($("nfg-model").textContent);
+$("nfg-reveal").onclick = async () => {
+  const r = await api("/api/netflix/reveal-extension", { method: "POST" }).catch(() => null);
+  if (!r || r.error) toast(errMsg(r, t("err.no_extension")), "err");
+};
+
+async function refreshNfGuide() {
+  if ($("nf-guide-view").hidden) { closeNfGuide(); return; }
+  const st = await api("/api/netflix/guide").catch(() => null);
+  if (st && !st.error) renderNfGuide(st);
+}
+
+function openNfGuide() {
+  $("nf-guide-view").hidden = false;
+  refreshNfGuide();
+  clearInterval(NFG_TIMER);
+  NFG_TIMER = setInterval(refreshNfGuide, 2000);
+}
+
+function closeNfGuide() {
+  $("nf-guide-view").hidden = true;
+  clearInterval(NFG_TIMER);
+  NFG_TIMER = null;
+}
+
+$("nf-btn").onclick = () => openNfGuide();
+$("nf-guide-close").onclick = closeNfGuide;
+$("nf-guide-view").onclick = (e) => { if (e.target === $("nf-guide-view")) closeNfGuide(); };
+$("nfg-two-windows").onclick = () => { closeNfGuide(); openNetflix(); };
+$("asb-open-guide").onclick = () => { $("settings-view").hidden = true; openNfGuide(); };
+$("asb-settings-file").onclick = downloadAsbSettings;
 $("reader-nf").onclick = () => {
   const mp = SESSION?.media_path || "";
   openNetflix(mp.includes(":") ? mp.slice(mp.indexOf(":") + 1) : null);
@@ -2498,6 +2626,13 @@ async function pollNetflix() {
   const r = await api("/api/asbplayer/events?after=" + NF_AFTER).catch(() => null);
   if (!r) return;
   if (r.connected !== NF_CONNECTED) nfState(!!r.connected);
+  // una imagen enorme de asbplayer (diálogo, Ctrl+Shift+Z): la tarjeta irá a
+  // pocos fps. El servidor la da una vez por ejecución. Después del aviso de
+  // la línea capturada («elige la palabra»), que si no lo taparía enseguida.
+  if (r.image_warning) {
+    const w = r.image_warning;
+    setTimeout(() => toast(t("ts.big_image", w), "err", null, 10000), 3000);
+  }
   const first = NF_AFTER < 0;
   NF_AFTER = r.last;
   // las líneas que graba el overlay sobre Netflix no hacen saltar esta ventana

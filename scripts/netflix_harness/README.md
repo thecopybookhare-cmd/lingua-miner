@@ -63,3 +63,38 @@ Then open `http://127.0.0.1:8990/watch/81234567?port=8978`.
 
 Fullscreen can't be checked here: the app's built-in browser pane doesn't go
 fullscreen. Check it on real Netflix.
+- Move the mouse to the top of the video: the comprehension bar slides down
+  under where asbplayer's toolbar sits, and hides about a second after the
+  mouse leaves. A click in a top corner still reaches the page
+  (`__netflixClicks` grows).
+- With `&oldext=1` on the watch URL the overlay acts like an extension older
+  than 1.44.0, and a note asks to reload it. (`serve.py` gives `overlay.html`
+  the manifest's version through a stand-in `chrome.runtime.getManifest`;
+  outside the real extension there is no `chrome.runtime`.)
+- 🍿 Netflix in the isolated app's library (`http://127.0.0.1:8978/`) opens
+  the guide. With `fake_asb.py` connected, the asbplayer step ticks; after a
+  Q in the overlay, so do the settings and extension steps. Don't click
+  **Open the folder** here: it opens Finder on this Mac. pytest covers it.
+
+## Without timing: the simulated parent
+
+Some things depend on a few milliseconds (the hover popup opens 180 ms
+after entering a word, and only then pauses). Tools can't hover that
+precisely, so load the overlay page on its own, where the app is its own
+parent, and drive the video by hand:
+
+```js
+// in a tab at http://127.0.0.1:8978/?embed=netflix (fake_asb.py connected)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const send = (m) => window.postMessage(m, location.origin);
+send({ type: "hello", ext: "1.44.0" }); await sleep(150);
+send({ type: "episode", id: "81234567", title: "Harness S01E01" });
+while (!(SESSION && SEGS.length)) await sleep(100);
+// line 0 runs from 1.0 to 3.4 s; the pause lands in the gap after it
+send({ type: "state", t: 3.3, paused: false, dur: 60, rate: 1 }); await sleep(200);
+document.querySelector("#overlay-ca .t").dispatchEvent(new MouseEvent("mouseenter"));
+await sleep(250);
+send({ type: "state", t: 3.6, paused: true, dur: 60, rate: 1 }); await sleep(400);
+document.getElementById("overlay-ca").textContent;   // still line 0, popup open
+send({ type: "top", on: true });                     // the comprehension bar comes down
+```

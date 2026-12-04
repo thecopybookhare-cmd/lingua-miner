@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>LinguaMiner</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="icon" href="/favicon.png?v=1.43.0">
+<link rel="icon" href="/favicon.png?v=1.44.0">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0c0d13">
@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="LinguaMiner">
-<link rel="stylesheet" href="/style.css?v=1.43.0">
+<link rel="stylesheet" href="/style.css?v=1.44.0">
 <script>
   // Incrustada sobre Netflix (extensión «LinguaMiner for Netflix»): la clase
   // va antes de pintar, para que la biblioteca no aparezca encima del vídeo.
@@ -77,7 +77,7 @@
       <label class="filebtn"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="hero.text">Abrir libro</span>
         <input type="file" id="text-input" accept=".txt,.epub,text/plain,application/epub+zip">
       </label>
-      <button id="nf-btn" class="filebtn" title="Abre aquí el episodio que suena en asbplayer" data-i18n-title="tip.netflix"><span data-i18n="hero.netflix">🍿 Netflix</span></button>
+      <button id="nf-btn" class="filebtn" title="Cómo usar LinguaMiner encima de Netflix" data-i18n-title="tip.netflix"><span data-i18n="hero.netflix">🍿 Netflix</span></button>
       <div class="yt">
         <input type="url" id="yt-url" placeholder="URL de YouTube o enlace directo (.mp4, .m3u8)…" data-i18n-ph="hero.url_ph">
         <button id="yt-btn" title="Descargar con yt-dlp (YouTube)" data-i18n-title="tip.import"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="hero.import">Importar</span></button>
@@ -315,6 +315,11 @@
 <div id="toast" hidden></div>
 <!-- solo incrustada sobre Netflix: «esperando subtítulos», «conecta asbplayer»… -->
 <div id="embed-note" hidden></div>
+<!-- solo incrustada sobre Netflix: la comprensión del episodio, baja al llevar el ratón arriba -->
+<div id="nf-bar" hidden title="Palabras de este episodio que ya conoces (verde), que estás aprendiendo (amarillo) y nuevas (rojo). Las ignoradas no cuentan." data-i18n-title="tip.nf_bar">
+  <div class="nfb-track"><span class="nfb-k"></span><span class="nfb-l"></span><span class="nfb-n"></span></div>
+  <span id="nf-bar-text"></span>
+</div>
 
 <div id="settings-view" class="modal-view" hidden>
   <div id="settings-box" class="modal-box">
@@ -425,8 +430,10 @@
           <button id="asb-ws-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button></div>
       </div>
       <p id="asb-ws-state" class="dim"></p>
-      <p class="dim" data-i18n="set.asb_how">Carga la extensión una vez: chrome://extensions → Modo desarrollador → «Cargar descomprimida» → la carpeta extension de LinguaMiner. En asbplayer, activa «Auto-load detected subtitles» y desactiva «Display subtitles». Después abre un episodio en Netflix: la línea de LinguaMiner sale sobre el vídeo, con tus teclas de siempre.</p>
-      <p class="dim"><a class="asb-guide" href="https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/netflix.md" target="_blank" rel="noopener" data-i18n="set.asb_guide">Guía paso a paso</a></p>
+      <div class="asb-actions">
+        <button id="asb-open-guide" class="small" data-i18n="set.asb_open_guide">Abrir la guía de Netflix</button>
+        <button id="asb-settings-file" class="small" data-i18n="nfg.settings_btn">Ajustes para asbplayer</button>
+      </div>
     </section>
     <section>
       <h3 data-i18n="set.sec_subs">Subtítulos</h3>
@@ -519,6 +526,57 @@
   </div>
 </div>
 
+<!-- 🍿 Netflix: la guía paso a paso. Cada paso se marca solo (/api/netflix/guide) -->
+<div id="nf-guide-view" class="modal-view" hidden>
+  <div class="modal-box">
+    <div class="stats-head"><h2 data-i18n="nfg.title">Netflix: cómo empezar</h2><button id="nf-guide-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <p class="dim" data-i18n="nfg.intro">Los subtítulos de LinguaMiner encima de Netflix, con sus palabras de colores y sus tarjetas. Hace falta Chrome (o Edge, Brave…) y dos extensiones. Cada paso se marca solo cuando está hecho.</p>
+    <ol id="nf-guide-body" class="nfg-steps">
+      <li class="nfg-step" id="nfg-st-asb"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s1_t">Instala asbplayer</h4>
+        <p data-i18n="nfg.s1">Es gratis y graba el audio y la imagen de cada línea para tus tarjetas. Hace falta la versión 1.23 o una más nueva (Chrome la actualiza sola).</p>
+        <div class="nfg-btns"><a href="https://chromewebstore.google.com/detail/asbplayer-language-learni/hkledmpjpaehamkiehglnbelcpdflcab" target="_blank" rel="noopener" data-i18n="nfg.store">Abrir en la Chrome Web Store</a></div>
+      </div></li>
+      <li class="nfg-step" id="nfg-st-settings"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s2_t">Configura asbplayer en un paso</h4>
+        <p data-i18n="nfg.s2">Descarga el archivo y, en asbplayer, ve a Ajustes → Otros → «Importar Ajustes» y elígelo. Cambia los ajustes de Anki de asbplayer (dirección, tipo de nota y campos), el tamaño de la imagen, y apaga los subtítulos de asbplayer en todas las webs. Si ya usas asbplayer con Anki, guarda antes los tuyos con «Exportar Ajustes».</p>
+        <div class="nfg-btns"><button class="small" id="nfg-settings" data-i18n="nfg.settings_btn">Ajustes para asbplayer</button></div>
+        <p class="nfg-warn" id="nfg-big" hidden></p>
+        <details class="nfg-manual"><summary data-i18n="nfg.manual">Configurarlo a mano</summary>
+          <div class="nfg-kv">
+            <span data-i18n="nfg.ws">WebSocket</span><code id="nfg-ws"></code><button class="small" id="nfg-ws-copy" data-i18n="set.asb_copy">Copiar</button>
+            <span data-i18n="nfg.anki">AnkiConnect</span><code id="nfg-anki"></code><button class="small" id="nfg-anki-copy" data-i18n="set.asb_copy">Copiar</button>
+            <span data-i18n="set.asb_model">Tipo de nota</span><code id="nfg-model"></code><button class="small" id="nfg-model-copy" data-i18n="set.asb_copy">Copiar</button>
+          </div>
+          <ul id="nfg-manual-list"></ul>
+        </details>
+      </div></li>
+      <li class="nfg-step" id="nfg-st-ext"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s3_t">Carga la extensión de LinguaMiner</h4>
+        <p data-i18n="nfg.s3">En Chrome, abre chrome://extensions, activa el «Modo de desarrollador» (arriba a la derecha), pulsa «Cargar descomprimida» y elige la carpeta extension de LinguaMiner.</p>
+        <div class="nfg-btns"><button class="small" id="nfg-reveal" data-i18n="nfg.reveal">Abrir la carpeta</button><button class="small" id="nfg-copy-ext" data-i18n="nfg.copy_ext">Copiar chrome://extensions</button></div>
+        <p class="dim" data-i18n="nfg.s3_update">Cuando LinguaMiner se actualice, pulsa la flecha circular de su tarjeta en chrome://extensions.</p>
+      </div></li>
+      <li class="nfg-step" id="nfg-st-lang"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s4_t">El idioma del episodio</h4>
+        <p id="nfg-lang"></p>
+      </div></li>
+      <li class="nfg-step" id="nfg-st-subs"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s5_t">Abre un episodio</h4>
+        <p id="nfg-subs"></p>
+      </div></li>
+      <li class="nfg-step" id="nfg-st-mine"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s6_t">Mina</h4>
+        <p data-i18n="nfg.s6">Pasa el ratón por una palabra para ver qué significa (el vídeo se pausa). Q: tarjeta directa a Anki · Shift+Q: abre el editor · lleva el ratón arriba para ver cuánto entiendes del episodio.</p>
+      </div></li>
+    </ol>
+    <div class="nfg-foot">
+      <button id="nfg-two-windows" class="small" data-i18n="nfg.two_windows">Sin la extensión: abrir aquí el episodio de asbplayer</button>
+      <a href="https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/netflix.md" target="_blank" rel="noopener" data-i18n="nfg.full_guide">Guía completa</a>
+    </div>
+  </div>
+</div>
+
 <div id="conj-view" class="modal-view" hidden>
   <div class="modal-box">
     <div class="stats-head"><h2 id="conj-title">Conjugació</h2><button id="conj-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button></div>
@@ -568,8 +626,8 @@
     });
   }
 </script>
-<script src="/i18n.js?v=1.43.0"></script>
-<script src="/embed.js?v=1.43.0"></script>
-<script src="/app.js?v=1.43.0"></script>
+<script src="/i18n.js?v=1.44.0"></script>
+<script src="/embed.js?v=1.44.0"></script>
+<script src="/app.js?v=1.44.0"></script>
 </body>
 </html>

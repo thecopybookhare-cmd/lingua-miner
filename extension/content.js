@@ -211,10 +211,17 @@
   let lastX = -1, lastY = -1, swallow = false;
   const grab = () => { if (frame) frame.style.pointerEvents = "auto"; };
   const released = () => frame && frame.style.pointerEvents === "none";
+  // la franja de arriba: ahí baja la barra de comprensión de la app
+  const TOP_BAND = 90;
+  let atTop = false;
+  const setTop = (on) => { if (on !== atTop) { atTop = on; post({ type: "top", on }); } };
   window.addEventListener("pointermove", (e) => {
     lastX = e.clientX; lastY = e.clientY;
     if (released() && inside(lastX, lastY)) grab();
+    setTop(lastY >= 0 && lastY < TOP_BAND);
   }, true);
+  document.documentElement.addEventListener("mouseleave", () => setTop(false));
+  window.addEventListener("blur", () => setTop(false));
   for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick"]) {
     window.addEventListener(type, (e) => {
       if (!frame) return;
