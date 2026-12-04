@@ -406,6 +406,48 @@ def test_real_hub_ping_and_a_call(env, monkeypatch):
         hub.call("get-bound-media")
 
 
+def _answer_one_call(ws, hub, method="get-bound-media"):
+    """hub.call desde otro hilo, contestado por `ws`; devuelve el resultado."""
+    out = {}
+    t = threading.Thread(target=lambda: out.setdefault("r", hub.call(method, timeout=3)))
+    t.start()
+    req = json.loads(ws.receive_text())
+    ws.send_text(json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": {"media": []}}))
+    t.join(5)
+    return out.get("r")
+
+
+def test_a_test_connection_from_asbplayer_settings_does_not_drop_the_real_one(env, monkeypatch):
+    """La pestaña Misc de los ajustes de asbplayer, donde está «Importar
+    ajustes», abre su propia conexión al mostrarse: un PING y se cierra. La
+    de la extensión sigue abierta, contestando PINGs, así que no reconecta.
+    Si el hub la olvida, la capa de Netflix recibe 409 hasta reiniciar la
+    app (le pasó al usuario el 4-dic, al importar el archivo de ajustes)."""
+    hub = asbws.Hub()
+    monkeypatch.setattr(asbws, "HUB", hub)
+    with env.websocket_connect("/ws", headers={"Origin": EXT}) as extension:
+        extension.send_text("PING")
+        assert extension.receive_text() == "PONG"
+        with env.websocket_connect("/ws", headers={"Origin": EXT}) as probe:
+            probe.send_text("PING")
+            assert probe.receive_text() == "PONG"
+        assert hub.connected
+        assert _answer_one_call(extension, hub) == {"media": []}
+
+
+def test_a_newer_connection_takes_the_calls(env, monkeypatch):
+    """Cuando asbplayer reconecta, las peticiones van a la conexión nueva."""
+    hub = asbws.Hub()
+    monkeypatch.setattr(asbws, "HUB", hub)
+    with env.websocket_connect("/ws", headers={"Origin": EXT}) as old:
+        old.send_text("PING")
+        assert old.receive_text() == "PONG"
+        with env.websocket_connect("/ws", headers={"Origin": EXT}) as new:
+            new.send_text("PING")
+            assert new.receive_text() == "PONG"
+            assert _answer_one_call(new, hub) == {"media": []}
+
+
 # ---------- el overlay sobre Netflix: grabar antes de la tarjeta ----------
 
 TRACK2 = "Génesis S01E02 Episodio 2 - ca - Catalán [CC].nfimsc"
