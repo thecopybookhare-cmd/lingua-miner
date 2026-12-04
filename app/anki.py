@@ -225,27 +225,37 @@ def deck_names() -> list[str]:
     return invoke("deckNames") or []
 
 
-def deck_words(deck: str, max_notes: int = 5000) -> list[str]:
-    """Palabras del anverso de las notas de un mazo.
+def studied_notes(deck: str, max_cards: int = 50_000) -> list[dict]:
+    """Notas de un mazo con alguna tarjeta ya estudiada, para sembrar el
+    vocabulario que YA sabes.
 
-    Para sembrar el vocabulario que YA estudias en Anki: se lee solo el primer
-    campo (el anverso suele ser la palabra/expresión), se limpia el HTML y se
-    descartan las entradas largas (frases enteras, no vocabulario)."""
-    import html
-    import re
-    ids = invoke("findNotes", query=f'"deck:{deck}"') or []
-    words: list[str] = []
-    for i in range(0, min(len(ids), max_notes), 200):     # por lotes
-        for n in invoke("notesInfo", notes=ids[i:i + 200]) or []:
+    Las tarjetas nuevas no cuentan: un mazo de 5.000 palabras recién bajado
+    no dice nada de tu nivel. Antes se leían todas las notas (y solo su primer
+    campo, que en Refold FR1K es el número de la tarjeta).
+
+    Devuelve [{"model", "fields": {nombre: (orden, valor)}, "interval"}], con
+    el intervalo mayor de las tarjetas de la nota en días. En aprendizaje
+    Anki lo guarda en segundos y negativo: cuenta como 0.
+    """
+    cids = invoke("findCards", query=f'"deck:{deck}" -is:new') or []
+    ivl: dict[int, int] = {}
+    for i in range(0, min(len(cids), max_cards), 500):     # por lotes
+        for c in invoke("cardsInfo", cards=cids[i:i + 500]) or []:
+            nid = c.get("note")
+            if nid is not None:
+                ivl[nid] = max(ivl.get(nid, 0), max(0, int(c.get("interval") or 0)))
+    nids = list(ivl)
+    out: list[dict] = []
+    for i in range(0, len(nids), 200):
+        for n in invoke("notesInfo", notes=nids[i:i + 200]) or []:
             fields = n.get("fields") or {}
-            if not fields:
-                continue
-            first = min(fields.values(), key=lambda f: f.get("order", 0))
-            raw = html.unescape(re.sub(r"<[^>]+>", " ", first.get("value") or ""))
-            raw = re.sub(r"\[sound:[^\]]*\]", " ", raw).strip()
-            if raw and len(raw) <= 40 and len(raw.split()) <= 3:
-                words.append(raw)
-    return words
+            out.append({
+                "model": n.get("modelName") or "",
+                "fields": {k: (int(f.get("order", 0)), f.get("value") or "")
+                           for k, f in fields.items()},
+                "interval": ivl.get(n.get("noteId"), 0),
+            })
+    return out
 
 
 def find_cards(query: str) -> list[int]:

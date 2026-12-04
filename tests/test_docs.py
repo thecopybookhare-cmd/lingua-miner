@@ -94,3 +94,13 @@ def test_no_text_file_is_read_without_saying_utf8():
                               f" -> {nodo.func.attr}() sin encoding")
     assert not faltan, ("lecturas de texto sin utf-8 explícito:\n  "
                         + "\n  ".join(faltan))
+
+
+def test_the_tutorial_tells_how_the_anki_import_works():
+    """Decía que se leía el primer campo de cada nota y que lo importado se
+    sincronizaba solo con los repasos de Anki: lo primero dejó de ser verdad,
+    y lo segundo nunca lo fue para las palabras de un mazo importado."""
+    txt = (ROOT / "docs" / "tutorial.md").read_text(encoding="utf-8").lower()
+    assert "first field" not in txt
+    for pieza in ("21 days", "import the deck again", "set vocabulary level"):
+        assert pieza in txt, pieza

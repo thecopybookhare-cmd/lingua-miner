@@ -678,16 +678,34 @@ $("subs-input").onchange = async (e) => {
   openSession(SESSION.id);
 };
 
+// nombre del idioma de estudio en el de la interfaz («francés»)
+function activeLangName() {
+  const lc = SETTINGS?.language || "ca";
+  const ln = t("lang." + lc);
+  if (ln !== "lang." + lc) return ln;
+  return (SETTINGS?.languages || []).find((l) => l.code === lc)?.name || lc;  // sin clave i18n → nombre del perfil
+}
+
+// tras marcar palabras en masa, el vídeo o libro abierto se repinta con los estados nuevos
+async function refreshStatuses() {
+  if (!SESSION) return;
+  const s = await api("/api/sessions/" + SESSION.id);
+  STATUS = s.word_statuses || {};
+  renderSegs(); renderOverlay(); updateComp();
+}
+
 // sembrar vocabulario desde un mazo de Anki que ya estudias
 async function loadSeedDecks() {
   const sel = $("seed-deck");
   try {
     const r = await api("/api/anki/decks");
     const decks = r.decks || [];
-    $("seed-section").hidden = !decks.length;
+    // sin mazos (Anki cerrado) se esconde solo la parte de Anki: el nivel por
+    // frecuencia y la lista de palabras funcionan sin él
+    $("seed-anki").hidden = !decks.length;
     sel.innerHTML = decks.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
     if (r.error) $("seed-status").textContent = errMsg(r);
-  } catch { $("seed-section").hidden = true; }
+  } catch { $("seed-anki").hidden = true; }
 }
 $("seed-btn").onclick = async () => {
   const deck = $("seed-deck").value;
@@ -702,9 +720,14 @@ $("seed-btn").onclick = async () => {
     if (r.error) { $("seed-status").textContent = errMsg(r); return; }
     const res = await pollJob(r.job_id, t("seed.working"));
     if (!res) return;
-    $("seed-status").textContent = t("seed.done", res.marked, res.skipped);
-    toast(t("seed.done", res.marked, res.skipped), "ok");
-    if (SESSION) { renderSegs(); renderOverlay(); updateComp(); }
+    // sin tarjetas estudiadas, o sin un campo en el idioma: no se marcó nada
+    const ok = res.read > 0 && res.fields.length > 0;
+    const msg = !res.read ? t("seed.none")
+      : !ok ? t("seed.no_field", activeLangName())
+      : t("seed.done", res.known, res.learning, res.fields.join(", "), res.skipped);
+    $("seed-status").textContent = msg;
+    toast(msg, ok ? "ok" : "err");
+    if (ok) await refreshStatuses();
   } catch { $("seed-status").textContent = t("seed.err"); }
   finally { btn.disabled = false; }
 };
@@ -1787,11 +1810,7 @@ function applySettings() {
       `<option value="${esc(k)}"${k === SETTINGS.default_whisper ? " selected" : ""}>${esc(WLBL[k] || k)}</option>`).join("");
   }
   // el hero refleja el idioma de estudio activo («Mina inglés desde tus videos…»)
-  const lc = SETTINGS.language || "ca";
-  let ln = t("lang." + lc);
-  if (ln === "lang." + lc)                       // sin clave i18n → nombre del perfil
-    ln = (SETTINGS.languages || []).find((l) => l.code === lc)?.name || lc;
-  $("hero-sub").textContent = t("hero.sub", ln);
+  $("hero-sub").textContent = t("hero.sub", activeLangName());
   renderSources();                    // fuentes públicas del idioma activo
 }
 
@@ -2156,7 +2175,9 @@ async function renderWords() {
   }
 }
 
+// el mismo diálogo desde el panel Palabras y desde Ajustes
 $("vocab-level-btn").onclick = () => $("level-dlg").showModal();
+$("set-level-btn").onclick = () => $("level-dlg").showModal();
 $("level-n").oninput = () => { $("level-val").textContent = $("level-n").value; };
 $("level-dlg").addEventListener("close", async () => {
   if ($("level-dlg").returnValue !== "ok") return;
@@ -2166,11 +2187,8 @@ $("level-dlg").addEventListener("close", async () => {
     body: JSON.stringify({ top_n: parseInt($("level-n").value, 10) }),
   });
   toast(t("ts.marked", r.marked), "ok");
-  if (SESSION) {
-    const s = await api("/api/sessions/" + SESSION.id);
-    STATUS = s.word_statuses || {};
-    renderSegs(); renderOverlay(); updateComp();
-  }
+  $("set-level-status").textContent = t("ts.marked", r.marked);
+  await refreshStatuses();
 });
 
 // ---------- lector (sesiones de texto) ----------
