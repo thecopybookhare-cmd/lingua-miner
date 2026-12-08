@@ -1,6 +1,6 @@
 # Rediseño «Nativa»: LinguaMiner con aspecto de app del Mac
 
-**Fecha:** 2026-12-08. **Estado:** borrador para aprobar. El usuario eligió la
+**Fecha:** 2026-12-08. **Estado:** aprobado («Sí, apruébalo y pasa al plan»). El usuario eligió la
 dirección «Nativa» y aprobó la barra lateral («por ahora está bien, démosle»).
 Después pidió que Netflix y Anki se puedan configurar sin saber de extensiones
 ni de GitHub, los tutoriales dentro de la app y publicar la extensión en la
