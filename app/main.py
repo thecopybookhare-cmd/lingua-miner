@@ -187,10 +187,39 @@ def _host_allowed(request) -> bool:
         return False
 
 
+# Rutas que ya comprueban el Origin por su cuenta (asbplayer llega desde su
+# propia web o extensión, no desde la app).
+_OWN_ORIGIN_CHECK = {"/ankiconnect"}
+
+
+def _cross_site(request) -> bool:
+    """Anti CSRF: ¿lo manda una web ajena desde el navegador de este equipo?
+
+    El navegador de quien usa la app es cliente local con Host localhost, así
+    que una web cualquiera que tenga abierta pasa _host_allowed y
+    _is_local_client. Un POST sin cuerpo, un formulario o una subida
+    multipart no necesitan preflight CORS: sin esto, cualquier página podía
+    activar el modo compartir (la app entera abierta a la red) o lanzar la
+    actualización. Las peticiones que cambian algo deben venir de la propia
+    app; sin Origin (curl, programas de escritorio) se aceptan, como hasta
+    ahora."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return False
+    if request.url.path in _OWN_ORIGIN_CHECK:
+        return False
+    origin = request.headers.get("origin")
+    if origin is None:
+        return False
+    host = (request.headers.get("host") or "").lower()
+    return origin.strip().lower() not in (f"http://{host}", f"https://{host}")
+
+
 @app.middleware("http")
 async def guest_gate(request, call_next):
     if not _host_allowed(request):
         return _err("err.bad_host", "host no permitido", 421)
+    if _cross_site(request):
+        return _err("err.cross_site", "petición de otra web rechazada", 403)
     if not _is_local_client(request):
         p = request.url.path
         # borrar sesiones es una acción de administración: el único DELETE de
