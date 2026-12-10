@@ -336,3 +336,72 @@ def test_word_states_have_no_border_and_rec_wins():
         return max(i for i, (sels, _) in enumerate(rules) if sel in sels)
     assert idx(".t.rec-w1") > idx(".t.st-unknown")
     assert idx(".t.rec-w2") > idx(".t.st-unknown")
+
+
+# ---------- lo que flota y lo que va encima del vídeo (tarea 3) ----------
+
+OVER_VIDEO = ["#video-col", "#word-pop", "#toast", "#nf-bar", "#embed-note"]
+FLOATING = [
+    "dialog", ".modal-box", "#stats-box", "#word-pop", "#toast", "#progress-pill",
+    "#quality-menu", "#card-panel", "#embed-note", "#nf-bar",
+]
+
+
+@pytest.mark.parametrize("selector", OVER_VIDEO)
+def test_over_video_is_dark(selector):
+    assert _decl(selector, "color-scheme") == "dark"
+
+
+def _merged(selector: str) -> dict[str, str]:
+    """Declaraciones de `selector` (igual o terminado en él), la última gana."""
+    out: dict[str, str] = {}
+    for sels, decls in _rules(_css()):
+        if any(s == selector or s.endswith(" " + selector) for s in sels):
+            out.update(decls)
+    return out
+
+
+def _last_background(selector: str) -> str | None:
+    found = None
+    for sels, decls in _rules(_css()):
+        if any(s == selector or s.endswith(" " + selector) for s in sels):
+            for prop in ("background", "background-color"):
+                if prop in decls:
+                    found = decls[prop]
+    return found
+
+
+@pytest.mark.parametrize("selector", FLOATING)
+def test_floating_look(selector):
+    m = _merged(selector)
+    assert m.get("box-shadow") == "var(--shadow-pop)", selector
+    bg = _last_background(selector)
+    assert bg is not None and bg.endswith("var(--pop)"), (selector, bg)
+    assert any(
+        k.startswith("border") and "var(--pop-line)" in v for k, v in m.items()
+    ), selector
+
+
+def _is_floating(sel: str) -> bool:
+    return any(sel == f or sel.endswith(" " + f) for f in FLOATING)
+
+
+def _blur(shadow: str) -> float:
+    s = re.sub(r"var\([^)]*\)|rgba?\([^)]*\)|#[0-9a-fA-F]+|\binset\b", " ", shadow)
+    nums = [t for t in s.split() if re.fullmatch(r"-?[\d.]+(px)?", t)]
+    return float(nums[2].removesuffix("px")) if len(nums) > 2 else 0.0
+
+
+def test_shadows_only_on_floating():
+    for sels, decls in _rules(_css()):
+        floating = all(_is_floating(s) for s in sels)
+        value = decls.get("box-shadow")
+        if value is None:
+            continue
+        if floating:
+            continue
+        assert "var(--shadow-pop)" not in value, sels
+        if value.strip() == "none":
+            continue
+        for shadow in _split_top(value):
+            assert _blur(shadow) == 0, (sels, shadow)
