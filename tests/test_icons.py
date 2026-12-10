@@ -1,0 +1,56 @@
+"""Sin emojis en la interfaz; iconos nuevos del sprite y aviso de licencia."""
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+STATIC = ROOT / "static"
+
+# emojis y símbolos pictográficos; las flechas, ⇧ ⌃ ⏎ ● ○ no cuentan
+EMOJI = re.compile(
+    "[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u23E9-\u23FA"
+    "\u25B6\u25C0\uFE0F\ud800-\udfff]"
+)
+
+
+def _decode_escapes(text: str) -> str:
+    """Sustituye los \\uXXXX (y pares de sustitutos) por el carácter."""
+    def pair(m):
+        hi, lo = int(m.group(1), 16), int(m.group(2), 16)
+        return chr(0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00))
+    text = re.sub(r"\\u(d[89ab][0-9a-f]{2})\\u(d[c-f][0-9a-f]{2})", pair, text, flags=re.I)
+    text = re.sub(r"\\u\{([0-9a-f]+)\}", lambda m: chr(int(m.group(1), 16)), text, flags=re.I)
+    return re.sub(r"\\u([0-9a-f]{4})", lambda m: chr(int(m.group(1), 16)), text, flags=re.I)
+
+
+@pytest.mark.parametrize("name", ["index.html", "i18n.js", "app.js", "embed.js"])
+def test_no_emoji(name):
+    text = _decode_escapes((STATIC / name).read_text(encoding="utf-8"))
+    found = [
+        (i, line.strip()[:80])
+        for i, line in enumerate(text.splitlines(), 1)
+        if EMOJI.search(line)
+    ]
+    assert not found, found
+
+
+def test_icon_license_notice():
+    notice = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    assert "Lucide" in notice and "ISC" in notice
+    assert "Feather" in notice and "MIT" in notice
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    m = re.search(r"<!--[^>]*THIRD_PARTY_NOTICES\.md[^>]*-->\s*<svg hidden", html)
+    assert m, "falta el comentario de licencia justo antes del sprite"
+
+
+@pytest.mark.parametrize("icon", ["i-tv", "i-check", "i-alert"])
+def test_new_icons(icon):
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert f'<symbol id="{icon}" viewBox="0 0 24 24"' in html
+
+
+def test_anki_up_key_in_all_languages():
+    js = (STATIC / "i18n.js").read_text(encoding="utf-8")
+    for s in ("Anki conectado", "Anki connectat", "Anki connected"):
+        assert f'"anki.up": "{s}"' in js

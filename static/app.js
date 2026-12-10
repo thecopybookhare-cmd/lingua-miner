@@ -53,7 +53,11 @@ async function refreshAnki() {
   const s = await api("/api/anki/status");
   const b = $("anki-badge");
   const q = s.pending > 0 ? t("anki.queued", s.pending) + " · " : "";
-  if (s.up) { b.textContent = s.pending > 0 ? t("anki.sending", s.pending) : `Anki ✓ (:${s.port})`; b.className = "badge up"; }
+  if (s.up) {
+    if (s.pending > 0) b.textContent = t("anki.sending", s.pending);
+    else b.innerHTML = `<svg class="ic ic-xs"><use href="#i-check"/></svg>${esc(t("anki.up"))} (:${esc(String(s.port))})`;
+    b.className = "badge up";
+  }
   else if (s.reason === "squatted") { b.textContent = q + t("anki.squatted"); b.className = "badge err"; }
   else { b.textContent = q + t("anki.closed"); b.className = s.pending > 0 ? "badge pending" : "badge"; }
   b.dataset.reason = s.reason || "";
@@ -169,10 +173,10 @@ const SRC_LABEL = () => ({ whisper: "Whisper", srt: "SRT", youtube_subs: t("src.
 // badge de origen (arriba a la izquierda de la miniatura)
 function sourceBadge(s) {
   const p = (s.page_url || "").toLowerCase();
-  if (s.source_type === "stream" && p.includes("youtube")) return { t: "▶ YouTube", c: "yt" };
+  if (s.source_type === "stream" && p.includes("youtube")) return { t: "YouTube", c: "yt" };
   if (s.source_type === "stream" && (p.includes("3cat") || p.includes("ccma"))) return { t: "3cat", c: "tv" };
   if (s.source_type === "stream") return { t: t("lib.stream"), c: "st" };
-  if (s.source_type === "youtube") return { t: "▶ YouTube", c: "yt" };
+  if (s.source_type === "youtube") return { t: "YouTube", c: "yt" };
   if (s.source_type === "url") return { t: t("lib.link"), c: "st" };
   if (s.source_type === "text") return { t: t("lib.book"), c: "txt" };
   if (s.source_type === "asbplayer") return { t: "Netflix", c: "tv" };
@@ -1266,7 +1270,7 @@ function renderPopupLookup(r) {
   $("word-pop").classList.remove("loading");
   $("wp-ipa").textContent = (SETTINGS?.ipa_enabled ?? true) ? (r.ipa || "") : "";
   const lvl = zipfLevel(r.zipf);
-  $("wp-level").textContent = `${LEVEL_LABEL[lvl]} ★${lvl}`;
+  $("wp-level").innerHTML = `${esc(LEVEL_LABEL[lvl])} <svg class="ic ic-xs"><use href="#i-star"/></svg>${lvl}`;
   // forma de diccionario si la hay («der Handschuh», «anfangen»)
   $("wp-meta").textContent = `${r.headword || lemmaLabel(r.lemma)}${r.pos ? " · " + r.pos : ""}`;
   $("wp-sentence-es").textContent = r.sentence_es || "";
@@ -1484,7 +1488,7 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   $("c-paraula-es").value = extra.chosen || p.paraula_es;
   $("c-frase").value = p.frase;
   $("c-frase-es").value = p.frase_es;
-  // ⏪+ / +⏩ rehacen la vista previa: lo que ya escribiste se queda
+  // «‹+» / «+›» rehacen la vista previa: lo que ya escribiste se queda
   if (!padB && !padA) {
     $("c-definicio").value = p.definicio || "";
     $("c-exemples").value = p.exemples || "";
@@ -1570,7 +1574,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "[") { e.preventDefault(); bumpOffset(-0.1); return; }
   if (e.key === "]") { e.preventDefault(); bumpOffset(0.1); return; }
   if (k === "k") { setCondensed(!CONDENSED); return; }
-  // teclas de letra remapeables (⚙️) + flechas fijas
+  // teclas de letra remapeables (configuración) + flechas fijas
   const act = KEY2ACTION[k] ||
     ({ ArrowLeft: "prev", ArrowRight: "next", ArrowDown: "replay", ArrowUp: "subs" })[e.key];
   if (act === "prev") { e.preventDefault(); prevSeg(); }
@@ -1734,8 +1738,8 @@ $("stats-btn").onclick = openStats;
 $("stats-close").onclick = () => { $("stats-view").hidden = true; };
 $("stats-view").onclick = (e) => { if (e.target === $("stats-view")) $("stats-view").hidden = true; };
 
-// ---------- configuración ⚙️ ----------
-// el orden fija cómo se listan en ⚙️ y en la ayuda; la etiqueta se resuelve
+// ---------- configuración ----------
+// el orden fija cómo se listan en la configuración y en la ayuda; la etiqueta se resuelve
 // al pintar (con un objeto fijo se quedaría en el idioma de carga)
 const ACTIONS = ["prev", "next", "replay", "mine", "subs", "browser",
                  "copy", "dual", "autopause", "fullscreen", "recommended"];
@@ -1748,7 +1752,7 @@ function rebuildKeymap() {
 }
 
 function renderHelpLine() {
-  // la línea de ayuda refleja el keymap real (tras remapear en ⚙️ no miente)
+  // la línea de ayuda refleja el keymap real (tras remapear en la configuración no miente)
   const km = SETTINGS?.keymap || DEFAULT_KEYMAP;
   const U = (a) => (km[a] || "?").toUpperCase();
   $("help-line").textContent = t("help.line",
@@ -2501,7 +2505,7 @@ let NF_AFTER = -1, NF_CONNECTED = false;
 function nfStamp(seg, i) {
   const cap = seg.audio_file ? " cap" : "";
   return `<button class="rd-ts${cap}" data-i="${i}" title="${esc(t("rd.nf_seek"))}">`
-    + `${seg.audio_file ? "🎬 " : ""}${fmtTime(seg.start)}</button>`;
+    + `${seg.audio_file ? `<svg class="ic ic-xs"><use href="#i-wave"/></svg> ` : ""}${fmtTime(seg.start)}</button>`;
 }
 
 function bindNfStamps() {
@@ -2537,7 +2541,7 @@ async function openNetflix(name = null) {
   if (!r || r.error) { toast(errMsg(r, t("err.asb_offline")), "err"); return; }
   openSession(r.session_id);
 }
-// ---------- 🍿 la guía de Netflix ----------
+// ---------- la guía de Netflix ----------
 // Para que alguien que no es Tomás llegue solo a su primera tarjeta: los pasos
 // se marcan solos con lo que ve el servidor (/api/netflix/guide).
 // El selector de pistas de asbplayer es MacCtrl+Shift+F: en Mac, Control, no Cmd.
@@ -2559,11 +2563,13 @@ function copyText(text) {
 // La estructura está en index.html (data-i18n); cada 2 s solo cambian las
 // marcas y los datos, así no se cierra «Configurarlo a mano» mientras lees.
 function renderNfGuide(st) {
-  const mark = (li, state) => {           // "done" ✓ · "warn" ! · "" pendiente · null sin marca
+  const mark = (li, state) => {           // "done" marca · "warn" aviso · "" pendiente · null sin marca
     li.classList.toggle("done", state === "done");
     li.classList.toggle("warn", state === "warn");
-    li.querySelector(".nfg-mark").textContent =
-      state === "done" ? "✓" : state === "warn" ? "!" : state === null ? "·" : "";
+    li.querySelector(".nfg-mark").innerHTML =
+      state === "done" ? `<svg class="ic ic-xs"><use href="#i-check"/></svg>`
+        : state === "warn" ? `<svg class="ic ic-xs"><use href="#i-alert"/></svg>`
+        : state === null ? "·" : "";
   };
   mark($("nfg-st-asb"), st.asb ? "done" : "");
   mark($("nfg-st-settings"), st.big_image ? "warn" : st.asb && st.notes ? "done" : "");
