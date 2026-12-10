@@ -703,7 +703,7 @@ button.small { font-size: 12px; padding: 6px 10px; }
 .share-url-body code { font-size: 13px; word-break: break-all; color: var(--ink); }
 .share-copy { align-self: flex-start; }
 #share-note { margin-top: 8px; }
-.asb-guide { color: var(--acc); }
+.asb-guide { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
 #asb-ws-state.on { color: var(--ink); }
 .asb-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 
@@ -728,7 +728,7 @@ button.small { font-size: 12px; padding: 6px 10px; }
 .nfg-kv code { word-break: break-all; }
 .nfg-manual ul { margin: 6px 0; padding-left: 18px; }
 .nfg-foot { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 12px; font-size: 13px; }
-.nfg-foot a { color: var(--acc); }
+.nfg-foot a { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
 /* Netflix (asbplayer): subtítulos, una línea por párrafo, con su hora */
 .rd-ts { font-size: 12px; padding: 1px 7px; margin-right: 8px; vertical-align: 2px;
   color: var(--dim); background: transparent; border: 1px solid var(--btn-line);

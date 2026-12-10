@@ -485,3 +485,16 @@ def test_no_weak_text_pairs():
         ) and not set(sels) <= ICON_ONLY:
             bad.append((sels, f"text color {color}"))
     assert not bad, bad
+
+
+# Enlaces que se apoyan en --pop (modal-box, diálogos, popup, paneles): el acento
+# no llega a 4,5:1 como texto ahí, así que van en tinta con subrayado.
+ON_POP_LINKS = [".nfg-foot a", ".asb-guide"]
+
+
+@pytest.mark.parametrize("selector", ON_POP_LINKS)
+def test_no_accent_text_on_pop(selector):
+    m = _merged(selector)
+    assert m.get("color") == "var(--ink)", selector
+    assert m.get("text-decoration") == "underline", selector
+    assert m.get("text-underline-offset") == ".2em", selector
