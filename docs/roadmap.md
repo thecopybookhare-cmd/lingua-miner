@@ -40,8 +40,8 @@ Marcado a medida que se implementa.
 - [x] **Overlay de ayuda de atajos** (tecla `?`) — modal con el keymap actual
       (remapeable) + teclas fijas, se cierra con Esc/clic fuera.
 - [x] **Estilos de subtítulo por estado** — ya existían: los tokens se subrayan/
-      colorean por estado (nueva=rojo, aprendiendo=ámbar, seguir=violeta,
-      ignorada=atenuada) en el overlay y el navegador.
+      marcan por estado (nueva=subrayado rojo, aprendiendo=marcador amarillo,
+      seguir=subrayado del acento, ignorada=atenuada) en el overlay y el navegador.
 
 ## 🟢 Nice-to-have
 

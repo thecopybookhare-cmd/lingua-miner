@@ -71,7 +71,7 @@ fullscreen. Check it on real Netflix.
   than 1.44.0, and a note asks to reload it. (`serve.py` gives `overlay.html`
   the manifest's version through a stand-in `chrome.runtime.getManifest`;
   outside the real extension there is no `chrome.runtime`.)
-- 🍿 Netflix in the isolated app's library (`http://127.0.0.1:8978/`) opens
+- The Netflix button (TV icon) in the isolated app's library (`http://127.0.0.1:8978/`) opens
   the guide. With `fake_asb.py` connected, the asbplayer step ticks; after a
   Q in the overlay, so do the settings and extension steps. Don't click
   **Open the folder** here: it opens Finder on this Mac. pytest covers it.

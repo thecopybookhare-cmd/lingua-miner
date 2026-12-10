@@ -40,9 +40,9 @@ More than expected. The app's word states map almost one to one:
 | LingQ | LinguaMiner | 
 |---|---|
 | blue (new) | `unknown` — red underline |
-| yellow (saved) | `learning` — orange |
+| yellow (saved) | `learning` — yellow highlight |
 | white (known) | `known` — no mark |
-| ignored | `ignored` — grey |
+| ignored | `ignored` — faded |
 | — | `tracking` — no LingQ equivalent |
 
 Shortcuts `1`–`5` already set these, the states are stored per lemma and shared

@@ -228,8 +228,10 @@ Las mismas reglas en la línea del vídeo, la transcripción y el lector.
 
 - Cada estado tiene también una forma propia (fino, marcador, grueso, a rayas,
   punteado), así que no depende solo del color.
-- La recomendada y la i+2 dejan el relleno verde y azul en negrita de hoy
-  (`#overlay-ca .t.rec-w1` y `.rec-w2`) y pasan a subrayado.
+- La recomendada (verde) y la i+2 (azul) conservan un marcador de fondo claro,
+  como el de la que se está aprendiendo (amarilla), y llevan además su
+  subrayado. Lo que desaparece es el relleno fuerte en negrita de antes
+  (`#overlay-ca .t.rec-w1` y `.rec-w2`): un marcador suave lo sustituye.
 - Seguimiento deja su morado propio (#b678f0) y usa el acento.
 
 ### 3. Letra, forma, sombras y movimiento

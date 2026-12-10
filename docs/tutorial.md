@@ -82,12 +82,12 @@ Every word in the subtitle is coloured by what you know:
 | Look | Meaning |
 |---|---|
 | red underline | new — you've never marked this word |
-| orange underline | learning — it's in Anki but not mature yet |
+| yellow highlight | learning — it's in Anki but not mature yet |
 | no mark | known |
-| grey | ignored — you told the app to stop asking |
-| **filled block** | **recommended: mine this one** |
+| faded | ignored — you told the app to stop asking |
+| **green underline on a light marker** | **recommended: mine this one** |
 
-The filled block is the part worth understanding. A word gets highlighted only
+The green marker is the part worth understanding. A word gets highlighted only
 when three things are true at once: you don't know it, it's **frequent enough
 to be worth your time**, and it's **not a proper noun**.
 
