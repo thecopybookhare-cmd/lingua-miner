@@ -531,3 +531,96 @@ def test_svg_colors_go_through_style():
     # el color va en style=
     for prop in ("fill", "stroke", "stop-color"):
         assert re.search(rf'style="{prop}:', src), prop
+
+
+# ---------- letra y forma (§3) ----------
+SYSTEM_FONT = 'system-ui, -apple-system, "SF Pro Text", "Segoe UI", sans-serif'
+
+
+def _all_decls() -> list[tuple[list[str], dict[str, str]]]:
+    return _rules(_css())
+
+
+def test_system_font():
+    assert "Sora" not in _raw()
+    assert not (STATIC / "fonts").exists() or not list((STATIC / "fonts").glob("*Sora*"))
+    root = [d for s, d in _all_decls() if s == [":root"] and "--font" in d]
+    assert root and root[-1]["--font"] == SYSTEM_FONT
+    assert _decl("body", "font") == "15px/1.5 var(--font)"
+    for _, decls in _all_decls():
+        fam = decls.get("font-family")
+        if fam is not None:
+            assert fam in ("inherit", "var(--font)") or "monospace" in fam, fam
+
+
+def test_no_old_form_names():
+    css = _css()
+    for name in ("--display", "--body", "--radius"):
+        assert name not in css, name
+
+
+def test_no_pills():
+    for sels, decls in _all_decls():
+        for prop in ("border-radius",):
+            for v in re.findall(r"(\d+(?:\.\d+)?)px", decls.get(prop, "")):
+                assert float(v) < 20, (sels, decls[prop])
+
+
+def test_no_spaced_caps():
+    css = _css()
+    assert "letter-spacing" not in css
+    assert not re.search(r"text-transform:\s*uppercase", css)
+    for sels, decls in _all_decls():
+        w = decls.get("font-weight", "")
+        if w.isdigit():
+            assert int(w) <= 700, (sels, w)
+
+
+def test_focus_ring():
+    assert _decl(":focus-visible", "outline") == "2px solid var(--acc)"
+    assert _decl(":focus-visible", "outline-offset") == "2px"
+    assert _decl(":focus-visible", "border-radius") is None
+
+
+def _exact(selector: str, prop: str) -> str | None:
+    """Como _decl, pero solo reglas cuyo selector es exactamente `selector`
+    (sin las variantes de pantalla completa o de embed)."""
+    found = None
+    for sels, decls in _all_decls():
+        if prop in decls and selector in sels:
+            found = decls[prop]
+    return found
+
+
+def test_corner_radii():
+    for sel in (".sense", ".wp-chip", "#wp-status button", ".toast-do", "#gp-close",
+                ".share-url", ".filebtn", ".yt input", ".badge", ".pill"):
+        assert _exact(sel, "border-radius") == "6px", sel
+    assert [d["border-radius"] for sl, d in _all_decls() if sl == ["button"] and "border-radius" in d] == ["6px"]
+    for sel in (".scard", "#video-wrap", "#controls", "#side-panel", "dialog.x"[:0] or ".kpi",
+                ".onb-card", "#reader-page"):
+        assert _exact(sel, "border-radius") == "10px", sel
+    for sel in ("#word-pop", "dialog", ".modal-box", "#stats-box", "#toast",
+                "#progress-pill", "#quality-menu", "#embed-note"):
+        assert _exact(sel, "border-radius") == "12px", sel
+    for sel in ("#reader-bar", "#reader-fill", "#nf-bar .nfb-track"):
+        assert _exact(sel, "border-radius") == "2px", sel
+    assert _exact("body.embed #nf-bar", "border-radius") == "10px"
+
+
+def test_kbd_keys():
+    for sel in (".help-row kbd", ".keybtn"):
+        assert _decl(sel, "border") == "1px solid var(--btn-line)", sel
+        assert _decl(sel, "border-radius") == "4px", sel
+        assert _decl(sel, "font-size") == "12px", sel
+        assert _decl(sel, "background") == "none", sel
+
+
+def test_tabular_numbers_and_sizes():
+    for sel in (".seg .time", "#controls .tlabel", ".scard .dur", ".rd-ts",
+                ".search-ts", ".kpi-v", ".pill", "#nf-bar"):
+        assert _decl(sel, "font-variant-numeric") == "tabular-nums", sel
+    assert _decl(".hero h2", "font-size") == "24px"
+    assert _decl(".hero h2", "font-weight") == "700"
+    assert _decl(".kpi-v", "font-size") == "28px"
+    assert _decl(".kpi-v", "font-weight") == "700"
