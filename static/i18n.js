@@ -285,7 +285,7 @@ const I18N = {
     "err.transcribe_first": "Transcribe primero esta sesión",
     "err.no_subs": "No encontré subtítulos en el archivo",
     "err.no_file": "No encuentro ese archivo",
-    "err.geo_blocked": "El sitio no deja reproducir este vídeo desde tu conexión (error 403). Suele pasar con programas que solo se pueden ver en algunos países: prueba con otro. Si te pasa con todos, actualiza LinguaMiner (→ Buscar actualizaciones).",
+    "err.geo_blocked": "El sitio no deja reproducir este vídeo desde tu conexión (error 403). Suele pasar con programas que solo se pueden ver en algunos países: prueba con otro. Si te pasa con todos, actualiza LinguaMiner (Configuración → Buscar actualizaciones).",
     "err.no_direct_format": "Ese vídeo no tiene un formato reproducible directo. Descárgalo con «Importar»: además te traerá sus subtítulos.",
     "err.import_failed": "No se pudo importar: {0}",
     "err.bad_segment": "Frase fuera de rango (0-{0})",
@@ -704,7 +704,7 @@ const I18N = {
     "err.transcribe_first": "Transcriu primer aquesta sessió",
     "err.no_subs": "No he trobat subtítols al fitxer",
     "err.no_file": "No trobo aquest fitxer",
-    "err.geo_blocked": "El lloc no deixa reproduir aquest vídeo des de la teva connexió (error 403). Sol passar amb programes que només es poden veure en alguns països: prova'n un altre. Si et passa amb tots, actualitza LinguaMiner (→ Cerca actualitzacions).",
+    "err.geo_blocked": "El lloc no deixa reproduir aquest vídeo des de la teva connexió (error 403). Sol passar amb programes que només es poden veure en alguns països: prova'n un altre. Si et passa amb tots, actualitza LinguaMiner (Configuració → Cerca actualitzacions).",
     "err.no_direct_format": "Aquest vídeo no té cap format reproduïble directament. Descarrega'l amb «Importar»: a més et portarà els subtítols.",
     "err.import_failed": "No s’ha pogut importar: {0}",
     "err.bad_segment": "Frase fora de rang (0-{0})",
@@ -1123,7 +1123,7 @@ const I18N = {
     "err.transcribe_first": "Transcribe this session first",
     "err.no_subs": "No subtitles found in that file",
     "err.no_file": "Can’t find that file",
-    "err.geo_blocked": "The site won't play this video from your connection (error 403). This usually means the programme is only available in some countries, so try another one. If it happens with every video, update LinguaMiner (→ Check for updates).",
+    "err.geo_blocked": "The site won't play this video from your connection (error 403). This usually means the programme is only available in some countries, so try another one. If it happens with every video, update LinguaMiner (Settings → Check for updates).",
     "err.no_direct_format": "That video has no directly playable format. Download it with \u201cImport\u201d \u2014 you'll get its subtitles too.",
     "err.import_failed": "Couldn’t import it: {0}",
     "err.bad_segment": "Sentence out of range (0-{0})",
@@ -1270,9 +1270,8 @@ function t(key, ...args) {
 function applyI18n(root = document) {
   root.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
   root.querySelectorAll("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
-  root.querySelectorAll("[data-i18n-title]").forEach((el) => { el.title = t(el.dataset.i18nTitle);
-    if (el.hasAttribute("aria-label")) el.setAttribute("aria-label", el.title);   // el nombre accesible sigue al título
-  });
+  root.querySelectorAll("[data-i18n-title]").forEach((el) => { el.title = t(el.dataset.i18nTitle); });
+  root.querySelectorAll("[data-i18n-aria]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nAria)); });
   // placeholder de contenteditable (CSS :empty::before con attr(data-ph))
   root.querySelectorAll("[data-i18n-dph]").forEach((el) => { el.dataset.ph = t(el.dataset.i18nDph); });
 }

@@ -54,3 +54,27 @@ def test_anki_up_key_in_all_languages():
     js = (STATIC / "i18n.js").read_text(encoding="utf-8")
     for s in ("Anki conectado", "Anki connectat", "Anki connected"):
         assert f'"anki.up": "{s}"' in js
+
+
+def test_aria_sync_only_on_pad_buttons():
+    js = (STATIC / "i18n.js").read_text(encoding="utf-8")
+    assert 'setAttribute("aria-label", el.title)' not in js
+    assert "data-i18n-aria" in js or "i18nAria" in js
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    tags = re.findall(r"<[^>]*data-i18n-aria=[^>]*>", html)
+    assert len(tags) == 2
+    for tag in tags:
+        assert re.search(r'id="pad-(before|after)"', tag)
+        title = re.search(r'data-i18n-title="([^"]+)"', tag).group(1)
+        assert f'data-i18n-aria="{title}"' in tag
+    assert 'id="wp-replay" class="wp-ic" title="Repetir segmento (S)"' in html
+    assert re.search(r'id="wp-replay"[^>]*aria-label="Repetir segmento"', html)
+
+
+def test_geo_blocked_names_settings():
+    js = (STATIC / "i18n.js").read_text(encoding="utf-8")
+    settings = re.findall(r'"hdr\.settings": "([^"]+)"', js)
+    geo = re.findall(r'"err\.geo_blocked": "([^"]+)"', js)
+    assert len(settings) == len(geo) == 3
+    for st, g in zip(settings, geo, strict=True):
+        assert f"{st} → " in g
