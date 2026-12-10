@@ -1607,16 +1607,16 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- estadísticas ----------
-const ST_COLORS = { learning: "#e5a04c", known: "#4fc383", ignored: "#6b6b7c", tracking: "#8b7cf8" };
+const ST_COLORS = { learning: "var(--w-learn)", known: "var(--acc)", ignored: "var(--dim)", tracking: "var(--w-rec2)" };
 
-function svgBars(data, color = "#8b7cf8") {  // data: [[label, value], ...]
+function svgBars(data, color = "var(--acc)") {  // data: [[label, value], ...]
   const max = Math.max(1, ...data.map((d) => d[1]));
   const bw = 34, gap = 12, h = 120;
   const w = data.length * (bw + gap) + gap;
   const bars = data.map(([lab, v], i) => {
     const bh = Math.round((v / max) * (h - 34));
     const x = gap + i * (bw + gap), y = h - 18 - bh;
-    return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="4" fill="${color}"><title>${lab}: ${v}</title></rect>
+    return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="4" style="fill:${color}"><title>${lab}: ${v}</title></rect>
       <text x="${x + bw / 2}" y="${y - 4}" text-anchor="middle" class="sv">${v}</text>
       <text x="${x + bw / 2}" y="${h - 4}" text-anchor="middle" class="sl">${lab}</text>`;
   }).join("");
@@ -1637,19 +1637,19 @@ function svgDonut(counts) {  // {status: n}
     const large = (a1 - g) - (a0 + g) > Math.PI ? 1 : 0;
     const p = (a) => `${60 + 46 * Math.cos(a)},${60 + 46 * Math.sin(a)}`;
     const pct = Math.round((v / total) * 100);
-    paths += `<path d="M ${p(a0 + g)} A 46 46 0 ${large} 1 ${p(a1 - g)}" stroke="${ST_COLORS[st] || "#888"}"
+    paths += `<path d="M ${p(a0 + g)} A 46 46 0 ${large} 1 ${p(a1 - g)}" style="stroke:${ST_COLORS[st] || "var(--dim)"}"
       stroke-width="16" fill="none" stroke-linecap="round"><title>${esc(stLabel(st))}: ${v} (${pct}%)</title></path>`;
     a0 = a1;
   }
   const legend = entries.map(([st, v]) =>
-    `<span class="leg"><i style="background:${ST_COLORS[st] || "#888"}"></i>${esc(stLabel(st))}: ${v} · ${Math.round((v / total) * 100)}%</span>`).join("");
+    `<span class="leg"><i style="background:${ST_COLORS[st] || "var(--dim)"}"></i>${esc(stLabel(st))}: ${v} · ${Math.round((v / total) * 100)}%</span>`).join("");
   return `<div class="donut-row"><svg viewBox="0 0 120 120" width="120" role="img">${paths}
     <text x="60" y="66" text-anchor="middle" class="sv">${total}</text></svg>
     <div class="legend">${legend}</div></div>`;
 }
 
 // gráfico de área: crecimiento de conocidas en el tiempo
-function svgArea(points, color = "#4fc383") {  // [{date,total}]
+function svgArea(points, color = "var(--acc)") {  // [{date,total}]
   if (points.length < 2) return '<p class="dim">Marca más palabras como conocidas para ver tu progreso.</p>';
   const w = 520, h = 150, pad = 8;
   const max = Math.max(...points.map((p) => p.total));
@@ -1663,26 +1663,26 @@ function svgArea(points, color = "#4fc383") {  // [{date,total}]
       <title>${p.date}: ${p.total}</title></circle>`).join("");
   return `<svg viewBox="0 0 ${w} ${h}" style="width:100%" role="img">
     <defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1">
-      <stop offset="0" stop-color="${color}" stop-opacity=".35"/>
-      <stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
-    <line x1="${pad}" y1="${h - 18}" x2="${w - pad}" y2="${h - 18}" stroke="#262b42" stroke-width="1"/>
+      <stop offset="0" style="stop-color:${color}" stop-opacity=".35"/>
+      <stop offset="1" style="stop-color:${color}" stop-opacity="0"/></linearGradient></defs>
+    <line x1="${pad}" y1="${h - 18}" x2="${w - pad}" y2="${h - 18}" style="stroke:var(--line)" stroke-width="1"/>
     <polygon points="${area}" fill="url(#ga)"/>
-    <polyline points="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>
-    <circle cx="${x(points.length - 1)}" cy="${y(points[points.length - 1].total)}" r="4" fill="${color}" stroke="#151827" stroke-width="2"/>
+    <polyline points="${line}" fill="none" style="stroke:${color}" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="${x(points.length - 1)}" cy="${y(points[points.length - 1].total)}" r="4" style="fill:${color};stroke:var(--surf)" stroke-width="2"/>
     <text x="${w - pad}" y="14" text-anchor="end" class="sv">${max}</text>
     ${hover}
   </svg>`;
 }
 
 // tira de actividad de minado (últimos días)
-function svgActivity(days, color = "#8b7cf8") {  // [{date,n}]
+function svgActivity(days, color = "var(--acc)") {  // [{date,n}]
   if (!days.length) return "";
   const max = Math.max(1, ...days.map((d) => d.n));
   const bw = 100 / days.length;
   const bars = days.map((d, i) => {
     const bh = (d.n / max) * 100;
     return `<rect x="${(i * bw + bw * 0.12).toFixed(2)}" y="${(100 - bh).toFixed(2)}"
-      width="${(bw * 0.76).toFixed(2)}" height="${bh.toFixed(2)}" rx="1.2" fill="${color}">
+      width="${(bw * 0.76).toFixed(2)}" height="${bh.toFixed(2)}" rx="1.2" style="fill:${color}">
       <title>${d.date}: ${d.n}</title></rect>`;
   }).join("");
   return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:56px">${bars}</svg>`;
@@ -1701,11 +1701,11 @@ async function openStats() {
   const sc = s.status_counts || {};
   const growth = s.known_over_time || [];
   const kpis = `<div class="kpi-row">
-    ${kpiTile(sc.known || 0, t("stats.known"), "#4fc383")}
-    ${kpiTile(sc.learning || 0, t("stats.learning"), "#e5a04c")}
-    ${kpiTile(s.total_cards, t("stats.mined"), "#8b7cf8")}
-    ${kpiTile(s.streak_days || 0, t("stats.streak"), "#c678dd")}
-    ${kpiTile(s.anki && s.anki.retention !== null ? s.anki.retention + "%" : "—", t("stats.retention"), "#6fb3ff")}
+    ${kpiTile(sc.known || 0, t("stats.known"), "var(--acc)")}
+    ${kpiTile(sc.learning || 0, t("stats.learning"), "var(--w-learn)")}
+    ${kpiTile(s.total_cards, t("stats.mined"), "var(--dim)")}
+    ${kpiTile(s.streak_days || 0, t("stats.streak"), "var(--dim)")}
+    ${kpiTile(s.anki && s.anki.retention !== null ? s.anki.retention + "%" : "—", t("stats.retention"), "var(--dim)")}
   </div>`;
   let html = kpis + `
     <section><h3>Palabras conocidas · progreso</h3>
@@ -1722,7 +1722,7 @@ async function openStats() {
     html += `
     <section><h3>Repasos en Anki (mazo de minado)</h3>
       <p class="dim" title="retención = 1 − fallos/repasos, sobre todas las tarjetas del mazo">${s.anki.total} tarjetas · ${s.anki.mature} maduras (≥ 21 días)</p>
-      ${svgBars([["hoy", s.anki.due_today], ["7 días", s.anki.due_7d], ["30 días", s.anki.due_30d]], "#e5a04c")}
+      ${svgBars([["hoy", s.anki.due_today], ["7 días", s.anki.due_7d], ["30 días", s.anki.due_30d]], "var(--acc)")}
       <p class="dim">Carga futura de repasos.</p>
     </section>`;
   } else {

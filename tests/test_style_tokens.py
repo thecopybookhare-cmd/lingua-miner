@@ -508,3 +508,26 @@ def test_active_line_timestamp_uses_ink():
     assert _decl(".seg.active .time:hover", "color") == "var(--ink)"
     assert _decl(".seg.active .time:hover", "text-decoration") == "underline"
     assert _decl(".seg.active .time:hover", "text-underline-offset") == ".2em"
+
+
+# ---------- colores en el JS ----------
+JS_FILES = ["app.js", "embed.js"]
+
+
+@pytest.mark.parametrize("name", JS_FILES)
+def test_no_written_colors_in_js(name):
+    src = (STATIC / name).read_text(encoding="utf-8")
+    hexes = re.findall(r"""["'`][^"'`\n]*#[0-9a-fA-F]{3,8}\b""", src)
+    assert not hexes, hexes
+    assert not re.search(r"rgba?\(", src)
+    assert not re.search(r"hsla?\(", src)
+
+
+def test_svg_colors_go_through_style():
+    src = (STATIC / "app.js").read_text(encoding="utf-8")
+    # var() y ${} dentro de un atributo de presentación SVG no es fiable
+    assert not re.search(r'(fill|stroke|stop-color)="\$\{', src)
+    assert not re.search(r'(fill|stroke|stop-color)="var\(', src)
+    # el color va en style=
+    for prop in ("fill", "stroke", "stop-color"):
+        assert re.search(rf'style="{prop}:', src), prop
