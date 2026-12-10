@@ -405,3 +405,9 @@ def test_shadows_only_on_floating():
             continue
         for shadow in _split_top(value):
             assert _blur(shadow) == 0, (sels, shadow)
+
+
+def test_page_children_of_video_col_follow_the_system():
+    # #video-col es oscuro, pero estos dos cuelgan de él y están sobre la página
+    for sel in ("#help-line", "#card-panel"):
+        assert _decl(sel, "color-scheme") == "light dark", sel

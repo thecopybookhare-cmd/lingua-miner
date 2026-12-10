@@ -321,6 +321,7 @@ video { width: 100%; max-height: 56vh; background: var(--video-bg); display: blo
   cursor: pointer;
 }
 #help-line {
+  color-scheme: light dark; /* está en #video-col pero sobre la página */
   color: #565b73; font-size: 12px; margin-top: 8px; text-align: center;
   font-family: var(--display); font-weight: 500; letter-spacing: .01em;
 }
@@ -368,6 +369,7 @@ video { width: 100%; max-height: 56vh; background: var(--video-bg); display: blo
 #card-panel {
   position: fixed; top: 0; right: 0; width: 350px; height: 100vh;
   overflow-y: auto; background: var(--pop); padding: 18px;
+  color-scheme: light dark; /* cuelga de #video-col pero flota sobre la página */
   border-left: 1px solid var(--pop-line); box-shadow: var(--shadow-pop);
   z-index: 40;
 }
