@@ -12,23 +12,92 @@
   unicode-range: U+0100-024F, U+1E00-1EFF;
 }
 
+/* tokens: inicio */
+/* Colores: cada token es light-dark(claro, oscuro). Fuera de este bloque no
+   queda ningún color escrito. */
 :root {
-  --bg: #0c0d13;
-  --panel: #151827;
-  --panel2: #1b1f33;
-  --line: #262b42;
-  --fg: #e9e9f2;
-  --dim: #8f93a8;
-  --vio: #8b7cf8;
-  --vio-soft: #8b7cf826;
-  --amber: #e5a04c;
-  --red: #e0564d;
-  --green: #4fc383;
-  --rec-blue: #6fb3ff;
-  --known: #f5d76e33;
-  --acc: var(--vio);
-  --err: var(--red);
-  --ok: var(--green);
+  color-scheme: light dark;
+  --bg: light-dark(#FFFFFF, #1E1E1E);
+  --side: light-dark(#F5F5F7, #262628);
+  --sel: light-dark(#E3E3E8, #3A3A3C);
+  --surf: light-dark(#FBFBFD, #232325);
+  --well: light-dark(#E9E9EE, #1C1C1E);
+  --track: light-dark(#E3E3E8, #3A3A3C);
+  --tile: light-dark(#F0F0F4, #2C2C2E);
+  --ink: light-dark(#1D1D1F, #F5F5F7);
+  --dim: light-dark(#6E6E73, #98989D);
+  --line: light-dark(#D2D2D7, #38383A);
+  --btn-line: light-dark(#8E8E93, #8E8E93);
+  --acc: light-dark(#6C5CE7, #8B7CF8);
+  --acc-fill: light-dark(#6C5CE7, #6C5CE7);
+  --acc-soft: light-dark(rgba(108,92,231,.10), rgba(139,124,248,.17));
+  --ok: light-dark(#248A3D, #7BC67E);
+  --err: light-dark(#C5221F, #FF6B5E);
+  --pop: light-dark(#F6F6F8, #2C2C2E);
+  --pop-line: light-dark(#D2D2D7, #48484A);
+  --w-new: light-dark(#E0564D, #E0564D);
+  --w-learn: light-dark(#B07D00, #F2C230);
+  --w-learn-bg: light-dark(#FFF1B8, rgba(242,194,48,.22));
+  --w-rec: light-dark(#248A3D, #7BC67E);
+  --w-rec2: light-dark(#2F6FD6, #8FB4FF);
+  --on-video: light-dark(#FFFFFF, #FFFFFF);
+  --video-shade: light-dark(rgba(0,0,0,.6), rgba(0,0,0,.6));
+  --on-acc: light-dark(#FFFFFF, #FFFFFF);
+  --seg-on: light-dark(#FFFFFF, #3A3A3C);
+  --qr-bg: light-dark(#FFFFFF, #FFFFFF);
+  --video-bg: light-dark(#000000, #000000);
+  --shadow-pop: 0 8px 24px light-dark(rgba(0,0,0,.18), rgba(0,0,0,.5));
+}
+/* Sin light-dark() (Chrome < 123, Safari < 17.5, Firefox < 120) la app se ve
+   entera en oscuro. */
+@supports not (color: light-dark(#000, #fff)) {
+  :root {
+    color-scheme: dark;
+    --bg: #1E1E1E;
+    --side: #262628;
+    --sel: #3A3A3C;
+    --surf: #232325;
+    --well: #1C1C1E;
+    --track: #3A3A3C;
+    --tile: #2C2C2E;
+    --ink: #F5F5F7;
+    --dim: #98989D;
+    --line: #38383A;
+    --btn-line: #8E8E93;
+    --acc: #8B7CF8;
+    --acc-fill: #6C5CE7;
+    --acc-soft: rgba(139,124,248,.17);
+    --ok: #7BC67E;
+    --err: #FF6B5E;
+    --pop: #2C2C2E;
+    --pop-line: #48484A;
+    --w-new: #E0564D;
+    --w-learn: #F2C230;
+    --w-learn-bg: rgba(242,194,48,.22);
+    --w-rec: #7BC67E;
+    --w-rec2: #8FB4FF;
+    --on-video: #FFFFFF;
+    --video-shade: rgba(0,0,0,.6);
+    --on-acc: #FFFFFF;
+    --seg-on: #3A3A3C;
+    --qr-bg: #FFFFFF;
+    --video-bg: #000000;
+    --shadow-pop: 0 8px 24px rgba(0,0,0,.5);
+  }
+}
+/* tokens: fin */
+
+/* Alias de los nombres antiguos mientras se migra; se borran en la tarea 4. */
+:root {
+  --panel: var(--surf);
+  --panel2: var(--pop);
+  --fg: var(--ink);
+  --vio: var(--acc);
+  --vio-soft: var(--acc-soft);
+  --amber: var(--w-learn);
+  --red: var(--w-new);
+  --green: var(--ok);
+  --rec-blue: var(--w-rec2);
   --radius: 14px;
   --display: "Sora", -apple-system, "Segoe UI", sans-serif;
   --body: -apple-system, "Segoe UI", "Helvetica Neue", sans-serif;
@@ -1018,6 +1087,10 @@ button:disabled { cursor: not-allowed; opacity: .55; }
    La página es una capa transparente encima del vídeo de Netflix: solo se ven
    el subtítulo, el popup, el editor, la lista de líneas, la ayuda y los avisos. */
 html.embed, html.embed body { background: transparent !important; }
+/* La extensión declara color-scheme normal en sus iframes: si la raíz difiere,
+   Chrome pinta el iframe opaco. La raíz se queda en normal y el cuerpo, en oscuro. */
+html.embed { color-scheme: normal; }
+html.embed body { color-scheme: dark; }
 html.embed body { min-height: 0; overflow: hidden; }
 html.embed body::before { display: none; }
 body.embed > header, body.embed #home, body.embed #reader, body.embed #onboarding,
