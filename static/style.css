@@ -40,6 +40,8 @@
   --w-learn-bg: light-dark(#FFF1B8, rgba(242,194,48,.22));
   --w-rec: light-dark(#248A3D, #7BC67E);
   --w-rec2: light-dark(#2F6FD6, #8FB4FF);
+  --w-rec-bg: light-dark(#DCF2E1, rgba(123,198,126,.22));
+  --w-rec2-bg: light-dark(#E1ECFF, rgba(143,180,255,.22));
   --on-video: light-dark(#FFFFFF, #FFFFFF);
   --video-shade: light-dark(rgba(0,0,0,.6), rgba(0,0,0,.6));
   --on-acc: light-dark(#FFFFFF, #FFFFFF);
@@ -76,6 +78,8 @@
     --w-learn-bg: rgba(242,194,48,.22);
     --w-rec: #7BC67E;
     --w-rec2: #8FB4FF;
+    --w-rec-bg: rgba(123,198,126,.22);
+    --w-rec2-bg: rgba(143,180,255,.22);
     --on-video: #FFFFFF;
     --video-shade: rgba(0,0,0,.6);
     --on-acc: #FFFFFF;
@@ -548,17 +552,21 @@ button.small { font-size: 12px; padding: 6px 10px; }
 
 /* ---------- i+1 recomendadas ---------- */
 /* recomendación a nivel de PALABRA: la palabra objetivo (la desconocida) lleva
-   un subrayado verde grueso (i+1, una sola nueva) o azul a rayas (i+2, dos nuevas).
+   un subrayado verde grueso (i+1, una sola nueva) o azul a rayas (i+2, dos nuevas),
+   las dos con fondo resaltado como «aprendiendo».
    Va DESPUÉS de .t.st-* (misma especificidad) para ganar al rojo de «desconocida». */
-.t.rec-w1 { text-decoration: underline var(--w-rec); text-decoration-thickness: .17em; }
-.t.rec-w2 { text-decoration: underline dashed var(--w-rec2); text-decoration-thickness: .12em; }
+.t.rec-w1 { text-decoration: underline var(--w-rec); text-decoration-thickness: .17em;
+  background: var(--w-rec-bg); }
+.t.rec-w2 { text-decoration: underline dashed var(--w-rec2); text-decoration-thickness: .12em;
+  background: var(--w-rec2-bg); }
 /* la palabra cuya ventana está abierta: recuadro fino del color del texto */
 .t.wp-cur { outline: 1px solid currentColor; outline-offset: 1px; }
 /* filas del navegador de subtítulos: borde verde (i+1) / azul a rayas (i+2) */
 .seg.rec-1 { border-left: 3px solid var(--w-rec); }
 .seg.rec-2 { border-left: 3px dashed var(--w-rec2); }
 #rec-chip { color: var(--ink); cursor: pointer; text-decoration: underline var(--w-rec);
-  text-decoration-thickness: .17em; text-underline-offset: .24em; }
+  text-decoration-thickness: .17em; text-underline-offset: .24em;
+  background: var(--w-rec-bg); padding: 0 3px; border-radius: 3px; }
 
 /* leyenda en la ayuda (?) */
 .rec-legend { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px; font-size: 13.5px; }

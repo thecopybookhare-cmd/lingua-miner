@@ -213,6 +213,8 @@ SPEC = {
     "--w-learn-bg": ("#FFF1B8", "rgba(242,194,48,.22)"),
     "--w-rec": ("#248A3D", "#7BC67E"),
     "--w-rec2": ("#2F6FD6", "#8FB4FF"),
+    "--w-rec-bg": ("#DCF2E1", "rgba(123,198,126,.22)"),
+    "--w-rec2-bg": ("#E1ECFF", "rgba(143,180,255,.22)"),
     "--on-video": ("#FFFFFF", "#FFFFFF"),
     "--video-shade": ("rgba(0,0,0,.6)", "rgba(0,0,0,.6)"),
     "--on-acc": ("#FFFFFF", "#FFFFFF"),
@@ -271,6 +273,12 @@ def test_contrast(mode):
             assert got >= minimum, f"{mode}: {fg} sobre {bg} = {got:.2f} < {minimum}"
     got = _contrast(t["--w-learn"], [t["--w-learn-bg"], t["--bg"]])
     assert got >= 3, f"{mode}: --w-learn sobre su marcador = {got:.2f}"
+    for line, mark in (("--w-rec", "--w-rec-bg"), ("--w-rec2", "--w-rec2-bg")):
+        got = _contrast(t[line], [t[mark], t["--bg"]])
+        assert got >= 3, f"{mode}: {line} sobre su marcador = {got:.2f}"
+    for mark in ("--w-rec-bg", "--w-rec2-bg"):
+        got = _contrast(t["--ink"], [t[mark], t["--bg"]])
+        assert got >= 4.5, f"{mode}: --ink sobre {mark} = {got:.2f}"
 
 
 def test_color_scheme_roots():
@@ -316,6 +324,9 @@ WORD_STATES = [
     (".t.rec-w1", "text-decoration-thickness", ".17em"),
     (".t.rec-w2", "text-decoration", "underline dashed var(--w-rec2)"),
     (".t.rec-w2", "text-decoration-thickness", ".12em"),
+    (".t.rec-w1", "background", "var(--w-rec-bg)"),
+    (".t.rec-w2", "background", "var(--w-rec2-bg)"),
+    ("#rec-chip", "background", "var(--w-rec-bg)"),
     (".t.wp-cur", "outline", "1px solid currentColor"),
     (".t.wp-cur", "outline-offset", "1px"),
 ]

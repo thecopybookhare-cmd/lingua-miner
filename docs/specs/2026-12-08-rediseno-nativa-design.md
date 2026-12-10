@@ -161,8 +161,10 @@ Un bloque de tokens al principio de `style.css`, cada uno con
 | `--w-new` | #E0564D | #E0564D | palabra nueva |
 | `--w-learn` | #B07D00 | #F2C230 | aprendiendo: la raya |
 | `--w-learn-bg` | #FFF1B8 | rgba(242,194,48,.22) | aprendiendo: el marcador |
-| `--w-rec` | #248A3D | #7BC67E | recomendada (i+1) |
-| `--w-rec2` | #2F6FD6 | #8FB4FF | también buena (i+2) |
+| `--w-rec` | #248A3D | #7BC67E | recomendada (i+1): la raya |
+| `--w-rec-bg` | #DCF2E1 | rgba(123,198,126,.22) | recomendada: el marcador |
+| `--w-rec2` | #2F6FD6 | #8FB4FF | también buena (i+2): la raya |
+| `--w-rec2-bg` | #E1ECFF | rgba(143,180,255,.22) | también buena: el marcador |
 | `--on-video` | #FFFFFF | #FFFFFF | texto de la línea y controles sobre el vídeo |
 | `--video-shade` | rgba(0,0,0,.6) | rgba(0,0,0,.6) | fondo de la línea sobre el vídeo |
 
@@ -195,7 +197,10 @@ Contrastes medidos (WCAG):
 | nueva (rojo) sobre fondo | 3,74 | 4,45 | 3 |
 | aprendiendo sobre fondo y sobre su marcador | 3,63 y 3,21 | 9,95 | 3 |
 | i+1 (verde) sobre fondo | 4,40 | 8,11 | 3 |
+| i+1 (verde) sobre su marcador | 3,73 | 5,14 | 3 |
 | i+2 (azul) sobre fondo | 4,81 | 8,05 | 3 |
+| i+2 (azul) sobre su marcador | 4,04 | 5,10 | 3 |
+| texto sobre los marcadores verde y azul | 14,3 y 14,1 | 9,7 | 4,5 |
 | error sobre fondo | 5,80 | 5,97 | 4,5 |
 | sobre `--pop` oscuro: texto, secundario, rojo y acento | 12,8; 4,85; 3,72; 4,21 | | 4,5 / 3 |
 
@@ -217,8 +222,8 @@ Las mismas reglas en la línea del vídeo, la transcripción y el lector.
 | Conocida | sin marca | 3 |
 | Ignorada | texto atenuado (opacidad 0,45) | 4 |
 | Seguimiento | subrayado punteado morado (`--acc`) | 5 |
-| Recomendada (i+1) | subrayado verde grueso (0,17em) | R salta a la siguiente |
-| También buena (i+2) | subrayado azul a rayas | — |
+| Recomendada (i+1) | marcador verde claro con subrayado verde grueso (0,17em) | R salta a la siguiente |
+| También buena (i+2) | marcador azul claro con subrayado azul a rayas | — |
 | La de la ventana abierta | recuadro de 1 px del color del texto | — |
 
 - Cada estado tiene también una forma propia (fino, marcador, grueso, a rayas,
