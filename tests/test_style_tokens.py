@@ -411,3 +411,15 @@ def test_page_children_of_video_col_follow_the_system():
     # #video-col es oscuro, pero estos dos cuelgan de él y están sobre la página
     for sel in ("#help-line", "#card-panel"):
         assert _decl(sel, "color-scheme") == "light dark", sel
+
+
+def test_page_reset_is_scoped_to_the_app_not_the_netflix_layer():
+    # en embed heredan «dark» de html.embed body: el reset no puede alcanzarlos
+    for sel in ("#help-line", "#card-panel"):
+        for sels, decls in _rules(_css()):
+            if "color-scheme" not in decls:
+                continue
+            for s in sels:
+                if s == sel or s.endswith(" " + sel):
+                    assert s == f"html:not(.embed) {sel}", s
+        assert _decl(sel, "color-scheme") == "light dark", sel
