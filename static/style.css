@@ -353,6 +353,8 @@ html:not(.embed) #help-line, html:not(.embed) #card-panel { color-scheme: light 
   color: var(--dim); margin-right: 8px; cursor: pointer;
 }
 .seg .time:hover { color: var(--acc); }
+.seg.active .time { color: var(--ink); }
+.seg.active .time:hover { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
 .dim { color: var(--dim); }
 
 /* ---------- card panel ---------- */

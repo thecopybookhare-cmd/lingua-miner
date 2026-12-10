@@ -279,6 +279,8 @@ def test_contrast(mode):
     for mark in ("--w-rec-bg", "--w-rec2-bg"):
         got = _contrast(t["--ink"], [t[mark], t["--bg"]])
         assert got >= 4.5, f"{mode}: --ink sobre {mark} = {got:.2f}"
+    got = _contrast(t["--ink"], [t["--acc-soft"], t["--surf"]])
+    assert got >= 4.5, f"{mode}: --ink sobre la línea activa = {got:.2f}"
 
 
 def test_color_scheme_roots():
@@ -498,3 +500,11 @@ def test_no_accent_text_on_pop(selector):
     assert m.get("color") == "var(--ink)", selector
     assert m.get("text-decoration") == "underline", selector
     assert m.get("text-underline-offset") == ".2em", selector
+
+
+def test_active_line_timestamp_uses_ink():
+    # sobre --acc-soft, ni --dim ni --acc llegan a 4,5:1
+    assert _decl(".seg.active .time", "color") == "var(--ink)"
+    assert _decl(".seg.active .time:hover", "color") == "var(--ink)"
+    assert _decl(".seg.active .time:hover", "text-decoration") == "underline"
+    assert _decl(".seg.active .time:hover", "text-underline-offset") == ".2em"
