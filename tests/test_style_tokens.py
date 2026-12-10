@@ -434,3 +434,54 @@ def test_page_reset_is_scoped_to_the_app_not_the_netflix_layer():
                 if s == sel or s.endswith(" " + sel):
                     assert s == f"html:not(.embed) {sel}", s
         assert _decl(sel, "color-scheme") == "light dark", sel
+
+
+# ---------- tarea 4: nada escrito a mano fuera de los tokens ----------
+
+_NAMED = (
+    r"(?<![-\w])(black|white|red|green|blue|gray|grey|yellow|orange|purple|pink)"
+    r"(?![-\w])"
+)
+
+
+def test_no_written_colors_in_css():
+    bad = []
+    for sels, decls in _rules(_css()):
+        for prop, value in decls.items():
+            if re.search(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(", value) or re.search(
+                _NAMED, value
+            ):
+                bad.append((sels, prop, value))
+    assert not bad, bad
+
+
+def test_no_old_color_names():
+    names = r"--(vio-soft|vio|panel2|panel|fg|amber|red|green|rec-blue|known)\b"
+    assert not re.findall(names, _raw())
+
+
+def _bg_of(decls: dict[str, str]) -> str:
+    return " ".join(
+        v for k, v in decls.items() if k in ("background", "background-color")
+    )
+
+
+ICON_ONLY = {".badge.up .ic", ".nfg-step.done .nfg-mark", ".nfg-step.warn .nfg-mark"}
+
+
+def test_no_weak_text_pairs():
+    bad = []
+    for sels, d in _rules(_css()):
+        color, bg = d.get("color"), _bg_of(d)
+        if color == "var(--dim)" and re.search(r"var\(--(tile|sel)\)", bg):
+            bad.append((sels, "dim on tile/sel"))
+        if color == "var(--acc)" and re.search(
+            r"var\(--(side|pop|tile|sel|well)\)", bg
+        ):
+            bad.append((sels, "acc on side/pop/tile/sel/well"))
+        if color in (
+            "var(--ok)", "var(--w-new)", "var(--w-learn)", "var(--w-rec)",
+            "var(--w-rec2)",
+        ) and not set(sels) <= ICON_ONLY:
+            bad.append((sels, f"text color {color}"))
+    assert not bad, bad
