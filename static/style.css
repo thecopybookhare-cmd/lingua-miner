@@ -215,9 +215,10 @@ video { width: 100%; max-height: 56vh; background: #000; display: block; }
 #overlay-es.longtext { font-size: calc(13px * var(--sub-scale, 1)); }
 #overlay-ca .t { cursor: pointer; border-radius: 5px; padding: 0 2px; }
 #overlay-ca .t:hover { background: #ffffff2e; }
-/* contracciones partidas por el tokenizador («d»+«els»): sin hueco visual */
-#overlay-ca .t.nsr { padding-right: 0; }
-#overlay-ca .t.nsl { padding-left: 0; }
+/* contracciones partidas por el tokenizador («d»+«els»): sin hueco visual,
+   en el subtítulo, en la transcripción y en el lector */
+#overlay-ca .t.nsr, .seg .t.nsr, #reader-page .t.nsr { padding-right: 0; }
+#overlay-ca .t.nsl, .seg .t.nsl, #reader-page .t.nsl { padding-left: 0; }
 
 /* Migaku word learning statuses (default/absent = unknown) */
 .t.st-unknown { border-bottom: 2px solid var(--red); }
