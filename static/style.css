@@ -288,12 +288,13 @@ video { width: 100%; max-height: 56vh; background: #000; display: block; }
 #overlay-ca .t.nsr { padding-right: 0; }
 #overlay-ca .t.nsl { padding-left: 0; }
 
-/* Migaku word learning statuses (default/absent = unknown) */
-.t.st-unknown { border-bottom: 2px solid var(--red); }
-.t.st-learning { border-bottom: 2px solid var(--amber); background: #e5a04c1f; }
-.t.st-known { border-bottom: 2px solid transparent; }
-.t.st-tracking { border-bottom: 2px solid #b678f0; background: #b678f024; }
-.t.st-ignored { opacity: .45; border-bottom: 2px solid transparent; }
+/* Estados de palabra (subtítulo, transcripción y lector): subrayados de texto,
+   cada uno con su forma, así que no dependen solo del color. Conocida = sin marca. */
+.t { text-underline-offset: .24em; text-decoration-skip-ink: none; }
+.t.st-unknown { text-decoration: underline var(--w-new); text-decoration-thickness: .08em; }
+.t.st-learning { text-decoration: underline var(--w-learn); text-decoration-thickness: .08em; background: var(--w-learn-bg); }
+.t.st-tracking { text-decoration: underline dotted var(--acc); text-decoration-thickness: .12em; }
+.t.st-ignored { opacity: .45; }
 
 /* control bar — overlay flotante sobre el video (estilo reproductor):
    visible con el ratón o en pausa, se desvanece reproduciendo */
@@ -449,10 +450,10 @@ video { width: 100%; max-height: 56vh; background: #000; display: block; }
 #wp-word-es { color: var(--fg); }
 #wp-status { display: flex; gap: 4px; margin: 10px 0 2px; }
 #wp-status button { flex: 1; font-size: 11.5px; padding: 6px 3px; border-radius: 999px; text-transform: none; }
-#wp-status button.on[data-st="unknown"] { background: var(--red); color: #fff; border-color: transparent; }
-#wp-status button.on[data-st="learning"] { background: var(--amber); color: #221a08; border-color: transparent; }
-#wp-status button.on[data-st="known"] { background: var(--green); color: #0c2417; border-color: transparent; }
-#wp-status button.on[data-st="ignored"] { background: #565b73; color: #eee; border-color: transparent; }
+#wp-status button.on { background: var(--sel); color: var(--ink); border-color: transparent; }
+#wp-status button.on[data-st="unknown"] { box-shadow: inset 0 -2px 0 var(--w-new); }
+#wp-status button.on[data-st="learning"] { box-shadow: inset 0 -2px 0 var(--w-learn); }
+#wp-status button.on[data-st="known"], #wp-status button.on[data-st="ignored"] { box-shadow: none; }
 
 /* ---------- toast ---------- */
 #toast {
@@ -545,27 +546,25 @@ button.small { font-size: 12px; padding: 6px 10px; }
 @keyframes wp-pulse { 50% { opacity: .35; } }
 
 /* ---------- i+1 recomendadas ---------- */
-/* recomendación estilo Migaku a nivel de PALABRA: la palabra objetivo (la
-   desconocida) se DESTACA con relleno completo (como un marcador), no con un
-   subrayado — verde = i+1 (una sola nueva, óptima) · azul = i+2 (dos nuevas).
-   Va DESPUÉS de .t.st-* para ganar al subrayado rojo de «desconocida». */
-#overlay-ca .t.rec-w1, #overlay-ca .t.rec-w2 {
-  border-bottom: none; color: #08120c; text-shadow: none;
-  padding: 1px 5px; font-weight: 700; border-radius: 6px;
-}
-#overlay-ca .t.rec-w1 { background: var(--green); }
-#overlay-ca .t.rec-w2 { background: var(--rec-blue); }
-/* filas del navegador de subtítulos: borde verde (i+1) / azul (i+2) */
-.seg.rec-1 { border-left: 3px solid var(--green); }
-.seg.rec-2 { border-left: 3px solid var(--rec-blue); }
-#rec-chip { color: var(--green); cursor: pointer; }
+/* recomendación a nivel de PALABRA: la palabra objetivo (la desconocida) lleva
+   un subrayado verde grueso (i+1, una sola nueva) o azul a rayas (i+2, dos nuevas).
+   Va DESPUÉS de .t.st-* (misma especificidad) para ganar al rojo de «desconocida». */
+.t.rec-w1 { text-decoration: underline var(--w-rec); text-decoration-thickness: .17em; }
+.t.rec-w2 { text-decoration: underline dashed var(--w-rec2); text-decoration-thickness: .12em; }
+/* la palabra cuya ventana está abierta: recuadro fino del color del texto */
+.t.wp-cur { outline: 1px solid currentColor; outline-offset: 1px; }
+/* filas del navegador de subtítulos: borde verde (i+1) / azul a rayas (i+2) */
+.seg.rec-1 { border-left: 3px solid var(--w-rec); }
+.seg.rec-2 { border-left: 3px dashed var(--w-rec2); }
+#rec-chip { color: var(--ink); cursor: pointer; text-decoration: underline var(--w-rec);
+  text-decoration-thickness: .17em; text-underline-offset: .24em; }
 
 /* leyenda en la ayuda (?) */
 .rec-legend { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px; font-size: 13.5px; }
 .rec-legend span { display: flex; align-items: center; gap: 8px; color: var(--dim); }
 .rec-sw { width: 20px; height: 15px; border-radius: 4px; flex-shrink: 0; }
-.rec-sw.green { background: var(--green); }
-.rec-sw.blue { background: var(--rec-blue); }
+.rec-sw.green { background: var(--w-rec); }
+.rec-sw.blue { background: var(--w-rec2); }
 
 /* ---------- panel de palabras ---------- */
 #panel-tabs {
@@ -586,9 +585,9 @@ button.small { font-size: 12px; padding: 6px 10px; }
   background: var(--panel2); border-bottom: 2px solid transparent;
 }
 #words-list .w:hover { background: var(--vio-soft); }
-#words-list .w.st-unknown { border-bottom-color: var(--red); }
-#words-list .w.st-learning { border-bottom-color: var(--amber); background: #e5a04c1f; }
-#words-list .w.st-tracking { border-bottom-color: #b678f0; }
+#words-list .w.st-unknown { border-bottom-color: var(--w-new); }
+#words-list .w.st-learning { border-bottom-color: var(--w-learn); background: var(--w-learn-bg); }
+#words-list .w.st-tracking { border-bottom-color: var(--acc); border-bottom-style: dotted; }
 #words-list .w.st-known { opacity: .55; }
 #words-list .w.st-ignored { opacity: .35; }
 

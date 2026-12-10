@@ -1351,12 +1351,19 @@ function refindAnchor() {
     .find((e) => e.textContent === POP.selection) || null;
 }
 
+// recuadro de la palabra cuya ventana está abierta (una sola a la vez)
+function markPopWord(el) {
+  for (const o of document.querySelectorAll(".t.wp-cur")) o.classList.remove("wp-cur");
+  if (el) el.classList.add("wp-cur");
+}
+
 function positionPopup(anchorEl) {
   if (!anchorEl || !anchorEl.isConnected) {
     anchorEl = refindAnchor();
     if (!anchorEl) return;               // sin ancla: conservar posición actual
     POP.anchor = anchorEl;
   }
+  markPopWord(anchorEl);                 // único sitio donde el ancla se asienta
   const pop = $("word-pop");
   const rect = anchorEl.getBoundingClientRect();
   pop.hidden = false;
@@ -1395,6 +1402,10 @@ function closePopup() {
 }
 $("wp-close").onclick = closePopup;
 const WP = $("word-pop");
+// seis sitios esconden la ventana sin pasar por closePopup(): al esconderse,
+// quitar el recuadro siempre
+new MutationObserver(() => { if (WP.hidden) markPopWord(null); })
+  .observe(WP, { attributes: true, attributeFilter: ["hidden"] });
 WP.onmouseenter = () => clearTimeout(CLOSE_TIMER);
 WP.onmouseleave = () => { if (!PINNED) scheduleClose(); };
 document.addEventListener("click", (e) => {

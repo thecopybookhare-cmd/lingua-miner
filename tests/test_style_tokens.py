@@ -297,3 +297,42 @@ def test_theme_color_follows_the_mode():
     manifest = (STATIC / "manifest.webmanifest").read_text(encoding="utf-8")
     assert re.search(r'"background_color":\s*"#1E1E1E"', manifest)
     assert re.search(r'"theme_color":\s*"#1E1E1E"', manifest)
+
+
+# ---------- estados de palabra (tarea 2) ----------
+
+WORD_STATES = [
+    (".t", "text-underline-offset", ".24em"),
+    (".t", "text-decoration-skip-ink", "none"),
+    (".t.st-unknown", "text-decoration", "underline var(--w-new)"),
+    (".t.st-unknown", "text-decoration-thickness", ".08em"),
+    (".t.st-learning", "text-decoration", "underline var(--w-learn)"),
+    (".t.st-learning", "text-decoration-thickness", ".08em"),
+    (".t.st-learning", "background", "var(--w-learn-bg)"),
+    (".t.st-tracking", "text-decoration", "underline dotted var(--acc)"),
+    (".t.st-tracking", "text-decoration-thickness", ".12em"),
+    (".t.st-ignored", "opacity", ".45"),
+    (".t.rec-w1", "text-decoration", "underline var(--w-rec)"),
+    (".t.rec-w1", "text-decoration-thickness", ".17em"),
+    (".t.rec-w2", "text-decoration", "underline dashed var(--w-rec2)"),
+    (".t.rec-w2", "text-decoration-thickness", ".12em"),
+    (".t.wp-cur", "outline", "1px solid currentColor"),
+    (".t.wp-cur", "outline-offset", "1px"),
+]
+
+
+@pytest.mark.parametrize("selector,prop,value", WORD_STATES)
+def test_word_states(selector, prop, value):
+    assert _decl(selector, prop) == value
+
+
+def test_word_states_have_no_border_and_rec_wins():
+    rules = _rules(_css())
+    for sels, decls in rules:
+        for s in sels:
+            if re.search(r"\.t\.(st-|rec-w)", s):
+                assert "border-bottom" not in decls, s
+    def idx(sel):
+        return max(i for i, (sels, _) in enumerate(rules) if sel in sels)
+    assert idx(".t.rec-w1") > idx(".t.st-unknown")
+    assert idx(".t.rec-w2") > idx(".t.st-unknown")
