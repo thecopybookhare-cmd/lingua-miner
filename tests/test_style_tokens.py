@@ -281,6 +281,13 @@ def test_contrast(mode):
         assert got >= 4.5, f"{mode}: --ink sobre {mark} = {got:.2f}"
     got = _contrast(t["--ink"], [t["--acc-soft"], t["--surf"]])
     assert got >= 4.5, f"{mode}: --ink sobre la línea activa = {got:.2f}"
+    # R15: las líneas de la transcripción son --dim; con una palabra marcada o
+    # bajo el cursor pasan a --ink, que debe leerse sobre esos fondos.
+    for mark in ("--w-learn-bg", "--w-rec-bg", "--w-rec2-bg"):
+        got = _contrast(t["--ink"], [t[mark], t["--surf"]])
+        assert got >= 4.5, f"{mode}: --ink sobre {mark} en la transcripción = {got:.2f}"
+    got = _contrast(t["--ink"], t["--sel"])
+    assert got >= 4.5, f"{mode}: --ink sobre --sel = {got:.2f}"
 
 
 def test_color_scheme_roots():
@@ -624,3 +631,46 @@ def test_tabular_numbers_and_sizes():
     assert _decl(".hero h2", "font-weight") == "700"
     assert _decl(".kpi-v", "font-size") == "28px"
     assert _decl(".kpi-v", "font-weight") == "700"
+
+
+# ---------- revisión final (R15–R23) ----------
+
+@pytest.mark.parametrize("state", [".st-learning", ".rec-w1", ".rec-w2", ":hover"])
+def test_transcript_marked_words_use_ink(state):
+    assert _decl(f".seg .t{state}", "color") == "var(--ink)"
+
+
+def test_rec_chip_keeps_the_badge_box():
+    assert _decl("#rec-chip", "padding") is None
+    assert _decl("#rec-chip", "border-radius") is None
+
+
+@pytest.mark.parametrize("mode", ["light", "dark"])
+def test_secondary_hover_is_visible_on_floating_surfaces(mode):
+    pick = _light if mode == "light" else _dark
+    t = {k: pick(v) for k, v in _color_tokens().items()}
+    for selector in ("button:hover", ".filebtn:hover", ".sense:hover", ".wp-conj-btn:hover"):
+        bg = _decl(selector, "background")
+        assert bg == "var(--sel)", (selector, bg)
+    for base in ("--pop", "--bg", "--surf"):
+        assert t["--sel"].lower() != t[base].lower(), (mode, base)
+
+
+def test_accent_text_only_on_listed_backgrounds():
+    assert _decl("#onb-steps li::before", "color") == "var(--ink)"
+    assert _decl(".search-hit:hover .search-ts", "color") == "var(--ink)"
+
+
+def test_help_legend_swatches_show_the_word_look():
+    assert _decl(".rec-sw.green", "background") == "var(--w-rec-bg)"
+    assert _decl(".rec-sw.blue", "background") == "var(--w-rec2-bg)"
+    assert _decl(".rec-sw.green", "border-bottom") == "3px solid var(--w-rec)"
+    assert _decl(".rec-sw.blue", "border-bottom") == "3px dashed var(--w-rec2)"
+
+
+def test_rec_chip_tip_says_highlighted_and_underlined():
+    js = (STATIC / "i18n.js").read_text(encoding="utf-8")
+    tips = re.findall(r'"tip\.rec_chip": "([^"]*)"', js)
+    assert len(tips) == 3
+    for needle in ("se resalta y se subraya", "es ressalta i se subratlla", "is highlighted and underlined"):
+        assert any(needle in t for t in tips), needle
