@@ -87,7 +87,7 @@ def base_opts() -> dict:
 BLOCKED_MSG = ("El sitio no deja reproducir este vídeo desde tu conexión "
                "(error 403). Suele pasar con programas que solo se pueden ver "
                "en algunos países: prueba con otro. Si te pasa con todos, "
-               "actualiza LinguaMiner (⚙️ → Buscar actualizaciones).")
+               "actualiza LinguaMiner (Configuración → Buscar actualizaciones).")
 
 _BLOCKED = ("http error 403", "http error 451", "geo restriction",
             "geo-restrict", "available in your country",

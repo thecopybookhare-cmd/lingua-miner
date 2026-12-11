@@ -35,6 +35,18 @@ def test_no_emoji(name):
     assert not found, found
 
 
+@pytest.mark.parametrize("name", ["main.py", "ytdlp.py"])
+def test_no_emoji_in_server_strings(name):
+    # los textos que el servidor manda a la interfaz tampoco llevan emojis
+    text = (ROOT / "app" / name).read_text(encoding="utf-8")
+    found = [
+        (i, line.strip()[:80])
+        for i, line in enumerate(text.splitlines(), 1)
+        if EMOJI.search(line)
+    ]
+    assert not found, found
+
+
 def test_icon_license_notice():
     notice = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
     assert "Lucide" in notice and "ISC" in notice

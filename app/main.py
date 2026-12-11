@@ -930,7 +930,7 @@ def url_session(req: UrlReq):
             raise ValueError(
                 "Ese enlace no es un video directo (parece una página web). "
                 "«Ver online» solo sirve para enlaces .mp4/.m3u8. Para sitios "
-                "como YouTube o 3cat, usa el botón ⬇️ Importar.")
+                "como YouTube o 3cat, usa el botón Importar.")
         title = url.split("?")[0].rstrip("/").rsplit("/", 1)[-1] or url
         sid = db.create_session(
             CON, language=languages.active_code(),
@@ -996,7 +996,7 @@ def stream_session(req: UrlReq):
             raise jobs.JobError(
                 "err.no_direct_format",
                 "Ese vídeo no tiene un formato reproducible directo. "
-                "Descárgalo con «⬇️ Importar»: además te traerá sus subtítulos.")
+                "Descárgalo con «Importar»: además te traerá sus subtítulos.")
         if not r:
             raise ValueError(
                 "No pude extraer un vídeo de esa página. yt-dlp no soporta ese "
