@@ -3,15 +3,20 @@
 ## Icons
 
 The icon sprite in `static/index.html` (stroke icons on a 24x24 grid, class `.ic`)
-uses strokes adapted from two open-source icon sets, **Lucide** (ISC license) and
-**Feather** (MIT license). Lucide is itself a fork of Feather, and many of its
-icons are unchanged Feather strokes (Lucide's license, reproduced below, lists which
-of its icons derive from Feather). The sprite as a whole uses strokes adapted
-from both; the origin of each icon is not tracked individually.
+and the inline control icons in the same file (the player controls: rotate-ccw,
+zap, list, maximize and minimize) use strokes adapted from two open-source icon
+sets, **Lucide** (ISC license) and **Feather** (MIT license). Lucide is itself a
+fork of Feather, and many of its icons are unchanged Feather strokes (Lucide's
+license, reproduced below, lists which of its icons derive from Feather). The
+icons as a whole use strokes adapted from both; the origin of each icon is not
+tracked individually.
 
 Icons in the sprite: folder, download, upload, link, globe, mic, paperclip,
 search, chart, gear, x, refresh, plus, pencil, volume, speech, book, trash, star,
 share, captions, keyboard, chevron-l, chevron-r, wave, tv, check, alert.
+
+Inline control icons in `static/index.html`: rotate-ccw, zap, list, maximize,
+minimize.
 
 ### Lucide (ISC)
 

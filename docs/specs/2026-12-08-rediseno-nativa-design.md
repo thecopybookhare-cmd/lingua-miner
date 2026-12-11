@@ -640,8 +640,10 @@ Conectar Anki                                            1 de 4 listos
 
 ### 9. Netflix
 
-- Los mismos componentes que en el reproductor, siempre en oscuro
-  (`html.embed` fija `color-scheme: dark`).
+- Los mismos componentes que en el reproductor, siempre en oscuro: la raíz
+  queda en `color-scheme: normal` (Chrome pinta opaco un iframe cuando el
+  esquema de su raíz difiere del de la página que lo aloja) y `html.embed body`
+  es oscuro, así que todo lo de dentro lo es.
 - **Barra de comprensión (`#nf-bar`):**
   - el contenido de la v1.44.0: barra apilada, % conocido, etiqueta de nivel y
     número de palabras nuevas;
