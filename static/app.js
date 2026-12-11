@@ -1009,13 +1009,14 @@ function renderSegs() {
     div.querySelector(".time").onclick = () => { V.currentTime = SEGS[i].start + OFFSET; V.play(); };
     bindTokenEvents(div, i);
   }
+  reanchorPopup();
 }
 
 function renderOverlay() {
   // Con una sesión de texto no hay subtítulo que pintar: lo que hay que
   // repintar es la página. Se delega aquí y no en cada sitio que llama,
   // porque son tres y era fácil olvidarse de uno.
-  if (!$("reader").hidden) { renderReader(); return; }
+  if (!$("reader").hidden) { renderReader(); reanchorPopup(); return; }
   const ca = $("overlay-ca");
   if (CUR < 0 || !SEGS[CUR]) { ca.innerHTML = ""; $("overlay-es").textContent = ""; return; }
   const long = SEGS[CUR].text.length > 140;
@@ -1025,7 +1026,7 @@ function renderOverlay() {
   ca.innerHTML = tokenHtml(SEGS[CUR]);   // el resaltado va por palabra (ver tokenHtml)
   bindTokenEvents(ca, CUR);
   // el popup abierto sigue a su palabra tras el re-render (su span murió)
-  if (POP && POP.anchor && !POP.anchor.isConnected) positionPopup(POP.anchor);
+  reanchorPopup();
   if (DUAL && !HIDE_ES) fillDual(CUR);
 }
 
@@ -1224,7 +1225,11 @@ async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
   }
   if (!V.paused) { V.pause(); RESUME = !pin; }
   PINNED = !!pin;
-  POP = { segIndex, selection, anchor: anchorEl, hold: onLine,
+  // de dónde viene la palabra: el span ancla muere al repintar y se busca su
+  // equivalente en ese mismo sitio (refindAnchor)
+  const from = anchorEl.closest("#overlay-ca") ? "overlay"
+    : anchorEl.closest("#reader-page") ? "reader" : "segs";
+  POP = { segIndex, selection, anchor: anchorEl, hold: onLine, from,
           lemma: (anchorEl.dataset?.l || selection).toLowerCase() };
   // la línea de la palabra ya se había ido (el hover llegó en su final):
   // vuelve, y el popup se re-ancla a su palabra (refindAnchor)
@@ -1350,9 +1355,21 @@ for (const b of $("wp-status").querySelectorAll("button"))
 // si el overlay se re-renderizó (cambio de estado, sync…), el span ancla
 // muere: se relocaliza el token equivalente en el DOM nuevo
 function refindAnchor() {
-  if (!POP || POP.segIndex !== CUR) return null;   // otra frase: no re-pegar
-  return [...document.querySelectorAll("#overlay-ca .t")]
+  if (!POP) return null;
+  // se busca solo en el sitio de origen: la misma palabra de la misma frase
+  // aparece también en otros (subtítulo, transcripción) y no debe saltar
+  const where = POP.from === "reader" ? `#reader-page .rd-s[data-i="${POP.segIndex}"] .t`
+    : POP.from === "segs" ? `#seg-${POP.segIndex} .t`
+    : POP.segIndex === CUR ? "#overlay-ca .t"
+    : null;                                        // otra frase: no re-pegar
+  if (!where) return null;
+  return [...document.querySelectorAll(where)]
     .find((e) => e.textContent === POP.selection) || null;
+}
+
+// tras repintar (cambio de estado, sync…) el popup abierto sigue a su palabra
+function reanchorPopup() {
+  if (POP && POP.anchor && !POP.anchor.isConnected) positionPopup(POP.anchor);
 }
 
 // recuadro de la palabra cuya ventana está abierta (una sola a la vez)

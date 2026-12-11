@@ -674,3 +674,10 @@ def test_rec_chip_tip_says_highlighted_and_underlined():
     assert len(tips) == 3
     for needle in ("se resalta y se subraya", "es ressalta i se subratlla", "is highlighted and underlined"):
         assert any(needle in t for t in tips), needle
+
+
+def test_refind_anchor_looks_in_the_source_container():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    body = js[js.index("function refindAnchor"):js.index("function markPopWord")]
+    assert "#reader-page .rd-s" in body and "#seg-" in body and "#overlay-ca" in body
+    assert "reanchorPopup" in js[js.index("function renderSegs"):js.index("function renderOverlay")]
