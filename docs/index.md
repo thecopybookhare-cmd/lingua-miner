@@ -41,7 +41,7 @@ Details — Anki from inside the container, your own videos, updating — are in
 
 ## What else it does
 
-- **Word states synced from Anki.** Red is new, orange is learning, unmarked is
+- **Word states synced from Anki.** A red underline is new, a yellow highlight is learning, unmarked is
   known — read back from your actual review intervals. A chip tells you what
   percentage of the video you already understand.
 - **i+1 recommendations.** A word lights up only when it's unknown, frequent

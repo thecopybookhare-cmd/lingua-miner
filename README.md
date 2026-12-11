@@ -67,8 +67,8 @@ language, plus where it came from and how common the word is.
   glosses and Piper voice on first use.
   [Requesting a language?](docs/adding-a-language.md) — that page lists what
   has to exist and where each candidate currently stands.
-- 🎨 **Migaku-style word states**: red = new · orange = learning ·
-  no mark = known · grey = ignored — synced back from your Anki review
+- 🎨 **Migaku-style word states**: red underline = new · yellow
+  highlight = learning · no mark = known · faded = ignored — synced back from your Anki review
   intervals. A header chip shows the % of the video you already know.
 - ⭐ **Smart recommendations (i+1)**: a word is highlighted only when it is
   unknown *and* frequent enough to be worth your time *and* not a proper noun —

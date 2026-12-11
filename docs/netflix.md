@@ -21,7 +21,7 @@ voice and the scene.
 
 ## Setup (once)
 
-**🍿 Netflix** in LinguaMiner's library opens a guide with these steps. Each
+The **Netflix** button (the TV icon) in LinguaMiner's library opens a guide with these steps. Each
 one ticks itself off once LinguaMiner sees it done.
 
 1. **Chrome** (or another Chromium browser). In Firefox, asbplayer can't
@@ -96,7 +96,7 @@ subtitles hide while it's there.
   move away, as in LinguaMiner. The line stays on screen while the popup is
   open, even if you reached the word at the very end of the line.
 - **Move the mouse to the top** of the video to see how much of the episode
-  you understand: the bar shows the words you know (green), are learning
+  you understand: the bar shows the words you know (violet), are learning
   (yellow) and new ones (red), the % known and whether the episode is at
   your level (90 % or more: comfortable · 75–89 %: at your level · 60–74 %:
   challenging · under 60 %: hard). Only the words you marked or mined count
@@ -158,7 +158,7 @@ icon. Typing in Netflix's search box works as usual.
 
 ## Without the extension
 
-LinguaMiner also works with asbplayer alone. In the **🍿 Netflix** guide,
+LinguaMiner also works with asbplayer alone. In the **Netflix** guide,
 *Without the extension: open asbplayer's episode here* opens the episode's
 subtitles as a session you can read and mine. Clicking a
 line's time moves Netflix there. **`Ctrl+Shift+Z`** in Netflix captures the

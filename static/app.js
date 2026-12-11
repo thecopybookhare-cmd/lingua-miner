@@ -53,7 +53,11 @@ async function refreshAnki() {
   const s = await api("/api/anki/status");
   const b = $("anki-badge");
   const q = s.pending > 0 ? t("anki.queued", s.pending) + " · " : "";
-  if (s.up) { b.textContent = s.pending > 0 ? t("anki.sending", s.pending) : `Anki ✓ (:${s.port})`; b.className = "badge up"; }
+  if (s.up) {
+    if (s.pending > 0) b.textContent = t("anki.sending", s.pending);
+    else b.innerHTML = `<svg class="ic ic-xs"><use href="#i-check"/></svg>${esc(t("anki.up"))} (:${esc(String(s.port))})`;
+    b.className = "badge up";
+  }
   else if (s.reason === "squatted") { b.textContent = q + t("anki.squatted"); b.className = "badge err"; }
   else { b.textContent = q + t("anki.closed"); b.className = s.pending > 0 ? "badge pending" : "badge"; }
   b.dataset.reason = s.reason || "";
@@ -169,10 +173,10 @@ const SRC_LABEL = () => ({ whisper: "Whisper", srt: "SRT", youtube_subs: t("src.
 // badge de origen (arriba a la izquierda de la miniatura)
 function sourceBadge(s) {
   const p = (s.page_url || "").toLowerCase();
-  if (s.source_type === "stream" && p.includes("youtube")) return { t: "▶ YouTube", c: "yt" };
+  if (s.source_type === "stream" && p.includes("youtube")) return { t: "YouTube", c: "yt" };
   if (s.source_type === "stream" && (p.includes("3cat") || p.includes("ccma"))) return { t: "3cat", c: "tv" };
   if (s.source_type === "stream") return { t: t("lib.stream"), c: "st" };
-  if (s.source_type === "youtube") return { t: "▶ YouTube", c: "yt" };
+  if (s.source_type === "youtube") return { t: "YouTube", c: "yt" };
   if (s.source_type === "url") return { t: t("lib.link"), c: "st" };
   if (s.source_type === "text") return { t: t("lib.book"), c: "txt" };
   if (s.source_type === "asbplayer") return { t: "Netflix", c: "tv" };
@@ -1005,13 +1009,14 @@ function renderSegs() {
     div.querySelector(".time").onclick = () => { V.currentTime = SEGS[i].start + OFFSET; V.play(); };
     bindTokenEvents(div, i);
   }
+  reanchorPopup();
 }
 
 function renderOverlay() {
   // Con una sesión de texto no hay subtítulo que pintar: lo que hay que
   // repintar es la página. Se delega aquí y no en cada sitio que llama,
   // porque son tres y era fácil olvidarse de uno.
-  if (!$("reader").hidden) { renderReader(); return; }
+  if (!$("reader").hidden) { renderReader(); reanchorPopup(); return; }
   const ca = $("overlay-ca");
   if (CUR < 0 || !SEGS[CUR]) { ca.innerHTML = ""; $("overlay-es").textContent = ""; return; }
   const long = SEGS[CUR].text.length > 140;
@@ -1021,7 +1026,7 @@ function renderOverlay() {
   ca.innerHTML = tokenHtml(SEGS[CUR]);   // el resaltado va por palabra (ver tokenHtml)
   bindTokenEvents(ca, CUR);
   // el popup abierto sigue a su palabra tras el re-render (su span murió)
-  if (POP && POP.anchor && !POP.anchor.isConnected) positionPopup(POP.anchor);
+  reanchorPopup();
   if (DUAL && !HIDE_ES) fillDual(CUR);
 }
 
@@ -1220,7 +1225,11 @@ async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
   }
   if (!V.paused) { V.pause(); RESUME = !pin; }
   PINNED = !!pin;
-  POP = { segIndex, selection, anchor: anchorEl, hold: onLine,
+  // de dónde viene la palabra: el span ancla muere al repintar y se busca su
+  // equivalente en ese mismo sitio (refindAnchor)
+  const from = anchorEl.closest("#overlay-ca") ? "overlay"
+    : anchorEl.closest("#reader-page") ? "reader" : "segs";
+  POP = { segIndex, selection, anchor: anchorEl, hold: onLine, from,
           lemma: (anchorEl.dataset?.l || selection).toLowerCase() };
   // la línea de la palabra ya se había ido (el hover llegó en su final):
   // vuelve, y el popup se re-ancla a su palabra (refindAnchor)
@@ -1266,7 +1275,7 @@ function renderPopupLookup(r) {
   $("word-pop").classList.remove("loading");
   $("wp-ipa").textContent = (SETTINGS?.ipa_enabled ?? true) ? (r.ipa || "") : "";
   const lvl = zipfLevel(r.zipf);
-  $("wp-level").textContent = `${LEVEL_LABEL[lvl]} ★${lvl}`;
+  $("wp-level").innerHTML = `${esc(LEVEL_LABEL[lvl])} <svg class="ic ic-xs"><use href="#i-star"/></svg>${lvl}`;
   // forma de diccionario si la hay («der Handschuh», «anfangen»)
   $("wp-meta").textContent = `${r.headword || lemmaLabel(r.lemma)}${r.pos ? " · " + r.pos : ""}`;
   $("wp-sentence-es").textContent = r.sentence_es || "";
@@ -1346,9 +1355,29 @@ for (const b of $("wp-status").querySelectorAll("button"))
 // si el overlay se re-renderizó (cambio de estado, sync…), el span ancla
 // muere: se relocaliza el token equivalente en el DOM nuevo
 function refindAnchor() {
-  if (!POP || POP.segIndex !== CUR) return null;   // otra frase: no re-pegar
-  return [...document.querySelectorAll("#overlay-ca .t")]
+  if (!POP) return null;
+  // se busca solo en el sitio de origen: la misma palabra de la misma frase
+  // aparece también en otros (subtítulo, transcripción) y no debe saltar
+  const where = POP.from === "reader" ? `#reader-page .rd-s[data-i="${POP.segIndex}"] .t`
+    : POP.from === "segs" ? `#seg-${POP.segIndex} .t`
+    : POP.segIndex === CUR ? "#overlay-ca .t"
+    : null;                                        // otra frase: no re-pegar
+  if (!where) return null;
+  return [...document.querySelectorAll(where)]
     .find((e) => e.textContent === POP.selection) || null;
+}
+
+// tras repintar (cambio de estado, sync…) el popup abierto sigue a su palabra
+function reanchorPopup() {
+  if (!POP || !POP.anchor || POP.anchor.isConnected) return;
+  if (WP.hidden) return;                 // cerrada por el usuario: no reabrir
+  positionPopup(POP.anchor);
+}
+
+// recuadro de la palabra cuya ventana está abierta (una sola a la vez)
+function markPopWord(el) {
+  for (const o of document.querySelectorAll(".t.wp-cur")) o.classList.remove("wp-cur");
+  if (el) el.classList.add("wp-cur");
 }
 
 function positionPopup(anchorEl) {
@@ -1357,6 +1386,7 @@ function positionPopup(anchorEl) {
     if (!anchorEl) return;               // sin ancla: conservar posición actual
     POP.anchor = anchorEl;
   }
+  markPopWord(anchorEl);                 // único sitio donde el ancla se asienta
   const pop = $("word-pop");
   const rect = anchorEl.getBoundingClientRect();
   pop.hidden = false;
@@ -1395,6 +1425,10 @@ function closePopup() {
 }
 $("wp-close").onclick = closePopup;
 const WP = $("word-pop");
+// seis sitios esconden la ventana sin pasar por closePopup(): al esconderse,
+// quitar el recuadro siempre
+new MutationObserver(() => { if (WP.hidden) markPopWord(null); })
+  .observe(WP, { attributes: true, attributeFilter: ["hidden"] });
 WP.onmouseenter = () => clearTimeout(CLOSE_TIMER);
 WP.onmouseleave = () => { if (!PINNED) scheduleClose(); };
 document.addEventListener("click", (e) => {
@@ -1473,7 +1507,7 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   $("c-paraula-es").value = extra.chosen || p.paraula_es;
   $("c-frase").value = p.frase;
   $("c-frase-es").value = p.frase_es;
-  // ⏪+ / +⏩ rehacen la vista previa: lo que ya escribiste se queda
+  // «‹+» / «+›» rehacen la vista previa: lo que ya escribiste se queda
   if (!padB && !padA) {
     $("c-definicio").value = p.definicio || "";
     $("c-exemples").value = p.exemples || "";
@@ -1559,7 +1593,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "[") { e.preventDefault(); bumpOffset(-0.1); return; }
   if (e.key === "]") { e.preventDefault(); bumpOffset(0.1); return; }
   if (k === "k") { setCondensed(!CONDENSED); return; }
-  // teclas de letra remapeables (⚙️) + flechas fijas
+  // teclas de letra remapeables (configuración) + flechas fijas
   const act = KEY2ACTION[k] ||
     ({ ArrowLeft: "prev", ArrowRight: "next", ArrowDown: "replay", ArrowUp: "subs" })[e.key];
   if (act === "prev") { e.preventDefault(); prevSeg(); }
@@ -1596,16 +1630,16 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- estadísticas ----------
-const ST_COLORS = { learning: "#e5a04c", known: "#4fc383", ignored: "#6b6b7c", tracking: "#8b7cf8" };
+const ST_COLORS = { learning: "var(--w-learn)", known: "var(--acc)", ignored: "var(--dim)", tracking: "var(--w-rec2)" };
 
-function svgBars(data, color = "#8b7cf8") {  // data: [[label, value], ...]
+function svgBars(data, color = "var(--acc)") {  // data: [[label, value], ...]
   const max = Math.max(1, ...data.map((d) => d[1]));
   const bw = 34, gap = 12, h = 120;
   const w = data.length * (bw + gap) + gap;
   const bars = data.map(([lab, v], i) => {
     const bh = Math.round((v / max) * (h - 34));
     const x = gap + i * (bw + gap), y = h - 18 - bh;
-    return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="4" fill="${color}"><title>${lab}: ${v}</title></rect>
+    return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="4" style="fill:${color}"><title>${lab}: ${v}</title></rect>
       <text x="${x + bw / 2}" y="${y - 4}" text-anchor="middle" class="sv">${v}</text>
       <text x="${x + bw / 2}" y="${h - 4}" text-anchor="middle" class="sl">${lab}</text>`;
   }).join("");
@@ -1626,19 +1660,19 @@ function svgDonut(counts) {  // {status: n}
     const large = (a1 - g) - (a0 + g) > Math.PI ? 1 : 0;
     const p = (a) => `${60 + 46 * Math.cos(a)},${60 + 46 * Math.sin(a)}`;
     const pct = Math.round((v / total) * 100);
-    paths += `<path d="M ${p(a0 + g)} A 46 46 0 ${large} 1 ${p(a1 - g)}" stroke="${ST_COLORS[st] || "#888"}"
+    paths += `<path d="M ${p(a0 + g)} A 46 46 0 ${large} 1 ${p(a1 - g)}" style="stroke:${ST_COLORS[st] || "var(--dim)"}"
       stroke-width="16" fill="none" stroke-linecap="round"><title>${esc(stLabel(st))}: ${v} (${pct}%)</title></path>`;
     a0 = a1;
   }
   const legend = entries.map(([st, v]) =>
-    `<span class="leg"><i style="background:${ST_COLORS[st] || "#888"}"></i>${esc(stLabel(st))}: ${v} · ${Math.round((v / total) * 100)}%</span>`).join("");
+    `<span class="leg"><i style="background:${ST_COLORS[st] || "var(--dim)"}"></i>${esc(stLabel(st))}: ${v} · ${Math.round((v / total) * 100)}%</span>`).join("");
   return `<div class="donut-row"><svg viewBox="0 0 120 120" width="120" role="img">${paths}
     <text x="60" y="66" text-anchor="middle" class="sv">${total}</text></svg>
     <div class="legend">${legend}</div></div>`;
 }
 
 // gráfico de área: crecimiento de conocidas en el tiempo
-function svgArea(points, color = "#4fc383") {  // [{date,total}]
+function svgArea(points, color = "var(--acc)") {  // [{date,total}]
   if (points.length < 2) return '<p class="dim">Marca más palabras como conocidas para ver tu progreso.</p>';
   const w = 520, h = 150, pad = 8;
   const max = Math.max(...points.map((p) => p.total));
@@ -1652,26 +1686,26 @@ function svgArea(points, color = "#4fc383") {  // [{date,total}]
       <title>${p.date}: ${p.total}</title></circle>`).join("");
   return `<svg viewBox="0 0 ${w} ${h}" style="width:100%" role="img">
     <defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1">
-      <stop offset="0" stop-color="${color}" stop-opacity=".35"/>
-      <stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
-    <line x1="${pad}" y1="${h - 18}" x2="${w - pad}" y2="${h - 18}" stroke="#262b42" stroke-width="1"/>
+      <stop offset="0" style="stop-color:${color}" stop-opacity=".35"/>
+      <stop offset="1" style="stop-color:${color}" stop-opacity="0"/></linearGradient></defs>
+    <line x1="${pad}" y1="${h - 18}" x2="${w - pad}" y2="${h - 18}" style="stroke:var(--line)" stroke-width="1"/>
     <polygon points="${area}" fill="url(#ga)"/>
-    <polyline points="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>
-    <circle cx="${x(points.length - 1)}" cy="${y(points[points.length - 1].total)}" r="4" fill="${color}" stroke="#151827" stroke-width="2"/>
+    <polyline points="${line}" fill="none" style="stroke:${color}" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="${x(points.length - 1)}" cy="${y(points[points.length - 1].total)}" r="4" style="fill:${color};stroke:var(--surf)" stroke-width="2"/>
     <text x="${w - pad}" y="14" text-anchor="end" class="sv">${max}</text>
     ${hover}
   </svg>`;
 }
 
 // tira de actividad de minado (últimos días)
-function svgActivity(days, color = "#8b7cf8") {  // [{date,n}]
+function svgActivity(days, color = "var(--acc)") {  // [{date,n}]
   if (!days.length) return "";
   const max = Math.max(1, ...days.map((d) => d.n));
   const bw = 100 / days.length;
   const bars = days.map((d, i) => {
     const bh = (d.n / max) * 100;
     return `<rect x="${(i * bw + bw * 0.12).toFixed(2)}" y="${(100 - bh).toFixed(2)}"
-      width="${(bw * 0.76).toFixed(2)}" height="${bh.toFixed(2)}" rx="1.2" fill="${color}">
+      width="${(bw * 0.76).toFixed(2)}" height="${bh.toFixed(2)}" rx="1.2" style="fill:${color}">
       <title>${d.date}: ${d.n}</title></rect>`;
   }).join("");
   return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:56px">${bars}</svg>`;
@@ -1690,11 +1724,11 @@ async function openStats() {
   const sc = s.status_counts || {};
   const growth = s.known_over_time || [];
   const kpis = `<div class="kpi-row">
-    ${kpiTile(sc.known || 0, t("stats.known"), "#4fc383")}
-    ${kpiTile(sc.learning || 0, t("stats.learning"), "#e5a04c")}
-    ${kpiTile(s.total_cards, t("stats.mined"), "#8b7cf8")}
-    ${kpiTile(s.streak_days || 0, t("stats.streak"), "#c678dd")}
-    ${kpiTile(s.anki && s.anki.retention !== null ? s.anki.retention + "%" : "—", t("stats.retention"), "#6fb3ff")}
+    ${kpiTile(sc.known || 0, t("stats.known"), "var(--acc)")}
+    ${kpiTile(sc.learning || 0, t("stats.learning"), "var(--w-learn)")}
+    ${kpiTile(s.total_cards, t("stats.mined"), "var(--dim)")}
+    ${kpiTile(s.streak_days || 0, t("stats.streak"), "var(--dim)")}
+    ${kpiTile(s.anki && s.anki.retention !== null ? s.anki.retention + "%" : "—", t("stats.retention"), "var(--dim)")}
   </div>`;
   let html = kpis + `
     <section><h3>Palabras conocidas · progreso</h3>
@@ -1711,7 +1745,7 @@ async function openStats() {
     html += `
     <section><h3>Repasos en Anki (mazo de minado)</h3>
       <p class="dim" title="retención = 1 − fallos/repasos, sobre todas las tarjetas del mazo">${s.anki.total} tarjetas · ${s.anki.mature} maduras (≥ 21 días)</p>
-      ${svgBars([["hoy", s.anki.due_today], ["7 días", s.anki.due_7d], ["30 días", s.anki.due_30d]], "#e5a04c")}
+      ${svgBars([["hoy", s.anki.due_today], ["7 días", s.anki.due_7d], ["30 días", s.anki.due_30d]], "var(--acc)")}
       <p class="dim">Carga futura de repasos.</p>
     </section>`;
   } else {
@@ -1723,8 +1757,8 @@ $("stats-btn").onclick = openStats;
 $("stats-close").onclick = () => { $("stats-view").hidden = true; };
 $("stats-view").onclick = (e) => { if (e.target === $("stats-view")) $("stats-view").hidden = true; };
 
-// ---------- configuración ⚙️ ----------
-// el orden fija cómo se listan en ⚙️ y en la ayuda; la etiqueta se resuelve
+// ---------- configuración ----------
+// el orden fija cómo se listan en la configuración y en la ayuda; la etiqueta se resuelve
 // al pintar (con un objeto fijo se quedaría en el idioma de carga)
 const ACTIONS = ["prev", "next", "replay", "mine", "subs", "browser",
                  "copy", "dual", "autopause", "fullscreen", "recommended"];
@@ -1737,7 +1771,7 @@ function rebuildKeymap() {
 }
 
 function renderHelpLine() {
-  // la línea de ayuda refleja el keymap real (tras remapear en ⚙️ no miente)
+  // la línea de ayuda refleja el keymap real (tras remapear en la configuración no miente)
   const km = SETTINGS?.keymap || DEFAULT_KEYMAP;
   const U = (a) => (km[a] || "?").toUpperCase();
   $("help-line").textContent = t("help.line",
@@ -2490,7 +2524,7 @@ let NF_AFTER = -1, NF_CONNECTED = false;
 function nfStamp(seg, i) {
   const cap = seg.audio_file ? " cap" : "";
   return `<button class="rd-ts${cap}" data-i="${i}" title="${esc(t("rd.nf_seek"))}">`
-    + `${seg.audio_file ? "🎬 " : ""}${fmtTime(seg.start)}</button>`;
+    + `${seg.audio_file ? `<svg class="ic ic-xs"><use href="#i-wave"/></svg> ` : ""}${fmtTime(seg.start)}</button>`;
 }
 
 function bindNfStamps() {
@@ -2526,7 +2560,7 @@ async function openNetflix(name = null) {
   if (!r || r.error) { toast(errMsg(r, t("err.asb_offline")), "err"); return; }
   openSession(r.session_id);
 }
-// ---------- 🍿 la guía de Netflix ----------
+// ---------- la guía de Netflix ----------
 // Para que alguien que no es Tomás llegue solo a su primera tarjeta: los pasos
 // se marcan solos con lo que ve el servidor (/api/netflix/guide).
 // El selector de pistas de asbplayer es MacCtrl+Shift+F: en Mac, Control, no Cmd.
@@ -2548,11 +2582,13 @@ function copyText(text) {
 // La estructura está en index.html (data-i18n); cada 2 s solo cambian las
 // marcas y los datos, así no se cierra «Configurarlo a mano» mientras lees.
 function renderNfGuide(st) {
-  const mark = (li, state) => {           // "done" ✓ · "warn" ! · "" pendiente · null sin marca
+  const mark = (li, state) => {           // "done" marca · "warn" aviso · "" pendiente · null sin marca
     li.classList.toggle("done", state === "done");
     li.classList.toggle("warn", state === "warn");
-    li.querySelector(".nfg-mark").textContent =
-      state === "done" ? "✓" : state === "warn" ? "!" : state === null ? "·" : "";
+    li.querySelector(".nfg-mark").innerHTML =
+      state === "done" ? `<svg class="ic ic-xs"><use href="#i-check"/></svg>`
+        : state === "warn" ? `<svg class="ic ic-xs"><use href="#i-alert"/></svg>`
+        : state === null ? "·" : "";
   };
   mark($("nfg-st-asb"), st.asb ? "done" : "");
   mark($("nfg-st-settings"), st.big_image ? "warn" : st.asb && st.notes ? "done" : "");

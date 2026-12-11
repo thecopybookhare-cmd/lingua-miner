@@ -7,7 +7,8 @@
 <link rel="icon" href="/favicon.png?v=1.44.0">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#0c0d13">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1E1E1E" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -21,6 +22,7 @@
 </head>
 <body>
 <!-- sprite de iconos (estilo Lucide: 24×24, trazo 2, sin relleno) -->
+<!-- Iconos con trazos de Lucide (ISC) y Feather (MIT): ver THIRD_PARTY_NOTICES.md -->
 <svg hidden xmlns="http://www.w3.org/2000/svg">
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
@@ -47,11 +49,14 @@
   <symbol id="i-chevron-l" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></symbol>
   <symbol id="i-chevron-r" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></symbol>
   <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12h2l2-7 3 14 3-10 2 6 2-3h6"/></symbol>
+  <symbol id="i-tv" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
 </svg>
 <header>
   <h1 id="brand"><span class="brand-dot"></span>LinguaMiner</h1>
   <div class="header-right">
-    <div id="rec-chip" class="badge" hidden title="Frases i+1: la única palabra nueva se resalta en verde — las óptimas para hacer flashcard. Clic o tecla R para saltar entre ellas." data-i18n-title="tip.rec_chip"></div>
+    <div id="rec-chip" class="badge" hidden title="Frases i+1: la única palabra nueva se subraya en verde — las óptimas para hacer flashcard. Clic o tecla R para saltar entre ellas." data-i18n-title="tip.rec_chip"></div>
     <div id="comp-chip" class="badge" hidden title="Porcentaje de palabras de este contenido que ya conoces" data-i18n-title="tip.comp_chip"></div>
     <div id="stats-btn" class="badge icon-badge" role="button" tabindex="0" title="Estadísticas" data-i18n-title="hdr.stats" aria-label="Estadísticas"><svg class="ic"><use href="#i-chart"/></svg></div>
     <div id="settings-btn" class="badge icon-badge" role="button" tabindex="0" title="Configuración" data-i18n-title="hdr.settings" aria-label="Configuración"><svg class="ic"><use href="#i-gear"/></svg></div>
@@ -77,7 +82,7 @@
       <label class="filebtn"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="hero.text">Abrir libro</span>
         <input type="file" id="text-input" accept=".txt,.epub,text/plain,application/epub+zip">
       </label>
-      <button id="nf-btn" class="filebtn" title="Cómo usar LinguaMiner encima de Netflix" data-i18n-title="tip.netflix"><span data-i18n="hero.netflix">🍿 Netflix</span></button>
+      <button id="nf-btn" class="filebtn" title="Cómo usar LinguaMiner encima de Netflix" data-i18n-title="tip.netflix"><svg class="ic"><use href="#i-tv"/></svg><span data-i18n="hero.netflix">Netflix</span></button>
       <div class="yt">
         <input type="url" id="yt-url" placeholder="URL de YouTube o enlace directo (.mp4, .m3u8)…" data-i18n-ph="hero.url_ph">
         <button id="yt-btn" title="Descargar con yt-dlp (YouTube)" data-i18n-title="tip.import"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="hero.import">Importar</span></button>
@@ -245,8 +250,8 @@
         <div class="row meta"><span id="c-meta"></span></div>
         <div class="row">
           <audio id="c-audio" controls></audio>
-          <button id="pad-before" title="Incluir el segmento anterior" data-i18n-title="tip.pad_before">⏪+</button>
-          <button id="pad-after" title="Incluir el segmento siguiente" data-i18n-title="tip.pad_after">+⏩</button>
+          <button id="pad-before" title="Incluir el segmento anterior" data-i18n-title="tip.pad_before" data-i18n-aria="tip.pad_before" aria-label="Incluir el segmento anterior"><svg class="ic"><use href="#i-chevron-l"/></svg>+</button>
+          <button id="pad-after" title="Incluir el segmento siguiente" data-i18n-title="tip.pad_after" data-i18n-aria="tip.pad_after" aria-label="Incluir el segmento siguiente">+<svg class="ic"><use href="#i-chevron-r"/></svg></button>
         </div>
         <img id="c-image" alt="">
         <div class="row actions">
@@ -316,7 +321,7 @@
 <!-- solo incrustada sobre Netflix: «esperando subtítulos», «conecta asbplayer»… -->
 <div id="embed-note" hidden></div>
 <!-- solo incrustada sobre Netflix: la comprensión del episodio, baja al llevar el ratón arriba -->
-<div id="nf-bar" hidden title="Palabras de este episodio que ya conoces (verde), que estás aprendiendo (amarillo) y nuevas (rojo). Las ignoradas no cuentan." data-i18n-title="tip.nf_bar">
+<div id="nf-bar" hidden title="Palabras de este episodio que ya conoces (morado), que estás aprendiendo (amarillo) y nuevas (rojo). Las ignoradas no cuentan." data-i18n-title="tip.nf_bar">
   <div class="nfb-track"><span class="nfb-k"></span><span class="nfb-l"></span><span class="nfb-n"></span></div>
   <span id="nf-bar-text"></span>
 </div>
@@ -533,7 +538,7 @@
   </div>
 </div>
 
-<!-- 🍿 Netflix: la guía paso a paso. Cada paso se marca solo (/api/netflix/guide) -->
+<!-- Netflix: la guía paso a paso. Cada paso se marca solo (/api/netflix/guide) -->
 <div id="nf-guide-view" class="modal-view" hidden>
   <div class="modal-box">
     <div class="stats-head"><h2 data-i18n="nfg.title">Netflix: cómo empezar</h2><button id="nf-guide-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button></div>
