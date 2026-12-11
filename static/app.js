@@ -217,11 +217,17 @@ async function loadSessions() {
     };
   }
   $("library-empty").hidden = list.length > 0;
-  // el ejemplo solo tiene sentido con la biblioteca vacía, y solo donde hay
-  // frases validadas para ese idioma
-  $("sample-cta").hidden = !($("library-empty").hidden === false && SETTINGS?.has_sample);
+  syncSampleCta();
   $("lib-search-sec").hidden = list.length === 0;
   refreshOnboarding();
+}
+
+// el ejemplo solo tiene sentido con la biblioteca vacía, y solo donde hay
+// frases validadas para ese idioma. Al arrancar, las sesiones y los ajustes
+// llegan en cualquier orden: se decide cada vez que llega uno de los dos
+// (si solo se miraba con las sesiones, el botón no salía en el primer arranque)
+function syncSampleCta() {
+  $("sample-cta").hidden = !($("library-empty").hidden === false && SETTINGS?.has_sample);
 }
 
 async function deleteSession(sid, title) {
@@ -1259,16 +1265,33 @@ async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
   if (POP.anchor) positionPopup(POP.anchor);   // recolocar con la altura final
 }
 
-const LEVEL_LABEL = { 5: "muy frecuente", 4: "frecuente", 3: "media", 2: "poco común", 1: "rara" };
 function zipfLevel(z) { return z >= 5.5 ? 5 : z >= 5 ? 4 : z >= 4.3 ? 3 : z >= 3.3 ? 2 : 1; }
+
+// La categoría en palabras y en el idioma de la interfaz. spaCy (NOUN…) y
+// Apertium (n, vblex…) dicen lo mismo con nombres distintos; puntuación,
+// símbolos y etiquetas que no están aquí no se enseñan.
+const POS_KEY = new Map(Object.entries({
+  NOUN: "noun", n: "noun", PROPN: "propn", np: "propn",
+  VERB: "verb", vblex: "verb", AUX: "aux", vbser: "aux", vbhaver: "aux", vbmod: "aux",
+  ADJ: "adj", adj: "adj", ADV: "adv", adv: "adv", preadv: "adv",
+  PRON: "pron", prn: "pron", DET: "det", det: "det", detnt: "det", predet: "det",
+  ADP: "adp", pr: "adp", CCONJ: "conj", SCONJ: "conj",
+  cnjcoo: "conj", cnjsub: "conj", cnjadv: "conj",
+  NUM: "num", num: "num", INTJ: "intj", ij: "intj", PART: "part", rel: "rel",
+}));
+const posLabel = (pos) => (POS_KEY.has(pos) ? t("pos." + POS_KEY.get(pos)) : "");
+// «common» / «medium» / «rare» de nlp.freq_badge. Lo que llega del campo Freq
+// de una nota de asbplayer puede ser cualquier cosa: eso va tal cual.
+const freqLabel = (f) => (["common", "medium", "rare"].includes(f) ? t("freq." + f) : f);
 
 function renderPopupLookup(r) {
   $("word-pop").classList.remove("loading");
   $("wp-ipa").textContent = (SETTINGS?.ipa_enabled ?? true) ? (r.ipa || "") : "";
   const lvl = zipfLevel(r.zipf);
-  $("wp-level").textContent = `${LEVEL_LABEL[lvl]} ★${lvl}`;
+  $("wp-level").textContent = `${t("freq.l" + lvl)} ★${lvl}`;
   // forma de diccionario si la hay («der Handschuh», «anfangen»)
-  $("wp-meta").textContent = `${r.headword || lemmaLabel(r.lemma)}${r.pos ? " · " + r.pos : ""}`;
+  const pos = posLabel(r.pos);
+  $("wp-meta").textContent = `${r.headword || lemmaLabel(r.lemma)}${pos ? " · " + pos : ""}`;
   $("wp-sentence-es").textContent = r.sentence_es || "";
   // con base ≠ español no hay acepciones (fuentes en español); no es un fallo.
   // Tampoco si hay glosas debajo: el alemán no tiene acepciones de Apertium y
@@ -1276,7 +1299,7 @@ function renderPopupLookup(r) {
   const noSenseMsg = (SETTINGS?.base_language_effective || "es") === "es" && !(r.glosses || []).length
     ? `<span class="dim" style="font-size:13px">${esc(t("wp.no_senses"))}</span>` : "";
   $("wp-senses").innerHTML = (r.senses.length ? r.senses : [])
-    .map((s, i) => `<span class="sense${i === r.active ? " active" : ""}" data-es="${esc(s.es)}">${esc(s.es)} <small>${esc(s.pos)}</small></span>`).join("")
+    .map((s, i) => `<span class="sense${i === r.active ? " active" : ""}" data-es="${esc(s.es)}">${esc(s.es)} <small>${esc(posLabel(s.pos))}</small></span>`).join("")
     || noSenseMsg;
   for (const sp of $("wp-senses").querySelectorAll(".sense"))
     sp.onclick = () => { POP.chosen = sp.dataset.es; mineFromPopup(); };
@@ -1479,9 +1502,10 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
     $("c-exemples").value = p.exemples || "";
     $("c-notes").value = "";
   }
-  $("c-meta").textContent = `${p.headword || p.lema} · ${p.pos} · ${p.freq_rank} (zipf ${p.freq_zipf.toFixed(1)}) · ${p.font}`;
+  $("c-meta").textContent = [p.headword || p.lema, posLabel(p.pos),
+    `${freqLabel(p.freq_rank)} (zipf ${p.freq_zipf.toFixed(1)})`, p.font].filter(Boolean).join(" · ");
   $("senses").innerHTML = p.senses.map((s) =>
-    `<span class="sense" data-es="${esc(s.es)}">${esc(s.es)} <small>${esc(s.pos)}</small></span>`).join("");
+    `<span class="sense" data-es="${esc(s.es)}">${esc(s.es)} <small>${esc(posLabel(s.pos))}</small></span>`).join("");
   for (const sp of $("senses").children)
     sp.onclick = () => { $("c-paraula-es").value = sp.dataset.es; };
   // Un src="" deja el icono de imagen rota (y en algún navegador vuelve a
@@ -1626,7 +1650,12 @@ function svgDonut(counts) {  // {status: n}
     const large = (a1 - g) - (a0 + g) > Math.PI ? 1 : 0;
     const p = (a) => `${60 + 46 * Math.cos(a)},${60 + 46 * Math.sin(a)}`;
     const pct = Math.round((v / total) * 100);
-    paths += `<path d="M ${p(a0 + g)} A 46 46 0 ${large} 1 ${p(a1 - g)}" stroke="${ST_COLORS[st] || "#888"}"
+    // un solo estado: el anillo entero. Un arco que acaba donde empieza no se
+    // dibuja (y el remate redondo dejaba un punto), así que van dos medias vueltas
+    const d = entries.length > 1
+      ? `M ${p(a0 + g)} A 46 46 0 ${large} 1 ${p(a1 - g)}`
+      : `M ${p(a0)} A 46 46 0 1 1 ${p(a0 + Math.PI)} A 46 46 0 1 1 ${p(a0)}`;
+    paths += `<path d="${d}" stroke="${ST_COLORS[st] || "#888"}"
       stroke-width="16" fill="none" stroke-linecap="round"><title>${esc(stLabel(st))}: ${v} (${pct}%)</title></path>`;
     a0 = a1;
   }
@@ -1702,7 +1731,7 @@ async function openStats() {
     </section>
     <section><h3>Actividad de minado</h3>
       ${svgActivity(s.mined_by_day || [])}
-      <p class="dim" style="margin-top:4px">${s.total_cards} tarjetas en ${s.sessions} sesiones</p>
+      <p class="dim" style="margin-top:4px">${esc(t("stats.cards_in", tn("stats.cards", s.total_cards), tn("stats.sessions", s.sessions)))}</p>
     </section>
     <section><h3>Palabras por estado</h3>
       ${svgDonut(sc)}
@@ -1812,6 +1841,7 @@ function applySettings() {
   // el hero refleja el idioma de estudio activo («Mina inglés desde tus videos…»)
   $("hero-sub").textContent = t("hero.sub", activeLangName());
   renderSources();                    // fuentes públicas del idioma activo
+  syncSampleCta();                    // ¿hay ejemplo en este idioma?
 }
 
 async function loadSettings() {
@@ -2157,7 +2187,7 @@ async function renderWords() {
   for (const g of groups)
     g.sort((a, b) => (RANKS[a] || 1e9) - (RANKS[b] || 1e9) || (zmax[b] - zmax[a]));
   const label = (b) => b < BANDS.length
-    ? `Rank ${BANDS[b][0]} – ${BANDS[b][1]}` : t("words.rest");
+    ? t("words.band", BANDS[b][0], BANDS[b][1]) : t("words.rest");
   $("words-list").innerHTML = groups.map((g, b) => g.length ? `
     <div class="wband"><div class="wband-h">${label(b)} · ${g.length}</div>
       <div class="wband-words">${g.map((l) =>

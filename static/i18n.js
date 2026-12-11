@@ -377,6 +377,9 @@ const I18N = {
     "src.none": "sin transcribir",
     "stats.known": "conocidas", "stats.learning": "aprendiendo",
     "stats.mined": "minadas", "stats.retention": "retención", "stats.streak": "racha (días)",
+    "stats.cards.one": "{0} tarjeta", "stats.cards.other": "{0} tarjetas",
+    "stats.sessions.one": "{0} sesión", "stats.sessions.other": "{0} sesiones",
+    "stats.cards_in": "{0} en {1}",
     "pill.known": "{0}% conocido", "pill.new": "{0} nuevas",
     "chip.comp": "{0}% conocido · {1} palabras nuevas",
     "nfb.text": "{0} % conocido · {1} · {2} nuevas",
@@ -384,6 +387,15 @@ const I18N = {
     "words.level_btn": "Establecer nivel de vocabulario",
     "words.hint": "clic = diccionario · clic derecho = conocida ↔ nueva",
     "words.rest": "Resto (raras / sin rango)",
+    "words.band": "Frecuencia {0} – {1}",
+    "freq.l5": "muy frecuente", "freq.l4": "frecuente", "freq.l3": "media",
+    "freq.l2": "poco común", "freq.l1": "rara",
+    "freq.common": "frecuente", "freq.medium": "media", "freq.rare": "rara",
+    "pos.noun": "sustantivo", "pos.propn": "nombre propio", "pos.verb": "verbo",
+    "pos.aux": "verbo auxiliar", "pos.adj": "adjetivo", "pos.adv": "adverbio",
+    "pos.pron": "pronombre", "pos.det": "determinante", "pos.adp": "preposición",
+    "pos.conj": "conjunción", "pos.num": "numeral", "pos.intj": "interjección",
+    "pos.part": "partícula", "pos.rel": "relativo",
     "words.empty": "Sin transcripción.",
     "pl.no_transcript": "Sin transcripción — Transcribe o adjunta un .srt.",
     "help.line": "{0}/{1} frase · {2} repetir · {3} tarjeta · ⇧{3} editar · {4} recomendada · 1-4 estado · {5} subs · {6} dual · K condensado · [ ] sincronía · {7} transcripción · {8} pantalla completa · ? ayuda · atajos",
@@ -795,6 +807,9 @@ const I18N = {
     "src.none": "sense transcriure",
     "stats.known": "conegudes", "stats.learning": "aprenent",
     "stats.mined": "minades", "stats.retention": "retenció", "stats.streak": "ratxa (dies)",
+    "stats.cards.one": "{0} targeta", "stats.cards.other": "{0} targetes",
+    "stats.sessions.one": "{0} sessió", "stats.sessions.other": "{0} sessions",
+    "stats.cards_in": "{0} en {1}",
     "pill.known": "{0}% conegut", "pill.new": "{0} noves",
     "chip.comp": "{0}% conegut · {1} paraules noves",
     "nfb.text": "{0} % conegut · {1} · {2} noves",
@@ -802,6 +817,15 @@ const I18N = {
     "words.level_btn": "Estableix el nivell de vocabulari",
     "words.hint": "clic = diccionari · clic dret = coneguda ↔ nova",
     "words.rest": "Resta (rares / sense rang)",
+    "words.band": "Freqüència {0} – {1}",
+    "freq.l5": "molt freqüent", "freq.l4": "freqüent", "freq.l3": "mitjana",
+    "freq.l2": "poc freqüent", "freq.l1": "rara",
+    "freq.common": "freqüent", "freq.medium": "mitjana", "freq.rare": "rara",
+    "pos.noun": "substantiu", "pos.propn": "nom propi", "pos.verb": "verb",
+    "pos.aux": "verb auxiliar", "pos.adj": "adjectiu", "pos.adv": "adverbi",
+    "pos.pron": "pronom", "pos.det": "determinant", "pos.adp": "preposició",
+    "pos.conj": "conjunció", "pos.num": "numeral", "pos.intj": "interjecció",
+    "pos.part": "partícula", "pos.rel": "relatiu",
     "words.empty": "Sense transcripció.",
     "pl.no_transcript": "Sense transcripció — Transcriu o adjunta un .srt.",
     "help.line": "{0}/{1} frase · {2} repeteix · {3} targeta · ⇧{3} edita · {4} recomanada · 1-4 estat · {5} subs · {6} dual · K condensat · [ ] sincronia · {7} transcripció · {8} pantalla completa · ? ajuda · dreceres",
@@ -1213,6 +1237,9 @@ const I18N = {
     "src.none": "not transcribed",
     "stats.known": "known", "stats.learning": "learning",
     "stats.mined": "mined", "stats.retention": "retention", "stats.streak": "streak (days)",
+    "stats.cards.one": "{0} card", "stats.cards.other": "{0} cards",
+    "stats.sessions.one": "{0} session", "stats.sessions.other": "{0} sessions",
+    "stats.cards_in": "{0} in {1}",
     "pill.known": "{0}% known", "pill.new": "{0} new",
     "chip.comp": "{0}% known · {1} new words",
     "nfb.text": "{0}% known · {1} · {2} new",
@@ -1220,6 +1247,15 @@ const I18N = {
     "words.level_btn": "Set vocabulary level",
     "words.hint": "click = dictionary · right-click = known ↔ new",
     "words.rest": "Rest (rare / unranked)",
+    "words.band": "Frequency {0} – {1}",
+    "freq.l5": "very common", "freq.l4": "common", "freq.l3": "medium",
+    "freq.l2": "uncommon", "freq.l1": "rare",
+    "freq.common": "common", "freq.medium": "medium", "freq.rare": "rare",
+    "pos.noun": "noun", "pos.propn": "proper noun", "pos.verb": "verb",
+    "pos.aux": "auxiliary verb", "pos.adj": "adjective", "pos.adv": "adverb",
+    "pos.pron": "pronoun", "pos.det": "determiner", "pos.adp": "preposition",
+    "pos.conj": "conjunction", "pos.num": "numeral", "pos.intj": "interjection",
+    "pos.part": "particle", "pos.rel": "relative",
     "words.empty": "No transcript.",
     "pl.no_transcript": "No transcript — Transcribe or attach an .srt.",
     "help.line": "{0}/{1} sentence · {2} replay · {3} card · ⇧{3} edit · {4} recommended · 1-4 status · {5} subs · {6} dual · K condensed · [ ] sync · {7} transcript · {8} fullscreen · ? help · shortcuts",
@@ -1263,6 +1299,11 @@ function t(key, ...args) {
   let s = (I18N[UILANG] && I18N[UILANG][key]) || I18N.es[key] || key;
   args.forEach((a, i) => { s = s.replaceAll("{"+ i + "}", a); });
   return s;
+}
+// Con número: «1 sesión», «0 sesiones». En es, ca y en solo el 1 va en
+// singular; la clave existe con .one y con .other.
+function tn(key, n) {
+  return t(key + (n === 1 ? ".one" : ".other"), n);
 }
 function applyI18n(root = document) {
   root.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
