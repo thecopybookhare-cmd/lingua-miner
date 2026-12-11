@@ -1,4 +1,5 @@
 """Sin emojis en la interfaz; iconos nuevos del sprite y aviso de licencia."""
+import ast
 import re
 from pathlib import Path
 
@@ -37,12 +38,24 @@ def test_no_emoji(name):
 
 @pytest.mark.parametrize("name", ["main.py", "ytdlp.py"])
 def test_no_emoji_in_server_strings(name):
-    # los textos que el servidor manda a la interfaz tampoco llevan emojis
-    text = (ROOT / "app" / name).read_text(encoding="utf-8")
+    # los textos que el servidor manda a la interfaz tampoco llevan emojis;
+    # los docstrings y comentarios (que no llegan a la interfaz) quedan fuera
+    tree = ast.parse((ROOT / "app" / name).read_text(encoding="utf-8"))
+    docs = {
+        id(n.body[0].value)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Module | ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+        and n.body
+        and isinstance(n.body[0], ast.Expr)
+        and isinstance(n.body[0].value, ast.Constant)
+    }
     found = [
-        (i, line.strip()[:80])
-        for i, line in enumerate(text.splitlines(), 1)
-        if EMOJI.search(line)
+        (n.lineno, n.value[:60])
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Constant)
+        and isinstance(n.value, str)
+        and id(n) not in docs
+        and EMOJI.search(n.value)
     ]
     assert not found, found
 
