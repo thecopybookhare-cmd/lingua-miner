@@ -1369,7 +1369,9 @@ function refindAnchor() {
 
 // tras repintar (cambio de estado, sync…) el popup abierto sigue a su palabra
 function reanchorPopup() {
-  if (POP && POP.anchor && !POP.anchor.isConnected) positionPopup(POP.anchor);
+  if (!POP || !POP.anchor || POP.anchor.isConnected) return;
+  if (WP.hidden) return;                 // cerrada por el usuario: no reabrir
+  positionPopup(POP.anchor);
 }
 
 // recuadro de la palabra cuya ventana está abierta (una sola a la vez)

@@ -425,7 +425,8 @@ html:not(.embed) #help-line, html:not(.embed) #card-panel { color-scheme: light 
 #wp-word-es { color: var(--ink); }
 #wp-status { display: flex; gap: 4px; margin: 10px 0 2px; }
 #wp-status button { flex: 1; font-size: 11.5px; padding: 6px 3px; border-radius: 6px; text-transform: none; }
-#wp-status button.on { background: var(--sel); color: var(--ink); border-color: transparent; }
+/* el borde de acento distingue «elegido» del hover, que también es --sel */
+#wp-status button.on { background: var(--sel); color: var(--ink); border-color: var(--acc); }
 #wp-status button.on[data-st="unknown"] { box-shadow: inset 0 -2px 0 var(--w-new); }
 #wp-status button.on[data-st="learning"] { box-shadow: inset 0 -2px 0 var(--w-learn); }
 #wp-status button.on[data-st="known"], #wp-status button.on[data-st="ignored"] { box-shadow: none; }
