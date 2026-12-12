@@ -1,0 +1,347 @@
+"""El armazón de la app: barra lateral, barra de título y páginas (Nativa, PR 2).
+
+Se lee el HTML como árbol (html.parser) para comprobar qué va dentro de qué, y
+el CSS con los ayudantes de tests/test_style_tokens.py.
+"""
+import re
+from html.parser import HTMLParser
+from pathlib import Path
+
+from tests.test_style_tokens import _blocks, _css, _decl, _raw, _rules, _strip_comments
+
+ROOT = Path(__file__).resolve().parent.parent
+STATIC = ROOT / "static"
+HTML = (STATIC / "index.html").read_text(encoding="utf-8")
+APP_JS = (STATIC / "app.js").read_text(encoding="utf-8")
+I18N_JS = (STATIC / "i18n.js").read_text(encoding="utf-8")
+
+PAGES = ["biblioteca", "netflix", "estadisticas", "nivel", "tutoriales", "ajustes"]
+NAV_KEYS = ["nav.library", "nav.netflix", "nav.stats", "nav.level", "nav.tutorials",
+            "nav.settings"]
+
+
+# ---------- el HTML como árbol ----------
+
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+        "source", "track", "wbr"}
+
+
+class _Node:
+    def __init__(self, tag, attrs, parent):
+        self.tag, self.attrs, self.parent = tag, dict(attrs), parent
+        self.children = []
+
+    @property
+    def classes(self):
+        return (self.attrs.get("class") or "").split()
+
+    def walk(self):
+        for c in self.children:
+            yield c
+            yield from c.walk()
+
+    def contains(self, other):
+        n = other.parent
+        while n is not None:
+            if n is self:
+                return True
+            n = n.parent
+        return False
+
+
+class _Tree(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.root = self.cur = _Node("#root", {}, None)
+
+    def handle_starttag(self, tag, attrs):
+        node = _Node(tag, attrs, self.cur)
+        self.cur.children.append(node)
+        if tag not in VOID:
+            self.cur = node
+
+    def handle_startendtag(self, tag, attrs):
+        self.cur.children.append(_Node(tag, attrs, self.cur))
+
+    def handle_endtag(self, tag):
+        n = self.cur
+        while n is not self.root and n.tag != tag:
+            n = n.parent
+        if n is not self.root:
+            self.cur = n.parent
+
+
+def _tree():
+    p = _Tree()
+    p.feed(HTML)
+    return p.root
+
+
+ROOT_NODE = _tree()
+
+
+def _by_id(i):
+    found = [n for n in ROOT_NODE.walk() if n.attrs.get("id") == i]
+    assert len(found) == 1, f"#{i}: {len(found)} elementos"
+    return found[0]
+
+
+def _keys_inside(node, attr="data-i18n"):
+    return [n.attrs[attr] for n in node.walk() if attr in n.attrs]
+
+
+# ---------- la barra lateral ----------
+
+def test_six_destinations():
+    nav = _by_id("sidebar")
+    assert nav.tag == "nav"
+    assert nav.attrs.get("data-i18n-aria") == "nav.aria"
+    links = [n for n in nav.walk() if n.tag == "a" and "data-page" in n.attrs]
+    assert [a.attrs["data-page"] for a in links] == PAGES
+    for a, key in zip(links, NAV_KEYS, strict=True):
+        assert a.attrs.get("href") == "#" + a.attrs["data-page"]
+        assert key in _keys_inside(a), (a.attrs["data-page"], key)
+    for p in PAGES:
+        assert re.search(rf'<a href="#{p}" data-page="{p}"', HTML), p
+    # el grupo «Tu progreso», entre Netflix y Estadísticas
+    seq = [n for n in nav.walk()
+           if (n.tag == "a" and "data-page" in n.attrs) or "side-group" in n.classes]
+    names = [n.attrs.get("data-page", "group") for n in seq]
+    assert names.count("group") == 1
+    g = names.index("group")
+    assert names[g - 1] == "netflix" and names[g + 1] == "estadisticas", names
+    assert seq[g].attrs.get("data-i18n") == "nav.progress"
+    # abajo: Tutoriales, Ajustes y el estado de Anki
+    foot = [n for n in nav.walk() if "side-foot" in n.classes]
+    assert len(foot) == 1
+    foot = foot[0]
+    inside = [a.attrs["data-page"] for a in links if foot.contains(a)]
+    assert inside == ["tutoriales", "ajustes"]
+    assert foot.contains(_by_id("anki-badge"))
+
+
+def test_anki_status_in_the_sidebar():
+    badge = _by_id("anki-badge")
+    assert badge.tag == "button"
+    assert re.search(r'<button id="anki-badge"[^>]*>', HTML)
+    assert badge.attrs.get("type") == "button"
+    assert badge.attrs.get("data-state") == "down"
+    assert "badge" not in badge.classes              # R6: ya no es una chapa
+    kids = [n for n in badge.walk()]
+    assert any("dot" in n.classes for n in kids)
+    assert any("anki-label" in n.classes for n in kids)
+    sub = [n for n in kids if "anki-sub" in n.classes]
+    assert len(sub) == 1 and "hidden" in sub[0].attrs
+    foot = [n for n in _by_id("sidebar").walk() if "side-foot" in n.classes][0]
+    assert foot.contains(badge)
+    assert _decl('#anki-badge[data-state="up"] .dot', "background") == "var(--ok)"
+    for state in ("down", "squatted"):
+        sel = f'#anki-badge[data-state="{state}"] .dot'
+        assert _decl(sel, "background") == "var(--err)", state
+
+
+def test_refresh_anki_writes_the_state():
+    body = APP_JS[APP_JS.index("async function refreshAnki"):APP_JS.index("async function refreshDegraded")]
+    assert "dataset.state" in body
+    for key in ("anki.sending", "anki.up", "anki.squatted", "anki.closed", "anki.queued",
+                "tip.anki_up", "tip.anki_badge"):
+        assert f't("{key}"' in body or f'"{key}"' in body, key
+    assert ".anki-label" in body and ".anki-sub" in body
+    assert "className" not in body                   # sin las clases de .badge
+
+
+# ---------- las páginas ----------
+
+def test_six_pages():
+    for p in PAGES:
+        m = re.search(rf'<section id="page-{p}" class="page"([^>]*)>', HTML)
+        assert m, p
+        assert ("hidden" in m.group(1).split()) == (p != "biblioteca"), p
+    lib = _by_id("page-biblioteca")
+    for i in ("home", "reader", "player"):
+        assert lib.contains(_by_id(i)), i
+    for p in PAGES[1:]:
+        page = _by_id(f"page-{p}")
+        assert any("page-body" in n.classes for n in page.children), p
+    area = _by_id("page-area")
+    ids = [n.attrs.get("id") for n in area.children]
+    assert ids[:2] == ["titlebar", "degraded"], ids
+    assert ids[2:] == [f"page-{p}" for p in PAGES], ids
+
+
+def test_app_holds_the_shell():
+    app = _by_id("app")
+    assert app.tag == "div"
+    assert app.attrs.get("data-page") == "biblioteca"
+    assert app.attrs.get("data-view") == "list"
+    assert [n.attrs.get("id") for n in app.children] == ["sidebar", "sb-scrim", "page-area"]
+    assert "hidden" in _by_id("sb-scrim").attrs
+    # los avisos, las hojas y los diálogos se quedan fuera: tapan cualquier página
+    for i in ("toast", "embed-note", "nf-bar", "help-view", "conj-view", "progress-pill",
+              "level-dlg", "port-dlg"):
+        assert not app.contains(_by_id(i)), i
+
+
+def test_pages_keep_their_ids():
+    settings = _by_id("settings-box")
+    assert _by_id("page-ajustes").contains(settings)
+    assert "page-body" in settings.classes and "modal-box" not in settings.classes
+    for i in ("set-ui-lang", "set-deck", "set-port", "set-keys"):
+        assert settings.contains(_by_id(i)), i
+    stats = _by_id("stats-box")
+    assert _by_id("page-estadisticas").contains(stats)
+    assert "page-body" in stats.classes
+    assert [n.attrs.get("id") for n in stats.children] == ["stats-body"]
+    nf = _by_id("page-netflix")
+    for i in ("nf-guide-body", "nfg-st-asb", "nfg-settings", "nfg-two-windows"):
+        assert nf.contains(_by_id(i)), i
+    h2 = [n for n in nf.walk() if n.tag == "h2"]
+    assert len(h2) == 1 and "page-h" in h2[0].classes
+    assert h2[0].attrs.get("data-i18n") == "nfg.title"
+
+
+def test_the_header_and_the_modal_windows_are_gone():
+    for i in ("brand", "stats-btn", "settings-btn", "nf-btn", "settings-view", "stats-view",
+              "nf-guide-view", "stats-close", "settings-close", "nf-guide-close"):
+        assert f'id="{i}"' not in HTML, i
+    titlebar = _by_id("titlebar")
+    for h in (n for n in ROOT_NODE.walk() if n.tag == "header"):
+        assert h is titlebar or titlebar.contains(h)
+
+
+def test_every_referenced_id_exists():
+    wanted = set(re.findall(r'\$\("([A-Za-z][\w-]*)"\)', APP_JS))
+    have = set(re.findall(r'\bid="([^"]+)"', HTML)) | set(
+        re.findall(r'\bid="([A-Za-z][\w-]*)"', APP_JS))
+    missing = sorted(wanted - have)
+    assert not missing, f"app.js pide ids que no existen: {missing}"
+
+
+# ---------- la barra de título ----------
+
+def test_titlebar():
+    tb = _by_id("titlebar")
+    tog = _by_id("sb-toggle")
+    assert tb.contains(tog) and tog.tag == "button"
+    assert tog.attrs.get("aria-controls") == "sidebar"
+    assert tog.attrs.get("data-i18n-title") == "nav.toggle"
+    assert tog.attrs.get("data-i18n-aria") == "nav.toggle"
+    crumb = _by_id("crumb")
+    assert tb.contains(crumb) and "hidden" in crumb.attrs
+    assert "nav.library" in _keys_inside(crumb)
+    title = _by_id("page-title")
+    assert tb.contains(title) and title.tag == "h1"
+    right = _by_id("title-right")
+    assert tb.contains(right)
+    for i in ("lib-search-sec", "rec-chip", "comp-chip"):
+        assert right.contains(_by_id(i)), i
+    search = _by_id("lib-search-sec")
+    assert search.tag == "div" and "search-wrap" in search.classes
+    assert search.contains(_by_id("lib-search"))
+    assert _by_id("home").contains(_by_id("search-results"))
+
+
+# ---------- el CSS ----------
+
+def _top(selector, prop):
+    """Como _decl, pero solo reglas de primer nivel (sin @media) y con el
+    selector exacto: lo que vale en una ventana ancha."""
+    found = None
+    for prelude, body in _blocks(_css()):
+        if prelude.startswith("@"):
+            continue
+        for sels, decls in _rules(f"{prelude}{{{body}}}"):
+            if selector in sels and prop in decls:
+                found = decls[prop]
+    return found
+
+
+def test_shell_css():
+    assert _top("#sidebar", "width") == "200px"
+    assert _top("#sidebar", "background") == "var(--side)"
+    assert _top("#sidebar", "border-right") == "1px solid var(--line)"
+    assert _top("#sidebar a", "min-height") == "32px"
+    assert _top("#sidebar a", "font-size") == "14px"
+    assert _top("#sidebar a .ic", "width") == "18px"
+    assert _top("#sidebar a .ic", "height") == "18px"
+    assert _top("#sidebar a .ic", "color") == "var(--acc)"
+    assert _top('#sidebar a[aria-current="page"]', "background") == "var(--sel)"
+    assert _top('#sidebar a[aria-current="page"]', "color") == "var(--ink)"
+    assert _top(".side-group", "font-size") == "12px"
+    assert _top(".side-group", "font-weight") == "600"
+    assert _decl(".side-group", "text-transform") is None
+    assert _top("#titlebar", "height") == "48px"
+    assert _top("#titlebar", "border-bottom") == "1px solid var(--line)"
+    assert _top("#page-title", "font-size") == "15px"
+    assert _top("#page-title", "font-weight") == "600"
+    assert _top(".page-h", "font-size") == "24px"
+    assert _top(".page-h", "font-weight") == "700"
+
+
+def test_title_right_follows_the_view():
+    not_player = '#app:not([data-page="biblioteca"][data-view="player"])'
+    not_list = '#app:not([data-page="biblioteca"][data-view="list"])'
+    for chip in ("#rec-chip", "#comp-chip"):
+        assert _decl(f"{not_player} {chip}", "display") == "none", chip
+    assert _decl(f"{not_list} #lib-search-sec", "display") == "none"
+
+
+def _layer_rules():
+    """Las reglas del bloque de la capa de Netflix (de su comentario al final)."""
+    raw = _raw()
+    return _rules(_strip_comments(raw[raw.index("/* ---------- incrustada sobre Netflix"):]))
+
+
+def test_embed_has_no_shell():
+    rules = _layer_rules()
+
+    def last(selector, prop):
+        found = None
+        for sels, decls in rules:
+            if selector in sels and prop in decls:
+                found = decls[prop]
+        return found
+
+    for sel in ("body.embed #sidebar", "body.embed #titlebar", "body.embed #sb-scrim"):
+        assert last(sel, "display") == "none !important", sel
+    assert last("body.embed #app", "display") == "block"
+
+
+def _subject(selector):
+    """La última parte compuesta de un selector: a quién se aplica la regla."""
+    return re.split(r"\s*[>+~]\s*|\s+", selector.strip())[-1]
+
+
+# #app, #page-area y las páginas (.page o su id), no .page-body ni .page-h
+_PAGE_IDS = "|".join(PAGES)
+SHELL = re.compile(rf"(?:^|[^\w-])(?:#app|#page-area|\.page|#page-(?:{_PAGE_IDS}))(?![\w-])")
+TRAPS = ("z-index", "transform", "filter", "backdrop-filter", "perspective", "contain",
+         "will-change")
+
+
+def test_fake_fullscreen_covers_the_shell():
+    fs = int(_decl("#video-col.fake-fs", "z-index"))
+    assert fs == 50
+    rules = _rules(_css())
+    for sel in ("#sidebar", "#titlebar", "#sb-scrim"):
+        zs = [int(d["z-index"]) for sels, d in rules if "z-index" in d
+              and any(s == sel or s.endswith(" " + sel) for s in sels)]
+        assert zs and max(zs) < fs, (sel, zs)
+    # un antecesor con estas propiedades atrapa el vídeo «fijo» debajo de la barra
+    bad = [(s, p) for sels, d in rules for s in sels if SHELL.search(_subject(s))
+           for p in TRAPS if p in d]
+    assert not bad, bad
+
+
+# ---------- «Configuración» pasa a «Ajustes» ----------
+
+def test_settings_is_called_ajustes_in_spanish():
+    # la única que queda es el botón de AnkiConnect dentro de Anki, que no es nuestro
+    anki_own = "AnkiConnect → Configuración"
+    for path in (STATIC / "i18n.js", ROOT / "app" / "main.py", ROOT / "app" / "ytdlp.py",
+                 STATIC / "index.html"):
+        text = path.read_text(encoding="utf-8").replace(anki_own, "")
+        assert "Configuración" not in text, path.name
+    assert re.findall(r'"nav\.settings": "([^"]+)"', I18N_JS) == [
+        "Ajustes", "Configuració", "Settings"]
+    assert not re.search(r'"hdr\.(stats|settings)"', I18N_JS)

@@ -48,18 +48,21 @@ const DEFAULT_KEYMAP = { prev: "a", next: "d", replay: "s", mine: "q",
 const SPEEDS = [1, 1.25, 1.5, 0.75];
 let SPEED_IX = 0;
 
-// ---------- badge de Anki ----------
+// ---------- estado de Anki (al pie de la barra lateral) ----------
+// El punto sigue a data-state (up, down o squatted); la cola pendiente va
+// debajo, solo mientras Anki no está.
 async function refreshAnki() {
   const s = await api("/api/anki/status");
   const b = $("anki-badge");
-  const q = s.pending > 0 ? t("anki.queued", s.pending) + " · " : "";
-  if (s.up) {
-    if (s.pending > 0) b.textContent = t("anki.sending", s.pending);
-    else b.innerHTML = `<svg class="ic ic-xs"><use href="#i-check"/></svg>${esc(t("anki.up"))} (:${esc(String(s.port))})`;
-    b.className = "badge up";
-  }
-  else if (s.reason === "squatted") { b.textContent = q + t("anki.squatted"); b.className = "badge err"; }
-  else { b.textContent = q + t("anki.closed"); b.className = s.pending > 0 ? "badge pending" : "badge"; }
+  const state = s.up ? "up" : s.reason === "squatted" ? "squatted" : "down";
+  b.dataset.state = state;
+  b.querySelector(".anki-label").textContent = state === "up"
+    ? (s.pending > 0 ? t("anki.sending", s.pending) : t("anki.up"))
+    : t(state === "squatted" ? "anki.squatted" : "anki.closed");
+  const sub = b.querySelector(".anki-sub");
+  sub.hidden = s.up || !(s.pending > 0);
+  sub.textContent = sub.hidden ? "" : t("anki.queued", s.pending);
+  b.title = s.up ? t("tip.anki_up") : t("tip.anki_badge");
   b.dataset.reason = s.reason || "";
   if (s.model) $("asb-model").textContent = s.model;   // en asbplayer se elige este
   refreshDegraded();
@@ -1570,17 +1573,17 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") {
+    // las páginas no se cierran con Esc: solo lo que va encima
     closePopup(); $("card-panel").hidden = true;
-    $("stats-view").hidden = true; $("settings-view").hidden = true; $("help-view").hidden = true; $("conj-view").hidden = true;
-    if (!$("nf-guide-view").hidden) closeNfGuide();
+    $("help-view").hidden = true; $("conj-view").hidden = true;
     if ($("video-col").classList.contains("fake-fs")) { $("video-col").classList.remove("fake-fs"); $("fs-btn").classList.remove("alt"); }
     return;
   }
   if (e.key === "?") { e.preventDefault(); toggleHelp(); return; }
-  if (!$("reader").hidden && $("settings-view").hidden && !CAPTURING) {
+  if (!$("reader").hidden && !CAPTURING) {
     readerKey(e); return;
   }
-  if ($("player").hidden || !$("settings-view").hidden || CAPTURING) return;
+  if ($("player").hidden || CAPTURING) return;
   const k = e.key.toLowerCase();
   const statusKeys = { "1": "unknown", "2": "learning", "3": "known", "4": "ignored", "5": "tracking" };
   if (e.key === " ") { e.preventDefault(); V.paused ? V.play() : V.pause(); return; }
@@ -1718,7 +1721,6 @@ function kpiTile(value, label, color) {
 }
 
 async function openStats() {
-  $("stats-view").hidden = false;
   $("stats-body").innerHTML = '<p class="dim">Cargando…</p>';
   const s = await api("/api/stats");
   const sc = s.status_counts || {};
@@ -1753,9 +1755,6 @@ async function openStats() {
   }
   $("stats-body").innerHTML = html;
 }
-$("stats-btn").onclick = openStats;
-$("stats-close").onclick = () => { $("stats-view").hidden = true; };
-$("stats-view").onclick = (e) => { if (e.target === $("stats-view")) $("stats-view").hidden = true; };
 
 // ---------- configuración ----------
 // el orden fija cómo se listan en la configuración y en la ayuda; la etiqueta se resuelve
@@ -1992,7 +1991,6 @@ $("set-userdict-file").onchange = async () => {
 };
 
 async function openSettings() {
-  $("settings-view").hidden = false;
   refreshShare();
   refreshUserdicts();
   const st = await api("/api/anki/status");
@@ -2043,8 +2041,6 @@ $("set-share").onchange = async () => {
   } catch { toast(t("ts.share_err"), "err"); refreshShare(); }
   $("set-share").disabled = false;
 };
-$("settings-btn").onclick = openSettings;
-$("settings-close").onclick = () => { $("settings-view").hidden = true; };
 
 // ---------- actualizaciones (solo el equipo anfitrión; invitados: 403) ----------
 if (["localhost", "127.0.0.1"].includes(location.hostname))
@@ -2077,7 +2073,6 @@ $("update-apply").onclick = async () => {
   } catch { $("update-status").textContent = t("set.upd_err"); }
   finally { $("update-apply").disabled = false; }
 };
-$("settings-view").onclick = (e) => { if (e.target === $("settings-view")) $("settings-view").hidden = true; };
 
 $("set-deck").onchange = async () => {
   await api("/api/anki/deck", { method: "POST", body: JSON.stringify({ deck: $("set-deck").value }) });
@@ -2620,30 +2615,26 @@ $("nfg-reveal").onclick = async () => {
   if (!r || r.error) toast(errMsg(r, t("err.no_extension")), "err");
 };
 
+// La guía es la página Netflix: abrir y cerrar solo arranca y para el sondeo.
 async function refreshNfGuide() {
-  if ($("nf-guide-view").hidden) { closeNfGuide(); return; }
+  if ($("page-netflix").hidden) { closeNfGuide(); return; }
   const st = await api("/api/netflix/guide").catch(() => null);
   if (st && !st.error) renderNfGuide(st);
 }
 
 function openNfGuide() {
-  $("nf-guide-view").hidden = false;
   refreshNfGuide();
   clearInterval(NFG_TIMER);
   NFG_TIMER = setInterval(refreshNfGuide, 2000);
 }
 
 function closeNfGuide() {
-  $("nf-guide-view").hidden = true;
   clearInterval(NFG_TIMER);
   NFG_TIMER = null;
 }
 
-$("nf-btn").onclick = () => openNfGuide();
-$("nf-guide-close").onclick = closeNfGuide;
-$("nf-guide-view").onclick = (e) => { if (e.target === $("nf-guide-view")) closeNfGuide(); };
 $("nfg-two-windows").onclick = () => { closeNfGuide(); openNetflix(); };
-$("asb-open-guide").onclick = () => { $("settings-view").hidden = true; openNfGuide(); };
+$("asb-open-guide").onclick = () => openNfGuide();
 $("asb-settings-file").onclick = downloadAsbSettings;
 $("reader-nf").onclick = () => {
   const mp = SESSION?.media_path || "";
