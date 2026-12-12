@@ -47,6 +47,12 @@ const DEFAULT_KEYMAP = { prev: "a", next: "d", replay: "s", mine: "q",
   fullscreen: "f", recommended: "r" };
 const SPEEDS = [1, 1.25, 1.5, 0.75];
 let SPEED_IX = 0;
+// PAGE: la página a la vista. VIEW: lo que enseña Biblioteca (list, player o
+// reader). SB: la barra lateral, con las reglas de nav.js (LMNav.sidebarStep).
+let PAGE = "biblioteca", VIEW = "list";
+let SB = { pref: "shown", auto: false, overlay: false };
+// en el Mac cambian el atajo de la barra (⌃⌘S) y el de asbplayer (⌃⇧F)
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
 
 // ---------- estado de Anki (al pie de la barra lateral) ----------
 // El punto sigue a data-state (up, down o squatted); la cola pendiente va
@@ -133,7 +139,13 @@ $("degraded-report").onclick = async () => {
   const r = await api("/api/diagnostics?extra=" + encodeURIComponent(what));
   if (r?.issue_url) window.open(r.issue_url, "_blank", "noopener");
 };
+// en verde lleva a Ajustes → Anki; si no, al diálogo del puerto
 $("anki-badge").onclick = () => {
+  if ($("anki-badge").dataset.state === "up") {
+    showPage("ajustes", { push: true, section: "anki" });
+    sbStep("choose");                   // está en la barra: elegirlo la cierra si va encima
+    return;
+  }
   const reason = $("anki-badge").dataset.reason;
   $("port-msg").textContent = reason === "squatted"
     ? t("port.msg_squatted")
@@ -470,8 +482,13 @@ function placeFloaters(inReader) {
   }
 }
 
+// opts.reload: volver a pintar la sesión abierta sin cambiar de página ni
+// tocar el historial (un cambio en Ajustes, una transcripción que termina).
+// opts.fromHistory: la abre Atrás o Adelante, que ya tienen su entrada.
 async function openSession(sid, opts = {}) {
   const s = await api("/api/sessions/" + sid);
+  // Atrás puede llevar a una sesión ya borrada
+  if (!s || s.error) { toast(errMsg(s), "err"); return; }
   SESSION = s; SEGS = s.transcript; STATUS = s.word_statuses || {};
   CUR = -1; POP = null; HOVER = null; PINNED = false; $("word-pop").hidden = true;
   setOffset(0);                         // el desfase es por sesión
@@ -508,9 +525,13 @@ async function openSession(sid, opts = {}) {
     READ_PAGE = Math.floor((s.resume_pos || 0) / READ_PER_PAGE);
     if (opts.seg != null) READ_PAGE = Math.floor(opts.seg / READ_PER_PAGE);
     renderReader();
+    enterSession("reader", opts);
     return;
   }
   $("home").hidden = true; $("player").hidden = false; $("reader").hidden = true;
+  // antes de pedir el vídeo, como hasta ahora: el reproductor sale enseguida,
+  // y si se cambia de página mientras carga, la entrada ya está en su sitio
+  enterSession("player", opts);
   STALLS = [];
   if (EMBED) {
     PENDING_SEEK = 0;                   // Netflix ya reanuda solo: no se le mueve
@@ -643,19 +664,32 @@ $("video").addEventListener("waiting", () => {
   }
 });
 
-$("back").onclick = () => {
-  saveResume(true);                     // recordar dónde lo dejamos (antes de soltar el src)
-  stopPlayback();
-  if (document.fullscreenElement) document.exitFullscreen();
-  $("quality-menu").hidden = true;
-  $("video-col").classList.remove("fake-fs");
-  $("player").hidden = true; $("home").hidden = false;
-  $("card-panel").hidden = true; $("word-pop").hidden = true;
-  $("comp-chip").hidden = true; $("rec-chip").hidden = true;
-  $("lib-search").value = ""; $("search-results").hidden = true;
-  $("session-list").hidden = false;     // volver a la biblioteca limpia
+// Cerrar el vídeo o el libro y volver a la lista: «‹ Biblioteca» y Atrás.
+// Cada vista apaga lo suyo, como hacían sus dos botones de volver.
+function closeSession({ fromHistory = false } = {}) {
+  if (VIEW === "player") {
+    saveResume(true);                   // recordar dónde lo dejamos (antes de soltar el src)
+    stopPlayback();
+    if (document.fullscreenElement) document.exitFullscreen();
+    $("quality-menu").hidden = true;
+    $("video-col").classList.remove("fake-fs");
+    $("player").hidden = true;
+    $("card-panel").hidden = true; $("word-pop").hidden = true;
+    $("comp-chip").hidden = true; $("rec-chip").hidden = true;
+    $("lib-search").value = ""; $("search-results").hidden = true;
+    $("session-list").hidden = false;   // volver a la biblioteca limpia
+  } else if (VIEW === "reader") {
+    $("reader").hidden = true;
+    if (RD_AUDIO) { RD_AUDIO.pause(); RD_AUDIO = null; }
+  }
+  $("home").hidden = false;
+  // sin sesión: el historial y lo que repinta (Ajustes, Anki) ya no la ven
+  SESSION = null;
+  setView("list");
+  sbStep("closeSession");
+  if (!fromHistory) pushEntry("biblioteca");
   loadSessions();
-};
+}
 
 $("transcribe-btn").onclick = async () => {
   const btn = $("transcribe-btn");
@@ -665,12 +699,14 @@ $("transcribe-btn").onclick = async () => {
     const model = $("model-select").value;
     // los modelos grandes tardan horas en CPU: que nadie lo descubra a mitad
     if (!model.includes("small") && !confirm(t("tr.slow_confirm"))) return;
-    const r = await api(`/api/sessions/${SESSION.id}/transcribe`,
+    const sid = SESSION.id;
+    const r = await api(`/api/sessions/${sid}/transcribe`,
       { method: "POST", body: JSON.stringify({ model }) });
     if (r.error) { toast(errMsg(r), "err"); return; }
     if (r.already_running) toast(t("tr.already"));
     const res = await pollJob(r.job_id, t("job.tr_start"), { eta: true });
-    if (res) openSession(SESSION.id);
+    // solo si sigue abierta: mientras tanto se pudo cerrar o abrir otra
+    if (res && SESSION?.id === sid) openSession(SESSION.id, { reload: true });
   } finally { btn.disabled = false; }
 };
 
@@ -679,10 +715,11 @@ $("subs-input").onchange = async (e) => {
   if (!f) return;
   const fd = new FormData();
   fd.append("file", f);
-  const r = await fetch(`/api/sessions/${SESSION.id}/subtitles`, { method: "POST", body: fd }).then((x) => x.json());
+  const sid = SESSION.id;
+  const r = await fetch(`/api/sessions/${sid}/subtitles`, { method: "POST", body: fd }).then((x) => x.json());
   if (r.error) { toast(errMsg(r), "err"); return; }
   toast(t("ts.subs_loaded", r.segments), "ok");
-  openSession(SESSION.id);
+  if (SESSION?.id === sid) openSession(SESSION.id, { reload: true });
 };
 
 // nombre del idioma de estudio en el de la interfaz («francés»)
@@ -1568,8 +1605,15 @@ $("c-send").onclick = sendCard;
 // A/← anterior · D/→ siguiente · S/↓ repetir · W/↑ ocultar subs · shift+W ocultar ES ·
 // G navegador · C copiar · Q minar · 1-4 estado · E dual · P auto-pausa · F pantalla completa
 document.addEventListener("keydown", (e) => {
+  // la barra lateral (⌃⌘S, o Ctrl+Mayús+S fuera del Mac), también con el foco
+  // en un campo. Incrustada no hay barra: la tecla sigue siendo del reproductor.
+  if (!EMBED && LMNav.isSidebarShortcut(e, IS_MAC)) {
+    e.preventDefault(); sbStep("toggle"); return;
+  }
   if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT" || e.target.isContentEditable) {
-    if (e.key === "Enter" && !e.shiftKey && !$("card-panel").hidden) { e.preventDefault(); sendCard(); }
+    // la tarjeta a medio hacer se queda en Biblioteca: Enter en un campo de
+    // otra página no la manda
+    if (e.key === "Enter" && !e.shiftKey && PAGE === "biblioteca" && !$("card-panel").hidden) { e.preventDefault(); sendCard(); }
     return;
   }
   if (e.key === "Escape") {
@@ -1577,13 +1621,15 @@ document.addEventListener("keydown", (e) => {
     closePopup(); $("card-panel").hidden = true;
     $("help-view").hidden = true; $("conj-view").hidden = true;
     if ($("video-col").classList.contains("fake-fs")) { $("video-col").classList.remove("fake-fs"); $("fs-btn").classList.remove("alt"); }
+    sbStep("escape");                   // y la barra, si va encima
     return;
   }
   if (e.key === "?") { e.preventDefault(); toggleHelp(); return; }
-  if (!$("reader").hidden && !CAPTURING) {
-    readerKey(e); return;
-  }
-  if ($("player").hidden || CAPTURING) return;
+  // las teclas del reproductor y del lector, solo con él a la vista
+  const target = LMNav.keysTarget({ page: PAGE, view: VIEW,
+    blocked: CAPTURING || !!document.querySelector("dialog[open]") || !$("conj-view").hidden });
+  if (target === "reader") { readerKey(e); return; }
+  if (target !== "player") return;
   const k = e.key.toLowerCase();
   const statusKeys = { "1": "unknown", "2": "learning", "3": "known", "4": "ignored", "5": "tracking" };
   if (e.key === " ") { e.preventDefault(); V.paused ? V.play() : V.pause(); return; }
@@ -1781,6 +1827,7 @@ function renderHelpLine() {
 function applySettings() {
   document.documentElement.style.setProperty("--sub-scale", SETTINGS.sub_scale);
   setUILang(SETTINGS.ui_lang || "auto");         // "auto" → idioma del navegador
+  renderTitlebar();                              // el nombre de la página, en el idioma nuevo
   $("set-ui-lang").value = SETTINGS.ui_lang || "auto";
   $("set-card-layout").value = SETTINGS.card_layout || "reading";
   $("set-card-sentences").value = String(SETTINGS.card_sentences || 1);
@@ -2118,7 +2165,7 @@ $("set-base").onchange = async () => {
   await saveSettings({ base_language: $("set-base").value });
   toast(t("set.base_changed"));
   // re-traducir lo visible al nuevo idioma base
-  if (SESSION) openSession(SESSION.id);
+  if (SESSION) openSession(SESSION.id, { reload: true });
 };
 $("set-rec-level").onchange = async () => {
   await saveSettings({ rec_min_zipf: parseFloat($("set-rec-level").value) });
@@ -2136,7 +2183,7 @@ $("set-import").onchange = async (e) => {
     });
     if (r.error) { toast(errMsg(r), "err"); return; }
     toast(t("ts.imported", r.imported, r.skipped), "ok");
-    if (SESSION) openSession(SESSION.id);
+    if (SESSION) openSession(SESSION.id, { reload: true });
   } catch { toast(t("ts.bad_json"), "err"); }
   e.target.value = "";
 };
@@ -2440,12 +2487,6 @@ $("reader-mode").onclick = () => setReaderMode(!readerOne());
 $("reader-say").onclick = saySentence;
 $("reader-auto-cb").onchange = (e) =>
   saveSettings({ reader_mark_known: e.target.checked });
-$("reader-back").onclick = () => {
-  $("reader").hidden = true; $("home").hidden = false;
-  if (RD_AUDIO) { RD_AUDIO.pause(); RD_AUDIO = null; }
-  SESSION = null; loadSessions();
-};
-
 
 // ---------- recomendadas i+1 ----------
 // frase óptima para minar = exactamente 1 lema desconocido (estilo Migaku)
@@ -2501,6 +2542,138 @@ function nextRec() {
   gotoSeg(nxt);
 }
 $("rec-chip").onclick = () => nextRec();
+
+// ---------- navegación: páginas, historial y barra lateral ----------
+// Las reglas están en nav.js (LMNav, sin DOM); aquí se aplican. Incrustada
+// sobre Netflix nada de esto toca el historial: initNav() no corre, y
+// pushEntry() y replaceEntry() no escriben. Si no, cada línea abierta dejaría
+// entradas en la pestaña de Netflix y su Atrás ya no saldría del episodio.
+const PAGE_TITLE = { biblioteca: "nav.library", netflix: "nav.netflix",
+  estadisticas: "nav.stats", nivel: "nav.level", tutoriales: "nav.tutorials",
+  ajustes: "nav.settings" };
+// lo que carga cada página al entrar y lo que para al salir
+const PAGE_LOADERS = { netflix: openNfGuide, estadisticas: openStats, ajustes: openSettings };
+const PAGE_LEAVERS = { netflix: closeNfGuide };
+
+// La barra de título: con un vídeo o un libro abierto en Biblioteca,
+// «‹ Biblioteca» y su título; si no, el nombre de la página.
+function renderTitlebar() {
+  const inSession = PAGE === "biblioteca" && VIEW !== "list";
+  $("crumb").hidden = !inSession;
+  $("page-title").textContent = inSession ? (SESSION?.title || "") : t(PAGE_TITLE[PAGE]);
+}
+
+function showPage(page, { push = false, section = null } = {}) {
+  if (!LMNav.PAGES.includes(page)) page = "biblioteca";
+  const old = PAGE;
+  // Salir de Biblioteca no cierra la sesión: el vídeo y la frase del lector
+  // esperan en pausa. Sin RESUME, cerrar la ventana de la palabra (el clic en
+  // la barra lateral la cierra) no vuelve a darle al play a escondidas.
+  if (old === "biblioteca" && page !== "biblioteca") {
+    try { V.pause(); } catch (e) {}
+    if (RD_AUDIO) RD_AUDIO.pause();
+    RESUME = false;
+  }
+  if (old !== page) PAGE_LEAVERS[old]?.();
+  PAGE = page;
+  $("app").dataset.page = page;
+  for (const p of LMNav.PAGES) $("page-" + p).hidden = p !== page;
+  for (const a of document.querySelectorAll("#sidebar a[data-page]")) {
+    if (a.dataset.page === page) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
+  renderTitlebar();
+  // después de enseñarla: refreshNfGuide() no pinta la página escondida
+  if (old !== page) PAGE_LOADERS[page]?.();
+  if (section) document.getElementById(`sec-${page}-${section}`)?.scrollIntoView({ block: "start" });
+  if (push) pushEntry(page, section);
+}
+
+function setView(view) {
+  VIEW = view;
+  $("app").dataset.view = view;
+  renderTitlebar();
+}
+
+// Cada entrada del historial guarda la página y la sesión abierta; Atrás y
+// Adelante las comparan con las de ahora (LMNav.reconcile).
+function pushEntry(page, section = null) {
+  if (EMBED) return;
+  history.pushState({ page, session: SESSION?.id ?? null }, "", LMNav.hashFor(page, section));
+}
+
+function replaceEntry(page, section = null) {
+  if (EMBED) return;
+  history.replaceState({ page, session: SESSION?.id ?? null }, "", LMNav.hashFor(page, section));
+}
+
+// La sesión ya está en pantalla: su vista y, si no es volver a pintarla,
+// Biblioteca, la barra (se pliega sola en ventanas estrechas) y su entrada.
+function enterSession(view, opts) {
+  setView(view);
+  if (opts.reload) return;
+  showPage("biblioteca");
+  sbStep("openSession");
+  if (!opts.fromHistory) pushEntry("biblioteca");
+}
+
+function sbStep(type) {
+  if (EMBED) return;                    // la capa de Netflix no tiene barra
+  SB = LMNav.sidebarStep(SB, { type }, LMNav.layoutFor(innerWidth));
+  applySidebar();
+}
+
+function applySidebar() {
+  const layout = LMNav.layoutFor(innerWidth);
+  const shown = LMNav.sidebarShown(SB, layout);
+  const over = layout === "narrow" && shown;     // encima, con el fondo oscurecido
+  $("app").classList.toggle("sb-hidden", !shown);
+  $("app").classList.toggle("sb-open", over);
+  $("sb-scrim").hidden = !over;
+  $("sb-toggle").setAttribute("aria-expanded", String(shown));
+  try { localStorage.setItem("lm.sidebar", SB.pref); } catch (e) {}
+}
+
+$("crumb").onclick = () => closeSession();
+$("sb-toggle").onclick = () => sbStep("toggle");
+$("sb-scrim").onclick = () => sbStep("escape");
+
+// Una sola vez, fuera de la capa de Netflix (al final del archivo: las
+// páginas usan cosas que se definen más abajo, como NFG_TIMER).
+function initNav() {
+  try { if (localStorage.getItem("lm.sidebar") === "hidden") SB.pref = "hidden"; } catch (e) {}
+  applySidebar();
+  const { page, section } = LMNav.parseHash(location.hash);
+  showPage(page, { section });
+  // al recargar con un vídeo abierto sale la lista: que history.state no
+  // siga apuntando a aquella sesión
+  replaceEntry(page, section);
+  addEventListener("popstate", (e) => {
+    const here = LMNav.parseHash(location.hash);
+    const r = LMNav.reconcile(e.state ?? { page: here.page, session: null },
+      { page: PAGE, session: SESSION?.id ?? null });
+    showPage(r.page, { section: here.section });
+    if (r.open) openSession(r.open, { fromHistory: true });
+    else if (r.close) closeSession({ fromHistory: true });
+  });
+  // La dirección editada a mano. Atrás y Adelante también cambian el hash,
+  // pero sus entradas ya tienen estado y las atiende popstate: reescribirlas
+  // aquí, con openSession() aún cargando, les pondría la sesión de antes.
+  addEventListener("hashchange", () => {
+    if (history.state) return;
+    const { page, section } = LMNav.parseHash(location.hash);
+    showPage(page, { section });
+    replaceEntry(page, section);
+  });
+  addEventListener("resize", applySidebar);
+  $("sidebar").addEventListener("click", (e) => {
+    const a = e.target.closest("a[data-page]");
+    if (!a) return;
+    e.preventDefault();
+    if (a.dataset.page !== PAGE) showPage(a.dataset.page, { push: true });
+    sbStep("choose");
+  });
+}
 
 // ---------- init ----------
 loadSettings();
@@ -2688,3 +2861,7 @@ if (!EMBED) {                           // incrustada, el overlay ya sigue al v�
   setInterval(pollNetflix, 1500);
   pollNetflix();
 }
+
+// la navegación, lo último: una página abierta al cargar (#netflix, #ajustes…)
+// ya encuentra definido todo lo que usa
+if (!EMBED) initNav();

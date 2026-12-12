@@ -345,3 +345,98 @@ def test_settings_is_called_ajustes_in_spanish():
     assert re.findall(r'"nav\.settings": "([^"]+)"', I18N_JS) == [
         "Ajustes", "Configuració", "Settings"]
     assert not re.search(r'"hdr\.(stats|settings)"', I18N_JS)
+
+
+# ---------- la navegación (tarea 3) ----------
+
+EMBED_JS = (STATIC / "embed.js").read_text(encoding="utf-8")
+NAV_JS = (STATIC / "nav.js").read_text(encoding="utf-8")
+
+
+def _close(src, start, open_ch, close_ch):
+    """Índice del cierre que empareja con la apertura en `start`."""
+    depth = 0
+    for i in range(start, len(src)):
+        if src[i] == open_ch:
+            depth += 1
+        elif src[i] == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+    raise AssertionError(f"sin cierre para {open_ch} en {start}")
+
+
+def _fn(name):
+    """El cuerpo, con sus llaves, de `function name(…) {…}` en app.js."""
+    head = f"function {name}("
+    i = APP_JS.index(head)
+    params_end = _close(APP_JS, i + len(head) - 1, "(", ")")
+    body = APP_JS.index("{", params_end)
+    return APP_JS[body:_close(APP_JS, body, "{", "}") + 1]
+
+
+def _keydown_handlers():
+    out = []
+    for m in re.finditer(r'document\.addEventListener\("keydown", \(e\) => \{', APP_JS):
+        body = m.end() - 1
+        out.append(APP_JS[body:_close(APP_JS, body, "{", "}") + 1])
+    return out
+
+
+def test_rerenders_do_not_navigate():
+    calls = re.findall(r"openSession\(SESSION\.id[^\n]*", APP_JS)
+    assert len(calls) >= 4, calls
+    for c in calls:
+        assert c.startswith("openSession(SESSION.id, { reload: true })"), c
+
+
+def test_router_never_runs_embedded():
+    assert "if (!EMBED) initNav();" in APP_JS
+    entries = {n: _fn(n) for n in ("pushEntry", "replaceEntry")}
+    for name, body in entries.items():
+        assert body[1:].lstrip().startswith("if (EMBED) return;"), name
+    for call in ("history.pushState(", "history.replaceState(", "history.go(",
+                 "history.back(", "history.forward("):
+        inside = sum(b.count(call) for b in entries.values())
+        assert APP_JS.count(call) == inside, call
+    assert entries["pushEntry"].count("history.pushState(") == 1
+    assert entries["replaceEntry"].count("history.replaceState(") == 1
+    init = _fn("initNav")
+    for ev in ('addEventListener("popstate"', 'addEventListener("hashchange"'):
+        assert init.count(ev) == 1, ev
+        assert APP_JS.count(ev) == 1, ev
+    for src in (EMBED_JS, NAV_JS):
+        for word in ("pushState", "replaceState", "popstate", "hashchange"):
+            assert word not in src, word
+
+
+def test_keys_use_keystarget():
+    main = [h for h in _keydown_handlers() if "readerKey(e)" in h]
+    assert len(main) == 1
+    body = main[0]
+    assert "LMNav.keysTarget(" in body
+    assert 'if ($("player").hidden ||' not in body
+    assert '!$("reader").hidden' not in body
+    # el atajo de la barra va antes de mirar si se escribe en un campo
+    assert body.index("LMNav.isSidebarShortcut(") < body.index('e.target.tagName === "INPUT"')
+    assert 'sbStep("escape")' in body
+    # la hoja de atajos (?) no depende de la página
+    assert body.index('e.key === "?"') < body.index("LMNav.keysTarget(")
+
+
+def test_back_buttons_become_the_crumb():
+    for i in ("back", "reader-back"):
+        assert f'id="{i}"' not in HTML, i
+        assert f'$("{i}")' not in APP_JS, i
+    assert '$("crumb").onclick' in APP_JS
+    assert '"pl.back"' not in I18N_JS
+
+
+def test_page_title_follows_the_page_and_the_language():
+    for key in NAV_KEYS:
+        assert f'"{key}"' in APP_JS, key
+    # el título se vuelve a pintar al cambiar el idioma de la interfaz
+    apply = _fn("applySettings")
+    assert apply.index("setUILang(") < apply.index("renderTitlebar()")
+    # sus títulos de antes ya no los usa nadie
+    assert not re.search(r'"(set|stats)\.title"', I18N_JS + APP_JS + HTML)
