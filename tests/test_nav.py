@@ -107,6 +107,18 @@ def test_toggle_is_remembered():
     assert r == {"a": "hidden", "b": "shown", "back": True}
 
 
+def test_toggle_brings_back_a_sidebar_hidden_twice():
+    r = nav(
+        """(() => {
+          let s = {pref: "hidden", auto: false, overlay: false};
+          s = N.sidebarStep(s, {type: "openSession"}, "medium");
+          s = N.sidebarStep(s, {type: "toggle"}, "medium");
+          return {shown: N.sidebarShown(s, "medium"), pref: s.pref};
+        })()"""
+    )
+    assert r == {"shown": True, "pref": "shown"}
+
+
 def test_narrow_is_an_overlay():
     r = nav(
         """(() => {

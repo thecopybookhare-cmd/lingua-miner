@@ -45,8 +45,11 @@
     switch (event.type) {
       case "toggle":
         if (layout === "narrow") s.overlay = !s.overlay;
-        else if (s.auto) s.auto = false;
-        else s.pref = s.pref === "shown" ? "hidden" : "shown";
+        else {
+          // Fuera de narrow, el botón invierte lo que se ve.
+          s.pref = sidebarShown(state, layout) ? "hidden" : "shown";
+          s.auto = false;
+        }
         break;
       case "openSession":
         if (layout !== "wide") {
