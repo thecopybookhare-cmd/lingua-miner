@@ -239,10 +239,17 @@ async function loadSessions() {
   // el ejemplo solo tiene sentido con la biblioteca vacía, y solo donde hay
   // frases validadas para ese idioma
   $("sample-cta").hidden = !($("library-empty").hidden === false && SETTINGS?.has_sample);
-  // un solo botón relleno: «Abrir archivo» cede el sitio al ejemplo cuando se ofrece
-  $("open-file").classList.toggle("primary", $("sample-cta").hidden);
+  syncLibraryPrimary();
   $("lib-search-sec").hidden = list.length === 0;
   refreshOnboarding();
+}
+
+// Un solo botón relleno en la biblioteca, por prioridad: el ejemplo, la
+// descarga del primer arranque y, si no hay ninguno de los dos, «Abrir archivo».
+function syncLibraryPrimary() {
+  const other = !$("sample-cta").hidden
+    || (!$("onboarding").hidden && !$("onb-download").hidden);
+  $("open-file").classList.toggle("primary", !other);
 }
 
 async function deleteSession(sid, title) {
@@ -321,7 +328,7 @@ async function refreshOnboarding() {
   // mostrar mientras no esté todo listo, o si la biblioteca está vacía
   const show = !ONB_DISMISSED && (!allReady || !s.has_sessions);
   $("onboarding").hidden = !show;
-  if (!show) return;
+  if (!show) { syncLibraryPrimary(); return; }
   // los 3 pasos solo mientras no haya minado nada; luego sobran
   $("onb-steps").hidden = !!s.has_sessions;
   $("onb-need").hidden = !!s.has_sessions;
@@ -339,6 +346,7 @@ async function refreshOnboarding() {
   const needsDl = !s.checks.translator || !s.checks.dictionary || !s.checks.forms
     || !s.checks.spacy;
   $("onb-download").hidden = !needsDl;
+  syncLibraryPrimary();
 }
 
 $("onb-download").onclick = async () => {
@@ -353,7 +361,9 @@ $("onb-language").onchange = async () => {
   loadSessions();
   refreshOnboarding();   // traductor y diccionarios son por idioma
 };
-$("onb-dismiss").onclick = () => { ONB_DISMISSED = true; $("onboarding").hidden = true; };
+$("onb-dismiss").onclick = () => {
+  ONB_DISMISSED = true; $("onboarding").hidden = true; syncLibraryPrimary();
+};
 
 $("file-input").onchange = async (e) => {
   const f = e.target.files[0];

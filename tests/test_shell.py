@@ -515,10 +515,17 @@ def test_card_css():
 
 
 def test_empty_library_has_one_highlighted_action():
-    body = _fn("loadSessions")
-    toggle = '$("open-file").classList.toggle("primary", $("sample-cta").hidden)'
-    assert toggle in body
-    assert body.index(toggle) > body.index('$("sample-cta").hidden =')
+    body = _fn("syncLibraryPrimary")
+    assert '$("open-file").classList.toggle("primary"' in body
+    for needle in ('$("sample-cta").hidden', '$("onb-download").hidden', '$("onboarding").hidden'):
+        assert needle in body, needle
+    load = _fn("loadSessions")
+    assert "syncLibraryPrimary()" in load
+    assert load.index("syncLibraryPrimary()") > load.index('$("sample-cta").hidden =')
+    onb = _fn("refreshOnboarding")
+    assert onb.rindex("syncLibraryPrimary()") > onb.index('$("onb-download").hidden =')
+    assert onb.count("syncLibraryPrimary()") == 2   # también al salir sin mostrar
+    assert re.search(r'\$\("onb-dismiss"\)\.onclick = \(\) => \{[^}]*syncLibraryPrimary\(\)', APP_JS)
 
 
 def test_onboarding_is_a_grouped_list():
