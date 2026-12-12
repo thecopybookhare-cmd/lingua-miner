@@ -148,7 +148,7 @@ Rellenan huecos de la spec y van en el PR para que el usuario las revise:
 
 | Evento | Qué hace |
 |---|---|
-| `toggle` | en `narrow`, invierte `overlay`; si `auto`, lo apaga (y la barra vuelve sin tocar `pref`); si no, invierte `pref` |
+| `toggle` | en `narrow`, invierte `overlay`; si no, cambia lo que se ve: si la barra está a la vista, `pref = "hidden"`; si no, `pref = "shown"`; en los dos casos, `auto = false` |
 | `openSession` | fuera de `wide`: `auto = true` y `overlay = false` |
 | `closeSession` | `auto = false` |
 | `choose` y `escape` | `overlay = false` |
