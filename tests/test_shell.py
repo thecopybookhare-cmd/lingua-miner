@@ -519,12 +519,15 @@ def test_empty_library_has_one_highlighted_action():
     assert '$("open-file").classList.toggle("primary"' in body
     for needle in ('$("sample-cta").hidden', '$("onb-download").hidden', '$("onboarding").hidden'):
         assert needle in body, needle
+    assert '$("onb-download").classList.toggle("primary"' in body
+    assert "sampleShown" in body and "dlShown" in body
     load = _fn("loadSessions")
     assert "syncLibraryPrimary()" in load
     assert load.index("syncLibraryPrimary()") > load.index('$("sample-cta").hidden =')
     onb = _fn("refreshOnboarding")
     assert onb.rindex("syncLibraryPrimary()") > onb.index('$("onb-download").hidden =')
-    assert onb.count("syncLibraryPrimary()") == 2   # también al salir sin mostrar
+    assert onb.count("syncLibraryPrimary()") == 3   # también en cada salida temprana
+    assert re.search(r"if \(!s\) \{[^}]*syncLibraryPrimary\(\)", onb)
     assert re.search(r'\$\("onb-dismiss"\)\.onclick = \(\) => \{[^}]*syncLibraryPrimary\(\)', APP_JS)
 
 

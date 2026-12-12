@@ -247,9 +247,11 @@ async function loadSessions() {
 // Un solo botón relleno en la biblioteca, por prioridad: el ejemplo, la
 // descarga del primer arranque y, si no hay ninguno de los dos, «Abrir archivo».
 function syncLibraryPrimary() {
-  const other = !$("sample-cta").hidden
-    || (!$("onboarding").hidden && !$("onb-download").hidden);
-  $("open-file").classList.toggle("primary", !other);
+  const sampleShown = !$("sample-cta").hidden;
+  const dlShown = !$("onboarding").hidden && !$("onb-download").hidden;
+  // «Probar con un ejemplo» queda siempre relleno: solo se ve cuando es la acción principal
+  $("onb-download").classList.toggle("primary", !sampleShown);
+  $("open-file").classList.toggle("primary", !sampleShown && !dlShown);
 }
 
 async function deleteSession(sid, title) {
@@ -323,7 +325,7 @@ function syncOnbLang() {
 
 async function refreshOnboarding() {
   const s = await api("/api/setup-status").catch(() => null);
-  if (!s) return;
+  if (!s) { syncLibraryPrimary(); return; }
   const allReady = ONB_ORDER.every((k) => s.checks[k] || ONB_OPTIONAL.has(k));
   // mostrar mientras no esté todo listo, o si la biblioteca está vacía
   const show = !ONB_DISMISSED && (!allReady || !s.has_sessions);
