@@ -99,8 +99,6 @@ def test_i18n_js_is_valid_json_shaped():
 # Texto en español que SÍ puede quedarse en el HTML, con el motivo. Todo lo
 # demás que suene a español y no lleve data-i18n hace fallar el test.
 _ALLOWED = {
-    # lo reescribe applySettings() con t("hero.sub", idioma)
-    "Mina idiomas desde tus videos — tarjetas con audio, imagen y traducción directas a Anki.",
     # el <select> de modelos lo rellena JS con t("wh.*"); esto es solo el fallback
     "Whisper large-v3 catalán (AINA) — máxima calidad",
     "Whisper large-v3 genérico",

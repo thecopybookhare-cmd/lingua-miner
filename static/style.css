@@ -180,12 +180,7 @@ main { max-width: 960px; margin: 0 auto; padding: 24px 22px; }
 #player { max-width: 1380px; }
 
 /* ---------- home / library ---------- */
-.hero h2 {
-  font-size: 24px; font-weight: 700;
-  margin: 18px 0 4px;
-}
-.hero-sub { color: var(--dim); margin: 0 0 20px; font-size: 15px; }
-.new-session { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 30px; }
+.new-session { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
 .filebtn {
   font-weight: 600; font-size: 15px;
   background: transparent; padding: 11px 18px; border-radius: 6px;
@@ -229,6 +224,7 @@ button.primary:hover { background: var(--acc-fill); filter: brightness(.92); }
   transform: translateY(-3px); border-color: var(--btn-line);
 }
 .scard .thumb {
+  border-radius: 10px;
   aspect-ratio: 16/9; background: var(--tile) center/cover no-repeat;
   display: flex; align-items: center; justify-content: center;
   font-size: 34px; position: relative;
@@ -240,17 +236,14 @@ button.primary:hover { background: var(--acc-fill); filter: brightness(.92); }
 }
 .scard-body { padding: 12px 14px 13px; }
 .scard-title {
-  font-weight: 600; font-size: 14.5px;
+  font-weight: 600; font-size: 14px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  margin-bottom: 8px;
+  margin-bottom: 2px;
 }
-.pills { display: flex; flex-wrap: wrap; gap: 5px; }
-.pill {
-  font-size: 11.5px; font-weight: 600;
-  padding: 3px 9px; border-radius: 6px;
-  background: transparent; color: var(--dim); border: 1px solid var(--line);
+.scard-sub {
+  font-size: 13px; color: var(--dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.pill.comp { color: var(--ink); }
 
 /* ---------- player ---------- */
 #player-top { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
@@ -688,19 +681,20 @@ button.small { font-size: 12px; padding: 6px 10px; }
 
 /* ---------- asistente de primer arranque ---------- */
 #onboarding { margin-bottom: 22px; }
-.onb-card {
+#onboarding .onb-card {
   background: var(--surf); border: 1px solid var(--line); border-radius: 10px;
-  padding: 16px 20px;
+  box-shadow: none; padding: 16px 20px;
 }
 .onb-head { display: flex; justify-content: space-between; align-items: center; }
 .onb-head h3 { margin: 0; font-size: 16px; }
 /* los 3 pasos del bucle de minado: sin ellos el usuario nuevo se queda con la
    biblioteca vacía y el checklist verde, sin saber qué hacer */
 #onb-steps { list-style: none; counter-reset: onb; padding: 0;
-  margin: 12px 0 4px; display: grid; gap: 10px; }
-#onb-steps li { counter-increment: onb; position: relative; padding-left: 34px; }
+  margin: 12px 0 4px; }
+#onb-steps li { counter-increment: onb; position: relative; padding: 10px 0 10px 34px; }
+#onb-steps li + li { border-top: 1px solid var(--line); }
 #onb-steps li::before {
-  content: counter(onb); position: absolute; left: 0; top: 0;
+  content: counter(onb); position: absolute; left: 0; top: 10px;
   width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
   font-size: 12px; font-weight: 700; color: var(--ink);
   background: color-mix(in srgb, var(--acc) 18%, transparent);
@@ -854,7 +848,7 @@ button.small { font-size: 12px; padding: 6px 10px; }
 button, .filebtn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
 }
-.pill, .badge { display: inline-flex; align-items: center; gap: 5px; }
+.badge { display: inline-flex; align-items: center; gap: 5px; }
 
 /* botones de cerrar */
 .close-btn { padding: 7px; border-radius: 10px; line-height: 0; }
@@ -908,7 +902,7 @@ button:active, .filebtn:active, .badge:active { transform: translateY(1px); }
 .modal-box { box-shadow: var(--shadow-pop); }
 
 /* cursor correcto en todo lo clicable */
-button, .filebtn, .badge, .pill, .scard, .w, .sense, label[for] { cursor: pointer; }
+button, .filebtn, .badge, .scard, .w, .sense, label[for] { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .55; }
 
 /* tap highlight móvil fuera (el feedback lo damos nosotros) */
@@ -1177,6 +1171,6 @@ body.embed #nf-bar[hidden] { display: none; }
 }
 
 /* cifras que no bailan al cambiar */
-.seg .time, #controls .tlabel, .scard .dur, .rd-ts, .search-ts, .kpi-v, .pill, #nf-bar {
+.seg .time, #controls .tlabel, .scard .dur, .rd-ts, .search-ts, .kpi-v, #nf-bar {
   font-variant-numeric: tabular-nums;
 }

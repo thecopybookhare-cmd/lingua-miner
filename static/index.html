@@ -98,23 +98,19 @@
 
 <section id="page-biblioteca" class="page">
 <main id="home">
-  <section class="hero">
-    <h2 data-i18n="hero.title">Tu biblioteca</h2>
-    <p class="hero-sub" id="hero-sub">Mina idiomas desde tus videos — tarjetas con audio, imagen y traducción directas a Anki.</p>
-    <div class="new-session">
-      <label class="filebtn primary"><svg class="ic"><use href="#i-folder"/></svg><span data-i18n="hero.open">Abrir archivo</span>
-        <input type="file" id="file-input" accept="video/*,audio/*,.mkv,.srt,.vtt">
-      </label>
-      <label class="filebtn"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="hero.text">Abrir libro</span>
-        <input type="file" id="text-input" accept=".txt,.epub,text/plain,application/epub+zip">
-      </label>
-      <div class="yt">
-        <input type="url" id="yt-url" placeholder="URL de YouTube o enlace directo (.mp4, .m3u8)…" data-i18n-ph="hero.url_ph">
-        <button id="yt-btn" title="Descargar con yt-dlp (YouTube)" data-i18n-title="tip.import"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="hero.import">Importar</span></button>
-        <button id="url-btn" title="Streaming sin descargar: YouTube, 3cat o enlace directo" data-i18n-title="tip.online"><svg class="ic"><use href="#i-link"/></svg><span data-i18n="hero.online">Ver online</span></button>
-      </div>
+  <div class="new-session">
+    <label class="filebtn primary" id="open-file"><svg class="ic"><use href="#i-folder"/></svg><span data-i18n="hero.open">Abrir archivo</span>
+      <input type="file" id="file-input" accept="video/*,audio/*,.mkv,.srt,.vtt">
+    </label>
+    <label class="filebtn"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="hero.text">Abrir libro</span>
+      <input type="file" id="text-input" accept=".txt,.epub,text/plain,application/epub+zip">
+    </label>
+    <div class="yt">
+      <input type="url" id="yt-url" placeholder="URL de YouTube o enlace directo (.mp4, .m3u8)…" data-i18n-ph="hero.url_ph">
+      <button id="yt-btn" title="Descargar con yt-dlp (YouTube)" data-i18n-title="tip.import"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="hero.import">Importar</span></button>
+      <button id="url-btn" title="Streaming sin descargar: YouTube, 3cat o enlace directo" data-i18n-title="tip.online"><svg class="ic"><use href="#i-link"/></svg><span data-i18n="hero.online">Ver online</span></button>
     </div>
-  </section>
+  </div>
   <section id="onboarding" hidden>
     <div class="onb-card">
       <div class="onb-head">
@@ -142,11 +138,6 @@
       </div>
     </div>
   </section>
-  <section id="sources-sec" hidden>
-    <h3 class="sec-h" data-i18n="src.title">Dónde encontrar contenido</h3>
-    <p class="dim" data-i18n="src.note">Fuentes públicas de tu idioma de estudio. Abre una, copia el enlace del episodio y pégalo arriba en «Ver online».</p>
-    <div id="sources-list" class="src-grid"></div>
-  </section>
   <div id="search-results" hidden></div>
   <section>
     <div id="session-list" class="scard-grid"></div>
@@ -155,6 +146,11 @@
     <small class="dim" data-i18n="sample.note">Un clip de 15 segundos con subtítulos ya hechos, en el idioma que estudias. Para ver el bucle sin buscar vídeo ni esperar a Whisper.</small>
   </p>
   <p id="library-empty" class="dim" hidden data-i18n="lib.empty">Tu biblioteca está vacía. Abre un archivo, o pega un enlace de <b>YouTube / 3cat</b> y pulsa <b>Ver online</b> para empezar.</p>
+  </section>
+  <section id="sources-sec" hidden>
+    <h3 class="sec-h" data-i18n="src.title">Dónde encontrar contenido</h3>
+    <p class="dim" data-i18n="src.note">Fuentes públicas de tu idioma de estudio. Abre una, copia el enlace del episodio y pégalo arriba en «Ver online».</p>
+    <div id="sources-list" class="src-grid"></div>
   </section>
 </main>
 

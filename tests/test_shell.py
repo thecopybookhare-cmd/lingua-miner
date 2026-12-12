@@ -466,3 +466,64 @@ def test_same_address_is_not_pushed_twice():
     assert compare.start() < body.index("pushEntry(")
     line = next(ln for ln in body.splitlines() if "pushEntry(" in ln)
     assert "location.hash" in line, line
+
+
+# ---------- la biblioteca ----------
+
+def test_library_actions_row():
+    row = [n for n in _by_id("home").walk() if "new-session" in n.classes]
+    assert len(row) == 1
+    row = row[0]
+    open_file = _by_id("open-file")
+    assert open_file.tag == "label" and "filebtn" in open_file.classes
+    assert open_file.contains(_by_id("file-input"))
+    book = _by_id("text-input").parent
+    assert book.tag == "label" and row.contains(book)
+    yt = [n for n in row.walk() if "yt" in n.classes]
+    assert len(yt) == 1
+    for i in ("yt-url", "yt-btn", "url-btn"):
+        assert yt[0].contains(_by_id(i)), i
+    assert row.contains(open_file)
+    assert not [n for n in ROOT_NODE.walk() if "hero" in n.classes]
+    assert 'id="hero-sub"' not in HTML and "hero.title" not in HTML
+
+
+def test_home_order():
+    ids = ["open-file", "onboarding", "search-results", "session-list", "sample-cta",
+           "library-empty", "sources-sec"]
+    pos = [HTML.index(f'id="{i}"') for i in ids]
+    assert pos == sorted(pos), pos
+
+
+def test_card_has_one_secondary_line():
+    body = _fn("loadSessions")
+    assert 'class="scard-sub"' in body
+    assert 'class="pills"' not in body and 'class="pill' not in body
+    assert '.join(", ")' in body
+    assert "·" not in body
+    assert "i-chart" not in body
+
+
+def test_card_css():
+    assert _decl(".scard .thumb", "border-radius") == "10px"
+    assert _decl(".scard-title", "font-size") == "14px"
+    assert _decl(".scard-sub", "font-size") == "13px"
+    assert _decl(".scard-sub", "color") == "var(--dim)"
+    for sels, decls in _rules(_css()):
+        if any(".scard" in s for s in sels) and "box-shadow" in decls:
+            assert decls["box-shadow"] == "none", sels
+
+
+def test_empty_library_has_one_highlighted_action():
+    body = _fn("loadSessions")
+    toggle = '$("open-file").classList.toggle("primary", $("sample-cta").hidden)'
+    assert toggle in body
+    assert body.index(toggle) > body.index('$("sample-cta").hidden =')
+
+
+def test_onboarding_is_a_grouped_list():
+    assert _decl("#onboarding .onb-card", "border") == "1px solid var(--line)"
+    assert _decl("#onboarding .onb-card", "border-radius") == "10px"
+    assert _decl("#onboarding .onb-card", "background") == "var(--surf)"
+    assert _decl("#onboarding .onb-card", "box-shadow") in (None, "none")
+    assert _decl("#onb-steps li + li", "border-top") == "1px solid var(--line)"

@@ -220,11 +220,11 @@ async function loadSessions() {
       </div>
       <div class="scard-body">
         <div class="scard-title" title="${esc(s.title)}">${esc(s.title)}</div>
-        <div class="pills">
-          ${s.comp_pct !== null && s.comp_pct !== undefined ? `<span class="pill comp"><svg class="ic ic-xs"><use href="#i-chart"/></svg>${t("pill.known", s.comp_pct)}</span>` : ""}
-          ${s.new_words ? `<span class="pill new">${t("pill.new", s.new_words)}</span>` : ""}
-          <span class="pill">${SRC_LABEL()[s.srt_source] ?? s.srt_source}</span>
-        </div>
+        <div class="scard-sub">${[
+          s.comp_pct !== null && s.comp_pct !== undefined ? t("pill.known", s.comp_pct) : "",
+          s.new_words ? t("pill.new", s.new_words) : "",
+          SRC_LABEL()[s.srt_source] ?? s.srt_source,
+        ].filter(Boolean).join(", ")}</div>
       </div>
     </article>`).join("");
   for (const card of $("session-list").children) {
@@ -239,6 +239,8 @@ async function loadSessions() {
   // el ejemplo solo tiene sentido con la biblioteca vacía, y solo donde hay
   // frases validadas para ese idioma
   $("sample-cta").hidden = !($("library-empty").hidden === false && SETTINGS?.has_sample);
+  // un solo botón relleno: «Abrir archivo» cede el sitio al ejemplo cuando se ofrece
+  $("open-file").classList.toggle("primary", $("sample-cta").hidden);
   $("lib-search-sec").hidden = list.length === 0;
   refreshOnboarding();
 }
@@ -1895,8 +1897,6 @@ function applySettings() {
     $("model-select").innerHTML = wm.map((k) =>
       `<option value="${esc(k)}"${k === SETTINGS.default_whisper ? " selected" : ""}>${esc(WLBL[k] || k)}</option>`).join("");
   }
-  // el hero refleja el idioma de estudio activo («Mina inglés desde tus videos…»)
-  $("hero-sub").textContent = t("hero.sub", activeLangName());
   renderSources();                    // fuentes públicas del idioma activo
 }
 
