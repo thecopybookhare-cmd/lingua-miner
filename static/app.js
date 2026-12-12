@@ -683,7 +683,9 @@ function closeSession({ fromHistory = false } = {}) {
     if (RD_AUDIO) { RD_AUDIO.pause(); RD_AUDIO = null; }
   }
   $("home").hidden = false;
-  // sin sesión: el historial y lo que repinta (Ajustes, Anki) ya no la ven
+  // sin sesión: el historial y lo que repinta (Ajustes, Anki) ya no la ven.
+  // El hover pendiente (180 ms) abriría la ventana de una sesión cerrada.
+  clearTimeout(HOVER_TIMER);
   SESSION = null;
   setView("list");
   sbStep("closeSession");
@@ -1072,11 +1074,15 @@ function renderOverlay() {
 
 async function fillDual(i) {
   const es = $("overlay-es");
+  // closeSession() ya soltó la sesión, pero aún llega el timeupdate que
+  // dispara V.load() en stopPlayback(): sin sesión no hay nada que traducir
+  if (!SESSION) return;
   if (i < 0 || !SEGS[i]) { es.textContent = ""; return; }
   if (ES_CACHE[i] === undefined) {
     ES_CACHE[i] = "";
     const r = await api(`/api/sessions/${SESSION.id}/segments/${i}/translate`, { method: "POST" });
     ES_CACHE[i] = r.text_es || "";
+    if (!SESSION) return;               // se cerró mientras traducía
   }
   if (i === CUR) es.textContent = ES_CACHE[i];
   for (const j of [i + 1, i + 2])
@@ -2585,8 +2591,13 @@ function showPage(page, { push = false, section = null } = {}) {
   renderTitlebar();
   // después de enseñarla: refreshNfGuide() no pinta la página escondida
   if (old !== page) PAGE_LOADERS[page]?.();
-  if (section) document.getElementById(`sec-${page}-${section}`)?.scrollIntoView({ block: "start" });
-  if (push) pushEntry(page, section);
+  // la ventana es la que se desplaza: una página nueva empieza arriba, o en
+  // su sección. Atrás y Adelante (sin push) dejan al navegador recolocarla.
+  const target = section && document.getElementById(`sec-${page}-${section}`);
+  if (target) target.scrollIntoView({ block: "start" });
+  else if (push && old !== page) window.scrollTo(0, 0);
+  // la misma dirección no se apila dos veces (el estado verde de Anki, otra vez)
+  if (push && LMNav.hashFor(page, section) !== location.hash) pushEntry(page, section);
 }
 
 function setView(view) {

@@ -440,3 +440,29 @@ def test_page_title_follows_the_page_and_the_language():
     assert apply.index("setUILang(") < apply.index("renderTitlebar()")
     # sus títulos de antes ya no los usa nadie
     assert not re.search(r'"(set|stats)\.title"', I18N_JS + APP_JS + HTML)
+
+
+# ---------- arreglos de la tarea 3 (ronda 1) ----------
+
+def test_new_page_starts_at_the_top():
+    body = _fn("showPage")
+    assert "scrollTo(0, 0)" in body
+    line = next(ln for ln in body.splitlines() if "scrollTo(0, 0)" in ln)
+    # solo al pulsar para ir a otra página; Atrás y Adelante, el navegador
+    assert "push" in line and "old !== page" in line, line
+
+
+def test_dual_line_survives_a_closed_session():
+    body = _fn("fillDual")
+    guard = re.search(r"if \(!SESSION\) return;", body)
+    assert guard, "fillDual no mira si hay sesión"
+    assert guard.start() < body.index("SESSION."), "lee SESSION. antes de mirarlo"
+
+
+def test_same_address_is_not_pushed_twice():
+    body = _fn("showPage")
+    compare = re.search(r"LMNav\.hashFor\([^)]*\) !== location\.hash", body)
+    assert compare, "showPage no compara la dirección con la de ahora"
+    assert compare.start() < body.index("pushEntry(")
+    line = next(ln for ln in body.splitlines() if "pushEntry(" in ln)
+    assert "location.hash" in line, line
