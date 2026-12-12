@@ -521,6 +521,17 @@ dialog input { width: 100%; margin: 10px 0; }
   padding: 20px 24px; width: min(680px, 92vw); max-height: 86vh; overflow: auto;
 }
 #settings-box h3 { margin: 14px 0 4px; }
+/* Ajustes: cada sección es un grupo (superficie, línea, 10 px, sin sombra) y sus
+   filas se separan con una línea fina */
+#page-ajustes section { background: var(--surf); border: 1px solid var(--line);
+  border-radius: 10px; padding: 4px 16px 12px; margin: 14px 0; box-shadow: none; }
+#page-ajustes section h3 { margin: 10px 0 4px; font-size: 14px; }
+#page-ajustes .set-row { display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; min-height: 40px; margin: 0; }
+#page-ajustes .set-row + .set-row { border-top: 1px solid var(--line); }
+#page-ajustes section p.dim { margin: 4px 0 8px; font-size: 13px; }
+/* la barra de título es fija (48 px): al saltar a una sección, su título no queda debajo */
+.page [id^="sec-"] { scroll-margin-top: 60px; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
 .set-row label { font-size: 14px; }
 .set-row select, .set-row input[type=number] { max-width: 260px; }

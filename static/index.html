@@ -375,6 +375,22 @@
       <button id="nfg-two-windows" class="small" data-i18n="nfg.two_windows">Sin la extensión: abrir aquí el episodio de asbplayer</button>
       <a href="https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/netflix.md" target="_blank" rel="noopener" data-i18n="nfg.full_guide">Guía completa</a>
     </div>
+    <section id="asb-section">
+      <h3 data-i18n="set.sec_asb">Netflix y otras webs (asbplayer)</h3>
+      <p class="dim" data-i18n="set.asb_desc">Los subtítulos de LinguaMiner encima de Netflix: la extensión «LinguaMiner for Netflix» los pone sobre el vídeo y asbplayer graba el audio y la imagen de cada línea. En los ajustes de asbplayer, pega estas dos direcciones y elige este tipo de nota.</p>
+      <div class="share-url">
+        <div class="share-url-body"><div class="share-url-label">AnkiConnect URL</div><code id="asb-url"></code>
+          <button id="asb-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button>
+          <div class="share-url-label" data-i18n="set.asb_model">Tipo de nota</div><code id="asb-model">LinguaMiner</code>
+          <div class="share-url-label" data-i18n="set.asb_ws">WebSocket Server URL (Misc → Enable WebSocket client)</div><code id="asb-ws"></code>
+          <button id="asb-ws-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button></div>
+      </div>
+      <p id="asb-ws-state" class="dim"></p>
+      <div class="asb-actions">
+        <button id="asb-open-guide" class="small" data-i18n="set.asb_open_guide">Abrir la guía de Netflix</button>
+        <button id="asb-settings-file" class="small" data-i18n="nfg.settings_btn">Ajustes para asbplayer</button>
+      </div>
+    </section>
   </div>
 </section>
 
@@ -383,7 +399,31 @@
 </section>
 
 <section id="page-nivel" class="page" hidden>
-  <div class="page-body"></div>
+  <div class="page-body">
+    <section id="seed-section">
+      <h3 data-i18n="set.sec_seed">Vocabulario que ya sabes</h3>
+      <div id="seed-anki" hidden>
+        <p class="dim" data-i18n="set.seed_note">¿Ya estudias este idioma en Anki? Elige un mazo tuyo: las tarjetas con intervalo de 21 días o más quedan como conocidas, y las demás que ya estudiaste, como aprendiendo. Las nuevas no cuentan. Lo que ya marcaste no se toca, con una excepción: al volver a importar, las palabras en aprendiendo que ya maduraron pasan a conocidas.</p>
+        <div class="set-row">
+          <select id="seed-deck"></select>
+          <button id="seed-btn" class="small" data-i18n="set.seed_btn">Importar del mazo</button>
+        </div>
+        <p class="dim" id="seed-status"></p>
+      </div>
+      <p class="dim" data-i18n="set.level_note">¿Prefieres partir de la frecuencia? Marca como conocidas las palabras más frecuentes del idioma, hasta donde elijas.</p>
+      <div class="set-row">
+        <button id="set-level-btn" class="small" data-i18n="words.level_btn">Establecer nivel de vocabulario</button>
+      </div>
+      <p class="dim" id="set-level-status"></p>
+      <p class="dim" data-i18n="set.seedfile_note">¿Vienes de Migaku, jpdb o LingQ? Sube su exportación de vocabulario y se marcan como conocidas. Vale txt, csv, tsv o json.</p>
+      <div class="set-row">
+        <label class="filebtn small"><span data-i18n="set.seedfile_btn">Importar lista de palabras</span>
+          <input type="file" id="seed-file" accept=".txt,.csv,.tsv,.json,text/plain,text/csv,application/json">
+        </label>
+      </div>
+      <p class="dim" id="seedfile-status"></p>
+    </section>
+  </div>
 </section>
 
 <section id="page-tutoriales" class="page" hidden>
@@ -392,7 +432,7 @@
 
 <section id="page-ajustes" class="page" hidden>
   <div class="page-body" id="settings-box">
-    <section>
+    <section id="sec-ajustes-idioma">
       <h3 data-i18n="set.sec_lang">Idioma</h3>
       <div class="set-row"><label data-i18n="set.ui_lang">Idioma de la interfaz</label>
         <select id="set-ui-lang">
@@ -401,63 +441,13 @@
           <option value="ca">Català</option>
           <option value="en">English</option>
         </select></div>
-    </section>
-    <section id="set-lang-section" hidden>
-      <div class="set-row"><label data-i18n="set.study_lang">Idioma de estudio</label>
+      <div class="set-row" id="set-lang-section" hidden><label data-i18n="set.study_lang">Idioma de estudio</label>
         <select id="set-language"></select></div>
-    </section>
-    <section id="set-base-section" hidden>
-      <div class="set-row"><label data-i18n="set.base_lang">Traducir a</label>
+      <div class="set-row" id="set-base-section" hidden><label data-i18n="set.base_lang">Traducir a</label>
         <select id="set-base"></select></div>
       <p class="dim" id="set-base-note" data-i18n="set.base_note">Con un idioma base que no sea español, las acepciones del diccionario y las glosas del Wikcionario (en español) se ocultan; la traducción neural sigue disponible.</p>
     </section>
-    <section>
-      <h3 data-i18n="set.sec_rec">Recomendaciones</h3>
-      <div class="set-row"><label data-i18n="set.rec_level">Palabras recomendadas</label>
-        <select id="set-rec-level">
-          <option value="4.5" data-i18n="set.rec_high">Muy frecuentes</option>
-          <option value="3.5" data-i18n="set.rec_mid">Frecuentes</option>
-          <option value="2.5" data-i18n="set.rec_low">Frecuencia media</option>
-          <option value="0" data-i18n="set.rec_all">Todas (menos nombres)</option>
-        </select></div>
-      <p class="dim" data-i18n="set.rec_note">Solo se resaltan como recomendadas las palabras nuevas suficientemente frecuentes y que no sean nombres propios — según tu nivel de vocabulario.</p>
-    </section>
-    <section id="update-section" hidden>
-      <h3 data-i18n="set.sec_update">Actualizaciones</h3>
-      <div class="set-row">
-        <span id="update-status" class="dim" data-i18n="set.upd_idle">Comprueba si hay una versión nueva.</span>
-        <span>
-          <button id="update-check" class="small" data-i18n="set.upd_check">Buscar actualizaciones</button>
-          <button id="update-apply" class="small primary" hidden data-i18n="set.upd_apply">Actualizar ahora</button>
-        </span>
-      </div>
-    </section>
-    <section id="report-section">
-      <h3 data-i18n="set.sec_report">Reportar un problema</h3>
-      <p class="dim" data-i18n="set.report_desc">Prepara un informe con la versión, tu sistema y las últimas líneas del registro, y abre GitHub con todo escrito. Nada se envía solo: lo lees, lo editas si quieres y decides tú si lo mandas.</p>
-      <div class="set-row">
-        <input id="report-what" type="text" placeholder="¿Qué pasó? (opcional)" data-i18n-ph="set.report_ph">
-        <span>
-          <button id="report-copy" class="small" data-i18n="set.report_copy">Copiar informe</button>
-          <button id="report-open" class="small primary" data-i18n="set.report_open">Abrir en GitHub</button>
-        </span>
-      </div>
-      <details id="report-preview" hidden>
-        <summary data-i18n="set.report_preview">Ver lo que se va a enviar</summary>
-        <pre id="report-text"></pre>
-      </details>
-    </section>
-    <section id="share-section">
-      <h3 data-i18n="set.sec_share">Compartir con amigos</h3>
-      <p class="dim" data-i18n="set.share_desc">Sirve la app a tu red local o a tu <b>Tailscale</b> para que un amigo (o tu móvil) la use en el navegador. Solo mientras esté activo — nada se expone hasta que lo enciendes.</p>
-      <div class="set-row"><label data-i18n="set.share_row">Modo compartir</label>
-        <input id="set-share" type="checkbox"></div>
-      <div id="share-info" hidden>
-        <div id="share-urls"></div>
-      </div>
-      <p class="dim" id="share-note"></p>
-    </section>
-    <section>
+    <section id="sec-ajustes-anki">
       <h3 data-i18n="set.sec_anki">Anki</h3>
       <div class="set-row"><label data-i18n="set.deck">Mazo de minado</label><select id="set-deck"></select></div>
       <div class="set-row"><label data-i18n="set.card_layout">Anverso de la tarjeta</label>
@@ -486,22 +476,6 @@
       <div class="set-row"><label data-i18n="set.apkg">Tarjetas a .apkg</label>
         <button id="set-apkg" class="small" data-i18n="set.apkg_btn">Exportar</button></div>
       <p class="dim" data-i18n="set.apkg_hint">Sin AnkiConnect, o para AnkiDroid y el iPhone: abre el archivo y Anki lo importa.</p>
-    </section>
-    <section id="asb-section">
-      <h3 data-i18n="set.sec_asb">Netflix y otras webs (asbplayer)</h3>
-      <p class="dim" data-i18n="set.asb_desc">Los subtítulos de LinguaMiner encima de Netflix: la extensión «LinguaMiner for Netflix» los pone sobre el vídeo y asbplayer graba el audio y la imagen de cada línea. En los ajustes de asbplayer, pega estas dos direcciones y elige este tipo de nota.</p>
-      <div class="share-url">
-        <div class="share-url-body"><div class="share-url-label">AnkiConnect URL</div><code id="asb-url"></code>
-          <button id="asb-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button>
-          <div class="share-url-label" data-i18n="set.asb_model">Tipo de nota</div><code id="asb-model">LinguaMiner</code>
-          <div class="share-url-label" data-i18n="set.asb_ws">WebSocket Server URL (Misc → Enable WebSocket client)</div><code id="asb-ws"></code>
-          <button id="asb-ws-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button></div>
-      </div>
-      <p id="asb-ws-state" class="dim"></p>
-      <div class="asb-actions">
-        <button id="asb-open-guide" class="small" data-i18n="set.asb_open_guide">Abrir la guía de Netflix</button>
-        <button id="asb-settings-file" class="small" data-i18n="nfg.settings_btn">Ajustes para asbplayer</button>
-      </div>
     </section>
     <section>
       <h3 data-i18n="set.sec_subs">Subtítulos</h3>
@@ -548,32 +522,20 @@
       <div id="set-userdict-list"></div>
     </section>
     <section>
+      <h3 data-i18n="set.sec_rec">Recomendaciones</h3>
+      <div class="set-row"><label data-i18n="set.rec_level">Palabras recomendadas</label>
+        <select id="set-rec-level">
+          <option value="4.5" data-i18n="set.rec_high">Muy frecuentes</option>
+          <option value="3.5" data-i18n="set.rec_mid">Frecuentes</option>
+          <option value="2.5" data-i18n="set.rec_low">Frecuencia media</option>
+          <option value="0" data-i18n="set.rec_all">Todas (menos nombres)</option>
+        </select></div>
+      <p class="dim" data-i18n="set.rec_note">Solo se resaltan como recomendadas las palabras nuevas suficientemente frecuentes y que no sean nombres propios — según tu nivel de vocabulario.</p>
+    </section>
+    <section>
       <h3 data-i18n="set.sec_keys">Atajos de teclado</h3>
       <div id="set-keys"></div>
       <button id="set-keys-reset" class="small" data-i18n="set.keys_reset">Restaurar predeterminados</button>
-    </section>
-    <section id="seed-section">
-      <h3 data-i18n="set.sec_seed">Vocabulario que ya sabes</h3>
-      <div id="seed-anki" hidden>
-        <p class="dim" data-i18n="set.seed_note">¿Ya estudias este idioma en Anki? Elige un mazo tuyo: las tarjetas con intervalo de 21 días o más quedan como conocidas, y las demás que ya estudiaste, como aprendiendo. Las nuevas no cuentan. Lo que ya marcaste no se toca, con una excepción: al volver a importar, las palabras en aprendiendo que ya maduraron pasan a conocidas.</p>
-        <div class="set-row">
-          <select id="seed-deck"></select>
-          <button id="seed-btn" class="small" data-i18n="set.seed_btn">Importar del mazo</button>
-        </div>
-        <p class="dim" id="seed-status"></p>
-      </div>
-      <p class="dim" data-i18n="set.level_note">¿Prefieres partir de la frecuencia? Marca como conocidas las palabras más frecuentes del idioma, hasta donde elijas.</p>
-      <div class="set-row">
-        <button id="set-level-btn" class="small" data-i18n="words.level_btn">Establecer nivel de vocabulario</button>
-      </div>
-      <p class="dim" id="set-level-status"></p>
-      <p class="dim" data-i18n="set.seedfile_note">¿Vienes de Migaku, jpdb o LingQ? Sube su exportación de vocabulario y se marcan como conocidas. Vale txt, csv, tsv o json.</p>
-      <div class="set-row">
-        <label class="filebtn small"><span data-i18n="set.seedfile_btn">Importar lista de palabras</span>
-          <input type="file" id="seed-file" accept=".txt,.csv,.tsv,.json,text/plain,text/csv,application/json">
-        </label>
-      </div>
-      <p class="dim" id="seedfile-status"></p>
     </section>
     <section>
       <h3 data-i18n="set.sec_data">Datos</h3>
@@ -583,6 +545,41 @@
           <input type="file" id="set-import" accept=".json">
         </label>
       </div>
+    </section>
+    <section id="share-section">
+      <h3 data-i18n="set.sec_share">Compartir con amigos</h3>
+      <p class="dim" data-i18n="set.share_desc">Sirve la app a tu red local o a tu <b>Tailscale</b> para que un amigo (o tu móvil) la use en el navegador. Solo mientras esté activo — nada se expone hasta que lo enciendes.</p>
+      <div class="set-row"><label data-i18n="set.share_row">Modo compartir</label>
+        <input id="set-share" type="checkbox"></div>
+      <div id="share-info" hidden>
+        <div id="share-urls"></div>
+      </div>
+      <p class="dim" id="share-note"></p>
+    </section>
+    <section id="update-section" hidden>
+      <h3 data-i18n="set.sec_update">Actualizaciones</h3>
+      <div class="set-row">
+        <span id="update-status" class="dim" data-i18n="set.upd_idle">Comprueba si hay una versión nueva.</span>
+        <span>
+          <button id="update-check" class="small" data-i18n="set.upd_check">Buscar actualizaciones</button>
+          <button id="update-apply" class="small primary" hidden data-i18n="set.upd_apply">Actualizar ahora</button>
+        </span>
+      </div>
+    </section>
+    <section id="report-section">
+      <h3 data-i18n="set.sec_report">Reportar un problema</h3>
+      <p class="dim" data-i18n="set.report_desc">Prepara un informe con la versión, tu sistema y las últimas líneas del registro, y abre GitHub con todo escrito. Nada se envía solo: lo lees, lo editas si quieres y decides tú si lo mandas.</p>
+      <div class="set-row">
+        <input id="report-what" type="text" placeholder="¿Qué pasó? (opcional)" data-i18n-ph="set.report_ph">
+        <span>
+          <button id="report-copy" class="small" data-i18n="set.report_copy">Copiar informe</button>
+          <button id="report-open" class="small primary" data-i18n="set.report_open">Abrir en GitHub</button>
+        </span>
+      </div>
+      <details id="report-preview" hidden>
+        <summary data-i18n="set.report_preview">Ver lo que se va a enviar</summary>
+        <pre id="report-text"></pre>
+      </details>
     </section>
   </div>
 </section>

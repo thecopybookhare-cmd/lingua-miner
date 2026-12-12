@@ -1883,7 +1883,9 @@ function applySettings() {
   // idioma base (traducir a): solo si el idioma de estudio ofrece alternativas
   const bases = SETTINGS.bases || [{ code: "es", name: "Español" }];
   const activeBase = SETTINGS.base_language_effective || "es";
-  $("set-base-section").hidden = bases.length <= 1;
+  const baseHidden = bases.length <= 1;
+  $("set-base-section").hidden = baseHidden;
+  $("set-base-note").hidden = baseHidden;   // la nota va debajo de las filas, no dentro
   $("set-base").innerHTML = bases.map((b) =>
     `<option value="${esc(b.code)}"${b.code === activeBase ? " selected" : ""}>${esc(b.name)}</option>`).join("");
   // nivel de recomendación (zipf mínimo): el valor guardado marca la opción

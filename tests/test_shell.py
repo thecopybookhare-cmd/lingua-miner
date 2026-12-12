@@ -537,3 +537,61 @@ def test_onboarding_is_a_grouped_list():
     assert _decl("#onboarding .onb-card", "background") == "var(--surf)"
     assert _decl("#onboarding .onb-card", "box-shadow") in (None, "none")
     assert _decl("#onb-steps li + li", "border-top") == "1px solid var(--line)"
+
+
+# ---------- Ajustes ----------
+
+SETTINGS_ORDER = ["set.sec_lang", "set.sec_anki", "set.sec_subs", "set.sec_play",
+                  "set.sec_cardaudio", "set.sec_dict", "set.sec_userdict", "set.sec_rec",
+                  "set.sec_keys", "set.sec_data", "set.sec_share", "set.sec_update",
+                  "set.sec_report"]
+
+
+def test_settings_order():
+    page = _by_id("page-ajustes")
+    keys = [n.attrs["data-i18n"] for n in page.walk()
+            if n.tag == "h3" and "data-i18n" in n.attrs]
+    assert keys == SETTINGS_ORDER
+    assert "set.sec_asb" not in keys and "set.sec_seed" not in keys
+    idioma, anki = _by_id("sec-ajustes-idioma"), _by_id("sec-ajustes-anki")
+    assert idioma.tag == anki.tag == "section" and page.contains(idioma) and page.contains(anki)
+    assert [n.attrs["data-i18n"] for n in idioma.walk() if n.tag == "h3"] == ["set.sec_lang"]
+    assert [n.attrs["data-i18n"] for n in anki.walk() if n.tag == "h3"] == ["set.sec_anki"]
+    # lo que sale de Ajustes se mueve entero a su página
+    assert _by_id("asb-section").tag == "section"
+    assert _by_id("page-netflix").contains(_by_id("asb-section"))
+    assert _by_id("seed-section").tag == "section"
+    assert _by_id("page-nivel").contains(_by_id("seed-section"))
+    assert not page.contains(_by_id("asb-section")) and not page.contains(_by_id("seed-section"))
+    for i in ("share-section", "update-section", "report-section"):
+        assert page.contains(_by_id(i)), i
+
+
+def test_settings_language_rows_and_base_note():
+    idioma = _by_id("sec-ajustes-idioma")
+    for i in ("set-lang-section", "set-base-section"):
+        row = _by_id(i)
+        assert row.tag == "div" and "set-row" in row.classes and "hidden" in row.attrs, i
+        assert idioma.contains(row), i
+    assert idioma.contains(_by_id("set-ui-lang"))
+    # la nota no cabe en una fila flex: va debajo de las filas, y se oculta con la fila base
+    note = _by_id("set-base-note")
+    assert idioma.contains(note) and not _by_id("set-base-section").contains(note)
+    assert note.tag == "p" and "dim" in note.classes
+    assert 'const baseHidden = bases.length <= 1;' in APP_JS
+    assert '$("set-base-section").hidden = baseHidden;' in APP_JS
+    assert '$("set-base-note").hidden = baseHidden;' in APP_JS
+
+
+def test_settings_groups_css():
+    assert _decl("#page-ajustes section", "background") == "var(--surf)"
+    assert _decl("#page-ajustes section", "border") == "1px solid var(--line)"
+    assert _decl("#page-ajustes section", "border-radius") == "10px"
+    assert _decl("#page-ajustes section", "box-shadow") in (None, "none")
+    assert _decl("#page-ajustes .set-row", "display") == "flex"
+    assert _decl("#page-ajustes .set-row", "align-items") == "center"
+    assert _decl("#page-ajustes .set-row", "justify-content") == "space-between"
+    assert _decl("#page-ajustes .set-row", "min-height") == "40px"
+    assert _decl("#page-ajustes .set-row + .set-row", "border-top") == "1px solid var(--line)"
+    # la barra de título es fija: sin esto, al saltar a una sección su título queda debajo
+    assert _decl('.page [id^="sec-"]', "scroll-margin-top") == "60px"
