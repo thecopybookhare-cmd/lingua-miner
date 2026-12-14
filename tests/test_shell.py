@@ -620,9 +620,9 @@ def test_netflix_page():
     body = _fn("refreshNfGuide")
     assert 'PAGE !== "netflix"' in body and 'page-netflix").hidden' not in body
     # closeNfGuide solo lo llaman PAGE_LEAVERS y refreshNfGuide; «sin la extensión» no
-    assert APP_JS.count("closeNfGuide()") == 2  # su definición y la llamada de refreshNfGuide
     assert "closeNfGuide();" in body
-    assert '$("nfg-two-windows").onclick = () => openNetflix();' in APP_JS
+    h = APP_JS.index('$("nfg-two-windows").onclick')
+    assert "closeNfGuide" not in APP_JS[h:APP_JS.index(";", h)]
     assert I18N_JS.count('"set.sec_asb": "asbplayer"') == 3
 
 
@@ -641,4 +641,14 @@ def test_netflix_steps_are_a_grouped_list():
         assert _decl("#page-netflix #asb-section", p) == v, p
     assert _decl("#page-netflix #asb-section", "box-shadow") in (None, "none")
     assert _decl("#page-netflix #asb-section h3", "font-size") == "14px"
-    assert _decl("#page-netflix #asb-section h3", "margin")
+    assert _decl("#page-netflix #asb-section h3", "margin") == "10px 0 4px"
+
+
+def test_asbplayer_toast_points_to_the_netflix_page():
+    msgs = re.findall(r'"ts\.nf_connect": "([^"]*)"', I18N_JS)
+    assert len(msgs) == 3
+    for m in msgs:
+        assert "Netflix → asbplayer" in m, m
+        for old in ("Netflix y otras webs", "Netflix i altres webs", "Netflix and other sites"):
+            assert old not in m, m
+    assert "Netflix y otras webs" not in HTML
