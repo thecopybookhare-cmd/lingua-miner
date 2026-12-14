@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from fastapi import FastAPI, File, Request, UploadFile, WebSocket
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -681,7 +681,7 @@ def _session_meta(row: dict, statuses: dict, wsv: str) -> dict:
     if not thumb.exists() and not failed.exists():
         full = db.get_session(CON, sid)
         try:
-            media.snapshot(full["media_path"],
+            media.snapshot(_stream_src(full),
                            max(1.0, (full["duration_secs"] or 10) * 0.12),
                            str(thumb))
         except Exception:
@@ -1020,15 +1020,79 @@ def session_stream_url(sid: str, height: int = 0):
     s = db.get_session(CON, sid)
     if not s or s["source_type"] != "stream":
         return _err("err.not_stream", "no es una sesión de streaming")
-    url, heights, is_hls = stream.stream_url(s["page_url"],
-                                             height or s["stream_height"])
+    h = height or s["stream_height"]
+    url, heights, is_hls = stream.stream_url(s["page_url"], h)
     if not url:
         return _err("err.link_gone",
                     "el enlace ya no está disponible o cambió", 502)
+    if stream.resolve(s["page_url"]).get("proxy"):
+        url = f"/api/sessions/{sid}/media?height={h}"   # ver session_media
     if height and height != s["stream_height"]:
         db.set_stream_height(CON, sid, height)
-    return {"url": url, "height": height or s["stream_height"],
-            "heights": heights, "is_hls": is_hls}
+    return {"url": url, "height": h, "heights": heights, "is_hls": is_hls}
+
+
+# Del archivo de origen solo pasan las cabeceras que describen el archivo:
+# nada de cookies ni cabeceras de seguridad de otro sitio.
+_MEDIA_HEADERS = ("Content-Type", "Content-Length", "Content-Range",
+                  "Accept-Ranges", "Last-Modified", "ETag")
+
+
+_HTTP = None
+
+
+def _http():
+    """Una sola sesión HTTP para pedir esos archivos: reusa las conexiones.
+    ok.ru está lejos y el reproductor pide el vídeo en decenas de trozos; con
+    una conexión nueva por trozo, cada uno tardaba ~1,7 s en empezar (con la
+    misma, ~0,4 s) y el vídeo, 16 s en arrancar."""
+    global _HTTP
+    if _HTTP is None:
+        import requests
+        _HTTP = requests.Session()
+    return _HTTP
+
+
+@app.get("/api/sessions/{sid}/media")
+def session_media(sid: str, request: Request, height: int = 0):
+    """El archivo de un stream servido por la app, para los sitios que solo lo
+    dan al navegador con que se extrajo (ver stream._agent_bound). Reenvía el
+    Range del reproductor para que pueda saltar por el vídeo."""
+    import requests
+    s = db.get_session(CON, sid)
+    if not s or s["source_type"] != "stream" or not s.get("page_url"):
+        return _err("err.not_stream", "no es una sesión de streaming", 404)
+    h = height or s["stream_height"] or 0
+    extra = {"Accept-Encoding": "identity"}
+    if request.headers.get("range"):
+        extra["Range"] = request.headers["range"]
+    up = None
+    for fresh in (False, True):            # la URL guardada pudo caducar
+        url, headers = stream.upstream(s["page_url"], h, fresh=fresh)
+        if not url:
+            break
+        try:
+            up = _http().get(url, headers={**headers, **extra},
+                             stream=True, timeout=(8, 30))
+        except requests.RequestException:
+            up = None
+            continue
+        if up.status_code < 400 or up.status_code == 416:
+            break
+        up.close()
+        up = None
+    if up is None:
+        return _err("err.link_gone",
+                    "el enlace ya no está disponible o cambió", 502)
+
+    def body(r=up):
+        try:
+            yield from r.iter_content(256 * 1024)
+        finally:
+            r.close()
+    return StreamingResponse(
+        body(), status_code=up.status_code,
+        headers={k: up.headers[k] for k in _MEDIA_HEADERS if k in up.headers})
 
 
 def _find_sidecar_subs(path: Path) -> Path | None:
@@ -1113,6 +1177,19 @@ def do_transcribe(sid: str, req: TranscribeReq):
     return {"job_id": jobs.start(work, label=label)}
 
 
+def _stream_src(s: dict) -> str:
+    """De dónde lee ffmpeg el vídeo de una sesión. Los streams tienen URL
+    caducable: se re-resuelve una fresca. Si el sitio solo la sirve al
+    navegador con que se extrajo (ok.ru), va con sus cabeceras."""
+    src = s["media_path"]
+    if s.get("source_type") == "stream" and s.get("page_url"):
+        fresh, _, _ = stream.stream_url(s["page_url"], s.get("stream_height") or 0)
+        if fresh:
+            r = stream.resolve(s["page_url"])
+            src = media.Remote(fresh, r["headers"]) if r.get("proxy") else fresh
+    return src
+
+
 @app.post("/api/sessions/{sid}/condensed")
 def do_condensed(sid: str):
     """Audio condensado (solo diálogo) para escucha pasiva — el mp3 queda en
@@ -1127,12 +1204,7 @@ def do_condensed(sid: str):
     def work(jid):
         jobs.set_progress(jid, 0.05, "Preparando audio condensado…",
                           key="job.condensing")
-        src = s["media_path"]
-        if s.get("source_type") == "stream" and s.get("page_url"):
-            fresh, _, _ = stream.stream_url(s["page_url"],
-                                            s.get("stream_height") or 0)
-            if fresh:
-                src = fresh
+        src = _stream_src(s)
         ranges = [(g["start"], g["end"]) for g in segs
                   if g.get("end", 0) > g.get("start", 0)]
         name = f"condensed-{sid}.mp3"
@@ -1547,12 +1619,7 @@ def _build_preview(s: dict, segment_index: int, selection: str,
     vend = max(vstart + 0.1, seg["end"] + offset)
     mid = max(0.0, (seg["start"] + seg["end"]) / 2 + offset)
 
-    # los streams tienen URL caducable: re-resolver una fresca para ffmpeg
-    src = s["media_path"]
-    if s.get("source_type") == "stream" and s.get("page_url"):
-        fresh, _, _ = stream.stream_url(s["page_url"], s.get("stream_height") or 0)
-        if fresh:
-            src = fresh
+    src = _stream_src(s)
 
     base = uuid.uuid4().hex[:10]
     audio_name, image_name = f"cm-{base}.mp3", f"cm-{base}.jpg"
