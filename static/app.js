@@ -765,9 +765,11 @@ async function loadSeedDecks() {
     // frecuencia y la lista de palabras funcionan sin él
     $("seed-anki").hidden = !decks.length;
     $("seed-note").hidden = !decks.length;
+    const prev = sel.value;  // el mazo elegido sobrevive a la reconstrucción
     sel.innerHTML = decks.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
-    // sin Anki no se escribe nada: el estado es del botón de importar
-    $("seed-status").textContent = "";
+    if (decks.includes(prev)) sel.value = prev;
+    // sin Anki no se escribe nada; con mazos, el estado es del botón de importar
+    if (!decks.length) $("seed-status").textContent = "";
   } catch { $("seed-anki").hidden = true; $("seed-status").textContent = ""; $("seed-note").hidden = true; }
 }
 // Tu nivel: cuántas palabras conoces y cuántas aprendes, con una barra

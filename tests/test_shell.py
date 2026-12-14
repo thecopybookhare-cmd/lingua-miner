@@ -877,7 +877,13 @@ def test_seed_status_is_not_written_by_the_deck_loader():
     assert m, "no encuentro loadSeedDecks"
     body = m.group(0)
     assert "errMsg(" not in body
-    assert '$("seed-status").textContent = ""' in body
+    clear = '$("seed-status").textContent = ""'
+    assert body.count(clear) == 2
+    # solo se vacía sin mazos y en el catch: con mazos, el resultado de la importación se queda
+    assert "if (!decks.length) " + clear in body
+    assert "catch { $(\"seed-anki\").hidden = true; " + clear in body
+    # el mazo elegido sobrevive a la reconstrucción de las opciones
+    assert "const prev = sel.value" in body and "decks.includes(prev)" in body
 
 
 def test_file_buttons_are_keyboard_reachable():
@@ -885,4 +891,4 @@ def test_file_buttons_are_keyboard_reachable():
     assert _decl(".filebtn input", "opacity") == "0"
     assert _decl(".filebtn input", "position") == "absolute"
     assert _decl(".filebtn", "position") == "relative"
-    assert "outline" in (_decl(".filebtn:focus-within", "outline") and "outline")
+    assert _decl(".filebtn:focus-within", "outline") == "2px solid var(--acc)"
