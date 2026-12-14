@@ -1699,49 +1699,8 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- estadísticas ----------
-const ST_COLORS = { learning: "var(--w-learn)", known: "var(--acc)", ignored: "var(--dim)", tracking: "var(--w-rec2)" };
-
-function svgBars(data, color = "var(--acc)") {  // data: [[label, value], ...]
-  const max = Math.max(1, ...data.map((d) => d[1]));
-  const bw = 34, gap = 12, h = 120;
-  const w = data.length * (bw + gap) + gap;
-  const bars = data.map(([lab, v], i) => {
-    const bh = Math.round((v / max) * (h - 34));
-    const x = gap + i * (bw + gap), y = h - 18 - bh;
-    return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="4" style="fill:${color}"><title>${lab}: ${v}</title></rect>
-      <text x="${x + bw / 2}" y="${y - 4}" text-anchor="middle" class="sv">${v}</text>
-      <text x="${x + bw / 2}" y="${h - 4}" text-anchor="middle" class="sl">${lab}</text>`;
-  }).join("");
-  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:${w * 1.4}px">${bars}</svg>`;
-}
-
-function svgDonut(counts) {  // {status: n}
-  const entries = Object.entries(counts).filter(([, v]) => v > 0);
-  const total = entries.reduce((a, [, v]) => a + v, 0);
-  if (!total) return '<p class="dim">Sin palabras marcadas aún.</p>';
-  // hueco angular entre segmentos: codificación secundaria además del color
-  // (ámbar↔verde quedan a ΔE 7 en visión protán; el gap + etiquetas resuelven)
-  const GAP = entries.length > 1 ? 0.06 : 0;
-  let a0 = -Math.PI / 2, paths = "";
-  for (const [st, v] of entries) {
-    const a1 = a0 + (v / total) * Math.PI * 2;
-    const g = Math.min(GAP, (a1 - a0) / 3);
-    const large = (a1 - g) - (a0 + g) > Math.PI ? 1 : 0;
-    const p = (a) => `${60 + 46 * Math.cos(a)},${60 + 46 * Math.sin(a)}`;
-    const pct = Math.round((v / total) * 100);
-    paths += `<path d="M ${p(a0 + g)} A 46 46 0 ${large} 1 ${p(a1 - g)}" style="stroke:${ST_COLORS[st] || "var(--dim)"}"
-      stroke-width="16" fill="none" stroke-linecap="round"><title>${esc(stLabel(st))}: ${v} (${pct}%)</title></path>`;
-    a0 = a1;
-  }
-  const legend = entries.map(([st, v]) =>
-    `<span class="leg"><i style="background:${ST_COLORS[st] || "var(--dim)"}"></i>${esc(stLabel(st))}: ${v} · ${Math.round((v / total) * 100)}%</span>`).join("");
-  return `<div class="donut-row"><svg viewBox="0 0 120 120" width="120" role="img">${paths}
-    <text x="60" y="66" text-anchor="middle" class="sv">${total}</text></svg>
-    <div class="legend">${legend}</div></div>`;
-}
-
 // gráfico de área: crecimiento de conocidas en el tiempo
-function svgArea(points, color = "var(--acc)") {  // [{date,total}]
+function svgArea(points, color = "var(--acc)", aria = "") {  // [{date,total}]
   if (points.length < 2) return '<p class="dim">Marca más palabras como conocidas para ver tu progreso.</p>';
   const w = 520, h = 150, pad = 8;
   const max = Math.max(...points.map((p) => p.total));
@@ -1753,7 +1712,7 @@ function svgArea(points, color = "var(--acc)") {  // [{date,total}]
   const hover = points.map((p, i) =>
     `<circle cx="${x(i).toFixed(1)}" cy="${y(p.total).toFixed(1)}" r="9" fill="transparent">
       <title>${p.date}: ${p.total}</title></circle>`).join("");
-  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%" role="img">
+  return `<svg role="img" aria-label="${esc(aria)}" viewBox="0 0 ${w} ${h}" style="width:100%">
     <defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1">
       <stop offset="0" style="stop-color:${color}" stop-opacity=".35"/>
       <stop offset="1" style="stop-color:${color}" stop-opacity="0"/></linearGradient></defs>
@@ -1767,7 +1726,7 @@ function svgArea(points, color = "var(--acc)") {  // [{date,total}]
 }
 
 // tira de actividad de minado (últimos días)
-function svgActivity(days, color = "var(--acc)") {  // [{date,n}]
+function svgActivity(days, color = "var(--acc)", aria = "") {  // [{date,n}]
   if (!days.length) return "";
   const max = Math.max(1, ...days.map((d) => d.n));
   const bw = 100 / days.length;
@@ -1777,47 +1736,37 @@ function svgActivity(days, color = "var(--acc)") {  // [{date,n}]
       width="${(bw * 0.76).toFixed(2)}" height="${bh.toFixed(2)}" rx="1.2" style="fill:${color}">
       <title>${d.date}: ${d.n}</title></rect>`;
   }).join("");
-  return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:56px">${bars}</svg>`;
+  return `<svg role="img" aria-label="${esc(aria)}" viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:56px">${bars}</svg>`;
 }
 
-function kpiTile(value, label, color) {
-  // el valor viste tinta de texto; la identidad la lleva la marca de color
-  return `<div class="kpi" style="--kpi-c:${color}"><div class="kpi-v">${value}</div>
-    <div class="kpi-l"><i class="kpi-dot"></i>${label}</div></div>`;
-}
+const fig = (v, label) => `<div class="fig"><div class="fig-v">${v}</div><div class="fig-l">${esc(label)}</div></div>`;
 
 async function openStats() {
-  $("stats-body").innerHTML = '<p class="dim">Cargando…</p>';
+  $("stats-body").innerHTML = `<p class="dim">${esc(t("stats.loading"))}</p>`;
   const s = await api("/api/stats");
-  const sc = s.status_counts || {};
   const growth = s.known_over_time || [];
-  const kpis = `<div class="kpi-row">
-    ${kpiTile(sc.known || 0, t("stats.known"), "var(--acc)")}
-    ${kpiTile(sc.learning || 0, t("stats.learning"), "var(--w-learn)")}
-    ${kpiTile(s.total_cards, t("stats.mined"), "var(--dim)")}
-    ${kpiTile(s.streak_days || 0, t("stats.streak"), "var(--dim)")}
-    ${kpiTile(s.anki && s.anki.retention !== null ? s.anki.retention + "%" : "—", t("stats.retention"), "var(--dim)")}
-  </div>`;
-  let html = kpis + `
-    <section><h3>Palabras conocidas · progreso</h3>
-      ${svgArea(growth)}
-    </section>
-    <section><h3>Actividad de minado</h3>
-      ${svgActivity(s.mined_by_day || [])}
-      <p class="dim" style="margin-top:4px">${s.total_cards} tarjetas en ${s.sessions} sesiones</p>
-    </section>
-    <section><h3>Palabras por estado</h3>
-      ${svgDonut(sc)}
-    </section>`;
+  // retención nula: Anki conectado pero el mazo aún sin repasos; igual que sin Anki, «—»
+  const ret = s.anki && s.anki.retention != null ? s.anki.retention + " %" : "—";
+  let html = `<div class="figs">
+    ${fig(s.total_cards, t("stats.cards"))}
+    ${fig(s.streak_days || 0, t("stats.days"))}
+    ${fig(ret, t("stats.retention_anki"))}
+  </div>
+  <section><h3>${esc(t("stats.h_known"))}</h3>
+    ${svgArea(growth, "var(--acc)", t("stats.aria_known"))}
+  </section>
+  <section><h3>${esc(t("stats.h_daily"))}</h3>
+    ${svgActivity(s.mined_by_day || [], "var(--acc)", t("stats.aria_daily"))}
+  </section>`;
   if (s.anki) {
-    html += `
-    <section><h3>Repasos en Anki (mazo de minado)</h3>
-      <p class="dim" title="retención = 1 − fallos/repasos, sobre todas las tarjetas del mazo">${s.anki.total} tarjetas · ${s.anki.mature} maduras (≥ 21 días)</p>
-      ${svgBars([["hoy", s.anki.due_today], ["7 días", s.anki.due_7d], ["30 días", s.anki.due_30d]], "var(--acc)")}
-      <p class="dim">Carga futura de repasos.</p>
-    </section>`;
+    html += `<section><h3>${esc(t("stats.h_reviews"))}</h3>
+      <div class="figs inline">
+        ${fig(s.anki.due_today, t("stats.today"))}
+        ${fig(s.anki.due_7d, t("stats.next7"))}
+        ${fig(s.anki.due_30d, t("stats.next30"))}
+      </div></section>`;
   } else {
-    html += '<section><h3>En Anki</h3><p class="dim">Abre Anki para ver retención y pronóstico de repasos.</p></section>';
+    html += `<p class="dim">${esc(t("stats.no_anki"))}</p>`;
   }
   $("stats-body").innerHTML = html;
 }

@@ -506,9 +506,6 @@ dialog input { width: 100%; margin: 10px 0; }
 #stats-box h3 { margin: 0 0 6px; }
 #stats-box .sv { fill: var(--ink); font-size: 12px; font-weight: 700; }
 #stats-box .sl { fill: var(--dim); font-size: 10px; }
-.donut-row { display: flex; gap: 18px; align-items: center; }
-.legend .leg { display: block; font-size: 13px; margin: 2px 0; }
-.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
 
 /* ---------- configuracion ---------- */
 .modal-view {
@@ -648,18 +645,12 @@ button.small { font-size: 12px; padding: 6px 10px; }
 #quality-menu button { font-size: 12.5px; padding: 6px 14px; border-radius: 8px; }
 #quality-menu button.on { background: var(--acc-fill); color: var(--on-acc); border-color: transparent; }
 
-/* ---------- dashboard estadísticas (tipo Migaku) ---------- */
-.kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 6px 0 16px; }
-.kpi {
-  background: var(--surf); border: 1px solid var(--line); border-radius: 10px;
-  padding: 14px 12px; text-align: center;
-}
-.kpi-v { font-size: 28px; font-weight: 700; }
-.kpi-l { font-size: 11.5px; color: var(--dim); margin-top: 2px; text-transform: lowercase; }
-#stats-box section { background: var(--surf); border: 1px solid var(--line);
-  border-radius: 10px; padding: 12px 16px; margin: 10px 0; }
+/* ---------- estadísticas: tres cifras y tres secciones, sin cajas ---------- */
+.figs { display: flex; flex-wrap: wrap; gap: 8px 40px; margin: 6px 0 20px; }
+.fig-v { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.fig-l { font-size: 13px; color: var(--dim); margin-top: 2px; }
 #stats-box section h3 { margin: 0 0 8px; font-size: 14px; }
-@media (max-width: 560px) { .kpi-row { grid-template-columns: repeat(2, 1fr); } }
+.figs.inline { margin: 4px 0 0; }
 
 /* ---------- badge de origen en biblioteca ---------- */
 .src-badge {
@@ -950,18 +941,6 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 }
 .modal-box input[type="range"], .page-body input[type="range"] { accent-color: var(--acc); }
 
-/* KPI: valor en tinta de texto, identidad en la marca de color (dataviz) */
-.kpi-v { color: var(--ink) !important; }
-.kpi-dot {
-  width: 8px; height: 8px; border-radius: 3px; display: inline-block;
-  background: var(--kpi-c, var(--acc)); margin-right: 6px;
-  vertical-align: 0;
-}
-.kpi-l { display: flex; align-items: center; justify-content: center; }
-
-/* 5 KPIs en una fila equilibrada (y envuelven limpios en pantallas cortas) */
-.kpi-row { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
-
 /* ---------- ventana estrecha (< 760 px): la barra lateral va encima ---------- */
 @media (max-width: 759.98px) {
   #app, #app.sb-hidden { grid-template-columns: minmax(0, 1fr); }
@@ -1185,6 +1164,6 @@ body.embed #nf-bar[hidden] { display: none; }
 }
 
 /* cifras que no bailan al cambiar */
-.seg .time, #controls .tlabel, .scard .dur, .rd-ts, .search-ts, .kpi-v, #nf-bar {
+.seg .time, #controls .tlabel, .scard .dur, .rd-ts, .search-ts, .fig-v, #nf-bar {
   font-variant-numeric: tabular-nums;
 }

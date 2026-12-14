@@ -652,3 +652,65 @@ def test_asbplayer_toast_points_to_the_netflix_page():
         for old in ("Netflix y otras webs", "Netflix i altres webs", "Netflix and other sites"):
             assert old not in m, m
     assert "Netflix y otras webs" not in HTML
+
+
+# ---------- Estadísticas ----------
+
+def _open_stats_src():
+    m = re.search(r"async function openStats\(\) \{.*?\n\}\n", APP_JS, re.S)
+    assert m, "no encuentro openStats"
+    return m.group(0)
+
+
+def test_stats_page_has_three_figures():
+    src = _open_stats_src()
+    assert 'class="figs"' in src
+    assert 'class="fig"' in APP_JS  # la cifra la pinta el ayudante fig()
+    assert src.count("${fig(") == 6  # tres arriba y tres en «Repasos en Anki»
+    for key in ("stats.cards", "stats.days", "stats.retention_anki"):
+        assert f't("{key}")' in src, key
+    # retención nula (Anki sin repasos) o sin Anki: «—», nunca «null %»
+    assert "retention != null" in src  # != null cubre null y undefined
+    assert "kpi" not in APP_JS
+    assert "kpi" not in _css()
+    assert "svgDonut" not in APP_JS and "ST_COLORS" not in APP_JS
+    for k in ("due_today", "due_7d", "due_30d"):
+        assert f"s.anki.{k}" in src
+
+
+STATS_KEYS = {
+    "stats.cards": ("tarjetas", "targetes", "cards"),
+    "stats.days": ("días seguidos", "dies seguits", "days in a row"),
+    "stats.retention_anki": ("retención en Anki", "retenció a l'Anki", "retention in Anki"),
+    "stats.h_known": ("Palabras conocidas", "Paraules conegudes", "Known words"),
+    "stats.h_daily": ("Tarjetas por día", "Targetes per dia", "Cards per day"),
+    "stats.h_reviews": ("Repasos en Anki", "Repassos a l'Anki", "Reviews in Anki"),
+    "stats.today": ("Hoy", "Avui", "Today"),
+    "stats.next7": ("Próximos 7 días", "Propers 7 dies", "Next 7 days"),
+    "stats.next30": ("Próximos 30 días", "Propers 30 dies", "Next 30 days"),
+    "stats.no_anki": ("Abre Anki para ver la retención y los repasos.",
+                      "Obre l'Anki per veure la retenció i els repassos.",
+                      "Open Anki to see retention and reviews."),
+    "stats.loading": ("Cargando…", "Carregant…", "Loading…"),
+    "stats.aria_known": ("Palabras conocidas a lo largo del tiempo",
+                         "Paraules conegudes al llarg del temps", "Known words over time"),
+    "stats.aria_daily": ("Tarjetas hechas cada día", "Targetes fetes cada dia",
+                         "Cards made each day"),
+}
+
+
+def test_stats_text_is_translated():
+    for frag in ("Palabras conocidas · progreso", "Actividad de minado", "Palabras por estado",
+                 "Repasos en Anki (mazo", "Abre Anki para ver", "Cargando…", "tarjetas en",
+                 "Carga futura", "maduras (≥"):
+        assert frag not in APP_JS, frag
+    for key, vals in STATS_KEYS.items():
+        for v in vals:
+            assert f'"{key}": "{v}"' in I18N_JS, (key, v)
+
+
+def test_charts_have_labels():
+    for fn in ("svgArea", "svgActivity"):
+        m = re.search(rf"function {fn}\(.*?\n\}}\n", APP_JS, re.S)
+        assert m, fn
+        assert '<svg role="img" aria-label="${esc(aria)}"' in m.group(0), fn
