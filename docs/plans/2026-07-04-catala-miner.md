@@ -8,7 +8,7 @@
 
 **Tech Stack:** FastAPI, uvicorn, faster-whisper (`projecte-aina/faster-whisper-large-v3-ca-3catparla` default), ctranslate2 + sentencepiece, yt-dlp, spaCy, wordfreq, requests, SQLite (stdlib), ffmpeg CLI.
 
-**Working dir:** `/Users/tomasplaza/Downloads/Github/catala-miner` — everything below is relative to it. Run tests with `./venv-run pytest` (wrapper created in Task 1).
+**Working dir:** `~/Downloads/Github/catala-miner` — everything below is relative to it. Run tests with `./venv-run pytest` (wrapper created in Task 1).
 
 **Data dir:** `~/Library/Application Support/CatalaMiner/` (db, media, downloads, hf cache).
 
@@ -55,7 +55,7 @@ __pycache__/
 - [ ] **Step 3: Create venv and wrapper.** Run:
 
 ```bash
-cd /Users/tomasplaza/Downloads/Github/catala-miner
+cd ~/Downloads/Github/catala-miner
 brew list uv >/dev/null 2>&1 || brew install uv
 uv venv --python 3.12 .venv
 uv pip install -p .venv/bin/python -e . --group dev

@@ -898,7 +898,7 @@ function compStats() {
   return { total, known, learning, unknown, newCount: newLemmas.size };
 }
 
-// ¿el contenido está a tu nivel? Escala de LinguaMiner (Tomás, dic-2026): solo
+// ¿el contenido está a tu nivel? Escala de LinguaMiner (dic-2026): solo
 // cuentan como conocidas las palabras marcadas o minadas, así que lo que se
 // entiende de verdad es más; por eso no es la de 95–98 % de la investigación.
 function compLevel(pct) {
@@ -2784,7 +2784,7 @@ async function openNetflix(name = null) {
   openSession(r.session_id);
 }
 // ---------- la guía de Netflix ----------
-// Para que alguien que no es Tomás llegue solo a su primera tarjeta: los pasos
+// Para que alguien que no es el usuario llegue solo a su primera tarjeta: los pasos
 // se marcan solos con lo que ve el servidor (/api/netflix/guide).
 // El selector de pistas de asbplayer es MacCtrl+Shift+F: en Mac, Control, no Cmd.
 const ASB_PICK = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "")
