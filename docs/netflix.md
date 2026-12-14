@@ -21,22 +21,21 @@ voice and the scene.
 
 ## Setup (once)
 
-The **Netflix** button (the TV icon) in LinguaMiner's library opens a guide with these steps. Each
+The **Netflix** page in LinguaMiner's sidebar opens a guide with these steps. Each
 one ticks itself off once LinguaMiner sees it done.
 
 1. **Chrome** (or another Chromium browser). In Firefox, asbplayer can't
    record audio from DRM video.
 2. Install [asbplayer](https://chromewebstore.google.com/detail/asbplayer-language-learni/hkledmpjpaehamkiehglnbelcpdflcab)
    (v1.23 or later; Chrome keeps it up to date).
-3. **Set up asbplayer in one step.** In the guide (or ⚙️ *Settings → Netflix
-   and other sites*), click **LinguaMiner settings for asbplayer**. In
+3. **Set up asbplayer in one step.** In the guide (the **Netflix** page in the sidebar), click **LinguaMiner settings for asbplayer**. In
    asbplayer, open **Settings → Misc → Import Settings** and pick the file
    (`linguaminer-asbplayer.json`). asbplayer only changes the settings in
    the file and keeps everything else. Those are its Anki settings (address,
    note type and fields) and the image size, and it turns off asbplayer's own
    subtitles on every site. **If you already use asbplayer with Anki, save
    your settings first** with **Settings → Misc → Export Settings**.
-   LinguaMiner's settings then say *● asbplayer connected*.
+   The **Netflix** page then says *● asbplayer connected*.
 4. Load **LinguaMiner for Netflix**:
    1. Open `chrome://extensions` and turn on **Developer mode** (top right).
    2. Click **Load unpacked** and pick the `extension` folder inside your
@@ -111,7 +110,7 @@ off. When it's off, Netflix and its keys work as usual.
 
 ## Keys
 
-The same as in LinguaMiner's player, including any you changed in ⚙️:
+The same as in LinguaMiner's player, including any you changed under **Settings → Keyboard shortcuts**:
 
 | Key | What it does |
 |---|---|

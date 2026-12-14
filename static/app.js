@@ -47,19 +47,28 @@ const DEFAULT_KEYMAP = { prev: "a", next: "d", replay: "s", mine: "q",
   fullscreen: "f", recommended: "r" };
 const SPEEDS = [1, 1.25, 1.5, 0.75];
 let SPEED_IX = 0;
+// PAGE: la página a la vista. VIEW: lo que enseña Biblioteca (list, player o
+// reader). SB: la barra lateral, con las reglas de nav.js (LMNav.sidebarStep).
+let PAGE = "biblioteca", VIEW = "list";
+let SB = { pref: "shown", auto: false, overlay: false };
+// en el Mac cambian el atajo de la barra (⌃⌘S) y el de asbplayer (⌃⇧F)
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
 
-// ---------- badge de Anki ----------
+// ---------- estado de Anki (al pie de la barra lateral) ----------
+// El punto sigue a data-state (up, down o squatted); la cola pendiente va
+// debajo, solo mientras Anki no está.
 async function refreshAnki() {
   const s = await api("/api/anki/status");
   const b = $("anki-badge");
-  const q = s.pending > 0 ? t("anki.queued", s.pending) + " · " : "";
-  if (s.up) {
-    if (s.pending > 0) b.textContent = t("anki.sending", s.pending);
-    else b.innerHTML = `<svg class="ic ic-xs"><use href="#i-check"/></svg>${esc(t("anki.up"))} (:${esc(String(s.port))})`;
-    b.className = "badge up";
-  }
-  else if (s.reason === "squatted") { b.textContent = q + t("anki.squatted"); b.className = "badge err"; }
-  else { b.textContent = q + t("anki.closed"); b.className = s.pending > 0 ? "badge pending" : "badge"; }
+  const state = s.up ? "up" : s.reason === "squatted" ? "squatted" : "down";
+  b.dataset.state = state;
+  b.querySelector(".anki-label").textContent = state === "up"
+    ? (s.pending > 0 ? t("anki.sending", s.pending) : t("anki.up"))
+    : t(state === "squatted" ? "anki.squatted" : "anki.closed");
+  const sub = b.querySelector(".anki-sub");
+  sub.hidden = s.up || !(s.pending > 0);
+  sub.textContent = sub.hidden ? "" : t("anki.queued", s.pending);
+  b.title = s.up ? t("tip.anki_up") : t("tip.anki_badge");
   b.dataset.reason = s.reason || "";
   if (s.model) $("asb-model").textContent = s.model;   // en asbplayer se elige este
   refreshDegraded();
@@ -83,8 +92,7 @@ async function refreshDegraded() {
 // Importar el vocabulario que ya sabes desde otra herramienta. Sin esto, quien
 // viene de Migaku con 8000 palabras ve su primer vídeo rojo entero.
 // Probar el bucle sin buscar contenido ni esperar a Whisper.
-$("sample-btn").onclick = async () => {
-  const b = $("sample-btn");
+async function startSample(b) {
   b.disabled = true;
   toast(t("sample.building"), "ok");
   const r = await api("/api/sessions/sample", { method: "POST" }).catch(() => null);
@@ -92,7 +100,9 @@ $("sample-btn").onclick = async () => {
   if (!r || r.error) { toast(errMsg(r, t("sample.err")), "err"); return; }
   await loadSessions();
   openSession(r.session_id);
-};
+}
+$("sample-btn").onclick = () => startSample($("sample-btn"));
+$("tut-sample").onclick = () => startSample($("tut-sample"));
 
 $("seed-file").onchange = async (e) => {
   const f = e.target.files[0];
@@ -107,6 +117,7 @@ $("seed-file").onchange = async (e) => {
   if (!r || r.error) { st.textContent = errMsg(r, t("seedfile.err")); return; }
   st.textContent = t("seedfile.done", r.marked, r.read, r.skipped);
   toast(t("seedfile.done", r.marked, r.read, r.skipped), "ok");
+  refreshLevel();
 };
 
 // .apkg: tarjetas sin AnkiConnect (también para AnkiDroid y AnkiMobile).
@@ -130,7 +141,13 @@ $("degraded-report").onclick = async () => {
   const r = await api("/api/diagnostics?extra=" + encodeURIComponent(what));
   if (r?.issue_url) window.open(r.issue_url, "_blank", "noopener");
 };
+// en verde lleva a Ajustes → Anki; si no, al diálogo del puerto
 $("anki-badge").onclick = () => {
+  if ($("anki-badge").dataset.state === "up") {
+    showPage("ajustes", { push: true, section: "anki" });
+    sbStep("choose");                   // está en la barra: elegirlo la cierra si va encima
+    return;
+  }
   const reason = $("anki-badge").dataset.reason;
   $("port-msg").textContent = reason === "squatted"
     ? t("port.msg_squatted")
@@ -205,11 +222,11 @@ async function loadSessions() {
       </div>
       <div class="scard-body">
         <div class="scard-title" title="${esc(s.title)}">${esc(s.title)}</div>
-        <div class="pills">
-          ${s.comp_pct !== null && s.comp_pct !== undefined ? `<span class="pill comp"><svg class="ic ic-xs"><use href="#i-chart"/></svg>${t("pill.known", s.comp_pct)}</span>` : ""}
-          ${s.new_words ? `<span class="pill new">${t("pill.new", s.new_words)}</span>` : ""}
-          <span class="pill">${SRC_LABEL()[s.srt_source] ?? s.srt_source}</span>
-        </div>
+        <div class="scard-sub">${[
+          s.comp_pct !== null && s.comp_pct !== undefined ? t("pill.known", s.comp_pct) : "",
+          s.new_words ? t("pill.new", s.new_words) : "",
+          SRC_LABEL()[s.srt_source] ?? s.srt_source,
+        ].filter(Boolean).join(", ")}</div>
       </div>
     </article>`).join("");
   for (const card of $("session-list").children) {
@@ -224,8 +241,19 @@ async function loadSessions() {
   // el ejemplo solo tiene sentido con la biblioteca vacía, y solo donde hay
   // frases validadas para ese idioma
   $("sample-cta").hidden = !($("library-empty").hidden === false && SETTINGS?.has_sample);
+  syncLibraryPrimary();
   $("lib-search-sec").hidden = list.length === 0;
   refreshOnboarding();
+}
+
+// Un solo botón relleno en la biblioteca, por prioridad: el ejemplo, la
+// descarga del primer arranque y, si no hay ninguno de los dos, «Abrir archivo».
+function syncLibraryPrimary() {
+  const sampleShown = !$("sample-cta").hidden;
+  const dlShown = !$("onboarding").hidden && !$("onb-download").hidden;
+  // «Probar con un ejemplo» queda siempre relleno: solo se ve cuando es la acción principal
+  $("onb-download").classList.toggle("primary", !sampleShown);
+  $("open-file").classList.toggle("primary", !sampleShown && !dlShown);
 }
 
 async function deleteSession(sid, title) {
@@ -299,12 +327,12 @@ function syncOnbLang() {
 
 async function refreshOnboarding() {
   const s = await api("/api/setup-status").catch(() => null);
-  if (!s) return;
+  if (!s) { syncLibraryPrimary(); return; }
   const allReady = ONB_ORDER.every((k) => s.checks[k] || ONB_OPTIONAL.has(k));
   // mostrar mientras no esté todo listo, o si la biblioteca está vacía
   const show = !ONB_DISMISSED && (!allReady || !s.has_sessions);
   $("onboarding").hidden = !show;
-  if (!show) return;
+  if (!show) { syncLibraryPrimary(); return; }
   // los 3 pasos solo mientras no haya minado nada; luego sobran
   $("onb-steps").hidden = !!s.has_sessions;
   $("onb-need").hidden = !!s.has_sessions;
@@ -322,6 +350,7 @@ async function refreshOnboarding() {
   const needsDl = !s.checks.translator || !s.checks.dictionary || !s.checks.forms
     || !s.checks.spacy;
   $("onb-download").hidden = !needsDl;
+  syncLibraryPrimary();
 }
 
 $("onb-download").onclick = async () => {
@@ -336,7 +365,9 @@ $("onb-language").onchange = async () => {
   loadSessions();
   refreshOnboarding();   // traductor y diccionarios son por idioma
 };
-$("onb-dismiss").onclick = () => { ONB_DISMISSED = true; $("onboarding").hidden = true; };
+$("onb-dismiss").onclick = () => {
+  ONB_DISMISSED = true; $("onboarding").hidden = true; syncLibraryPrimary();
+};
 
 $("file-input").onchange = async (e) => {
   const f = e.target.files[0];
@@ -467,8 +498,13 @@ function placeFloaters(inReader) {
   }
 }
 
+// opts.reload: volver a pintar la sesión abierta sin cambiar de página ni
+// tocar el historial (un cambio en Ajustes, una transcripción que termina).
+// opts.fromHistory: la abre Atrás o Adelante, que ya tienen su entrada.
 async function openSession(sid, opts = {}) {
   const s = await api("/api/sessions/" + sid);
+  // Atrás puede llevar a una sesión ya borrada
+  if (!s || s.error) { toast(errMsg(s), "err"); return; }
   SESSION = s; SEGS = s.transcript; STATUS = s.word_statuses || {};
   CUR = -1; POP = null; HOVER = null; PINNED = false; $("word-pop").hidden = true;
   setOffset(0);                         // el desfase es por sesión
@@ -495,7 +531,6 @@ async function openSession(sid, opts = {}) {
   if (lector) {
     stopPlayback();                     // veníamos de un vídeo: apagarlo
     $("home").hidden = true; $("player").hidden = true; $("reader").hidden = false;
-    $("reader-title").textContent = s.title || "";
     READ_ONE = -1;                      // cada libro empieza en modo página
     $("reader-mode").classList.remove("on");
     $("reader-say").hidden = true;
@@ -505,9 +540,13 @@ async function openSession(sid, opts = {}) {
     READ_PAGE = Math.floor((s.resume_pos || 0) / READ_PER_PAGE);
     if (opts.seg != null) READ_PAGE = Math.floor(opts.seg / READ_PER_PAGE);
     renderReader();
+    enterSession("reader", opts);
     return;
   }
   $("home").hidden = true; $("player").hidden = false; $("reader").hidden = true;
+  // antes de pedir el vídeo, como hasta ahora: el reproductor sale enseguida,
+  // y si se cambia de página mientras carga, la entrada ya está en su sitio
+  enterSession("player", opts);
   STALLS = [];
   if (EMBED) {
     PENDING_SEEK = 0;                   // Netflix ya reanuda solo: no se le mueve
@@ -640,19 +679,35 @@ $("video").addEventListener("waiting", () => {
   }
 });
 
-$("back").onclick = () => {
-  saveResume(true);                     // recordar dónde lo dejamos (antes de soltar el src)
-  stopPlayback();
-  if (document.fullscreenElement) document.exitFullscreen();
-  $("quality-menu").hidden = true;
-  $("video-col").classList.remove("fake-fs");
-  $("player").hidden = true; $("home").hidden = false;
-  $("card-panel").hidden = true; $("word-pop").hidden = true;
-  $("comp-chip").hidden = true; $("rec-chip").hidden = true;
-  $("lib-search").value = ""; $("search-results").hidden = true;
-  $("session-list").hidden = false;     // volver a la biblioteca limpia
+// Cerrar el vídeo o el libro y volver a la lista: «‹ Biblioteca» y Atrás.
+// Cada vista apaga lo suyo, como hacían sus dos botones de volver.
+function closeSession({ fromHistory = false } = {}) {
+  releaseFocus([$("player"), $("reader")]);
+  if (VIEW === "player") {
+    saveResume(true);                   // recordar dónde lo dejamos (antes de soltar el src)
+    stopPlayback();
+    if (document.fullscreenElement) document.exitFullscreen();
+    $("quality-menu").hidden = true;
+    $("video-col").classList.remove("fake-fs");
+    $("player").hidden = true;
+    $("card-panel").hidden = true; $("word-pop").hidden = true;
+    $("comp-chip").hidden = true; $("rec-chip").hidden = true;
+    $("lib-search").value = ""; $("search-results").hidden = true;
+    $("session-list").hidden = false;   // volver a la biblioteca limpia
+  } else if (VIEW === "reader") {
+    $("reader").hidden = true;
+    if (RD_AUDIO) { RD_AUDIO.pause(); RD_AUDIO = null; }
+  }
+  $("home").hidden = false;
+  // sin sesión: el historial y lo que repinta (Ajustes, Anki) ya no la ven.
+  // El hover pendiente (180 ms) abriría la ventana de una sesión cerrada.
+  clearTimeout(HOVER_TIMER);
+  SESSION = null;
+  setView("list");
+  sbStep("closeSession");
+  if (!fromHistory) pushEntry("biblioteca");
   loadSessions();
-};
+}
 
 $("transcribe-btn").onclick = async () => {
   const btn = $("transcribe-btn");
@@ -662,12 +717,14 @@ $("transcribe-btn").onclick = async () => {
     const model = $("model-select").value;
     // los modelos grandes tardan horas en CPU: que nadie lo descubra a mitad
     if (!model.includes("small") && !confirm(t("tr.slow_confirm"))) return;
-    const r = await api(`/api/sessions/${SESSION.id}/transcribe`,
+    const sid = SESSION.id;
+    const r = await api(`/api/sessions/${sid}/transcribe`,
       { method: "POST", body: JSON.stringify({ model }) });
     if (r.error) { toast(errMsg(r), "err"); return; }
     if (r.already_running) toast(t("tr.already"));
     const res = await pollJob(r.job_id, t("job.tr_start"), { eta: true });
-    if (res) openSession(SESSION.id);
+    // solo si sigue abierta: mientras tanto se pudo cerrar o abrir otra
+    if (res && SESSION?.id === sid) openSession(SESSION.id, { reload: true });
   } finally { btn.disabled = false; }
 };
 
@@ -676,10 +733,11 @@ $("subs-input").onchange = async (e) => {
   if (!f) return;
   const fd = new FormData();
   fd.append("file", f);
-  const r = await fetch(`/api/sessions/${SESSION.id}/subtitles`, { method: "POST", body: fd }).then((x) => x.json());
+  const sid = SESSION.id;
+  const r = await fetch(`/api/sessions/${sid}/subtitles`, { method: "POST", body: fd }).then((x) => x.json());
   if (r.error) { toast(errMsg(r), "err"); return; }
   toast(t("ts.subs_loaded", r.segments), "ok");
-  openSession(SESSION.id);
+  if (SESSION?.id === sid) openSession(SESSION.id, { reload: true });
 };
 
 // nombre del idioma de estudio en el de la interfaz («francés»)
@@ -707,10 +765,43 @@ async function loadSeedDecks() {
     // sin mazos (Anki cerrado) se esconde solo la parte de Anki: el nivel por
     // frecuencia y la lista de palabras funcionan sin él
     $("seed-anki").hidden = !decks.length;
+    $("seed-note").hidden = !decks.length;
+    const prev = sel.value;  // el mazo elegido sobrevive a la reconstrucción
     sel.innerHTML = decks.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
-    if (r.error) $("seed-status").textContent = errMsg(r);
-  } catch { $("seed-anki").hidden = true; }
+    if (decks.includes(prev)) sel.value = prev;
+    // sin Anki no se escribe nada; con mazos, el estado es del botón de importar
+    if (!decks.length) $("seed-status").textContent = "";
+  } catch { $("seed-anki").hidden = true; $("seed-status").textContent = ""; $("seed-note").hidden = true; }
 }
+// Tu nivel: cuántas palabras conoces y cuántas aprendes, con una barra
+async function loadLevel() {
+  loadSeedDecks();
+  let sc = null;
+  try {
+    const r = await api("/api/stats");
+    if (r && !r.error) sc = r.status_counts || null;
+  } catch { sc = null; }
+  if (!sc) {
+    $("lvl-known").textContent = t("stats.error");
+    $("lvl-learning").textContent = "";
+    $("lvl-bar").removeAttribute("aria-label");
+    $("lvl-bar").children[0].style.width = "0%";
+    $("lvl-bar").children[1].style.width = "0%";
+    return;
+  }
+  const known = sc.known || 0, learning = sc.learning || 0;
+  const total = known + learning;
+  const msg = t("level.known", known.toLocaleString(UILANG), activeLangName());
+  $("lvl-known").textContent = msg;
+  $("lvl-learning").textContent = t("level.learning", learning.toLocaleString(UILANG));
+  const bar = $("lvl-bar");
+  bar.setAttribute("aria-label", msg);
+  // sin palabras (instalación nueva) los dos tramos miden 0 %, nunca NaN
+  bar.children[0].style.width = (total ? (known / total) * 100 : 0) + "%";
+  bar.children[1].style.width = (total ? (learning / total) * 100 : 0) + "%";
+}
+const refreshLevel = () => { if (PAGE === "nivel") loadLevel(); };
+
 $("seed-btn").onclick = async () => {
   const deck = $("seed-deck").value;
   if (!deck) return;
@@ -731,7 +822,7 @@ $("seed-btn").onclick = async () => {
       : t("seed.done", res.known, res.learning, res.fields.join(", "), res.skipped);
     $("seed-status").textContent = msg;
     toast(msg, ok ? "ok" : "err");
-    if (ok) await refreshStatuses();
+    if (ok) { await refreshStatuses(); refreshLevel(); }
   } catch { $("seed-status").textContent = t("seed.err"); }
   finally { btn.disabled = false; }
 };
@@ -807,7 +898,7 @@ function compStats() {
   return { total, known, learning, unknown, newCount: newLemmas.size };
 }
 
-// ¿el contenido está a tu nivel? Escala de LinguaMiner (Tomás, dic-2026): solo
+// ¿el contenido está a tu nivel? Escala de LinguaMiner (dic-2026): solo
 // cuentan como conocidas las palabras marcadas o minadas, así que lo que se
 // entiende de verdad es más; por eso no es la de 95–98 % de la investigación.
 function compLevel(pct) {
@@ -1032,11 +1123,15 @@ function renderOverlay() {
 
 async function fillDual(i) {
   const es = $("overlay-es");
+  // closeSession() ya soltó la sesión, pero aún llega el timeupdate que
+  // dispara V.load() en stopPlayback(): sin sesión no hay nada que traducir
+  if (!SESSION) return;
   if (i < 0 || !SEGS[i]) { es.textContent = ""; return; }
   if (ES_CACHE[i] === undefined) {
     ES_CACHE[i] = "";
     const r = await api(`/api/sessions/${SESSION.id}/segments/${i}/translate`, { method: "POST" });
     ES_CACHE[i] = r.text_es || "";
+    if (!SESSION) return;               // se cerró mientras traducía
   }
   if (i === CUR) es.textContent = ES_CACHE[i];
   for (const j of [i + 1, i + 2])
@@ -1406,6 +1501,17 @@ function positionPopup(anchorEl) {
     pop.style.bottom = "auto";
     pop.style.top = Math.max(8, rect.bottom + gap) + "px";
   }
+  // R30: la ventana no sale de la pantalla ni tapa la barra de título; si el
+  // contenido no cabe, se desplaza por dentro. Con la barra a la vista el
+  // límite de arriba es su borde inferior; sin ella (Netflix incrustado,
+  // pantalla completa falsa o real) son 8 px.
+  const tb = $("titlebar");
+  const tbShown = !EMBED && !document.fullscreenElement &&
+    !document.querySelector("#video-col.fake-fs") && tb && tb.offsetParent !== null;
+  const topLimit = tbShown ? tb.getBoundingClientRect().bottom + 8 : 8;
+  const room = above ? rect.top - gap - topLimit
+                     : window.innerHeight - rect.bottom - gap - 8;
+  pop.style.maxHeight = Math.max(120, room) + "px";
   // flecha estilo Migaku apuntando a la palabra: horizontal en el centro de la
   // palabra (recortada al ancho del popup), arriba o abajo según el lado.
   const arrow = $("wp-arrow");
@@ -1565,22 +1671,31 @@ $("c-send").onclick = sendCard;
 // A/← anterior · D/→ siguiente · S/↓ repetir · W/↑ ocultar subs · shift+W ocultar ES ·
 // G navegador · C copiar · Q minar · 1-4 estado · E dual · P auto-pausa · F pantalla completa
 document.addEventListener("keydown", (e) => {
+  // la barra lateral (⌃⌘S, o Ctrl+Mayús+S fuera del Mac), también con el foco
+  // en un campo. Incrustada no hay barra: la tecla sigue siendo del reproductor.
+  if (!EMBED && LMNav.isSidebarShortcut(e, IS_MAC)) {
+    e.preventDefault(); sbStep("toggle"); return;
+  }
   if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT" || e.target.isContentEditable) {
-    if (e.key === "Enter" && !e.shiftKey && !$("card-panel").hidden) { e.preventDefault(); sendCard(); }
+    // la tarjeta a medio hacer se queda en Biblioteca: Enter en un campo de
+    // otra página no la manda
+    if (e.key === "Enter" && !e.shiftKey && PAGE === "biblioteca" && !$("card-panel").hidden) { e.preventDefault(); sendCard(); }
     return;
   }
   if (e.key === "Escape") {
+    // las páginas no se cierran con Esc: solo lo que va encima
     closePopup(); $("card-panel").hidden = true;
-    $("stats-view").hidden = true; $("settings-view").hidden = true; $("help-view").hidden = true; $("conj-view").hidden = true;
-    if (!$("nf-guide-view").hidden) closeNfGuide();
+    $("help-view").hidden = true; $("conj-view").hidden = true;
     if ($("video-col").classList.contains("fake-fs")) { $("video-col").classList.remove("fake-fs"); $("fs-btn").classList.remove("alt"); }
+    sbStep("escape");                   // y la barra, si va encima
     return;
   }
   if (e.key === "?") { e.preventDefault(); toggleHelp(); return; }
-  if (!$("reader").hidden && $("settings-view").hidden && !CAPTURING) {
-    readerKey(e); return;
-  }
-  if ($("player").hidden || !$("settings-view").hidden || CAPTURING) return;
+  // las teclas del reproductor y del lector, solo con él a la vista
+  const target = LMNav.keysTarget({ page: PAGE, view: VIEW,
+    blocked: CAPTURING || !!document.querySelector("dialog[open]") || !$("conj-view").hidden });
+  if (target === "reader") { readerKey(e); return; }
+  if (target !== "player") return;
   const k = e.key.toLowerCase();
   const statusKeys = { "1": "unknown", "2": "learning", "3": "known", "4": "ignored", "5": "tracking" };
   if (e.key === " ") { e.preventDefault(); V.paused ? V.play() : V.pause(); return; }
@@ -1630,50 +1745,9 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- estadísticas ----------
-const ST_COLORS = { learning: "var(--w-learn)", known: "var(--acc)", ignored: "var(--dim)", tracking: "var(--w-rec2)" };
-
-function svgBars(data, color = "var(--acc)") {  // data: [[label, value], ...]
-  const max = Math.max(1, ...data.map((d) => d[1]));
-  const bw = 34, gap = 12, h = 120;
-  const w = data.length * (bw + gap) + gap;
-  const bars = data.map(([lab, v], i) => {
-    const bh = Math.round((v / max) * (h - 34));
-    const x = gap + i * (bw + gap), y = h - 18 - bh;
-    return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="4" style="fill:${color}"><title>${lab}: ${v}</title></rect>
-      <text x="${x + bw / 2}" y="${y - 4}" text-anchor="middle" class="sv">${v}</text>
-      <text x="${x + bw / 2}" y="${h - 4}" text-anchor="middle" class="sl">${lab}</text>`;
-  }).join("");
-  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:${w * 1.4}px">${bars}</svg>`;
-}
-
-function svgDonut(counts) {  // {status: n}
-  const entries = Object.entries(counts).filter(([, v]) => v > 0);
-  const total = entries.reduce((a, [, v]) => a + v, 0);
-  if (!total) return '<p class="dim">Sin palabras marcadas aún.</p>';
-  // hueco angular entre segmentos: codificación secundaria además del color
-  // (ámbar↔verde quedan a ΔE 7 en visión protán; el gap + etiquetas resuelven)
-  const GAP = entries.length > 1 ? 0.06 : 0;
-  let a0 = -Math.PI / 2, paths = "";
-  for (const [st, v] of entries) {
-    const a1 = a0 + (v / total) * Math.PI * 2;
-    const g = Math.min(GAP, (a1 - a0) / 3);
-    const large = (a1 - g) - (a0 + g) > Math.PI ? 1 : 0;
-    const p = (a) => `${60 + 46 * Math.cos(a)},${60 + 46 * Math.sin(a)}`;
-    const pct = Math.round((v / total) * 100);
-    paths += `<path d="M ${p(a0 + g)} A 46 46 0 ${large} 1 ${p(a1 - g)}" style="stroke:${ST_COLORS[st] || "var(--dim)"}"
-      stroke-width="16" fill="none" stroke-linecap="round"><title>${esc(stLabel(st))}: ${v} (${pct}%)</title></path>`;
-    a0 = a1;
-  }
-  const legend = entries.map(([st, v]) =>
-    `<span class="leg"><i style="background:${ST_COLORS[st] || "var(--dim)"}"></i>${esc(stLabel(st))}: ${v} · ${Math.round((v / total) * 100)}%</span>`).join("");
-  return `<div class="donut-row"><svg viewBox="0 0 120 120" width="120" role="img">${paths}
-    <text x="60" y="66" text-anchor="middle" class="sv">${total}</text></svg>
-    <div class="legend">${legend}</div></div>`;
-}
-
 // gráfico de área: crecimiento de conocidas en el tiempo
-function svgArea(points, color = "var(--acc)") {  // [{date,total}]
-  if (points.length < 2) return '<p class="dim">Marca más palabras como conocidas para ver tu progreso.</p>';
+function svgArea(points, color = "var(--acc)", aria = "") {  // [{date,total}]
+  if (points.length < 2) return `<p class="dim">${esc(t("stats.empty_known"))}</p>`;
   const w = 520, h = 150, pad = 8;
   const max = Math.max(...points.map((p) => p.total));
   const x = (i) => pad + (i / (points.length - 1)) * (w - 2 * pad);
@@ -1684,7 +1758,7 @@ function svgArea(points, color = "var(--acc)") {  // [{date,total}]
   const hover = points.map((p, i) =>
     `<circle cx="${x(i).toFixed(1)}" cy="${y(p.total).toFixed(1)}" r="9" fill="transparent">
       <title>${p.date}: ${p.total}</title></circle>`).join("");
-  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%" role="img">
+  return `<svg role="img" aria-label="${esc(aria)}" viewBox="0 0 ${w} ${h}" style="width:100%">
     <defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1">
       <stop offset="0" style="stop-color:${color}" stop-opacity=".35"/>
       <stop offset="1" style="stop-color:${color}" stop-opacity="0"/></linearGradient></defs>
@@ -1698,64 +1772,68 @@ function svgArea(points, color = "var(--acc)") {  // [{date,total}]
 }
 
 // tira de actividad de minado (últimos días)
-function svgActivity(days, color = "var(--acc)") {  // [{date,n}]
-  if (!days.length) return "";
-  const max = Math.max(1, ...days.map((d) => d.n));
-  const bw = 100 / days.length;
-  const bars = days.map((d, i) => {
+function svgActivity(days, color = "var(--acc)", aria = "") {  // [{date,n}]
+  // ventana fija de 30 días naturales, rellena con ceros: un solo día es una barra fina
+  const N = 30;
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const byDate = new Map(days.map((d) => [d.date, d.n]));
+  let end = new Date();
+  const last = days.length ? days[days.length - 1].date : "";
+  if (last > ymd(end)) { const [y, m, dd] = last.split("-").map(Number); end = new Date(y, m - 1, dd); }
+  const win = [];
+  for (let i = N - 1; i >= 0; i--) {
+    const d = new Date(end.getFullYear(), end.getMonth(), end.getDate() - i);
+    const key = ymd(d);
+    win.push({ date: key, n: byDate.get(key) || 0 });
+  }
+  if (!win.some((d) => d.n > 0)) return `<p class="dim">${esc(t("stats.empty_daily"))}</p>`;
+  const max = Math.max(1, ...win.map((d) => d.n));
+  const bw = 100 / N;
+  const bars = win.map((d, i) => {
     const bh = (d.n / max) * 100;
     return `<rect x="${(i * bw + bw * 0.12).toFixed(2)}" y="${(100 - bh).toFixed(2)}"
       width="${(bw * 0.76).toFixed(2)}" height="${bh.toFixed(2)}" rx="1.2" style="fill:${color}">
       <title>${d.date}: ${d.n}</title></rect>`;
   }).join("");
-  return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:56px">${bars}</svg>`;
+  return `<svg role="img" aria-label="${esc(aria)}" viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:56px">${bars}</svg>`;
 }
 
-function kpiTile(value, label, color) {
-  // el valor viste tinta de texto; la identidad la lleva la marca de color
-  return `<div class="kpi" style="--kpi-c:${color}"><div class="kpi-v">${value}</div>
-    <div class="kpi-l"><i class="kpi-dot"></i>${label}</div></div>`;
-}
+const fig = (v, label) => `<div class="fig"><div class="fig-v">${v}</div><div class="fig-l">${esc(label)}</div></div>`;
 
 async function openStats() {
-  $("stats-view").hidden = false;
-  $("stats-body").innerHTML = '<p class="dim">Cargando…</p>';
-  const s = await api("/api/stats");
-  const sc = s.status_counts || {};
+  $("stats-body").innerHTML = `<p class="dim">${esc(t("stats.loading"))}</p>`;
+  let s;
+  try { s = await api("/api/stats"); } catch (e) { s = null; }
+  if (!s || s.error || s.total_cards == null) {
+    $("stats-body").innerHTML = `<p class="dim">${esc(t("stats.error"))}</p>`;
+    return;
+  }
   const growth = s.known_over_time || [];
-  const kpis = `<div class="kpi-row">
-    ${kpiTile(sc.known || 0, t("stats.known"), "var(--acc)")}
-    ${kpiTile(sc.learning || 0, t("stats.learning"), "var(--w-learn)")}
-    ${kpiTile(s.total_cards, t("stats.mined"), "var(--dim)")}
-    ${kpiTile(s.streak_days || 0, t("stats.streak"), "var(--dim)")}
-    ${kpiTile(s.anki && s.anki.retention !== null ? s.anki.retention + "%" : "—", t("stats.retention"), "var(--dim)")}
-  </div>`;
-  let html = kpis + `
-    <section><h3>Palabras conocidas · progreso</h3>
-      ${svgArea(growth)}
-    </section>
-    <section><h3>Actividad de minado</h3>
-      ${svgActivity(s.mined_by_day || [])}
-      <p class="dim" style="margin-top:4px">${s.total_cards} tarjetas en ${s.sessions} sesiones</p>
-    </section>
-    <section><h3>Palabras por estado</h3>
-      ${svgDonut(sc)}
-    </section>`;
+  // retención nula: Anki conectado pero el mazo aún sin repasos; igual que sin Anki, «—»
+  const ret = s.anki && s.anki.retention != null ? s.anki.retention + " %" : "—";
+  let html = `<div class="figs">
+    ${fig(s.total_cards, t("stats.cards"))}
+    ${fig(s.streak_days || 0, t("stats.days"))}
+    ${fig(ret, t("stats.retention_anki"))}
+  </div>
+  <section><h3>${esc(t("stats.h_known"))}</h3>
+    ${svgArea(growth, "var(--acc)", t("stats.aria_known"))}
+  </section>
+  <section><h3>${esc(t("stats.h_daily"))}</h3>
+    ${svgActivity(s.mined_by_day || [], "var(--acc)", t("stats.aria_daily"))}
+  </section>`;
   if (s.anki) {
-    html += `
-    <section><h3>Repasos en Anki (mazo de minado)</h3>
-      <p class="dim" title="retención = 1 − fallos/repasos, sobre todas las tarjetas del mazo">${s.anki.total} tarjetas · ${s.anki.mature} maduras (≥ 21 días)</p>
-      ${svgBars([["hoy", s.anki.due_today], ["7 días", s.anki.due_7d], ["30 días", s.anki.due_30d]], "var(--acc)")}
-      <p class="dim">Carga futura de repasos.</p>
-    </section>`;
+    html += `<section><h3>${esc(t("stats.h_reviews"))}</h3>
+      <div class="figs inline">
+        ${fig(s.anki.due_today, t("stats.today"))}
+        ${fig(s.anki.due_7d, t("stats.next7"))}
+        ${fig(s.anki.due_30d, t("stats.next30"))}
+      </div></section>`;
   } else {
-    html += '<section><h3>En Anki</h3><p class="dim">Abre Anki para ver retención y pronóstico de repasos.</p></section>';
+    html += `<p class="dim">${esc(t("stats.no_anki"))}</p>`;
   }
   $("stats-body").innerHTML = html;
 }
-$("stats-btn").onclick = openStats;
-$("stats-close").onclick = () => { $("stats-view").hidden = true; };
-$("stats-view").onclick = (e) => { if (e.target === $("stats-view")) $("stats-view").hidden = true; };
 
 // ---------- configuración ----------
 // el orden fija cómo se listan en la configuración y en la ayuda; la etiqueta se resuelve
@@ -1782,6 +1860,7 @@ function renderHelpLine() {
 function applySettings() {
   document.documentElement.style.setProperty("--sub-scale", SETTINGS.sub_scale);
   setUILang(SETTINGS.ui_lang || "auto");         // "auto" → idioma del navegador
+  renderTitlebar();                              // el nombre de la página, en el idioma nuevo
   $("set-ui-lang").value = SETTINGS.ui_lang || "auto";
   $("set-card-layout").value = SETTINGS.card_layout || "reading";
   $("set-card-sentences").value = String(SETTINGS.card_sentences || 1);
@@ -1817,7 +1896,9 @@ function applySettings() {
   // idioma base (traducir a): solo si el idioma de estudio ofrece alternativas
   const bases = SETTINGS.bases || [{ code: "es", name: "Español" }];
   const activeBase = SETTINGS.base_language_effective || "es";
-  $("set-base-section").hidden = bases.length <= 1;
+  const baseHidden = bases.length <= 1;
+  $("set-base-section").hidden = baseHidden;
+  $("set-base-note").hidden = baseHidden;   // la nota va debajo de las filas, no dentro
   $("set-base").innerHTML = bases.map((b) =>
     `<option value="${esc(b.code)}"${b.code === activeBase ? " selected" : ""}>${esc(b.name)}</option>`).join("");
   // nivel de recomendación (zipf mínimo): el valor guardado marca la opción
@@ -1843,9 +1924,8 @@ function applySettings() {
     $("model-select").innerHTML = wm.map((k) =>
       `<option value="${esc(k)}"${k === SETTINGS.default_whisper ? " selected" : ""}>${esc(WLBL[k] || k)}</option>`).join("");
   }
-  // el hero refleja el idioma de estudio activo («Mina inglés desde tus videos…»)
-  $("hero-sub").textContent = t("hero.sub", activeLangName());
   renderSources();                    // fuentes públicas del idioma activo
+  if (PAGE === "tutoriales") loadTutorials();
 }
 
 async function loadSettings() {
@@ -1906,13 +1986,13 @@ const helpFixed = () => [
   ["⏎", t("hf.send")],
   ["? ", t("hf.help")],
 ];
-function renderHelp() {
+function renderHelp(target = $("help-body")) {
   const km = SETTINGS?.keymap || DEFAULT_KEYMAP;
   const row = (k, d) => `<div class="help-row"><kbd>${k}</kbd><span>${d}</span></div>`;
   const remap = ACTIONS
     .map((a) => row((km[a] || "?").toUpperCase(), actionLabel(a))).join("");
   const fixed = helpFixed().map(([k, d]) => row(k, d)).join("");
-  $("help-body").innerHTML =
+  target.innerHTML =
     `<div class="help-cols">
        <div><h3>${t("help.playback")}</h3>${remap}</div>
        <div><h3>${t("help.fixed")}</h3>${fixed}</div>
@@ -1925,6 +2005,11 @@ function renderHelp() {
      <p class="dim">${t("help.rec_note")}</p>
      <p class="dim">${t("help.remap_note")}</p>
      <p class="dim">${t("help.reader_note")}</p>`;
+}
+function loadTutorials() {
+  renderHelp($("tut-keys"));
+  $("tut-first").hidden = !SETTINGS?.has_sample;
+  $("tut-first-p").textContent = t("tut.first_p", activeLangName());
 }
 function toggleHelp() {
   const v = $("help-view");
@@ -1992,7 +2077,6 @@ $("set-userdict-file").onchange = async () => {
 };
 
 async function openSettings() {
-  $("settings-view").hidden = false;
   refreshShare();
   refreshUserdicts();
   const st = await api("/api/anki/status");
@@ -2001,7 +2085,6 @@ async function openSettings() {
   const names = [...new Set([...(st.decks || []), st.deck || SETTINGS?.deck].filter(Boolean))];
   $("set-deck").innerHTML = names.map((d) =>
     `<option${d === st.deck ? " selected" : ""}>${esc(d)}</option>`).join("");
-  loadSeedDecks();               // mazos para sembrar vocabulario ya conocido
 }
 
 function renderShare(s) {
@@ -2043,8 +2126,6 @@ $("set-share").onchange = async () => {
   } catch { toast(t("ts.share_err"), "err"); refreshShare(); }
   $("set-share").disabled = false;
 };
-$("settings-btn").onclick = openSettings;
-$("settings-close").onclick = () => { $("settings-view").hidden = true; };
 
 // ---------- actualizaciones (solo el equipo anfitrión; invitados: 403) ----------
 if (["localhost", "127.0.0.1"].includes(location.hostname))
@@ -2077,7 +2158,6 @@ $("update-apply").onclick = async () => {
   } catch { $("update-status").textContent = t("set.upd_err"); }
   finally { $("update-apply").disabled = false; }
 };
-$("settings-view").onclick = (e) => { if (e.target === $("settings-view")) $("settings-view").hidden = true; };
 
 $("set-deck").onchange = async () => {
   await api("/api/anki/deck", { method: "POST", body: JSON.stringify({ deck: $("set-deck").value }) });
@@ -2123,7 +2203,7 @@ $("set-base").onchange = async () => {
   await saveSettings({ base_language: $("set-base").value });
   toast(t("set.base_changed"));
   // re-traducir lo visible al nuevo idioma base
-  if (SESSION) openSession(SESSION.id);
+  if (SESSION) openSession(SESSION.id, { reload: true });
 };
 $("set-rec-level").onchange = async () => {
   await saveSettings({ rec_min_zipf: parseFloat($("set-rec-level").value) });
@@ -2141,7 +2221,7 @@ $("set-import").onchange = async (e) => {
     });
     if (r.error) { toast(errMsg(r), "err"); return; }
     toast(t("ts.imported", r.imported, r.skipped), "ok");
-    if (SESSION) openSession(SESSION.id);
+    if (SESSION) openSession(SESSION.id, { reload: true });
   } catch { toast(t("ts.bad_json"), "err"); }
   e.target.value = "";
 };
@@ -2223,6 +2303,7 @@ $("level-dlg").addEventListener("close", async () => {
   toast(t("ts.marked", r.marked), "ok");
   $("set-level-status").textContent = t("ts.marked", r.marked);
   await refreshStatuses();
+  refreshLevel();
 });
 
 // ---------- lector (sesiones de texto) ----------
@@ -2445,12 +2526,6 @@ $("reader-mode").onclick = () => setReaderMode(!readerOne());
 $("reader-say").onclick = saySentence;
 $("reader-auto-cb").onchange = (e) =>
   saveSettings({ reader_mark_known: e.target.checked });
-$("reader-back").onclick = () => {
-  $("reader").hidden = true; $("home").hidden = false;
-  if (RD_AUDIO) { RD_AUDIO.pause(); RD_AUDIO = null; }
-  SESSION = null; loadSessions();
-};
-
 
 // ---------- recomendadas i+1 ----------
 // frase óptima para minar = exactamente 1 lema desconocido (estilo Migaku)
@@ -2507,6 +2582,154 @@ function nextRec() {
 }
 $("rec-chip").onclick = () => nextRec();
 
+// ---------- navegación: páginas, historial y barra lateral ----------
+// Las reglas están en nav.js (LMNav, sin DOM); aquí se aplican. Incrustada
+// sobre Netflix nada de esto toca el historial: initNav() no corre, y
+// pushEntry() y replaceEntry() no escriben. Si no, cada línea abierta dejaría
+// entradas en la pestaña de Netflix y su Atrás ya no saldría del episodio.
+const PAGE_TITLE = { biblioteca: "nav.library", netflix: "nav.netflix",
+  estadisticas: "nav.stats", nivel: "nav.level", tutoriales: "nav.tutorials",
+  ajustes: "nav.settings" };
+// lo que carga cada página al entrar y lo que para al salir
+const PAGE_LOADERS = { netflix: openNfGuide, estadisticas: openStats, nivel: loadLevel, tutoriales: loadTutorials, ajustes: openSettings };
+const PAGE_LEAVERS = { netflix: closeNfGuide };
+
+// La barra de título: con un vídeo o un libro abierto en Biblioteca,
+// «‹ Biblioteca» y su título; si no, el nombre de la página.
+function renderTitlebar() {
+  const inSession = PAGE === "biblioteca" && VIEW !== "list";
+  $("crumb").hidden = !inSession;
+  $("page-title").textContent = inSession ? (SESSION?.title || "") : t(PAGE_TITLE[PAGE]);
+}
+
+// Lo que se esconde no se queda con el foco: Espacio tocaría el vídeo de
+// atrás y una letra haría typeahead en un desplegable. Solo se suelta; no se
+// manda el foco a otro sitio (saldría un aro en cada cambio de página).
+function releaseFocus(hiding) {
+  if (EMBED) return;
+  const el = document.activeElement;
+  if (el && el !== document.body && (el.id === "crumb" || hiding.some((n) => n?.contains(el)))) el.blur();
+}
+
+function showPage(page, { push = false, section = null } = {}) {
+  if (!LMNav.PAGES.includes(page)) page = "biblioteca";
+  const old = PAGE;
+  // Salir de Biblioteca no cierra la sesión: el vídeo y la frase del lector
+  // esperan en pausa. Sin RESUME, cerrar la ventana de la palabra (el clic en
+  // la barra lateral la cierra) no vuelve a darle al play a escondidas.
+  if (old === "biblioteca" && page !== "biblioteca") {
+    try { V.pause(); } catch (e) {}
+    if (RD_AUDIO) RD_AUDIO.pause();
+    RESUME = false;
+  }
+  if (old !== page) { PAGE_LEAVERS[old]?.(); releaseFocus([$("page-" + old)]); }
+  PAGE = page;
+  $("app").dataset.page = page;
+  for (const p of LMNav.PAGES) $("page-" + p).hidden = p !== page;
+  for (const a of document.querySelectorAll("#sidebar a[data-page]")) {
+    if (a.dataset.page === page) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
+  renderTitlebar();
+  // después de enseñarla: refreshNfGuide() no pinta la página escondida
+  if (old !== page) PAGE_LOADERS[page]?.();
+  // la ventana es la que se desplaza: una página nueva empieza arriba, o en
+  // su sección. Atrás y Adelante (sin push) dejan al navegador recolocarla.
+  const target = section && document.getElementById(`sec-${page}-${section}`);
+  if (target) target.scrollIntoView({ block: "start" });
+  else if (push && old !== page) window.scrollTo(0, 0);
+  // la misma dirección no se apila dos veces (el estado verde de Anki, otra vez)
+  if (push && LMNav.hashFor(page, section) !== location.hash) pushEntry(page, section);
+}
+
+function setView(view) {
+  VIEW = view;
+  $("app").dataset.view = view;
+  renderTitlebar();
+}
+
+// Cada entrada del historial guarda la página y la sesión abierta; Atrás y
+// Adelante las comparan con las de ahora (LMNav.reconcile).
+function pushEntry(page, section = null) {
+  if (EMBED) return;
+  history.pushState({ page, session: SESSION?.id ?? null }, "", LMNav.hashFor(page, section));
+}
+
+function replaceEntry(page, section = null) {
+  if (EMBED) return;
+  history.replaceState({ page, session: SESSION?.id ?? null }, "", LMNav.hashFor(page, section));
+}
+
+// La sesión ya está en pantalla: su vista y, si no es volver a pintarla,
+// Biblioteca, la barra (se pliega sola en ventanas estrechas) y su entrada.
+function enterSession(view, opts) {
+  setView(view);
+  if (opts.reload) return;
+  const from = PAGE;
+  showPage("biblioteca");
+  if (from !== "biblioteca") window.scrollTo(0, 0);   // como una navegación con push
+  sbStep("openSession");
+  if (!opts.fromHistory) pushEntry("biblioteca");
+}
+
+function sbStep(type) {
+  if (EMBED) return;                    // la capa de Netflix no tiene barra
+  SB = LMNav.sidebarStep(SB, { type }, LMNav.layoutFor(innerWidth));
+  applySidebar();
+}
+
+function applySidebar() {
+  const layout = LMNav.layoutFor(innerWidth);
+  const shown = LMNav.sidebarShown(SB, layout);
+  const over = layout === "narrow" && shown;     // encima, con el fondo oscurecido
+  $("app").classList.toggle("sb-hidden", !shown);
+  $("app").classList.toggle("sb-open", over);
+  $("sb-scrim").hidden = !over;
+  $("sb-toggle").setAttribute("aria-expanded", String(shown));
+  try { localStorage.setItem("lm.sidebar", SB.pref); } catch (e) {}
+}
+
+$("crumb").onclick = () => closeSession();
+$("sb-toggle").onclick = () => sbStep("toggle");
+$("sb-scrim").onclick = () => sbStep("escape");
+
+// Una sola vez, fuera de la capa de Netflix (al final del archivo: las
+// páginas usan cosas que se definen más abajo, como NFG_TIMER).
+function initNav() {
+  try { if (localStorage.getItem("lm.sidebar") === "hidden") SB.pref = "hidden"; } catch (e) {}
+  applySidebar();
+  const { page, section } = LMNav.parseHash(location.hash);
+  showPage(page, { section });
+  // al recargar con un vídeo abierto sale la lista: que history.state no
+  // siga apuntando a aquella sesión
+  replaceEntry(page, section);
+  addEventListener("popstate", (e) => {
+    const here = LMNav.parseHash(location.hash);
+    const r = LMNav.reconcile(e.state ?? { page: here.page, session: null },
+      { page: PAGE, session: SESSION?.id ?? null });
+    showPage(r.page, { section: here.section });
+    if (r.open) openSession(r.open, { fromHistory: true });
+    else if (r.close) closeSession({ fromHistory: true });
+  });
+  // La dirección editada a mano. Atrás y Adelante también cambian el hash,
+  // pero sus entradas ya tienen estado y las atiende popstate: reescribirlas
+  // aquí, con openSession() aún cargando, les pondría la sesión de antes.
+  addEventListener("hashchange", () => {
+    if (history.state) return;
+    const { page, section } = LMNav.parseHash(location.hash);
+    showPage(page, { section });
+    replaceEntry(page, section);
+  });
+  addEventListener("resize", applySidebar);
+  $("sidebar").addEventListener("click", (e) => {
+    const a = e.target.closest("a[data-page]");
+    if (!a) return;
+    e.preventDefault();
+    if (a.dataset.page !== PAGE) showPage(a.dataset.page, { push: true });
+    sbStep("choose");
+  });
+}
+
 // ---------- init ----------
 loadSettings();
 if (!EMBED) loadSessions();             // incrustada no hay biblioteca que pintar
@@ -2561,7 +2784,7 @@ async function openNetflix(name = null) {
   openSession(r.session_id);
 }
 // ---------- la guía de Netflix ----------
-// Para que alguien que no es Tomás llegue solo a su primera tarjeta: los pasos
+// Para que alguien que no es el usuario llegue solo a su primera tarjeta: los pasos
 // se marcan solos con lo que ve el servidor (/api/netflix/guide).
 // El selector de pistas de asbplayer es MacCtrl+Shift+F: en Mac, Control, no Cmd.
 const ASB_PICK = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "")
@@ -2620,30 +2843,27 @@ $("nfg-reveal").onclick = async () => {
   if (!r || r.error) toast(errMsg(r, t("err.no_extension")), "err");
 };
 
+// La guía es la página Netflix: abrir y cerrar solo arranca y para el sondeo.
 async function refreshNfGuide() {
-  if ($("nf-guide-view").hidden) { closeNfGuide(); return; }
+  if (PAGE !== "netflix") { closeNfGuide(); return; }
   const st = await api("/api/netflix/guide").catch(() => null);
   if (st && !st.error) renderNfGuide(st);
 }
 
 function openNfGuide() {
-  $("nf-guide-view").hidden = false;
   refreshNfGuide();
   clearInterval(NFG_TIMER);
   NFG_TIMER = setInterval(refreshNfGuide, 2000);
 }
 
 function closeNfGuide() {
-  $("nf-guide-view").hidden = true;
   clearInterval(NFG_TIMER);
   NFG_TIMER = null;
 }
 
-$("nf-btn").onclick = () => openNfGuide();
-$("nf-guide-close").onclick = closeNfGuide;
-$("nf-guide-view").onclick = (e) => { if (e.target === $("nf-guide-view")) closeNfGuide(); };
-$("nfg-two-windows").onclick = () => { closeNfGuide(); openNetflix(); };
-$("asb-open-guide").onclick = () => { $("settings-view").hidden = true; openNfGuide(); };
+// Sin cerrar el sondeo: si Netflix no está conectado, openNetflix solo avisa y la
+// página sigue aquí; si abre, openSession sale de la página y PAGE_LEAVERS lo para.
+$("nfg-two-windows").onclick = () => openNetflix();
 $("asb-settings-file").onclick = downloadAsbSettings;
 $("reader-nf").onclick = () => {
   const mp = SESSION?.media_path || "";
@@ -2697,3 +2917,7 @@ if (!EMBED) {                           // incrustada, el overlay ya sigue al v�
   setInterval(pollNetflix, 1500);
   pollNetflix();
 }
+
+// la navegación, lo último: una página abierta al cargar (#netflix, #ajustes…)
+// ya encuentra definido todo lo que usa
+if (!EMBED) initNav();

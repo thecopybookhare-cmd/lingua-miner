@@ -362,7 +362,7 @@ def test_word_states_have_no_border_and_rec_wins():
 
 OVER_VIDEO = ["#video-col", "#word-pop", "#toast", "#nf-bar", "#embed-note"]
 FLOATING = [
-    "dialog", ".modal-box", "#stats-box", "#word-pop", "#toast", "#progress-pill",
+    "dialog", ".modal-box", "#word-pop", "#toast", "#progress-pill",
     "#quality-menu", "#card-panel", "#embed-note", "#nf-bar",
 ]
 
@@ -601,13 +601,13 @@ def _exact(selector: str, prop: str) -> str | None:
 
 def test_corner_radii():
     for sel in (".sense", ".wp-chip", "#wp-status button", ".toast-do", "#gp-close",
-                ".share-url", ".filebtn", ".yt input", ".badge", ".pill"):
+                ".share-url", ".filebtn", ".yt input", ".badge"):
         assert _exact(sel, "border-radius") == "6px", sel
     assert [d["border-radius"] for sl, d in _all_decls() if sl == ["button"] and "border-radius" in d] == ["6px"]
-    for sel in (".scard", "#video-wrap", "#controls", "#side-panel", "dialog.x"[:0] or ".kpi",
-                ".onb-card", "#reader-page"):
+    for sel in (".scard", "#video-wrap", "#controls", "#side-panel",
+                "#onboarding .onb-card", "#reader-page"):
         assert _exact(sel, "border-radius") == "10px", sel
-    for sel in ("#word-pop", "dialog", ".modal-box", "#stats-box", "#toast",
+    for sel in ("#word-pop", "dialog", ".modal-box", "#toast",
                 "#progress-pill", "#quality-menu", "#embed-note"):
         assert _exact(sel, "border-radius") == "12px", sel
     for sel in ("#reader-bar", "#reader-fill", "#nf-bar .nfb-track"):
@@ -625,12 +625,12 @@ def test_kbd_keys():
 
 def test_tabular_numbers_and_sizes():
     for sel in (".seg .time", "#controls .tlabel", ".scard .dur", ".rd-ts",
-                ".search-ts", ".kpi-v", ".pill", "#nf-bar"):
+                ".search-ts", ".fig-v", "#nf-bar"):
         assert _decl(sel, "font-variant-numeric") == "tabular-nums", sel
-    assert _decl(".hero h2", "font-size") == "24px"
-    assert _decl(".hero h2", "font-weight") == "700"
-    assert _decl(".kpi-v", "font-size") == "28px"
-    assert _decl(".kpi-v", "font-weight") == "700"
+    assert _decl(".page-h", "font-size") == "24px"
+    assert _decl(".page-h", "font-weight") == "700"
+    assert _decl(".fig-v", "font-size") == "28px"
+    assert _decl(".fig-v", "font-weight") == "700"
 
 
 # ---------- revisión final (R15–R23) ----------

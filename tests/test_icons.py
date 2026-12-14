@@ -69,7 +69,9 @@ def test_icon_license_notice():
     assert m, "falta el comentario de licencia justo antes del sprite"
 
 
-@pytest.mark.parametrize("icon", ["i-tv", "i-check", "i-alert"])
+@pytest.mark.parametrize(
+    "icon", ["i-tv", "i-check", "i-alert", "i-sidebar", "i-library", "i-gauge"]
+)
 def test_new_icons(icon):
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert f'<symbol id="{icon}" viewBox="0 0 24 24"' in html
@@ -87,18 +89,19 @@ def test_aria_sync_only_on_pad_buttons():
     assert "data-i18n-aria" in js or "i18nAria" in js
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     tags = re.findall(r"<[^>]*data-i18n-aria=[^>]*>", html)
-    assert len(tags) == 2
+    ids = sorted(re.search(r'id="([^"]+)"', tag).group(1) for tag in tags)
+    assert ids == ["pad-after", "pad-before", "sb-toggle", "sidebar"]
     for tag in tags:
-        assert re.search(r'id="pad-(before|after)"', tag)
-        title = re.search(r'data-i18n-title="([^"]+)"', tag).group(1)
-        assert f'data-i18n-aria="{title}"' in tag
+        title = re.search(r'data-i18n-title="([^"]+)"', tag)
+        if title:
+            assert f'data-i18n-aria="{title.group(1)}"' in tag
     assert 'id="wp-replay" class="wp-ic" title="Repetir segmento (S)"' in html
     assert re.search(r'id="wp-replay"[^>]*aria-label="Repetir segmento"', html)
 
 
 def test_geo_blocked_names_settings():
     js = (STATIC / "i18n.js").read_text(encoding="utf-8")
-    settings = re.findall(r'"hdr\.settings": "([^"]+)"', js)
+    settings = re.findall(r'"nav\.settings": "([^"]+)"', js)
     geo = re.findall(r'"err\.geo_blocked": "([^"]+)"', js)
     assert len(settings) == len(geo) == 3
     for st, g in zip(settings, geo, strict=True):

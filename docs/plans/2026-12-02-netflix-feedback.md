@@ -1,6 +1,6 @@
 # Netflix tras la prueba de la v1.43.0: plan de implementación
 
-> **Para agentes:** se ejecuta con superpowers:executing-plans en esta sesión (Tomás aprobó el diseño y dijo «empieza»). Los pasos usan casillas (`- [ ]`).
+> **Para agentes:** se ejecuta con superpowers:executing-plans en esta sesión (el usuario aprobó el diseño y dijo «empieza»). Los pasos usan casillas (`- [ ]`).
 
 **Objetivo:** la línea se queda con el popup abierto; barra de comprensión sobre Netflix; ajustes de asbplayer en un archivo para importar, con aviso si las imágenes llegan grandes; mazo por idioma también para las notas de asbplayer; guía de Netflix dentro de la app.
 
@@ -17,7 +17,7 @@
 - Toda cadena visible nueva va en es, ca y en (`static/i18n.js`).
 - La extensión sigue pidiendo solo `storage`.
 - Versión 1.44.0: `pyproject.toml`, los 4 `?v=` de `static/index.html`, `CACHE` de `static/sw.js` y `extension/manifest.json`; después `uvx --from uv==0.13.6 uv lock`.
-- Pruebas con `LINGUAMINER_DIR` aislado y Anki falso. Nunca contra :8977 ni el Anki de Tomás (:8767).
+- Pruebas con `LINGUAMINER_DIR` aislado y Anki falso. Nunca contra :8977 ni el Anki del usuario (:8767).
 - Umbral de imagen grande: más de **800 px** de ancho. Franja de arriba: **90 px**. La barra se esconde **1000 ms** después de salir.
 - Escala de nivel: **≥ 90 % Cómodo · 75–89 % A tu nivel · 60–74 % Exigente · < 60 % Difícil**.
 - Atajo de subtítulos de asbplayer: **⌃ Control+Shift+F** en Mac, **Ctrl+Shift+F** en el resto.
@@ -274,7 +274,7 @@
   2. Tras una tarjeta con Q en la capa, tienen ✓ «Ajustes de asbplayer» y «Extensión».
   3. El botón de ajustes baja el JSON: comprobar con `curl` que es el de la tarea 6.
   4. Cerrar la guía para la consulta, mirando las peticiones de red.
-  5. **No** pulsar «Abrir la carpeta» en el arnés: abriría Finder en el Mac de Tomás. Lo cubre pytest.
+  5. **No** pulsar «Abrir la carpeta» en el arnés: abriría Finder en el Mac del usuario. Lo cubre pytest.
 - [ ] **Paso 5:** commit `feat(netflix): step-by-step Netflix guide behind the 🍿 button`.
 
 ### Task 9: versión, documentos y PR
@@ -291,9 +291,9 @@
   - recargar la extensión al actualizar.
 - [ ] **Paso 3:** README del arnés: el «padre simulado» de las tareas 1 y 2 (fragmento de JS) y los puntos nuevos de «What to check».
 - [ ] **Paso 4:** ruff, suite completa, `node --check` de todo `static/*.js` y `extension/*.js`.
-- [ ] **Paso 5:** revisión final de la rama (executing-plans), arreglos, push de `feat/netflix-feedback` y PR «v1.44.0: …» en inglés. Merge y release esperan el OK de Tomás.
+- [ ] **Paso 5:** revisión final de la rama (executing-plans), arreglos, push de `feat/netflix-feedback` y PR «v1.44.0: …» en inglés. Merge y release esperan el OK del usuario.
 
-### Task 10: prueba real con Tomás (manual)
+### Task 10: prueba real con el usuario (manual)
 
 - [ ] Recargar la extensión y reiniciar LinguaMiner (la de su checkout pasa a esta rama solo con su OK, o tras el merge).
 - [ ] Importar el archivo en su asbplayer: sin error, y con los ajustes de la tabla puestos.
@@ -301,4 +301,4 @@
   - la línea se queda con el popup abierto;
   - la barra baja arriba y no choca con la de asbplayer;
   - en una tarjeta nueva, `webpinfo` mide ~420 px y ~25 fps (líneas ≤ 3,6 s).
-- [ ] Alguien que no es Tomás sigue la guía de cero.
+- [ ] Alguien que no es el usuario sigue la guía de cero.

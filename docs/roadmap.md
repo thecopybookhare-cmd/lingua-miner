@@ -127,7 +127,7 @@ Los 18 hallazgos de la revisión de código profunda, corregidos:
   (Host 421); help-line dinámica según keymap; sync con Anki cada 10 min + focus;
   badge de streaming ya no dice «En vivo».
 
-Pendiente menor: roles ARIA en los badges del header (a11y).
+Pendiente menor: roles ARIA en los badges de la barra lateral y de la barra de título (a11y).
 
 ## 🚀 Ambición: más fuentes y más formas de estudiar
 

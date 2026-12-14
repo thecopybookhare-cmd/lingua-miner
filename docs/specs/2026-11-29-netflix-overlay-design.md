@@ -1,14 +1,14 @@
 # LinguaMiner sobre Netflix: los subtítulos de la app encima del video
 
 **Fecha:** 2026-11-29
-**Estado:** APROBADO por Tomás el 2026-11-29 («que funcione igual que el reproductor de LinguaMiner y que haga el mismo tipo de tarjetas que los otros reproductores»).
+**Estado:** APROBADO por el usuario el 2026-11-29 («que funcione igual que el reproductor de LinguaMiner y que haga el mismo tipo de tarjetas que los otros reproductores»).
 **Objetivo:** ver Netflix en Chrome con los subtítulos de LinguaMiner encima del video y sincronizados, con el mismo popup, los mismos comandos y las mismas tarjetas que en el reproductor de la app.
 
 ---
 
 ## Por qué
 
-Tomás probó la versión de dos ventanas el 29-nov a las 02:54. Con 🍿 abrió «Génesis S01E01» (781 líneas), buscó «papa» y «matar» y no creó ninguna tarjeta. La descartó porque el lector no sigue al video. La API WebSocket de asbplayer no informa en qué segundo va Netflix; sus métodos son `get-bound-media`, `get-subtitles`, `seek-timestamp`, `mine-subtitle`, `load-subtitles` y `client-info`.
+El usuario probó la versión de dos ventanas el 29-nov a las 02:54. Con 🍿 abrió «Génesis S01E01» (781 líneas), buscó «papa» y «matar» y no creó ninguna tarjeta. La descartó porque el lector no sigue al video. La API WebSocket de asbplayer no informa en qué segundo va Netflix; sus métodos son `get-bound-media`, `get-subtitles`, `seek-timestamp`, `mine-subtitle`, `load-subtitles` y `client-info`.
 
 Lo que pidió, en sus palabras: «que pueda hacer click en las palabras para ver su significado, que pueda seguir ocupando los mismos comandos […] que la extensión me permita ver los subtítulos estilo LinguaMiner o al menos algo similar a lo que tenemos en la app».
 
@@ -53,7 +53,7 @@ Lo que pidió, en sus palabras: «que pueda hacer click en las palabras para ver
 
 ## Enfoques
 
-1. **LinguaMiner encima de Netflix con una extensión propia. Es el que eligió Tomás.**
+1. **LinguaMiner encima de Netflix con una extensión propia. Es el que eligió el usuario.**
    - La extensión lee el tiempo del video y mueve el reproductor de Netflix.
    - Muestra la app de LinguaMiner en un iframe transparente sobre el video.
    - asbplayer sigue trayendo los subtítulos y grabando.
@@ -230,7 +230,7 @@ El iframe se monta en el contenedor del reproductor: el ancestro más externo de
     - Q graba y crea la tarjeta con audio e imagen;
     - Shift+Q rellena el editor cuando llega la captura;
     - la pantalla completa.
-- **Netflix real, con Tomás.** Él carga la extensión y ve un episodio. Yo reviso el log, la base de datos y Anki sin escribir nada.
+- **Netflix real, con el usuario.** Él carga la extensión y ve un episodio. Yo reviso el log, la base de datos y Anki sin escribir nada.
 
 ## Decisiones mías (revisables)
 

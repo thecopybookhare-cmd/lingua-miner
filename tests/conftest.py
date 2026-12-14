@@ -14,7 +14,7 @@ def no_forms_download(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_real_anki(monkeypatch):
-    """Ningún test habla con un Anki de verdad: en el Mac de Tomás el suyo
+    """Ningún test habla con un Anki de verdad: en el Mac del usuario el suyo
     escucha en 8767, uno de los puertos que prueba la app. Las notas que
     pasan por /ankiconnect piden mazos y crean el del idioma; sin esto, una
     prueba que no simulara AnkiConnect podía tocar su colección. Las pruebas

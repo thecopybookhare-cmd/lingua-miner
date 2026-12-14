@@ -52,15 +52,40 @@
   <symbol id="i-tv" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
 </svg>
-<header>
-  <h1 id="brand"><span class="brand-dot"></span>LinguaMiner</h1>
-  <div class="header-right">
+<div id="app" data-page="biblioteca" data-view="list">
+<nav id="sidebar" aria-label="Secciones" data-i18n-aria="nav.aria">
+  <a href="#biblioteca" data-page="biblioteca" aria-current="page"><svg class="ic"><use href="#i-library"/></svg><span data-i18n="nav.library">Biblioteca</span></a>
+  <a href="#netflix" data-page="netflix"><svg class="ic"><use href="#i-tv"/></svg><span data-i18n="nav.netflix">Netflix</span></a>
+  <div class="side-group" data-i18n="nav.progress">Tu progreso</div>
+  <a href="#estadisticas" data-page="estadisticas"><svg class="ic"><use href="#i-chart"/></svg><span data-i18n="nav.stats">Estadísticas</span></a>
+  <a href="#nivel" data-page="nivel"><svg class="ic"><use href="#i-gauge"/></svg><span data-i18n="nav.level">Tu nivel</span></a>
+  <div class="side-foot">
+    <a href="#tutoriales" data-page="tutoriales"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="nav.tutorials">Tutoriales</span></a>
+    <a href="#ajustes" data-page="ajustes"><svg class="ic"><use href="#i-gear"/></svg><span data-i18n="nav.settings">Ajustes</span></a>
+    <button id="anki-badge" type="button" data-state="down"><i class="dot"></i><span class="anki-label">Anki…</span><small class="anki-sub" hidden></small></button>
+  </div>
+</nav>
+<!-- con la ventana estrecha, la barra va encima y esto oscurece la página -->
+<div id="sb-scrim" hidden></div>
+
+<div id="page-area">
+<header id="titlebar">
+  <button id="sb-toggle" type="button" aria-controls="sidebar" title="Mostrar u ocultar la barra lateral" data-i18n-title="nav.toggle" aria-label="Mostrar u ocultar la barra lateral" data-i18n-aria="nav.toggle"><svg class="ic"><use href="#i-sidebar"/></svg></button>
+  <button id="crumb" type="button" hidden><svg class="ic"><use href="#i-chevron-l"/></svg><span data-i18n="nav.library">Biblioteca</span></button>
+  <h1 id="page-title"></h1>
+  <div id="title-right">
+    <div id="lib-search-sec" class="search-wrap" hidden>
+      <svg class="ic search-ic"><use href="#i-search"/></svg>
+      <input type="search" id="lib-search" autocomplete="off"
+             placeholder="Buscar en los subtítulos de tu biblioteca…"
+             data-i18n-ph="lib.search_ph">
+    </div>
     <div id="rec-chip" class="badge" hidden title="Frases i+1: la única palabra nueva se subraya en verde — las óptimas para hacer flashcard. Clic o tecla R para saltar entre ellas." data-i18n-title="tip.rec_chip"></div>
     <div id="comp-chip" class="badge" hidden title="Porcentaje de palabras de este contenido que ya conoces" data-i18n-title="tip.comp_chip"></div>
-    <div id="stats-btn" class="badge icon-badge" role="button" tabindex="0" title="Estadísticas" data-i18n-title="hdr.stats" aria-label="Estadísticas"><svg class="ic"><use href="#i-chart"/></svg></div>
-    <div id="settings-btn" class="badge icon-badge" role="button" tabindex="0" title="Configuración" data-i18n-title="hdr.settings" aria-label="Configuración"><svg class="ic"><use href="#i-gear"/></svg></div>
-    <div id="anki-badge" class="badge" title="Haz clic para configurar el puerto de AnkiConnect" data-i18n-title="tip.anki_badge">Anki…</div>
   </div>
 </header>
 
@@ -71,25 +96,21 @@
   <button id="degraded-hide" class="small close-btn" data-i18n-title="tip.hide" title="Ocultar"><svg class="ic"><use href="#i-x"/></svg></button>
 </div>
 
+<section id="page-biblioteca" class="page">
 <main id="home">
-  <section class="hero">
-    <h2 data-i18n="hero.title">Tu biblioteca</h2>
-    <p class="hero-sub" id="hero-sub">Mina idiomas desde tus videos — tarjetas con audio, imagen y traducción directas a Anki.</p>
-    <div class="new-session">
-      <label class="filebtn primary"><svg class="ic"><use href="#i-folder"/></svg><span data-i18n="hero.open">Abrir archivo</span>
-        <input type="file" id="file-input" accept="video/*,audio/*,.mkv,.srt,.vtt">
-      </label>
-      <label class="filebtn"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="hero.text">Abrir libro</span>
-        <input type="file" id="text-input" accept=".txt,.epub,text/plain,application/epub+zip">
-      </label>
-      <button id="nf-btn" class="filebtn" title="Cómo usar LinguaMiner encima de Netflix" data-i18n-title="tip.netflix"><svg class="ic"><use href="#i-tv"/></svg><span data-i18n="hero.netflix">Netflix</span></button>
-      <div class="yt">
-        <input type="url" id="yt-url" placeholder="URL de YouTube o enlace directo (.mp4, .m3u8)…" data-i18n-ph="hero.url_ph">
-        <button id="yt-btn" title="Descargar con yt-dlp (YouTube)" data-i18n-title="tip.import"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="hero.import">Importar</span></button>
-        <button id="url-btn" title="Streaming sin descargar: YouTube, 3cat o enlace directo" data-i18n-title="tip.online"><svg class="ic"><use href="#i-link"/></svg><span data-i18n="hero.online">Ver online</span></button>
-      </div>
+  <div class="new-session">
+    <label class="filebtn primary" id="open-file"><svg class="ic"><use href="#i-folder"/></svg><span data-i18n="hero.open">Abrir archivo</span>
+      <input type="file" id="file-input" accept="video/*,audio/*,.mkv,.srt,.vtt">
+    </label>
+    <label class="filebtn"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="hero.text">Abrir libro</span>
+      <input type="file" id="text-input" accept=".txt,.epub,text/plain,application/epub+zip">
+    </label>
+    <div class="yt">
+      <input type="url" id="yt-url" placeholder="URL de YouTube o enlace directo (.mp4, .m3u8)…" data-i18n-ph="hero.url_ph">
+      <button id="yt-btn" title="Descargar con yt-dlp (YouTube)" data-i18n-title="tip.import"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="hero.import">Importar</span></button>
+      <button id="url-btn" title="Streaming sin descargar: YouTube, 3cat o enlace directo" data-i18n-title="tip.online"><svg class="ic"><use href="#i-link"/></svg><span data-i18n="hero.online">Ver online</span></button>
     </div>
-  </section>
+  </div>
   <section id="onboarding" hidden>
     <div class="onb-card">
       <div class="onb-head">
@@ -117,20 +138,7 @@
       </div>
     </div>
   </section>
-  <section id="sources-sec" hidden>
-    <h3 class="sec-h" data-i18n="src.title">Dónde encontrar contenido</h3>
-    <p class="dim" data-i18n="src.note">Fuentes públicas de tu idioma de estudio. Abre una, copia el enlace del episodio y pégalo arriba en «Ver online».</p>
-    <div id="sources-list" class="src-grid"></div>
-  </section>
-  <section id="lib-search-sec" hidden>
-    <div class="search-wrap">
-      <svg class="ic search-ic"><use href="#i-search"/></svg>
-      <input type="search" id="lib-search" autocomplete="off"
-             placeholder="Buscar en los subtítulos de tu biblioteca…"
-             data-i18n-ph="lib.search_ph">
-    </div>
-    <div id="search-results" hidden></div>
-  </section>
+  <div id="search-results" hidden></div>
   <section>
     <div id="session-list" class="scard-grid"></div>
     <p id="sample-cta" hidden>
@@ -139,12 +147,15 @@
   </p>
   <p id="library-empty" class="dim" hidden data-i18n="lib.empty">Tu biblioteca está vacía. Abre un archivo, o pega un enlace de <b>YouTube / 3cat</b> y pulsa <b>Ver online</b> para empezar.</p>
   </section>
+  <section id="sources-sec" hidden>
+    <h3 class="sec-h" data-i18n="src.title">Dónde encontrar contenido</h3>
+    <p class="dim" data-i18n="src.note">Fuentes públicas de tu idioma de estudio. Abre una, copia el enlace del episodio y pégalo arriba en «Ver online».</p>
+    <div id="sources-list" class="src-grid"></div>
+  </section>
 </main>
 
 <main id="reader" hidden>
   <div id="reader-top">
-    <button id="reader-back" data-i18n="pl.back">← Biblioteca</button>
-    <span id="reader-title" class="dim"></span>
     <span class="spacer"></span>
     <button id="reader-nf" class="small" hidden data-i18n-title="rd.nf_full" title="Traer el episodio completo de asbplayer"><svg class="ic"><use href="#i-refresh"/></svg></button>
     <button id="reader-say" class="small" hidden data-i18n-title="rd.say" title="Escuchar la frase (S / ↓)"><svg class="ic"><use href="#i-volume"/></svg></button>
@@ -164,7 +175,6 @@
 
 <main id="player" hidden>
   <div id="player-top">
-    <button id="back" data-i18n="pl.back">← Biblioteca</button>
     <div id="transcribe-bar">
       <select id="model-select">
         <option value="catala-large">Whisper large-v3 catalán (AINA) — máxima calidad</option>
@@ -314,22 +324,152 @@
     </aside>
   </div>
 </main>
+</section>
 
-<!-- fuera de <main>: los avisos tienen que verse igual en el reproductor,
-     en el lector y en la biblioteca -->
-<div id="toast" hidden></div>
-<!-- solo incrustada sobre Netflix: «esperando subtítulos», «conecta asbplayer»… -->
-<div id="embed-note" hidden></div>
-<!-- solo incrustada sobre Netflix: la comprensión del episodio, baja al llevar el ratón arriba -->
-<div id="nf-bar" hidden title="Palabras de este episodio que ya conoces (morado), que estás aprendiendo (amarillo) y nuevas (rojo). Las ignoradas no cuentan." data-i18n-title="tip.nf_bar">
-  <div class="nfb-track"><span class="nfb-k"></span><span class="nfb-l"></span><span class="nfb-n"></span></div>
-  <span id="nf-bar-text"></span>
-</div>
+<!-- Netflix: la guía paso a paso. Cada paso se marca solo (/api/netflix/guide) -->
+<section id="page-netflix" class="page" hidden>
+  <div class="page-body">
+    <h2 class="page-h" data-i18n="nfg.title">Netflix: cómo empezar</h2>
+    <p class="dim" data-i18n="nfg.intro">Los subtítulos de LinguaMiner encima de Netflix, con sus palabras de colores y sus tarjetas. Hace falta Chrome (o Edge, Brave…) y dos extensiones. Cada paso se marca solo cuando está hecho.</p>
+    <ol id="nf-guide-body" class="nfg-steps">
+      <li class="nfg-step" id="nfg-st-asb"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s1_t">Instala asbplayer</h4>
+        <p data-i18n="nfg.s1">Es gratis y graba el audio y la imagen de cada línea para tus tarjetas. Hace falta la versión 1.23 o una más nueva (Chrome la actualiza sola).</p>
+        <div class="nfg-btns"><a href="https://chromewebstore.google.com/detail/asbplayer-language-learni/hkledmpjpaehamkiehglnbelcpdflcab" target="_blank" rel="noopener" data-i18n="nfg.store">Abrir en la Chrome Web Store</a></div>
+      </div></li>
+      <li class="nfg-step" id="nfg-st-settings"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s2_t">Configura asbplayer en un paso</h4>
+        <p data-i18n="nfg.s2">Descarga el archivo y, en asbplayer, ve a Ajustes → Otros → «Importar Ajustes» y elígelo. Cambia los ajustes de Anki de asbplayer (dirección, tipo de nota y campos), el tamaño de la imagen, y apaga los subtítulos de asbplayer en todas las webs. Si ya usas asbplayer con Anki, guarda antes los tuyos con «Exportar Ajustes».</p>
+        <div class="nfg-btns"><button class="small" id="nfg-settings" data-i18n="nfg.settings_btn">Ajustes para asbplayer</button></div>
+        <p class="nfg-warn" id="nfg-big" hidden></p>
+        <details class="nfg-manual"><summary data-i18n="nfg.manual">Configurarlo a mano</summary>
+          <div class="nfg-kv">
+            <span data-i18n="nfg.ws">WebSocket</span><code id="nfg-ws"></code><button class="small" id="nfg-ws-copy" data-i18n="set.asb_copy">Copiar</button>
+            <span data-i18n="nfg.anki">AnkiConnect</span><code id="nfg-anki"></code><button class="small" id="nfg-anki-copy" data-i18n="set.asb_copy">Copiar</button>
+            <span data-i18n="set.asb_model">Tipo de nota</span><code id="nfg-model"></code><button class="small" id="nfg-model-copy" data-i18n="set.asb_copy">Copiar</button>
+          </div>
+          <ul id="nfg-manual-list"></ul>
+        </details>
+      </div></li>
+      <li class="nfg-step" id="nfg-st-ext"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s3_t">Carga la extensión de LinguaMiner</h4>
+        <p data-i18n="nfg.s3">En Chrome, abre chrome://extensions, activa el «Modo de desarrollador» (arriba a la derecha), pulsa «Cargar descomprimida» y elige la carpeta extension de LinguaMiner.</p>
+        <div class="nfg-btns"><button class="small" id="nfg-reveal" data-i18n="nfg.reveal">Abrir la carpeta</button><button class="small" id="nfg-copy-ext" data-i18n="nfg.copy_ext">Copiar chrome://extensions</button></div>
+        <p class="dim" data-i18n="nfg.s3_update">Cuando LinguaMiner se actualice, pulsa la flecha circular de su tarjeta en chrome://extensions.</p>
+      </div></li>
+      <li class="nfg-step" id="nfg-st-lang"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s4_t">El idioma del episodio</h4>
+        <p id="nfg-lang"></p>
+      </div></li>
+      <li class="nfg-step" id="nfg-st-subs"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s5_t">Abre un episodio</h4>
+        <p id="nfg-subs"></p>
+      </div></li>
+      <li class="nfg-step" id="nfg-st-mine"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s6_t">Mina</h4>
+        <p data-i18n="nfg.s6">Pasa el ratón por una palabra para ver qué significa (el vídeo se pausa). Q: tarjeta directa a Anki · Shift+Q: abre el editor · lleva el ratón arriba para ver cuánto entiendes del episodio.</p>
+      </div></li>
+    </ol>
+    <div class="nfg-foot">
+      <button id="nfg-two-windows" class="small" data-i18n="nfg.two_windows">Sin la extensión: abrir aquí el episodio de asbplayer</button>
+      <a href="https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/netflix.md" target="_blank" rel="noopener" data-i18n="nfg.full_guide">Guía completa</a>
+    </div>
+    <section id="asb-section">
+      <h3 data-i18n="set.sec_asb">asbplayer</h3>
+      <p class="dim" data-i18n="set.asb_desc">Los subtítulos de LinguaMiner encima de Netflix: la extensión «LinguaMiner for Netflix» los pone sobre el vídeo y asbplayer graba el audio y la imagen de cada línea. En los ajustes de asbplayer, pega estas dos direcciones y elige este tipo de nota.</p>
+      <div class="share-url">
+        <div class="share-url-body"><div class="share-url-label">AnkiConnect URL</div><code id="asb-url"></code>
+          <button id="asb-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button>
+          <div class="share-url-label" data-i18n="set.asb_model">Tipo de nota</div><code id="asb-model">LinguaMiner</code>
+          <div class="share-url-label" data-i18n="set.asb_ws">WebSocket Server URL (Misc → Enable WebSocket client)</div><code id="asb-ws"></code>
+          <button id="asb-ws-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button></div>
+      </div>
+      <p id="asb-ws-state" class="dim"></p>
+      <div class="asb-actions">
+        <button id="asb-settings-file" class="small" data-i18n="nfg.settings_btn">Ajustes para asbplayer</button>
+      </div>
+    </section>
+  </div>
+</section>
 
-<div id="settings-view" class="modal-view" hidden>
-  <div id="settings-box" class="modal-box">
-    <div class="stats-head"><h2 data-i18n="set.title">Configuración</h2><button id="settings-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button></div>
-    <section>
+<section id="page-estadisticas" class="page" hidden>
+  <div class="page-body" id="stats-box"><div id="stats-body"></div></div>
+</section>
+
+<section id="page-nivel" class="page" hidden>
+  <div class="page-body">
+    <h2 class="page-h" id="lvl-known"></h2>
+    <p class="dim" id="lvl-learning"></p>
+    <div id="lvl-bar" role="img"><span class="k"></span><span class="l"></span></div>
+    <div class="lvl-legend">
+      <span class="lg-k" data-i18n="level.legend_known">Conocidas</span>
+      <span class="lg-l" data-i18n="level.legend_learning">Aprendiendo</span>
+    </div>
+    <h3 data-i18n="level.scale_h">Cuánto entiendes de un vídeo</h3>
+    <ol id="lvl-scale">
+      <li><span class="lvl-name" data-i18n="lvl.vhard">Difícil</span><span class="lvl-range" data-i18n="level.r_vhard">menos del 60 %</span></li>
+      <li><span class="lvl-name" data-i18n="lvl.hard">Exigente</span><span class="lvl-range" data-i18n="level.r_hard">60–74 %</span></li>
+      <li><span class="lvl-name" data-i18n="lvl.fit">A tu nivel</span><span class="lvl-range" data-i18n="level.r_fit">75–89 %</span></li>
+      <li><span class="lvl-name" data-i18n="lvl.easy">Cómodo</span><span class="lvl-range" data-i18n="level.r_easy">90 % o más</span></li>
+    </ol>
+    <section id="seed-section">
+      <h3 data-i18n="level.load_h">Carga lo que ya sabes</h3>
+      <div class="lvl-rows">
+        <div class="lvl-row" id="seed-anki" hidden>
+          <div class="lvl-txt">
+            <div class="lvl-t" data-i18n="level.from_anki">Desde tu mazo de Anki</div>
+            <div class="lvl-n" data-i18n="level.from_anki_note">Las tarjetas maduras pasan a conocidas</div>
+          </div>
+          <div class="lvl-ctl">
+            <select id="seed-deck"></select>
+            <button id="seed-btn" class="small" data-i18n="set.seed_btn">Importar del mazo</button>
+          </div>
+        </div>
+        <div class="lvl-row">
+          <div class="lvl-txt">
+            <div class="lvl-t" data-i18n="level.by_freq">Por frecuencia</div>
+            <div class="lvl-n" data-i18n="level.by_freq_note">Las más frecuentes, hasta donde elijas</div>
+          </div>
+          <div class="lvl-ctl">
+            <button id="set-level-btn" class="small" data-i18n="level.choose">Elegir…</button>
+          </div>
+        </div>
+        <div class="lvl-row">
+          <div class="lvl-txt">
+            <div class="lvl-t" data-i18n="level.from_app">Desde otra app</div>
+            <div class="lvl-n" data-i18n="level.from_app_note">Listas de Migaku, jpdb o LingQ</div>
+          </div>
+          <div class="lvl-ctl">
+            <label class="filebtn small"><span data-i18n="level.import">Importar…</span>
+              <input type="file" id="seed-file" accept=".txt,.csv,.tsv,.json,text/plain,text/csv,application/json">
+            </label>
+          </div>
+        </div>
+      </div>
+      <p class="dim lvl-small" id="seed-note" data-i18n="set.seed_note" hidden>¿Ya estudias este idioma en Anki? Elige un mazo tuyo: las tarjetas con intervalo de 21 días o más quedan como conocidas, y las demás que ya estudiaste, como aprendiendo. Las nuevas no cuentan. Lo que ya marcaste no se toca, con una excepción: al volver a importar, las palabras en aprendiendo que ya maduraron pasan a conocidas.</p>
+      <p class="dim" id="seed-status"></p>
+      <p class="dim" id="set-level-status"></p>
+      <p class="dim" id="seedfile-status"></p>
+    </section>
+  </div>
+</section>
+
+<section id="page-tutoriales" class="page" hidden>
+  <div class="page-body">
+    <div id="tut-first">
+      <h2 class="page-h" data-i18n="tut.first_h">Haz tu primera tarjeta en un minuto</h2>
+      <p class="dim" id="tut-first-p"></p>
+      <button id="tut-sample" class="primary"><svg class="ic"><use href="#i-star"/></svg><span data-i18n="tut.try">Probar el ejemplo</span></button>
+    </div>
+    <h3 data-i18n="help.title">Atajos de teclado</h3>
+    <div id="tut-keys"></div>
+    <a href="https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/tutorial.md" target="_blank" rel="noopener" data-i18n="tut.more">Más detalles en la guía (GitHub, en inglés)</a>
+  </div>
+</section>
+
+<section id="page-ajustes" class="page" hidden>
+  <div class="page-body" id="settings-box">
+    <section id="sec-ajustes-idioma">
       <h3 data-i18n="set.sec_lang">Idioma</h3>
       <div class="set-row"><label data-i18n="set.ui_lang">Idioma de la interfaz</label>
         <select id="set-ui-lang">
@@ -338,63 +478,13 @@
           <option value="ca">Català</option>
           <option value="en">English</option>
         </select></div>
-    </section>
-    <section id="set-lang-section" hidden>
-      <div class="set-row"><label data-i18n="set.study_lang">Idioma de estudio</label>
+      <div class="set-row" id="set-lang-section" hidden><label data-i18n="set.study_lang">Idioma de estudio</label>
         <select id="set-language"></select></div>
-    </section>
-    <section id="set-base-section" hidden>
-      <div class="set-row"><label data-i18n="set.base_lang">Traducir a</label>
+      <div class="set-row" id="set-base-section" hidden><label data-i18n="set.base_lang">Traducir a</label>
         <select id="set-base"></select></div>
       <p class="dim" id="set-base-note" data-i18n="set.base_note">Con un idioma base que no sea español, las acepciones del diccionario y las glosas del Wikcionario (en español) se ocultan; la traducción neural sigue disponible.</p>
     </section>
-    <section>
-      <h3 data-i18n="set.sec_rec">Recomendaciones</h3>
-      <div class="set-row"><label data-i18n="set.rec_level">Palabras recomendadas</label>
-        <select id="set-rec-level">
-          <option value="4.5" data-i18n="set.rec_high">Muy frecuentes</option>
-          <option value="3.5" data-i18n="set.rec_mid">Frecuentes</option>
-          <option value="2.5" data-i18n="set.rec_low">Frecuencia media</option>
-          <option value="0" data-i18n="set.rec_all">Todas (menos nombres)</option>
-        </select></div>
-      <p class="dim" data-i18n="set.rec_note">Solo se resaltan como recomendadas las palabras nuevas suficientemente frecuentes y que no sean nombres propios — según tu nivel de vocabulario.</p>
-    </section>
-    <section id="update-section" hidden>
-      <h3 data-i18n="set.sec_update">Actualizaciones</h3>
-      <div class="set-row">
-        <span id="update-status" class="dim" data-i18n="set.upd_idle">Comprueba si hay una versión nueva.</span>
-        <span>
-          <button id="update-check" class="small" data-i18n="set.upd_check">Buscar actualizaciones</button>
-          <button id="update-apply" class="small primary" hidden data-i18n="set.upd_apply">Actualizar ahora</button>
-        </span>
-      </div>
-    </section>
-    <section id="report-section">
-      <h3 data-i18n="set.sec_report">Reportar un problema</h3>
-      <p class="dim" data-i18n="set.report_desc">Prepara un informe con la versión, tu sistema y las últimas líneas del registro, y abre GitHub con todo escrito. Nada se envía solo: lo lees, lo editas si quieres y decides tú si lo mandas.</p>
-      <div class="set-row">
-        <input id="report-what" type="text" placeholder="¿Qué pasó? (opcional)" data-i18n-ph="set.report_ph">
-        <span>
-          <button id="report-copy" class="small" data-i18n="set.report_copy">Copiar informe</button>
-          <button id="report-open" class="small primary" data-i18n="set.report_open">Abrir en GitHub</button>
-        </span>
-      </div>
-      <details id="report-preview" hidden>
-        <summary data-i18n="set.report_preview">Ver lo que se va a enviar</summary>
-        <pre id="report-text"></pre>
-      </details>
-    </section>
-    <section id="share-section">
-      <h3 data-i18n="set.sec_share">Compartir con amigos</h3>
-      <p class="dim" data-i18n="set.share_desc">Sirve la app a tu red local o a tu <b>Tailscale</b> para que un amigo (o tu móvil) la use en el navegador. Solo mientras esté activo — nada se expone hasta que lo enciendes.</p>
-      <div class="set-row"><label data-i18n="set.share_row">Modo compartir</label>
-        <input id="set-share" type="checkbox"></div>
-      <div id="share-info" hidden>
-        <div id="share-urls"></div>
-      </div>
-      <p class="dim" id="share-note"></p>
-    </section>
-    <section>
+    <section id="sec-ajustes-anki">
       <h3 data-i18n="set.sec_anki">Anki</h3>
       <div class="set-row"><label data-i18n="set.deck">Mazo de minado</label><select id="set-deck"></select></div>
       <div class="set-row"><label data-i18n="set.card_layout">Anverso de la tarjeta</label>
@@ -423,22 +513,6 @@
       <div class="set-row"><label data-i18n="set.apkg">Tarjetas a .apkg</label>
         <button id="set-apkg" class="small" data-i18n="set.apkg_btn">Exportar</button></div>
       <p class="dim" data-i18n="set.apkg_hint">Sin AnkiConnect, o para AnkiDroid y el iPhone: abre el archivo y Anki lo importa.</p>
-    </section>
-    <section id="asb-section">
-      <h3 data-i18n="set.sec_asb">Netflix y otras webs (asbplayer)</h3>
-      <p class="dim" data-i18n="set.asb_desc">Los subtítulos de LinguaMiner encima de Netflix: la extensión «LinguaMiner for Netflix» los pone sobre el vídeo y asbplayer graba el audio y la imagen de cada línea. En los ajustes de asbplayer, pega estas dos direcciones y elige este tipo de nota.</p>
-      <div class="share-url">
-        <div class="share-url-body"><div class="share-url-label">AnkiConnect URL</div><code id="asb-url"></code>
-          <button id="asb-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button>
-          <div class="share-url-label" data-i18n="set.asb_model">Tipo de nota</div><code id="asb-model">LinguaMiner</code>
-          <div class="share-url-label" data-i18n="set.asb_ws">WebSocket Server URL (Misc → Enable WebSocket client)</div><code id="asb-ws"></code>
-          <button id="asb-ws-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button></div>
-      </div>
-      <p id="asb-ws-state" class="dim"></p>
-      <div class="asb-actions">
-        <button id="asb-open-guide" class="small" data-i18n="set.asb_open_guide">Abrir la guía de Netflix</button>
-        <button id="asb-settings-file" class="small" data-i18n="nfg.settings_btn">Ajustes para asbplayer</button>
-      </div>
     </section>
     <section>
       <h3 data-i18n="set.sec_subs">Subtítulos</h3>
@@ -485,32 +559,20 @@
       <div id="set-userdict-list"></div>
     </section>
     <section>
+      <h3 data-i18n="set.sec_rec">Recomendaciones</h3>
+      <div class="set-row"><label data-i18n="set.rec_level">Palabras recomendadas</label>
+        <select id="set-rec-level">
+          <option value="4.5" data-i18n="set.rec_high">Muy frecuentes</option>
+          <option value="3.5" data-i18n="set.rec_mid">Frecuentes</option>
+          <option value="2.5" data-i18n="set.rec_low">Frecuencia media</option>
+          <option value="0" data-i18n="set.rec_all">Todas (menos nombres)</option>
+        </select></div>
+      <p class="dim" data-i18n="set.rec_note">Solo se resaltan como recomendadas las palabras nuevas suficientemente frecuentes y que no sean nombres propios — según tu nivel de vocabulario.</p>
+    </section>
+    <section>
       <h3 data-i18n="set.sec_keys">Atajos de teclado</h3>
       <div id="set-keys"></div>
       <button id="set-keys-reset" class="small" data-i18n="set.keys_reset">Restaurar predeterminados</button>
-    </section>
-    <section id="seed-section">
-      <h3 data-i18n="set.sec_seed">Vocabulario que ya sabes</h3>
-      <div id="seed-anki" hidden>
-        <p class="dim" data-i18n="set.seed_note">¿Ya estudias este idioma en Anki? Elige un mazo tuyo: las tarjetas con intervalo de 21 días o más quedan como conocidas, y las demás que ya estudiaste, como aprendiendo. Las nuevas no cuentan. Lo que ya marcaste no se toca, con una excepción: al volver a importar, las palabras en aprendiendo que ya maduraron pasan a conocidas.</p>
-        <div class="set-row">
-          <select id="seed-deck"></select>
-          <button id="seed-btn" class="small" data-i18n="set.seed_btn">Importar del mazo</button>
-        </div>
-        <p class="dim" id="seed-status"></p>
-      </div>
-      <p class="dim" data-i18n="set.level_note">¿Prefieres partir de la frecuencia? Marca como conocidas las palabras más frecuentes del idioma, hasta donde elijas.</p>
-      <div class="set-row">
-        <button id="set-level-btn" class="small" data-i18n="words.level_btn">Establecer nivel de vocabulario</button>
-      </div>
-      <p class="dim" id="set-level-status"></p>
-      <p class="dim" data-i18n="set.seedfile_note">¿Vienes de Migaku, jpdb o LingQ? Sube su exportación de vocabulario y se marcan como conocidas. Vale txt, csv, tsv o json.</p>
-      <div class="set-row">
-        <label class="filebtn small"><span data-i18n="set.seedfile_btn">Importar lista de palabras</span>
-          <input type="file" id="seed-file" accept=".txt,.csv,.tsv,.json,text/plain,text/csv,application/json">
-        </label>
-      </div>
-      <p class="dim" id="seedfile-status"></p>
     </section>
     <section>
       <h3 data-i18n="set.sec_data">Datos</h3>
@@ -521,71 +583,61 @@
         </label>
       </div>
     </section>
+    <section id="share-section">
+      <h3 data-i18n="set.sec_share">Compartir con amigos</h3>
+      <p class="dim" data-i18n="set.share_desc">Sirve la app a tu red local o a tu <b>Tailscale</b> para que un amigo (o tu móvil) la use en el navegador. Solo mientras esté activo — nada se expone hasta que lo enciendes.</p>
+      <div class="set-row"><label data-i18n="set.share_row">Modo compartir</label>
+        <input id="set-share" type="checkbox"></div>
+      <div id="share-info" hidden>
+        <div id="share-urls"></div>
+      </div>
+      <p class="dim" id="share-note"></p>
+    </section>
+    <section id="update-section" hidden>
+      <h3 data-i18n="set.sec_update">Actualizaciones</h3>
+      <div class="set-row">
+        <span id="update-status" class="dim" data-i18n="set.upd_idle">Comprueba si hay una versión nueva.</span>
+        <span>
+          <button id="update-check" class="small" data-i18n="set.upd_check">Buscar actualizaciones</button>
+          <button id="update-apply" class="small primary" hidden data-i18n="set.upd_apply">Actualizar ahora</button>
+        </span>
+      </div>
+    </section>
+    <section id="report-section">
+      <h3 data-i18n="set.sec_report">Reportar un problema</h3>
+      <p class="dim" data-i18n="set.report_desc">Prepara un informe con la versión, tu sistema y las últimas líneas del registro, y abre GitHub con todo escrito. Nada se envía solo: lo lees, lo editas si quieres y decides tú si lo mandas.</p>
+      <div class="set-row">
+        <input id="report-what" type="text" placeholder="¿Qué pasó? (opcional)" data-i18n-ph="set.report_ph">
+        <span>
+          <button id="report-copy" class="small" data-i18n="set.report_copy">Copiar informe</button>
+          <button id="report-open" class="small" data-i18n="set.report_open">Abrir en GitHub</button>
+        </span>
+      </div>
+      <details id="report-preview" hidden>
+        <summary data-i18n="set.report_preview">Ver lo que se va a enviar</summary>
+        <pre id="report-text"></pre>
+      </details>
+    </section>
   </div>
-</div>
+</section>
+</div><!-- #page-area -->
+</div><!-- #app -->
 
-<div id="stats-view" hidden>
-  <div id="stats-box">
-    <div class="stats-head"><h2 data-i18n="stats.title">Estadísticas</h2><button id="stats-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button></div>
-    <div id="stats-body"></div>
-  </div>
+<!-- fuera de #app: los avisos tienen que verse igual en cualquier página, en
+     el reproductor y en el lector -->
+<div id="toast" hidden></div>
+<!-- solo incrustada sobre Netflix: «esperando subtítulos», «conecta asbplayer»… -->
+<div id="embed-note" hidden></div>
+<!-- solo incrustada sobre Netflix: la comprensión del episodio, baja al llevar el ratón arriba -->
+<div id="nf-bar" hidden title="Palabras de este episodio que ya conoces (morado), que estás aprendiendo (amarillo) y nuevas (rojo). Las ignoradas no cuentan." data-i18n-title="tip.nf_bar">
+  <div class="nfb-track"><span class="nfb-k"></span><span class="nfb-l"></span><span class="nfb-n"></span></div>
+  <span id="nf-bar-text"></span>
 </div>
 
 <div id="help-view" class="modal-view" hidden>
   <div class="modal-box">
     <div class="stats-head"><h2 data-i18n="help.title">Atajos de teclado</h2><button id="help-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button></div>
     <div id="help-body"></div>
-  </div>
-</div>
-
-<!-- Netflix: la guía paso a paso. Cada paso se marca solo (/api/netflix/guide) -->
-<div id="nf-guide-view" class="modal-view" hidden>
-  <div class="modal-box">
-    <div class="stats-head"><h2 data-i18n="nfg.title">Netflix: cómo empezar</h2><button id="nf-guide-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button></div>
-    <p class="dim" data-i18n="nfg.intro">Los subtítulos de LinguaMiner encima de Netflix, con sus palabras de colores y sus tarjetas. Hace falta Chrome (o Edge, Brave…) y dos extensiones. Cada paso se marca solo cuando está hecho.</p>
-    <ol id="nf-guide-body" class="nfg-steps">
-      <li class="nfg-step" id="nfg-st-asb"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
-        <h4 data-i18n="nfg.s1_t">Instala asbplayer</h4>
-        <p data-i18n="nfg.s1">Es gratis y graba el audio y la imagen de cada línea para tus tarjetas. Hace falta la versión 1.23 o una más nueva (Chrome la actualiza sola).</p>
-        <div class="nfg-btns"><a href="https://chromewebstore.google.com/detail/asbplayer-language-learni/hkledmpjpaehamkiehglnbelcpdflcab" target="_blank" rel="noopener" data-i18n="nfg.store">Abrir en la Chrome Web Store</a></div>
-      </div></li>
-      <li class="nfg-step" id="nfg-st-settings"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
-        <h4 data-i18n="nfg.s2_t">Configura asbplayer en un paso</h4>
-        <p data-i18n="nfg.s2">Descarga el archivo y, en asbplayer, ve a Ajustes → Otros → «Importar Ajustes» y elígelo. Cambia los ajustes de Anki de asbplayer (dirección, tipo de nota y campos), el tamaño de la imagen, y apaga los subtítulos de asbplayer en todas las webs. Si ya usas asbplayer con Anki, guarda antes los tuyos con «Exportar Ajustes».</p>
-        <div class="nfg-btns"><button class="small" id="nfg-settings" data-i18n="nfg.settings_btn">Ajustes para asbplayer</button></div>
-        <p class="nfg-warn" id="nfg-big" hidden></p>
-        <details class="nfg-manual"><summary data-i18n="nfg.manual">Configurarlo a mano</summary>
-          <div class="nfg-kv">
-            <span data-i18n="nfg.ws">WebSocket</span><code id="nfg-ws"></code><button class="small" id="nfg-ws-copy" data-i18n="set.asb_copy">Copiar</button>
-            <span data-i18n="nfg.anki">AnkiConnect</span><code id="nfg-anki"></code><button class="small" id="nfg-anki-copy" data-i18n="set.asb_copy">Copiar</button>
-            <span data-i18n="set.asb_model">Tipo de nota</span><code id="nfg-model"></code><button class="small" id="nfg-model-copy" data-i18n="set.asb_copy">Copiar</button>
-          </div>
-          <ul id="nfg-manual-list"></ul>
-        </details>
-      </div></li>
-      <li class="nfg-step" id="nfg-st-ext"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
-        <h4 data-i18n="nfg.s3_t">Carga la extensión de LinguaMiner</h4>
-        <p data-i18n="nfg.s3">En Chrome, abre chrome://extensions, activa el «Modo de desarrollador» (arriba a la derecha), pulsa «Cargar descomprimida» y elige la carpeta extension de LinguaMiner.</p>
-        <div class="nfg-btns"><button class="small" id="nfg-reveal" data-i18n="nfg.reveal">Abrir la carpeta</button><button class="small" id="nfg-copy-ext" data-i18n="nfg.copy_ext">Copiar chrome://extensions</button></div>
-        <p class="dim" data-i18n="nfg.s3_update">Cuando LinguaMiner se actualice, pulsa la flecha circular de su tarjeta en chrome://extensions.</p>
-      </div></li>
-      <li class="nfg-step" id="nfg-st-lang"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
-        <h4 data-i18n="nfg.s4_t">El idioma del episodio</h4>
-        <p id="nfg-lang"></p>
-      </div></li>
-      <li class="nfg-step" id="nfg-st-subs"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
-        <h4 data-i18n="nfg.s5_t">Abre un episodio</h4>
-        <p id="nfg-subs"></p>
-      </div></li>
-      <li class="nfg-step" id="nfg-st-mine"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
-        <h4 data-i18n="nfg.s6_t">Mina</h4>
-        <p data-i18n="nfg.s6">Pasa el ratón por una palabra para ver qué significa (el vídeo se pausa). Q: tarjeta directa a Anki · Shift+Q: abre el editor · lleva el ratón arriba para ver cuánto entiendes del episodio.</p>
-      </div></li>
-    </ol>
-    <div class="nfg-foot">
-      <button id="nfg-two-windows" class="small" data-i18n="nfg.two_windows">Sin la extensión: abrir aquí el episodio de asbplayer</button>
-      <a href="https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/netflix.md" target="_blank" rel="noopener" data-i18n="nfg.full_guide">Guía completa</a>
-    </div>
   </div>
 </div>
 
@@ -640,6 +692,7 @@
 </script>
 <script src="/i18n.js?v=1.44.0"></script>
 <script src="/embed.js?v=1.44.0"></script>
+<script src="/nav.js?v=1.44.0"></script>
 <script src="/app.js?v=1.44.0"></script>
 </body>
 </html>

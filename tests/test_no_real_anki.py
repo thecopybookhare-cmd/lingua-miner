@@ -1,6 +1,6 @@
 """Ningún test habla con un Anki de verdad.
 
-En el Mac de Tomás, su Anki escucha en 8767, uno de los puertos que prueba
+En el Mac del usuario, su Anki escucha en 8767, uno de los puertos que prueba
 la app (config.ANKI_PORTS). Las notas que pasan por /ankiconnect piden los
 mazos y crean el del idioma (anki.ensure_deck): una prueba que no simulara
 AnkiConnect podía crear un mazo en su colección. Se prueba contra 8765, que

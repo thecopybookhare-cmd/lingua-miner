@@ -2,7 +2,7 @@
 
 **Estado:** IMPLEMENTADO (tareas 1–6). Falta la prueba con Netflix real (tarea 7).
 
-> **Para agentes:** se ejecuta con superpowers:executing-plans (Tomás pidió que lo haga en esta misma sesión). Los pasos usan casillas (`- [ ]`).
+> **Para agentes:** se ejecuta con superpowers:executing-plans (el usuario pidió que lo haga en esta misma sesión). Los pasos usan casillas (`- [ ]`).
 
 **Objetivo:** la línea, el popup, las teclas y las tarjetas del reproductor de LinguaMiner, encima del video de Netflix en Chrome.
 
@@ -21,7 +21,7 @@
 - La app solo acepta mensajes de `window.parent`. La extensión solo acepta los de su iframe.
 - `frame-ancestors 'self' chrome-extension: https://www.netflix.com`, más `LINGUAMINER_EMBED_ORIGINS` (solo para pruebas; vacío por defecto).
 - Cada cadena nueva de la interfaz va en es, ca y en (`static/i18n.js`).
-- Las pruebas con LinguaMiner corren con `LINGUAMINER_DIR` aislado y un Anki falso. Nunca contra :8977 ni el Anki real de Tomás (:8767).
+- Las pruebas con LinguaMiner corren con `LINGUAMINER_DIR` aislado y un Anki falso. Nunca contra :8977 ni el Anki real del usuario (:8767).
 
 ## Lo que más puede fallar (Review Focus)
 
@@ -191,7 +191,7 @@
 - [ ] **Paso 3:** `pytest -q` y `ruff check app tests scripts` pasan.
 - [ ] **Paso 4:** push y PR apilado sobre `feat/asbplayer-bridge`, título `v1.43.0: LinguaMiner subtitles on top of Netflix`.
 
-### Task 7: prueba real con Tomás
+### Task 7: prueba real con el usuario
 
 - [ ] Él carga la extensión y ajusta asbplayer. Ve un episodio, pasa el ratón por las palabras, prueba las teclas y crea una tarjeta con Q y otra con el editor.
 - [ ] Yo reviso, sin escribir, `desktop.log`, la sesión y las tarjetas en `app.db`, y las notas en Anki (:8767, `notesInfo`).

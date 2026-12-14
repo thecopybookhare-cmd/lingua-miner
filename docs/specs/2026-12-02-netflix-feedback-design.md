@@ -1,11 +1,11 @@
-# Netflix: lo que pidió Tomás tras probar la v1.43.0 — diseño
+# Netflix: lo que pidió el usuario tras probar la v1.43.0 — diseño
 
 **Fecha:** 2026-12-02 · **Rama:** `feat/netflix-feedback` (desde `main`, v1.43.0) ·
 **Versión prevista:** v1.44.0
 
 ## Intención
 
-Tomás ya mina en Netflix con la extensión (v1.43.0) y quiere empezar a
+El usuario ya mina en Netflix con la extensión (v1.43.0) y quiere empezar a
 probarla con otra gente. Pidió cinco cosas:
 
 1. Al pasar el ratón por una palabra, la línea entera desaparece y queda
@@ -19,14 +19,14 @@ probarla con otra gente. Pidió cinco cosas:
    que otra persona lo haga funcionar sola.
 
 Lo que importa para quien prueba por primera vez: llegar de cero a la
-primera tarjeta sin preguntarle a Tomás, y que las tarjetas salgan como las
+primera tarjeta sin preguntarle al usuario, y que las tarjetas salgan como las
 de cualquier otro reproductor de la app.
 
 ## Lo que se sabe de cada punto
 
 ### 1. La línea que desaparece
 
-- Tomás confirma que el vídeo **sí se pausa** al abrirse el popup, y que aun
+- El usuario confirma que el vídeo **sí se pausa** al abrirse el popup, y que aun
   así la línea se borra. En el arnés (`scripts/netflix_harness/`) la línea
   se queda.
 - La línea solo depende de `CUR` (`renderOverlay`, `static/app.js`). Con
@@ -49,7 +49,7 @@ de cualquier otro reproductor de la app.
 - Migaku no publica cómo calcula la suya; dice solo que da una valoración
   de lo difícil que será un contenido para tu nivel
   ([FAQ](https://migaku.com/faq/features)).
-- Con las palabras de Tomás: *Génesis* E06 da 78 % conocido, 1 %
+- Con las palabras del usuario: *Génesis* E06 da 78 % conocido, 1 %
   aprendiendo y 22 % nuevo (382 palabras distintas). *Lupin* (francés) da 0 %.
 
 ### 3 y 4. La imagen
@@ -104,7 +104,7 @@ de cualquier otro reproductor de la app.
   su WebSocket ni otra vía pública lo permiten.
 - El rediseño visual de la app: va después, como proyecto aparte, y también
   cubrirá la guía y la barra nuevas.
-- Publicar la release: eso espera el OK de Tomás.
+- Publicar la release: eso espera el OK del usuario.
 
 ## Anti-objetivos
 
@@ -127,7 +127,7 @@ de cualquier otro reproductor de la app.
   (`_is_local_client`), como el resto de lo sensible.
 - La extensión sigue pidiendo solo `storage`.
 
-## Enfoques (elegidos con Tomás el 2026-12-02)
+## Enfoques (elegidos con el usuario el 2026-12-02)
 
 | Parte | Elegido | Descartado y por qué |
 |---|---|---|
@@ -156,7 +156,7 @@ de cualquier otro reproductor de la app.
 
 ### 2. La barra de comprensión sobre Netflix
 
-Decidido por Tomás:
+Decidido por el usuario:
 
 - **Cuándo se ve:** al llevar el ratón arriba, la barra baja deslizándose.
 - **Escala de nivel:** 90 % o más, «Cómodo»; 75–89 %, «A tu nivel»; 60–74 %,
@@ -193,13 +193,13 @@ Decidido por Tomás:
 
 ### 3 y 4. La imagen: ajustes de asbplayer de fábrica, guía y aviso
 
-Tomás quiere que esto venga de fábrica, porque mucha gente no va a
+El usuario quiere que esto venga de fábrica, porque mucha gente no va a
 configurarlo a mano. asbplayer no deja que otro programa cambie sus ajustes,
 pero **importa un archivo de ajustes parcial**: solo cambia las claves que
 trae el archivo, y deja el resto como estaba. Lo dice el código de asbplayer:
 `mergeImportedSettings` y `validateSettings` en
 `common/settings/import-export/settings-import-export.ts`, y el esquema es
-`.partial()`. Tomás aprobó este camino el 2026-12-02.
+`.partial()`. El usuario aprobó este camino el 2026-12-02.
 
 - **Archivo «Ajustes para asbplayer»:** un botón de la guía (y de la sección
   de Ajustes) descarga `linguaminer-asbplayer.json`, hecho para esta
@@ -259,7 +259,7 @@ trae el archivo, y deja el resto como estaba. Lo dice el código de asbplayer:
 
 ### 5. La guía de Netflix
 
-Decidido por Tomás: **el botón 🍿 Netflix de la biblioteca la abre.**
+Decidido por el usuario: **el botón 🍿 Netflix de la biblioteca la abre.**
 
 ```
 🍿 Netflix: cómo empezar
@@ -289,7 +289,7 @@ Decidido por Tomás: **el botón 🍿 Netflix de la biblioteca la abre.**
 - **El atajo de subtítulos de asbplayer** es `MacCtrl+Shift+F`: en Mac,
   **⌃ Control+Shift+F**, no Cmd; en Windows y Linux, **Ctrl+Shift+F**. La guía
   y los avisos muestran el del sistema de quien la lee.
-- **Solo en la ventana de LinguaMiner** (Tomás la pidió «dentro del menú de
+- **Solo en la ventana de LinguaMiner** (el usuario la pidió «dentro del menú de
   LinguaMiner»). Sobre Netflix no hay guía. Los avisos de la capa
   («Conecta asbplayer…», «Esperando los subtítulos…») suman una línea: la
   guía está en LinguaMiner → 🍿 Netflix.
@@ -343,11 +343,11 @@ Decidido por Tomás: **el botón 🍿 Netflix de la biblioteca la abre.**
     durante la grabación.
   - La guía se marca sola con el falso asbplayer.
   - `scripts/netflix_harness/README.md` suma estos puntos.
-- **Netflix real, con Tomás:**
+- **Netflix real, con el usuario:**
   - el archivo se importa en su asbplayer sin error y deja los ajustes de la
     tabla;
   - la línea se queda;
   - la barra baja y no choca con asbplayer;
   - con 420 px, los cuadros de la tarjeta nueva se miden con `webpinfo` (se
     espera ~25 fps en líneas de hasta 3,6 s);
-  - alguien que no es Tomás sigue la guía de cero.
+  - alguien que no es el usuario sigue la guía de cero.

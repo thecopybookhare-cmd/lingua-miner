@@ -97,10 +97,10 @@ and useless. The version of this feature that only checked "one unknown word in
 the sentence" spent its time recommending names.
 
 How frequent counts as frequent enough follows your own level. Set it under
-⚙️ → *Recommended words*, from **Very frequent** (only the highest-value words)
+**Settings → Recommendations → Recommended words**, from **Very frequent** (only the highest-value words)
 down to **All but names**. Start strict and loosen it as your vocabulary grows.
 
-The header chip shows what percentage of the whole video you already know, plus
+The chip in the title bar at the top of the window shows what percentage of the whole video you already know, plus
 how many new words are left.
 
 ## 4. Making a card
@@ -241,8 +241,9 @@ skips the gaps between lines while you watch.
 
 ## 9. Bringing in words you already know
 
-If you already study this language in Anki, don't start from zero. Go to ⚙️ →
-*Vocabulary you already know* and pick one of your decks. Only the cards you've
+If you already study this language in Anki, don't start from zero. Go to the
+**Your level** page, find *Load what you already know*, and under
+*From your Anki deck* pick one of your decks. Only the cards you've
 studied count: with an interval of 21 days or more the word becomes known, with
 less it becomes learning. New cards are left out.
 
@@ -287,7 +288,7 @@ whoever connects full access, so only turn it on for people you trust.
 
 ## 11. Keyboard shortcuts
 
-Migaku's layout, all remappable in ⚙️.
+Migaku's layout, all remappable under **Settings → Keyboard shortcuts**.
 
 | Key | Does |
 |---|---|
