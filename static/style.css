@@ -189,7 +189,10 @@ main { max-width: 960px; margin: 0 auto; padding: 24px 22px; }
 .filebtn:hover { border-color: var(--btn-line); background: var(--sel); }
 .filebtn.primary { background: var(--acc-fill); color: var(--on-acc); border-color: transparent; }
 .filebtn.primary:hover { background: var(--acc-fill); filter: brightness(.92); }
-.filebtn input { display: none; }
+.filebtn { position: relative; }
+/* oculto a la vista pero enfocable con el teclado */
+.filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.filebtn:focus-within { outline: 2px solid var(--acc); outline-offset: 2px; }
 .filebtn.small { padding: 8px 13px; font-size: 13.5px; }
 .yt { display: flex; gap: 8px; flex: 1; min-width: 300px; }
 .yt input {
@@ -1186,7 +1189,8 @@ body.embed #nf-bar[hidden] { display: none; }
 .lvl-row { display: flex; align-items: center; justify-content: space-between; gap: 12px;
   flex-wrap: wrap; padding: 10px 12px; }
 .lvl-row[hidden] { display: none; }
-.lvl-row + .lvl-row { border-top: 1px solid var(--line); }
+.lvl-row:not([hidden]) ~ .lvl-row:not([hidden]) { border-top: 1px solid var(--line); }
+#page-nivel .filebtn.small { font-size: 12px; padding: 6px 10px; }
 .lvl-txt { min-width: 0; flex: 1 1 200px; }
 .lvl-t { font-size: 14px; color: var(--ink); }
 .lvl-n { font-size: 13px; color: var(--dim); margin-top: 2px; }

@@ -766,8 +766,9 @@ async function loadSeedDecks() {
     $("seed-anki").hidden = !decks.length;
     $("seed-note").hidden = !decks.length;
     sel.innerHTML = decks.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
-    if (r.error) $("seed-status").textContent = errMsg(r);
-  } catch { $("seed-anki").hidden = true; $("seed-note").hidden = true; }
+    // sin Anki no se escribe nada: el estado es del botón de importar
+    $("seed-status").textContent = "";
+  } catch { $("seed-anki").hidden = true; $("seed-status").textContent = ""; $("seed-note").hidden = true; }
 }
 // Tu nivel: cuántas palabras conoces y cuántas aprendes, con una barra
 async function loadLevel() {

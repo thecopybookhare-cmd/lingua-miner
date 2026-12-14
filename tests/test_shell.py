@@ -835,7 +835,13 @@ def test_level_bar_css():
     assert _decl(".lvl-rows", "border") == "1px solid var(--line)"
     assert _decl(".lvl-rows", "border-radius") == "10px"
     assert _decl(".lvl-rows", "box-shadow") in (None, "none")
-    assert _decl(".lvl-row + .lvl-row", "border-top") == "1px solid var(--line)"
+    # una línea solo entre filas visibles: la de Anki puede estar escondida
+    sel = ".lvl-row:not([hidden]) ~ .lvl-row:not([hidden])"
+    assert _decl(sel, "border-top") == "1px solid var(--line)"
+    assert _decl(".lvl-row + .lvl-row", "border-top") is None
+    # el botón de archivo mide lo mismo que «Elegir…»
+    assert _decl("#page-nivel .filebtn.small", "font-size") == "12px"
+    assert _decl("#page-nivel .filebtn.small", "padding") == "6px 10px"
 
 
 def _load_level_src():
@@ -864,3 +870,19 @@ def test_level_text_is_translated():
         assert tuple(found) == vals, key
     for old in ("set.level_note", "set.seedfile_note"):
         assert old not in I18N_JS and old not in APP_JS
+
+
+def test_seed_status_is_not_written_by_the_deck_loader():
+    m = re.search(r"async function loadSeedDecks\(\) \{.*?\n\}\n", APP_JS, re.S)
+    assert m, "no encuentro loadSeedDecks"
+    body = m.group(0)
+    assert "errMsg(" not in body
+    assert '$("seed-status").textContent = ""' in body
+
+
+def test_file_buttons_are_keyboard_reachable():
+    assert _decl(".filebtn input", "display") != "none"
+    assert _decl(".filebtn input", "opacity") == "0"
+    assert _decl(".filebtn input", "position") == "absolute"
+    assert _decl(".filebtn", "position") == "relative"
+    assert "outline" in (_decl(".filebtn:focus-within", "outline") and "outline")
