@@ -21,7 +21,7 @@ voice and the scene.
 
 ## Setup (once)
 
-The **Netflix** button (the TV icon) in LinguaMiner's library opens a guide with these steps. Each
+The **Netflix** page in LinguaMiner's sidebar opens a guide with these steps. Each
 one ticks itself off once LinguaMiner sees it done.
 
 1. **Chrome** (or another Chromium browser). In Firefox, asbplayer can't

@@ -127,7 +127,7 @@ is lost.
 |---|---|
 | `command not found: git` (macOS) | Run `xcode-select --install`, wait for it to finish, then paste the install line again |
 | The Anki badge is red or says "Anki…" | Open Anki, check AnkiConnect is installed, then click the badge to re-check |
-| Translations are empty | Open **Settings** and use *Download translator and dictionaries*, or run `./install.sh` again |
+| Translations are empty | Open **Library** and press *Download translator and dictionaries* in the *Getting started* card, or run `./install.sh` again |
 | Transcription seems stuck | It isn't — analysing a 50-minute episode takes a minute or two before the bar moves; then it shows how long is left. Press *Transcribe* **once** and let it work |
 | A video won't play | `.mkv` files get converted automatically when you import them; give it a moment |
 
