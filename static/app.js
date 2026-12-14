@@ -116,6 +116,7 @@ $("seed-file").onchange = async (e) => {
   if (!r || r.error) { st.textContent = errMsg(r, t("seedfile.err")); return; }
   st.textContent = t("seedfile.done", r.marked, r.read, r.skipped);
   toast(t("seedfile.done", r.marked, r.read, r.skipped), "ok");
+  refreshLevel();
 };
 
 // .apkg: tarjetas sin AnkiConnect (también para AnkiDroid y AnkiMobile).
@@ -763,10 +764,40 @@ async function loadSeedDecks() {
     // sin mazos (Anki cerrado) se esconde solo la parte de Anki: el nivel por
     // frecuencia y la lista de palabras funcionan sin él
     $("seed-anki").hidden = !decks.length;
+    $("seed-note").hidden = !decks.length;
     sel.innerHTML = decks.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
     if (r.error) $("seed-status").textContent = errMsg(r);
-  } catch { $("seed-anki").hidden = true; }
+  } catch { $("seed-anki").hidden = true; $("seed-note").hidden = true; }
 }
+// Tu nivel: cuántas palabras conoces y cuántas aprendes, con una barra
+async function loadLevel() {
+  loadSeedDecks();
+  let sc = null;
+  try {
+    const r = await api("/api/stats");
+    if (r && !r.error) sc = r.status_counts || null;
+  } catch { sc = null; }
+  if (!sc) {
+    $("lvl-known").textContent = t("stats.error");
+    $("lvl-learning").textContent = "";
+    $("lvl-bar").removeAttribute("aria-label");
+    $("lvl-bar").children[0].style.width = "0%";
+    $("lvl-bar").children[1].style.width = "0%";
+    return;
+  }
+  const known = sc.known || 0, learning = sc.learning || 0;
+  const total = known + learning;
+  const msg = t("level.known", known.toLocaleString(UILANG), activeLangName());
+  $("lvl-known").textContent = msg;
+  $("lvl-learning").textContent = t("level.learning", learning.toLocaleString(UILANG));
+  const bar = $("lvl-bar");
+  bar.setAttribute("aria-label", msg);
+  // sin palabras (instalación nueva) los dos tramos miden 0 %, nunca NaN
+  bar.children[0].style.width = (total ? (known / total) * 100 : 0) + "%";
+  bar.children[1].style.width = (total ? (learning / total) * 100 : 0) + "%";
+}
+const refreshLevel = () => { if (PAGE === "nivel") loadLevel(); };
+
 $("seed-btn").onclick = async () => {
   const deck = $("seed-deck").value;
   if (!deck) return;
@@ -787,7 +818,7 @@ $("seed-btn").onclick = async () => {
       : t("seed.done", res.known, res.learning, res.fields.join(", "), res.skipped);
     $("seed-status").textContent = msg;
     toast(msg, ok ? "ok" : "err");
-    if (ok) await refreshStatuses();
+    if (ok) { await refreshStatuses(); refreshLevel(); }
   } catch { $("seed-status").textContent = t("seed.err"); }
   finally { btn.disabled = false; }
 };
@@ -2252,6 +2283,7 @@ $("level-dlg").addEventListener("close", async () => {
   toast(t("ts.marked", r.marked), "ok");
   $("set-level-status").textContent = t("ts.marked", r.marked);
   await refreshStatuses();
+  refreshLevel();
 });
 
 // ---------- lector (sesiones de texto) ----------
@@ -2539,7 +2571,7 @@ const PAGE_TITLE = { biblioteca: "nav.library", netflix: "nav.netflix",
   estadisticas: "nav.stats", nivel: "nav.level", tutoriales: "nav.tutorials",
   ajustes: "nav.settings" };
 // lo que carga cada página al entrar y lo que para al salir
-const PAGE_LOADERS = { netflix: openNfGuide, estadisticas: openStats, ajustes: openSettings };
+const PAGE_LOADERS = { netflix: openNfGuide, estadisticas: openStats, nivel: loadLevel, ajustes: openSettings };
 const PAGE_LEAVERS = { netflix: closeNfGuide };
 
 // La barra de título: con un vídeo o un libro abierto en Biblioteca,

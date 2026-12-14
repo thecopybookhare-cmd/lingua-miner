@@ -738,3 +738,129 @@ def test_activity_strip_is_a_fixed_30_day_window():
         assert frag in body, frag
     assert "toISOString" not in body
     assert 't("stats.empty_known")' in APP_JS
+
+
+# ---------- Tu nivel ----------
+
+LEVEL_KEYS = {
+    "level.known": ("Conoces {0} palabras de {1}", "Coneixes {0} paraules en {1}",
+                    "You know {0} {1} words"),
+    "level.learning": (
+        "Y estás aprendiendo {0}. Cuentan las de tus vídeos, tus libros y Netflix.",
+        "I n'estàs aprenent {0}. Compten les dels teus vídeos, els teus llibres i Netflix.",
+        "And you're learning {0}. Words from your videos, books and Netflix all count."),
+    "level.legend_known": ("Conocidas", "Conegudes", "Known"),
+    "level.legend_learning": ("Aprendiendo", "Aprenent", "Learning"),
+    "level.scale_h": ("Cuánto entiendes de un vídeo", "Quant entens d'un vídeo",
+                      "How much of a video you understand"),
+    "level.r_vhard": ("menos del 60 %", "menys del 60 %", "under 60%"),
+    "level.r_hard": ("60–74 %", "60–74 %", "60–74%"),
+    "level.r_fit": ("75–89 %", "75–89 %", "75–89%"),
+    "level.r_easy": ("90 % o más", "90 % o més", "90% or more"),
+    "level.load_h": ("Carga lo que ya sabes", "Carrega el que ja saps",
+                     "Load what you already know"),
+    "level.from_anki": ("Desde tu mazo de Anki", "Des de la teva baralla de l'Anki",
+                        "From your Anki deck"),
+    "level.from_anki_note": ("Las tarjetas maduras pasan a conocidas",
+                             "Les targetes madures passen a conegudes",
+                             "Mature cards become known"),
+    "level.by_freq": ("Por frecuencia", "Per freqüència", "By frequency"),
+    "level.by_freq_note": ("Las más frecuentes, hasta donde elijas",
+                           "Les més freqüents, fins on triïs",
+                           "The most frequent ones, as far as you choose"),
+    "level.from_app": ("Desde otra app", "Des d'una altra app", "From another app"),
+    "level.from_app_note": ("Listas de Migaku, jpdb o LingQ", "Llistes de Migaku, jpdb o LingQ",
+                            "Lists from Migaku, jpdb or LingQ"),
+    "level.choose": ("Elegir…", "Tria…", "Choose…"),
+    "level.import": ("Importar…", "Importa…", "Import…"),
+}
+
+
+def _tags(node):
+    return [n for n in node.walk()]
+
+
+def test_level_page():
+    page = _by_id("page-nivel")
+    body = [n for n in page.walk() if "page-body" in n.classes][0]
+    kids = [n for n in body.children]
+    ids = [n.attrs.get("id") for n in kids]
+    assert ids[:3] == ["lvl-known", "lvl-learning", "lvl-bar"]
+    known, learning, bar = kids[:3]
+    assert known.tag == "h2" and "page-h" in known.classes
+    assert learning.tag == "p"
+    assert bar.attrs.get("role") == "img"
+    assert [n.tag + "." + n.attrs.get("class", "") for n in bar.children] == [
+        "span.k", "span.l"]
+    # la leyenda, la escala y la carga, en este orden
+    keys = _keys_inside(body)
+    order = [keys.index(k) for k in (
+        "level.legend_known", "level.legend_learning", "level.scale_h", "lvl.vhard",
+        "level.r_vhard", "lvl.hard", "level.r_hard", "lvl.fit", "level.r_fit", "lvl.easy",
+        "level.r_easy", "level.load_h")]
+    assert order == sorted(order)
+    scale = _by_id("lvl-scale")
+    assert scale.tag == "ol"
+    lis = [n for n in scale.children if n.tag == "li"]
+    assert len(lis) == 4
+    for li, (a, b) in zip(lis, (("lvl.vhard", "level.r_vhard"), ("lvl.hard", "level.r_hard"),
+                                ("lvl.fit", "level.r_fit"), ("lvl.easy", "level.r_easy")),
+                          strict=True):
+        assert _keys_inside(li) == [a, b]
+    h3s = [n for n in body.walk() if n.tag == "h3"]
+    assert h3s[0].attrs.get("data-i18n") == "level.scale_h"
+    sec = _by_id("seed-section")
+    assert body.contains(sec)
+    rows = [n for n in sec.walk() if "lvl-row" in n.classes]
+    assert len(rows) == 3
+    assert rows[0].attrs.get("id") == "seed-anki"
+    assert rows[0].contains(_by_id("seed-deck")) and rows[0].contains(_by_id("seed-btn"))
+    assert rows[1].contains(_by_id("set-level-btn"))
+    assert rows[2].contains(_by_id("seed-file"))
+    assert _by_id("set-level-btn").attrs.get("data-i18n") == "level.choose"
+    assert "level.import" in _keys_inside(rows[2])
+    for i in ("seed-status", "set-level-status", "seedfile-status"):
+        assert sec.contains(_by_id(i)), i
+    for n in (_by_id("seed-btn"), _by_id("set-level-btn")):
+        assert "primary" not in n.classes
+    assert "set.level_note" not in HTML and "set.seedfile_note" not in HTML
+
+
+def test_level_bar_css():
+    assert _decl("#lvl-bar", "background") == "var(--track)"
+    assert _decl("#lvl-bar", "border-radius") == "2px"
+    assert _decl("#lvl-bar .k", "background") == "var(--acc)"
+    assert _decl("#lvl-bar .l", "background") == "var(--w-learn)"
+    assert _decl(".lvl-rows", "background") == "var(--surf)"
+    assert _decl(".lvl-rows", "border") == "1px solid var(--line)"
+    assert _decl(".lvl-rows", "border-radius") == "10px"
+    assert _decl(".lvl-rows", "box-shadow") in (None, "none")
+    assert _decl(".lvl-row + .lvl-row", "border-top") == "1px solid var(--line)"
+
+
+def _load_level_src():
+    m = re.search(r"async function loadLevel\(\) \{.*?\n\}\n", APP_JS, re.S)
+    assert m, "no encuentro loadLevel"
+    return m.group(0)
+
+
+def test_level_loader():
+    assert "nivel: loadLevel" in APP_JS
+    src = _load_level_src()
+    assert '"/api/stats"' in src
+    assert "loadSeedDecks()" in src
+    # R23: sin palabras, los anchos son 0 % y no NaN
+    assert "total ?" in src or "total >" in src or "total ||" in src
+    # R25: si falla, el texto de error y nunca «undefined»
+    assert 't("stats.error")' in src and "catch" in src and "status_counts" in src
+    # se recarga al cerrar el diálogo, y al terminar una importación
+    assert 'PAGE === "nivel"' in APP_JS
+    assert APP_JS.count("refreshLevel()") >= 3  # diálogo, mazo y lista
+
+
+def test_level_text_is_translated():
+    for key, vals in LEVEL_KEYS.items():
+        found = re.findall(rf'"{re.escape(key)}": "([^"]*)"', I18N_JS)
+        assert tuple(found) == vals, key
+    for old in ("set.level_note", "set.seedfile_note"):
+        assert old not in I18N_JS and old not in APP_JS

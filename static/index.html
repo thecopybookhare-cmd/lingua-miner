@@ -399,27 +399,57 @@
 
 <section id="page-nivel" class="page" hidden>
   <div class="page-body">
+    <h2 class="page-h" id="lvl-known"></h2>
+    <p class="dim" id="lvl-learning"></p>
+    <div id="lvl-bar" role="img"><span class="k"></span><span class="l"></span></div>
+    <div class="lvl-legend">
+      <span class="lg-k" data-i18n="level.legend_known">Conocidas</span>
+      <span class="lg-l" data-i18n="level.legend_learning">Aprendiendo</span>
+    </div>
+    <h3 data-i18n="level.scale_h">Cuánto entiendes de un vídeo</h3>
+    <ol id="lvl-scale">
+      <li><span class="lvl-name" data-i18n="lvl.vhard">Difícil</span><span class="lvl-range" data-i18n="level.r_vhard">menos del 60 %</span></li>
+      <li><span class="lvl-name" data-i18n="lvl.hard">Exigente</span><span class="lvl-range" data-i18n="level.r_hard">60–74 %</span></li>
+      <li><span class="lvl-name" data-i18n="lvl.fit">A tu nivel</span><span class="lvl-range" data-i18n="level.r_fit">75–89 %</span></li>
+      <li><span class="lvl-name" data-i18n="lvl.easy">Cómodo</span><span class="lvl-range" data-i18n="level.r_easy">90 % o más</span></li>
+    </ol>
     <section id="seed-section">
-      <h3 data-i18n="set.sec_seed">Vocabulario que ya sabes</h3>
-      <div id="seed-anki" hidden>
-        <p class="dim" data-i18n="set.seed_note">¿Ya estudias este idioma en Anki? Elige un mazo tuyo: las tarjetas con intervalo de 21 días o más quedan como conocidas, y las demás que ya estudiaste, como aprendiendo. Las nuevas no cuentan. Lo que ya marcaste no se toca, con una excepción: al volver a importar, las palabras en aprendiendo que ya maduraron pasan a conocidas.</p>
-        <div class="set-row">
-          <select id="seed-deck"></select>
-          <button id="seed-btn" class="small" data-i18n="set.seed_btn">Importar del mazo</button>
+      <h3 data-i18n="level.load_h">Carga lo que ya sabes</h3>
+      <div class="lvl-rows">
+        <div class="lvl-row" id="seed-anki" hidden>
+          <div class="lvl-txt">
+            <div class="lvl-t" data-i18n="level.from_anki">Desde tu mazo de Anki</div>
+            <div class="lvl-n" data-i18n="level.from_anki_note">Las tarjetas maduras pasan a conocidas</div>
+          </div>
+          <div class="lvl-ctl">
+            <select id="seed-deck"></select>
+            <button id="seed-btn" class="small" data-i18n="set.seed_btn">Importar del mazo</button>
+          </div>
         </div>
-        <p class="dim" id="seed-status"></p>
+        <div class="lvl-row">
+          <div class="lvl-txt">
+            <div class="lvl-t" data-i18n="level.by_freq">Por frecuencia</div>
+            <div class="lvl-n" data-i18n="level.by_freq_note">Las más frecuentes, hasta donde elijas</div>
+          </div>
+          <div class="lvl-ctl">
+            <button id="set-level-btn" class="small" data-i18n="level.choose">Elegir…</button>
+          </div>
+        </div>
+        <div class="lvl-row">
+          <div class="lvl-txt">
+            <div class="lvl-t" data-i18n="level.from_app">Desde otra app</div>
+            <div class="lvl-n" data-i18n="level.from_app_note">Listas de Migaku, jpdb o LingQ</div>
+          </div>
+          <div class="lvl-ctl">
+            <label class="filebtn small"><span data-i18n="level.import">Importar…</span>
+              <input type="file" id="seed-file" accept=".txt,.csv,.tsv,.json,text/plain,text/csv,application/json">
+            </label>
+          </div>
+        </div>
       </div>
-      <p class="dim" data-i18n="set.level_note">¿Prefieres partir de la frecuencia? Marca como conocidas las palabras más frecuentes del idioma, hasta donde elijas.</p>
-      <div class="set-row">
-        <button id="set-level-btn" class="small" data-i18n="words.level_btn">Establecer nivel de vocabulario</button>
-      </div>
+      <p class="dim lvl-small" id="seed-note" data-i18n="set.seed_note" hidden>¿Ya estudias este idioma en Anki? Elige un mazo tuyo: las tarjetas con intervalo de 21 días o más quedan como conocidas, y las demás que ya estudiaste, como aprendiendo. Las nuevas no cuentan. Lo que ya marcaste no se toca, con una excepción: al volver a importar, las palabras en aprendiendo que ya maduraron pasan a conocidas.</p>
+      <p class="dim" id="seed-status"></p>
       <p class="dim" id="set-level-status"></p>
-      <p class="dim" data-i18n="set.seedfile_note">¿Vienes de Migaku, jpdb o LingQ? Sube su exportación de vocabulario y se marcan como conocidas. Vale txt, csv, tsv o json.</p>
-      <div class="set-row">
-        <label class="filebtn small"><span data-i18n="set.seedfile_btn">Importar lista de palabras</span>
-          <input type="file" id="seed-file" accept=".txt,.csv,.tsv,.json,text/plain,text/csv,application/json">
-        </label>
-      </div>
       <p class="dim" id="seedfile-status"></p>
     </section>
   </div>
