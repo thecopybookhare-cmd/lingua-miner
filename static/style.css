@@ -523,9 +523,9 @@ dialog input { width: 100%; margin: 10px 0; }
 #settings-box h3 { margin: 14px 0 4px; }
 /* Ajustes: cada sección es un grupo (superficie, línea, 10 px, sin sombra) y sus
    filas se separan con una línea fina */
-#page-ajustes section { background: var(--surf); border: 1px solid var(--line);
+#page-ajustes section, #page-netflix #asb-section { background: var(--surf); border: 1px solid var(--line);
   border-radius: 10px; padding: 4px 16px 12px; margin: 14px 0; box-shadow: none; }
-#page-ajustes section h3 { margin: 10px 0 4px; font-size: 14px; }
+#page-ajustes section h3, #page-netflix #asb-section h3 { margin: 10px 0 4px; font-size: 14px; }
 #page-ajustes .set-row { display: flex; align-items: center; justify-content: space-between;
   gap: 12px; min-height: 40px; margin: 0; }
 #page-ajustes .set-row + .set-row { border-top: 1px solid var(--line); }
@@ -740,9 +740,12 @@ button.small { font-size: 12px; padding: 6px 10px; }
 .asb-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 
 /* 🍿 la guía de Netflix: pasos que se marcan solos */
-.nfg-steps { list-style: none; margin: 12px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+/* lista agrupada: un solo contenedor y los pasos se separan con una línea fina */
+.nfg-steps { list-style: none; margin: 12px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 0;
+  background: var(--surf); border: 1px solid var(--line); border-radius: 10px; }
 .nfg-step { display: grid; grid-template-columns: 26px 1fr; gap: 4px 10px; align-items: start;
-  padding: 10px 12px; background: var(--surf); border: 1px solid var(--line); border-radius: 10px; }
+  padding: 10px 12px; }
+.nfg-step + .nfg-step { border-top: 1px solid var(--line); }
 .nfg-mark { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
   font-size: 13px; font-weight: 700; border: 2px solid var(--btn-line); color: var(--dim);
   background: transparent; }

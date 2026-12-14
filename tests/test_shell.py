@@ -595,3 +595,50 @@ def test_settings_groups_css():
     assert _decl("#page-ajustes .set-row + .set-row", "border-top") == "1px solid var(--line)"
     # la barra de título es fija: sin esto, al saltar a una sección su título queda debajo
     assert _decl('.page [id^="sec-"]', "scroll-margin-top") == "60px"
+
+
+# ---------- Netflix ----------
+
+NFG_IDS = ["nfg-anki", "nfg-anki-copy", "nfg-big", "nfg-copy-ext", "nfg-lang",
+           "nfg-manual-list", "nfg-model", "nfg-model-copy", "nfg-reveal", "nfg-settings",
+           "nfg-st-asb", "nfg-st-ext", "nfg-st-lang", "nfg-st-mine", "nfg-st-settings",
+           "nfg-st-subs", "nfg-subs", "nfg-two-windows", "nfg-ws", "nfg-ws-copy"]
+
+
+def test_netflix_page():
+    page = _by_id("page-netflix")
+    for i in NFG_IDS:
+        assert page.contains(_by_id(i)), i
+    asb, guide = _by_id("asb-section"), _by_id("nf-guide-body")
+    assert page.contains(asb)
+    nodes = list(page.walk())
+    assert nodes.index(asb) > nodes.index(guide)
+    # el botón de «abrir la guía» sobra: la guía es la página
+    assert "asb-open-guide" not in HTML and "asb-open-guide" not in APP_JS
+    assert "asb_open_guide" not in HTML + APP_JS + I18N_JS
+    assert "const PAGE_LEAVERS = { netflix: closeNfGuide };" in APP_JS
+    body = _fn("refreshNfGuide")
+    assert 'PAGE !== "netflix"' in body and 'page-netflix").hidden' not in body
+    # closeNfGuide solo lo llaman PAGE_LEAVERS y refreshNfGuide; «sin la extensión» no
+    assert APP_JS.count("closeNfGuide()") == 2  # su definición y la llamada de refreshNfGuide
+    assert "closeNfGuide();" in body
+    assert '$("nfg-two-windows").onclick = () => openNetflix();' in APP_JS
+    assert I18N_JS.count('"set.sec_asb": "asbplayer"') == 3
+
+
+def test_netflix_steps_are_a_grouped_list():
+    assert _decl(".nfg-steps", "background") == "var(--surf)"
+    assert _decl(".nfg-steps", "border") == "1px solid var(--line)"
+    assert _decl(".nfg-steps", "border-radius") == "10px"
+    assert _decl(".nfg-steps", "gap") in (None, "0")
+    assert _decl(".nfg-step", "background") is None
+    assert _decl(".nfg-step", "border") is None
+    assert _decl(".nfg-step", "border-radius") is None
+    assert _decl(".nfg-step + .nfg-step", "border-top") == "1px solid var(--line)"
+    # asbplayer lleva el mismo aspecto de grupo que una sección de Ajustes
+    for p, v in (("background", "var(--surf)"), ("border", "1px solid var(--line)"),
+                 ("border-radius", "10px")):
+        assert _decl("#page-netflix #asb-section", p) == v, p
+    assert _decl("#page-netflix #asb-section", "box-shadow") in (None, "none")
+    assert _decl("#page-netflix #asb-section h3", "font-size") == "14px"
+    assert _decl("#page-netflix #asb-section h3", "margin")

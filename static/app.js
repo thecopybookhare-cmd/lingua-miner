@@ -2815,7 +2815,7 @@ $("nfg-reveal").onclick = async () => {
 
 // La guía es la página Netflix: abrir y cerrar solo arranca y para el sondeo.
 async function refreshNfGuide() {
-  if ($("page-netflix").hidden) { closeNfGuide(); return; }
+  if (PAGE !== "netflix") { closeNfGuide(); return; }
   const st = await api("/api/netflix/guide").catch(() => null);
   if (st && !st.error) renderNfGuide(st);
 }
@@ -2831,8 +2831,9 @@ function closeNfGuide() {
   NFG_TIMER = null;
 }
 
-$("nfg-two-windows").onclick = () => { closeNfGuide(); openNetflix(); };
-$("asb-open-guide").onclick = () => openNfGuide();
+// Sin cerrar el sondeo: si Netflix no está conectado, openNetflix solo avisa y la
+// página sigue aquí; si abre, openSession sale de la página y PAGE_LEAVERS lo para.
+$("nfg-two-windows").onclick = () => openNetflix();
 $("asb-settings-file").onclick = downloadAsbSettings;
 $("reader-nf").onclick = () => {
   const mp = SESSION?.media_path || "";
