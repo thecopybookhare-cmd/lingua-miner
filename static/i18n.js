@@ -611,7 +611,7 @@ const I18N = {
     "ts.nf_loading": "Portant els subtítols d'asbplayer…",
     "ts.nf_pick": "Línia de Netflix: tria la paraula",
     "ts.nf_line": "Línia capturada a «{0}»",
-    "ts.nf_lang": "Aquests subtítols són «{0}» i estudies un altre idioma: canvia'l als Ajustos",
+    "ts.nf_lang": "Aquests subtítols són «{0}» i estudies un altre idioma: canvia'l a Configuració",
     "ts.nf_recording": "asbplayer està gravant la línia a Netflix",
     "ts.nf_offline": "Sense àudio de Netflix: asbplayer no està connectat",
     "ts.nf_pending": "La targeta espera Anki, així que no porta àudio de Netflix",
