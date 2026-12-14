@@ -531,7 +531,6 @@ async function openSession(sid, opts = {}) {
   if (lector) {
     stopPlayback();                     // veníamos de un vídeo: apagarlo
     $("home").hidden = true; $("player").hidden = true; $("reader").hidden = false;
-    $("reader-title").textContent = s.title || "";
     READ_ONE = -1;                      // cada libro empieza en modo página
     $("reader-mode").classList.remove("on");
     $("reader-say").hidden = true;
@@ -683,6 +682,7 @@ $("video").addEventListener("waiting", () => {
 // Cerrar el vídeo o el libro y volver a la lista: «‹ Biblioteca» y Atrás.
 // Cada vista apaga lo suyo, como hacían sus dos botones de volver.
 function closeSession({ fromHistory = false } = {}) {
+  releaseFocus([$("player"), $("reader")]);
   if (VIEW === "player") {
     saveResume(true);                   // recordar dónde lo dejamos (antes de soltar el src)
     stopPlayback();
@@ -2085,7 +2085,6 @@ async function openSettings() {
   const names = [...new Set([...(st.decks || []), st.deck || SETTINGS?.deck].filter(Boolean))];
   $("set-deck").innerHTML = names.map((d) =>
     `<option${d === st.deck ? " selected" : ""}>${esc(d)}</option>`).join("");
-  loadSeedDecks();               // mazos para sembrar vocabulario ya conocido
 }
 
 function renderShare(s) {
@@ -2603,6 +2602,15 @@ function renderTitlebar() {
   $("page-title").textContent = inSession ? (SESSION?.title || "") : t(PAGE_TITLE[PAGE]);
 }
 
+// Lo que se esconde no se queda con el foco: Espacio tocaría el vídeo de
+// atrás y una letra haría typeahead en un desplegable. Solo se suelta; no se
+// manda el foco a otro sitio (saldría un aro en cada cambio de página).
+function releaseFocus(hiding) {
+  if (EMBED) return;
+  const el = document.activeElement;
+  if (el && el !== document.body && (el.id === "crumb" || hiding.some((n) => n?.contains(el)))) el.blur();
+}
+
 function showPage(page, { push = false, section = null } = {}) {
   if (!LMNav.PAGES.includes(page)) page = "biblioteca";
   const old = PAGE;
@@ -2614,7 +2622,7 @@ function showPage(page, { push = false, section = null } = {}) {
     if (RD_AUDIO) RD_AUDIO.pause();
     RESUME = false;
   }
-  if (old !== page) PAGE_LEAVERS[old]?.();
+  if (old !== page) { PAGE_LEAVERS[old]?.(); releaseFocus([$("page-" + old)]); }
   PAGE = page;
   $("app").dataset.page = page;
   for (const p of LMNav.PAGES) $("page-" + p).hidden = p !== page;
@@ -2657,7 +2665,9 @@ function replaceEntry(page, section = null) {
 function enterSession(view, opts) {
   setView(view);
   if (opts.reload) return;
+  const from = PAGE;
   showPage("biblioteca");
+  if (from !== "biblioteca") window.scrollTo(0, 0);   // como una navegación con push
   sbStep("openSession");
   if (!opts.fromHistory) pushEntry("biblioteca");
 }

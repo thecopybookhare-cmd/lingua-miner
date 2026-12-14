@@ -280,10 +280,20 @@ def test_shell_css():
 
 def test_title_right_follows_the_view():
     not_player = '#app:not([data-page="biblioteca"][data-view="player"])'
+    not_reader = ':not([data-page="biblioteca"][data-view="reader"])'
     not_list = '#app:not([data-page="biblioteca"][data-view="list"])'
-    for chip in ("#rec-chip", "#comp-chip"):
-        assert _decl(f"{not_player} {chip}", "display") == "none", chip
+    # la chapa de «a tu nivel» sale con el vídeo y con el libro; la de
+    # «siguiente recomendada» solo con el vídeo (nextRec() maneja V)
+    assert _decl(f"{not_player} #rec-chip", "display") == "none"
+    assert _decl(f"{not_player}{not_reader} #comp-chip", "display") == "none"
+    assert _decl(f"{not_player} #comp-chip", "display") is None
     assert _decl(f"{not_list} #lib-search-sec", "display") == "none"
+
+
+def test_reader_render_updates_the_comprehension_chip():
+    m = re.search(r"function renderReader\(.*?\n\}\n", APP_JS, re.S)
+    assert m, "no encuentro renderReader"
+    assert "updateComp()" in m.group(0)
 
 
 def _layer_rules():
@@ -891,7 +901,7 @@ def test_file_buttons_are_keyboard_reachable():
     assert _decl(".filebtn input", "opacity") == "0"
     assert _decl(".filebtn input", "position") == "absolute"
     assert _decl(".filebtn", "position") == "relative"
-    assert _decl(".filebtn:focus-within", "outline") == "2px solid var(--acc)"
+    assert _decl(".filebtn:has(input:focus-visible)", "outline") == "2px solid var(--acc)"
 
 
 # ---------- Tutoriales ----------
@@ -989,3 +999,62 @@ def test_word_popup_stays_inside_the_window():
     # arriba: sitio hasta la barra; abajo: sitio hasta el borde de la ventana
     assert re.search(r"rect\.top\s*-\s*gap\s*-\s*topLimit", body)
     assert re.search(r"innerHeight\s*-\s*rect\.bottom\s*-\s*gap\s*-\s*8", body)
+
+
+# ---------- la tanda final de arreglos ----------
+
+def test_focus_is_released_from_the_hidden_page():
+    """I2: una página que se esconde no se queda con el foco (Espacio, F, letras)."""
+    m = re.search(r"function releaseFocus\([^)]*\) \{.*?\n\}\n", APP_JS, re.S)
+    assert m, "no encuentro releaseFocus"
+    body = m.group(0)
+    assert "document.activeElement" in body and ".blur()" in body
+    assert "EMBED" in body
+    show = re.search(r"function showPage\(.*?\n\}\n", APP_JS, re.S).group(0)
+    assert "releaseFocus(" in show and "old !== page" in show
+    close = re.search(r"function closeSession\(.*?\n\}\n", APP_JS, re.S).group(0)
+    assert "releaseFocus(" in close
+
+
+def test_reader_title_is_not_repeated_under_the_title_bar():
+    """M2: el título del libro ya está en la barra de título."""
+    assert "reader-title" not in HTML + APP_JS + _raw()
+
+
+def test_session_opened_from_another_page_starts_at_the_top():
+    """M3: enterSession reinicia el scroll cuando la página cambia de verdad."""
+    m = re.search(r"function enterSession\(.*?\n\}\n", APP_JS, re.S)
+    body = m.group(0)
+    assert body.index("opts.reload") < body.index("const from = PAGE") < body.index("showPage(")
+    assert 'from !== "biblioteca"' in body and "window.scrollTo(0, 0)" in body
+
+
+def test_settings_has_one_filled_button():
+    """M1: la actualización es la única acción llena de Ajustes."""
+    page = _by_id("page-ajustes")
+    assert [n.attrs["id"] for n in page.walk() if "primary" in n.classes] == ["update-apply"]
+
+
+def test_settings_does_not_load_the_seed_decks():
+    """M7: los mazos de siembra viven en Tu nivel."""
+    m = re.search(r"async function openSettings\(\) \{.*?\n\}\n", APP_JS, re.S)
+    assert "loadSeedDecks" not in m.group(0)
+
+
+def test_export_link_is_styled_like_the_guide_link():
+    """T5: el enlace de exportar no usa el azul del navegador."""
+    assert _decl("#set-export", "color") == "var(--ink)"
+    assert _decl("#set-export", "text-decoration") == "underline"
+    assert _decl("#set-export", "text-underline-offset") == ".2em"
+
+
+def test_filebtn_ring_is_keyboard_only():
+    """T8: el aro de «Abrir archivo» no sale tras un clic."""
+    assert _decl(".filebtn:focus-within", "outline") is None
+    assert _decl(".filebtn:has(input:focus-visible)", "outline") == "2px solid var(--acc)"
+
+
+def test_catalan_points_at_the_page_the_sidebar_names():
+    """M5: la barra lateral dice «Configuració», no «Ajustos»."""
+    assert "canvia'l a Configuració" in I18N_JS
+    assert "canvia'l als Ajustos" not in I18N_JS
