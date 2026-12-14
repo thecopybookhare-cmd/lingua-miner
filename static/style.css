@@ -503,9 +503,7 @@ dialog input { width: 100%; margin: 10px 0; }
 .stats-head { display: flex; justify-content: space-between; align-items: center; }
 .stats-head button { background: transparent; border-color: transparent; font-size: 15px; }
 #stats-box section { margin: 14px 0; }
-#stats-box h3 { margin: 0 0 6px; }
 #stats-box .sv { fill: var(--ink); font-size: 12px; font-weight: 700; }
-#stats-box .sl { fill: var(--dim); font-size: 10px; }
 
 /* ---------- configuracion ---------- */
 .modal-view {
@@ -649,7 +647,7 @@ button.small { font-size: 12px; padding: 6px 10px; }
 .figs { display: flex; flex-wrap: wrap; gap: 8px 40px; margin: 6px 0 20px; }
 .fig-v { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
 .fig-l { font-size: 13px; color: var(--dim); margin-top: 2px; }
-#stats-box section h3 { margin: 0 0 8px; font-size: 14px; }
+#stats-box h3 { margin: 0 0 8px; font-size: 14px; }
 .figs.inline { margin: 4px 0 0; }
 
 /* ---------- badge de origen en biblioteca ---------- */

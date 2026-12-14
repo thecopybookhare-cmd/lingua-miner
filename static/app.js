@@ -1701,7 +1701,7 @@ document.addEventListener("keydown", (e) => {
 // ---------- estadísticas ----------
 // gráfico de área: crecimiento de conocidas en el tiempo
 function svgArea(points, color = "var(--acc)", aria = "") {  // [{date,total}]
-  if (points.length < 2) return '<p class="dim">Marca más palabras como conocidas para ver tu progreso.</p>';
+  if (points.length < 2) return `<p class="dim">${esc(t("stats.empty_known"))}</p>`;
   const w = 520, h = 150, pad = 8;
   const max = Math.max(...points.map((p) => p.total));
   const x = (i) => pad + (i / (points.length - 1)) * (w - 2 * pad);
@@ -1727,10 +1727,23 @@ function svgArea(points, color = "var(--acc)", aria = "") {  // [{date,total}]
 
 // tira de actividad de minado (últimos días)
 function svgActivity(days, color = "var(--acc)", aria = "") {  // [{date,n}]
-  if (!days.length) return "";
-  const max = Math.max(1, ...days.map((d) => d.n));
-  const bw = 100 / days.length;
-  const bars = days.map((d, i) => {
+  // ventana fija de 30 días naturales, rellena con ceros: un solo día es una barra fina
+  const N = 30;
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const byDate = new Map(days.map((d) => [d.date, d.n]));
+  let end = new Date();
+  const last = days.length ? days[days.length - 1].date : "";
+  if (last > ymd(end)) { const [y, m, dd] = last.split("-").map(Number); end = new Date(y, m - 1, dd); }
+  const win = [];
+  for (let i = N - 1; i >= 0; i--) {
+    const d = new Date(end.getFullYear(), end.getMonth(), end.getDate() - i);
+    const key = ymd(d);
+    win.push({ date: key, n: byDate.get(key) || 0 });
+  }
+  if (!win.some((d) => d.n > 0)) return `<p class="dim">${esc(t("stats.empty_daily"))}</p>`;
+  const max = Math.max(1, ...win.map((d) => d.n));
+  const bw = 100 / N;
+  const bars = win.map((d, i) => {
     const bh = (d.n / max) * 100;
     return `<rect x="${(i * bw + bw * 0.12).toFixed(2)}" y="${(100 - bh).toFixed(2)}"
       width="${(bw * 0.76).toFixed(2)}" height="${bh.toFixed(2)}" rx="1.2" style="fill:${color}">
@@ -1743,7 +1756,12 @@ const fig = (v, label) => `<div class="fig"><div class="fig-v">${v}</div><div cl
 
 async function openStats() {
   $("stats-body").innerHTML = `<p class="dim">${esc(t("stats.loading"))}</p>`;
-  const s = await api("/api/stats");
+  let s;
+  try { s = await api("/api/stats"); } catch (e) { s = null; }
+  if (!s || s.error || s.total_cards == null) {
+    $("stats-body").innerHTML = `<p class="dim">${esc(t("stats.error"))}</p>`;
+    return;
+  }
   const growth = s.known_over_time || [];
   // retención nula: Anki conectado pero el mazo aún sin repasos; igual que sin Anki, «—»
   const ret = s.anki && s.anki.retention != null ? s.anki.retention + " %" : "—";

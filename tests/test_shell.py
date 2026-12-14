@@ -691,6 +691,15 @@ STATS_KEYS = {
     "stats.no_anki": ("Abre Anki para ver la retención y los repasos.",
                       "Obre l'Anki per veure la retenció i els repassos.",
                       "Open Anki to see retention and reviews."),
+    "stats.empty_known": ("Marca más palabras como conocidas para ver tu progreso.",
+                          "Marca més paraules com a conegudes per veure el teu progrés.",
+                          "Mark more words as known to see your progress."),
+    "stats.error": ("No se pudieron cargar las estadísticas.",
+                    "No s'han pogut carregar les estadístiques.",
+                    "Couldn't load the statistics."),
+    "stats.empty_daily": ("Aún no has hecho tarjetas en los últimos 30 días.",
+                          "Encara no has fet targetes els últims 30 dies.",
+                          "No cards in the last 30 days yet."),
     "stats.loading": ("Cargando…", "Carregant…", "Loading…"),
     "stats.aria_known": ("Palabras conocidas a lo largo del tiempo",
                          "Paraules conegudes al llarg del temps", "Known words over time"),
@@ -702,7 +711,7 @@ STATS_KEYS = {
 def test_stats_text_is_translated():
     for frag in ("Palabras conocidas · progreso", "Actividad de minado", "Palabras por estado",
                  "Repasos en Anki (mazo", "Abre Anki para ver", "Cargando…", "tarjetas en",
-                 "Carga futura", "maduras (≥"):
+                 "Carga futura", "maduras (≥", "Marca más palabras como conocidas"):
         assert frag not in APP_JS, frag
     for key, vals in STATS_KEYS.items():
         for v in vals:
@@ -714,3 +723,18 @@ def test_charts_have_labels():
         m = re.search(rf"function {fn}\(.*?\n\}}\n", APP_JS, re.S)
         assert m, fn
         assert '<svg role="img" aria-label="${esc(aria)}"' in m.group(0), fn
+
+
+def test_stats_load_error_is_handled():
+    src = _open_stats_src()
+    assert 't("stats.error")' in src
+    assert "catch" in src
+
+
+def test_activity_strip_is_a_fixed_30_day_window():
+    m = re.search(r"function svgActivity\(.*?\n\}\n", APP_JS, re.S)
+    body = m.group(0)
+    for frag in ("30", "getFullYear", "stats.empty_daily"):
+        assert frag in body, frag
+    assert "toISOString" not in body
+    assert 't("stats.empty_known")' in APP_JS
