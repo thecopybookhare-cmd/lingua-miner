@@ -957,3 +957,9 @@ def test_tutorials_wiring():
         assert tuple(found) == vals, key
     # los atajos también se estilan dentro de la página
     assert "#tut-keys .help-cols" in _raw() and "#tut-keys h3" in _raw()
+
+
+def test_tutorials_guide_link_is_ink_underlined():
+    sel = "#page-tutoriales .page-body > a"
+    assert _decl(sel, "color") == "var(--ink)"
+    assert _decl(sel, "text-decoration") == "underline"

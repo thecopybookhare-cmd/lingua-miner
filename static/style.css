@@ -1204,4 +1204,5 @@ body.embed #nf-bar[hidden] { display: none; }
 #tut-first[hidden] { display: none; }
 #tut-first p { margin: 0 0 12px; }
 #page-tutoriales h3 { font-size: 14px; margin: 18px 0 8px; }
-#page-tutoriales .page-body > a { display: inline-block; margin-top: 16px; }
+#page-tutoriales .page-body > a { display: inline-block; margin-top: 16px; color: var(--ink);
+  text-decoration: underline; text-underline-offset: .2em; }
