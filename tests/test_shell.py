@@ -963,3 +963,29 @@ def test_tutorials_guide_link_is_ink_underlined():
     sel = "#page-tutoriales .page-body > a"
     assert _decl(sel, "color") == "var(--ink)"
     assert _decl(sel, "text-decoration") == "underline"
+
+
+# ---------- ronda de arreglos 2: barra de título estrecha y ventana de la palabra ----------
+
+def test_titlebar_chips_shrink_instead_of_overflowing():
+    # a 400 px las chapas se encogen con puntos suspensivos y no empujan la página
+    assert _decl("#title-right .badge", "white-space") == "nowrap"
+    assert _decl("#title-right .badge", "overflow") == "hidden"
+    assert _decl("#title-right .badge", "text-overflow") == "ellipsis"
+    assert _decl("#title-right .badge", "min-width") == "0"
+    assert _decl("#title-right", "min-width") == "0"
+    assert _decl("#page-title", "min-width") == "0"
+    # el botón de la barra y la miga siguen a la vista
+    assert _decl("#sb-toggle", "flex-shrink") == "0"
+    assert _decl("#crumb", "flex-shrink") == "0"
+
+
+def test_word_popup_stays_inside_the_window():
+    body = _fn("positionPopup")
+    assert "maxHeight" in body
+    assert "#titlebar" in body or 'getElementById("titlebar")' in body or '$("titlebar")' in body
+    assert "getBoundingClientRect" in body
+    assert "fullscreenElement" in body and "fake-fs" in body and "EMBED" in body
+    # arriba: sitio hasta la barra; abajo: sitio hasta el borde de la ventana
+    assert re.search(r"rect\.top\s*-\s*gap\s*-\s*topLimit", body)
+    assert re.search(r"innerHeight\s*-\s*rect\.bottom\s*-\s*gap\s*-\s*8", body)

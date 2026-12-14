@@ -138,6 +138,7 @@ body {
   background: var(--bg); border-bottom: 1px solid var(--line);
 }
 #sb-toggle, #crumb { padding: 5px 7px; border-color: transparent; font-weight: 400; }
+#sb-toggle, #crumb { flex-shrink: 0; }
 #sb-toggle:hover, #crumb:hover { border-color: transparent; }
 #sb-toggle .ic { width: 18px; height: 18px; }
 #crumb { gap: 2px; padding-left: 3px; font-size: 14px; }
@@ -146,6 +147,13 @@ body {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 #title-right { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* con la ventana estrecha las chapas se encogen con puntos suspensivos: nada
+   salta de línea ni empuja la página (inline-block para que el texto se recorte) */
+#title-right .badge {
+  display: inline-block; min-width: 0; max-width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#title-right .badge .ic { margin-right: 5px; vertical-align: -2px; }
 /* lo de la derecha sigue a la vista: las chapas, con el reproductor; la
    búsqueda, con la lista de la biblioteca */
 #app:not([data-page="biblioteca"][data-view="player"]) #rec-chip,

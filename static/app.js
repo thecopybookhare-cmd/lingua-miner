@@ -1501,6 +1501,17 @@ function positionPopup(anchorEl) {
     pop.style.bottom = "auto";
     pop.style.top = Math.max(8, rect.bottom + gap) + "px";
   }
+  // R30: la ventana no sale de la pantalla ni tapa la barra de título; si el
+  // contenido no cabe, se desplaza por dentro. Con la barra a la vista el
+  // límite de arriba es su borde inferior; sin ella (Netflix incrustado,
+  // pantalla completa falsa o real) son 8 px.
+  const tb = $("titlebar");
+  const tbShown = !EMBED && !document.fullscreenElement &&
+    !document.querySelector("#video-col.fake-fs") && tb && tb.offsetParent !== null;
+  const topLimit = tbShown ? tb.getBoundingClientRect().bottom + 8 : 8;
+  const room = above ? rect.top - gap - topLimit
+                     : window.innerHeight - rect.bottom - gap - 8;
+  pop.style.maxHeight = Math.max(120, room) + "px";
   // flecha estilo Migaku apuntando a la palabra: horizontal en el centro de la
   // palabra (recortada al ancho del popup), arriba o abajo según el lado.
   const arrow = $("wp-arrow");
