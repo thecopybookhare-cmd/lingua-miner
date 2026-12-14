@@ -52,18 +52,43 @@ _SILENCEREMOVE = (
 )
 
 
+class Remote(str):
+    """Una URL que ffmpeg tiene que pedir con las cabeceras de la extracción.
+
+    Hay sitios que solo sirven el archivo al navegador con que se extrajo
+    (ok.ru firma sus mp4 con srcAg=CHROME), y a ffmpeg, que se presenta como
+    «Lavf», le responden 400. Es un str para que llegue a ffmpeg por las
+    mismas funciones de siempre, sin cambiarles la firma."""
+
+    headers: dict
+
+    def __new__(cls, url: str, headers: dict):
+        obj = super().__new__(cls, url)
+        obj.headers = dict(headers)
+        return obj
+
+
+def _input(src) -> list[str]:
+    """«-i src», con las cabeceras HTTP delante si src las lleva."""
+    headers = getattr(src, "headers", None)
+    if not headers:
+        return ["-i", src]
+    return ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items()),
+            "-i", str(src)]
+
+
 def audio_cmd(src: str, start: float, end: float, out: str,
               pad: float = 0.25, trim: bool = False) -> list[str]:
     s = max(0.0, start - pad)
     dur = round(end + pad - s, 3)
-    cmd = [_exe("ffmpeg"), "-y", "-ss", str(round(s, 3)), "-i", src, "-t", str(dur)]
+    cmd = [_exe("ffmpeg"), "-y", "-ss", str(round(s, 3)), *_input(src), "-t", str(dur)]
     if trim:
         cmd += ["-af", _SILENCEREMOVE]
     return cmd + ["-vn", "-c:a", "libmp3lame", "-q:a", "4", out]
 
 
 def frame_cmd(src: str, ts: float, out: str) -> list[str]:
-    return [_exe("ffmpeg"), "-y", "-ss", str(round(ts, 3)), "-i", src,
+    return [_exe("ffmpeg"), "-y", "-ss", str(round(ts, 3)), *_input(src),
             "-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "3", out]
 
 
@@ -77,7 +102,7 @@ def clip_cmd(src: str, start: float, end: float, out: str,
     vf = ("fps=8,scale=420:-2:flags=lanczos,split[s0][s1];"
           "[s0]palettegen=max_colors=128[p];"
           "[s1][p]paletteuse=dither=bayer:bayer_scale=4")
-    return [_exe("ffmpeg"), "-y", "-ss", str(round(start, 3)), "-i", src,
+    return [_exe("ffmpeg"), "-y", "-ss", str(round(start, 3)), *_input(src),
             "-t", str(dur), "-an", "-filter_complex", vf,
             "-loop", "0", out]
 
@@ -112,7 +137,7 @@ def condensed_audio(src: str, ranges, out: str, timeout: float = 1800) -> float:
     if not rs:
         raise jobs.JobError("err.no_dialogue", "sin tramos de diálogo")
     sel = "+".join(f"between(t,{a:.2f},{b:.2f})" for a, b in rs)
-    _run([_exe("ffmpeg"), "-y", "-i", src,
+    _run([_exe("ffmpeg"), "-y", *_input(src),
           "-af", f"aselect='{sel}',asetpts=N/SR/TB",
           "-vn", "-c:a", "libmp3lame", "-q:a", "5", out], timeout=timeout)
     return sum(b - a for a, b in rs)
@@ -128,7 +153,7 @@ def download_window(src: str, start: float, dur: float, out: str,
     -avoid_negative_ts make_zero: la ventana empieza en t=0 (offsets relativos).
     """
     _run([_exe("ffmpeg"), "-y", "-ss", str(round(max(0.0, start), 3)),
-          "-i", src, "-t", str(round(dur, 3)), "-c", "copy",
+          *_input(src), "-t", str(round(dur, 3)), "-c", "copy",
           "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", out],
          timeout=timeout)
 
