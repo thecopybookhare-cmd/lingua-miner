@@ -892,3 +892,68 @@ def test_file_buttons_are_keyboard_reachable():
     assert _decl(".filebtn input", "position") == "absolute"
     assert _decl(".filebtn", "position") == "relative"
     assert _decl(".filebtn:focus-within", "outline") == "2px solid var(--acc)"
+
+
+# ---------- Tutoriales ----------
+
+TUT_KEYS = {
+    "tut.first_h": ("Haz tu primera tarjeta en un minuto",
+                    "Fes la teva primera targeta en un minut",
+                    "Make your first card in a minute"),
+    "tut.first_p": ("Un vídeo de 15 segundos en {0}, con los subtítulos hechos.",
+                    "Un vídeo de 15 segons en {0}, amb els subtítols fets.",
+                    "A 15-second video in {0}, with the subtitles done."),
+    "tut.try": ("Probar el ejemplo", "Prova l'exemple", "Try the example"),
+    "tut.more": ("Más detalles en la guía (GitHub, en inglés)",
+                 "Més detalls a la guia (GitHub, en anglès)",
+                 "More details in the guide (GitHub)"),
+}
+
+
+def test_tutorials_page():
+    page = _by_id("page-tutoriales")
+    body = [n for n in page.walk() if "page-body" in n.classes][0]
+    kids = body.children
+    assert [n.attrs.get("id") for n in kids[:2]] == ["tut-first", None]
+    first = kids[0]
+    h2 = [n for n in first.walk() if n.tag == "h2"][0]
+    assert "page-h" in h2.classes and h2.attrs.get("data-i18n") == "tut.first_h"
+    p = _by_id("tut-first-p")
+    assert p.tag == "p" and "data-i18n" not in p.attrs  # lo llena loadTutorials
+    btn = _by_id("tut-sample")
+    assert btn.tag == "button" and "primary" in btn.classes
+    assert btn.attrs.get("data-i18n") == "tut.try" or "tut.try" in _keys_inside(btn)
+    assert sum("primary" in n.classes for n in page.walk()) == 1
+    # después: h3 de atajos, la lista y el enlace
+    h3 = kids[1]
+    assert h3.tag == "h3" and h3.attrs.get("data-i18n") == "help.title"
+    assert kids[2].tag == "div" and kids[2].attrs.get("id") == "tut-keys"
+    a = kids[3]
+    assert a.tag == "a" and a.attrs.get("target") == "_blank"
+    assert a.attrs.get("rel") == "noopener"
+    assert a.attrs.get("href") == (
+        "https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/tutorial.md")
+    assert a.attrs.get("data-i18n") == "tut.more"
+    # el bloque del ejemplo es una lista agrupada
+    assert _decl("#tut-first", "border") == "1px solid var(--line)"
+    assert _decl("#tut-first", "background") == "var(--surf)"
+
+
+def test_tutorials_wiring():
+    assert "tutoriales: loadTutorials" in APP_JS
+    assert "function renderHelp(target" in APP_JS
+    assert re.search(r'\$\("sample-btn"\)\.onclick = .*startSample\(', APP_JS)
+    assert re.search(r'\$\("tut-sample"\)\.onclick = .*startSample\(', APP_JS)
+    m = re.search(r"function loadTutorials\(\) \{.*?\n\}\n", APP_JS, re.S)
+    assert m, "no encuentro loadTutorials"
+    src = m.group(0)
+    assert 'renderHelp($("tut-keys"))' in src
+    assert "has_sample" in src and 't("tut.first_p", activeLangName())' in src
+    # R28: al recargar en #tutoriales, los ajustes llegan tarde
+    ap = re.search(r"function applySettings\(\) \{.*?\n\}\n", APP_JS, re.S).group(0)
+    assert ap.rstrip().endswith('if (PAGE === "tutoriales") loadTutorials();\n}')
+    for key, vals in TUT_KEYS.items():
+        found = re.findall(rf'"{re.escape(key)}": "([^"]*)"', I18N_JS)
+        assert tuple(found) == vals, key
+    # los atajos también se estilan dentro de la página
+    assert "#tut-keys .help-cols" in _raw() and "#tut-keys h3" in _raw()

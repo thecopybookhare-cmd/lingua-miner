@@ -773,13 +773,13 @@ button.small { font-size: 12px; padding: 6px 10px; }
 #offset-ctl.on #offset-val { color: var(--acc); font-weight: 600; }
 
 /* Overlay de ayuda de atajos (?) */
-#help-body .help-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
-#help-body h3 { margin: 4px 0 8px; font-size: 14px; color: var(--ink); }
+#help-body .help-cols, #tut-keys .help-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+#help-body h3, #tut-keys h3 { margin: 4px 0 8px; font-size: 14px; color: var(--ink); }
 .help-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 14px; }
 .help-row kbd { flex: 0 0 auto; min-width: 58px; text-align: center; padding: 3px 8px;
   background: none; border: 1px solid var(--btn-line);
   border-radius: 4px; font-family: inherit; font-size: 12px; color: var(--ink); }
-@media (max-width: 640px) { #help-body .help-cols { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { #help-body .help-cols, #tut-keys .help-cols { grid-template-columns: 1fr; } }
 
 /* Tabla de conjugación (modal) */
 .wp-conj-btn { display: block; width: 100%; margin: 8px 0 2px; padding: 6px;
@@ -1197,3 +1197,11 @@ body.embed #nf-bar[hidden] { display: none; }
 .lvl-ctl { display: flex; align-items: center; gap: 8px; }
 .lvl-ctl select { max-width: 200px; }
 #page-nivel p.lvl-small { font-size: 12.5px; margin: 8px 0 4px; }
+
+/* ---------- Tutoriales ---------- */
+#tut-first { background: var(--surf); border: 1px solid var(--line); border-radius: 10px;
+  padding: 14px 16px; margin-bottom: 8px; }
+#tut-first[hidden] { display: none; }
+#tut-first p { margin: 0 0 12px; }
+#page-tutoriales h3 { font-size: 14px; margin: 18px 0 8px; }
+#page-tutoriales .page-body > a { display: inline-block; margin-top: 16px; }

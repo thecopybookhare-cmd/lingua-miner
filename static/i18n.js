@@ -446,6 +446,10 @@ const I18N = {
     "set.sec_keys": "Atajos de teclado", "set.keys_reset": "Restaurar predeterminados",
     "set.sec_data": "Datos", "set.export": "Exportar palabras conocidas",
     "set.import": "Importar",
+    "tut.first_h": "Haz tu primera tarjeta en un minuto",
+    "tut.first_p": "Un vídeo de 15 segundos en {0}, con los subtítulos hechos.",
+    "tut.try": "Probar el ejemplo",
+    "tut.more": "Más detalles en la guía (GitHub, en inglés)",
     "help.title": "Atajos de teclado",
   },
   ca: {
@@ -892,6 +896,10 @@ const I18N = {
     "set.sec_keys": "Dreceres de teclat", "set.keys_reset": "Restaura els valors per defecte",
     "set.sec_data": "Dades", "set.export": "Exporta les paraules conegudes",
     "set.import": "Importa",
+    "tut.first_h": "Fes la teva primera targeta en un minut",
+    "tut.first_p": "Un vídeo de 15 segons en {0}, amb els subtítols fets.",
+    "tut.try": "Prova l'exemple",
+    "tut.more": "Més detalls a la guia (GitHub, en anglès)",
     "help.title": "Dreceres de teclat",
   },
   en: {
@@ -1338,6 +1346,10 @@ const I18N = {
     "set.sec_keys": "Keyboard shortcuts", "set.keys_reset": "Restore defaults",
     "set.sec_data": "Data", "set.export": "Export known words",
     "set.import": "Import",
+    "tut.first_h": "Make your first card in a minute",
+    "tut.first_p": "A 15-second video in {0}, with the subtitles done.",
+    "tut.try": "Try the example",
+    "tut.more": "More details in the guide (GitHub)",
     "help.title": "Keyboard shortcuts",
   },
 };

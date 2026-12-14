@@ -92,8 +92,7 @@ async function refreshDegraded() {
 // Importar el vocabulario que ya sabes desde otra herramienta. Sin esto, quien
 // viene de Migaku con 8000 palabras ve su primer vídeo rojo entero.
 // Probar el bucle sin buscar contenido ni esperar a Whisper.
-$("sample-btn").onclick = async () => {
-  const b = $("sample-btn");
+async function startSample(b) {
   b.disabled = true;
   toast(t("sample.building"), "ok");
   const r = await api("/api/sessions/sample", { method: "POST" }).catch(() => null);
@@ -101,7 +100,9 @@ $("sample-btn").onclick = async () => {
   if (!r || r.error) { toast(errMsg(r, t("sample.err")), "err"); return; }
   await loadSessions();
   openSession(r.session_id);
-};
+}
+$("sample-btn").onclick = () => startSample($("sample-btn"));
+$("tut-sample").onclick = () => startSample($("tut-sample"));
 
 $("seed-file").onchange = async (e) => {
   const f = e.target.files[0];
@@ -1913,6 +1914,7 @@ function applySettings() {
       `<option value="${esc(k)}"${k === SETTINGS.default_whisper ? " selected" : ""}>${esc(WLBL[k] || k)}</option>`).join("");
   }
   renderSources();                    // fuentes públicas del idioma activo
+  if (PAGE === "tutoriales") loadTutorials();
 }
 
 async function loadSettings() {
@@ -1973,13 +1975,13 @@ const helpFixed = () => [
   ["⏎", t("hf.send")],
   ["? ", t("hf.help")],
 ];
-function renderHelp() {
+function renderHelp(target = $("help-body")) {
   const km = SETTINGS?.keymap || DEFAULT_KEYMAP;
   const row = (k, d) => `<div class="help-row"><kbd>${k}</kbd><span>${d}</span></div>`;
   const remap = ACTIONS
     .map((a) => row((km[a] || "?").toUpperCase(), actionLabel(a))).join("");
   const fixed = helpFixed().map(([k, d]) => row(k, d)).join("");
-  $("help-body").innerHTML =
+  target.innerHTML =
     `<div class="help-cols">
        <div><h3>${t("help.playback")}</h3>${remap}</div>
        <div><h3>${t("help.fixed")}</h3>${fixed}</div>
@@ -1992,6 +1994,11 @@ function renderHelp() {
      <p class="dim">${t("help.rec_note")}</p>
      <p class="dim">${t("help.remap_note")}</p>
      <p class="dim">${t("help.reader_note")}</p>`;
+}
+function loadTutorials() {
+  renderHelp($("tut-keys"));
+  $("tut-first").hidden = !SETTINGS?.has_sample;
+  $("tut-first-p").textContent = t("tut.first_p", activeLangName());
 }
 function toggleHelp() {
   const v = $("help-view");
@@ -2574,7 +2581,7 @@ const PAGE_TITLE = { biblioteca: "nav.library", netflix: "nav.netflix",
   estadisticas: "nav.stats", nivel: "nav.level", tutoriales: "nav.tutorials",
   ajustes: "nav.settings" };
 // lo que carga cada página al entrar y lo que para al salir
-const PAGE_LOADERS = { netflix: openNfGuide, estadisticas: openStats, nivel: loadLevel, ajustes: openSettings };
+const PAGE_LOADERS = { netflix: openNfGuide, estadisticas: openStats, nivel: loadLevel, tutoriales: loadTutorials, ajustes: openSettings };
 const PAGE_LEAVERS = { netflix: closeNfGuide };
 
 // La barra de título: con un vídeo o un libro abierto en Biblioteca,
