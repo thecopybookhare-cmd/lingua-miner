@@ -86,10 +86,21 @@ def _bare_file(f: dict) -> bool:
 
 
 def _unlabeled_video(info: dict) -> list[dict]:
-    """El mejor de esos mp4 sin altura, como último recurso de vídeo."""
-    bare = [f for f in info.get("formats", []) if _bare_file(f)]
+    """Esos mp4 sin altura, como último recurso de vídeo.
+
+    ok.ru los da con el mismo `quality` que su versión HLS, que sí trae la
+    altura: así se sabe cuál es cuál (de 144p a 1080p) y el reproductor puede
+    ofrecerlos todos. Sin esa pista (RTVE fuera de su zona), solo el mejor."""
+    fmts = info.get("formats", [])
+    bare = [f for f in fmts if _bare_file(f)]
     if not bare:
         return []
+    twin = {f["quality"]: f["height"] for f in fmts
+            if f.get("height") and f.get("quality") is not None}
+    heights = [twin.get(f.get("quality")) for f in bare]
+    if all(heights) and len(set(heights)) == len(heights):
+        return sorted(({"height": h, "label": f"{h}p", "url": f["url"]}
+                       for f, h in zip(bare, heights, strict=True)), key=lambda x: x["height"])
     f = bare[-1]                         # yt-dlp ordena de peor a mejor
     return [{"height": 0, "label": f.get("format_note") or "MP4", "url": f["url"]}]
 
@@ -394,6 +405,19 @@ def stream_url(url: str, height: int = 0) -> tuple[str, list[dict], bool]:
             chosen = exact[0]["url"]
     heights = [{"height": f["height"], "label": f["label"]} for f in fmts]
     return chosen, heights, bool(r.get("is_hls"))
+
+
+def listen_height(url: str) -> int:
+    """La versión de la que Whisper saca el audio: la más ligera de 240p o más.
+
+    Medido el 14-dic con una película de ok.ru: la de 144p trae el audio a
+    32 kbps y Whisper perdía palabras (67 % de coincidencia con lo que oye en
+    la de 1080p); la de 240p, a 48 kbps, llega al 76 % y pesa 205 MB en vez
+    de 2,9 GB. Bajar la de 1080p a la velocidad de ok.ru eran unos 40 min."""
+    heights = sorted(f["height"] for f in (resolve(url).get("formats") or []))
+    if not heights:
+        return 0
+    return next((h for h in heights if h >= 240), heights[-1])
 
 
 # (página, altura) → (URL del archivo, cabeceras) que funcionó la última vez.
