@@ -2583,7 +2583,7 @@ function nfState(on) {
 
 function nfCardToast(r) {
   const k = { requested: "ts.nf_recording", offline: "ts.nf_offline",
-              pending: "ts.nf_pending" }[r?.netflix];
+              pending: "ts.nf_pending", gone: "ts.nf_gone" }[r?.netflix];
   if (k) setTimeout(() => toast(t(k), k === "ts.nf_recording" ? "ok" : "err"), 1400);
 }
 

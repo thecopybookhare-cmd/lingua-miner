@@ -780,3 +780,73 @@ def test_startup_sweeps_only_whisper_wavs(tmp_path, monkeypatch):
     left = {p.name for p in tmp_path.iterdir()}
     assert {"other.wav", "whisper-x.mp3"} <= left
     assert not {"whisper-ab-0.wav", "whisper-ab.wav"} & left
+
+
+# ---- ronda 2 ----
+
+def test_asb_card_of_a_gone_line_records_nothing(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    old = [_seg(10.0 * i, f"Old {i}.") for i in range(5)]
+    sid = main.db.create_session(
+        main.CON, language="fr", title="nf", source_type="asbplayer",
+        media_path="asbplayer:x", srt_source="srt", model_size="-",
+        duration_secs=100, transcript_json=json.dumps(old))
+    new = [_seg(118.0 + 10 * i, f"New {i}.") for i in range(6)]
+    main.db.update_transcript(main.CON, sid, json.dumps(new), "-", "srt", 1)
+    recorded = []
+    monkeypatch.setattr(main, "_asb_record", lambda *a, **k: recorded.append(a))
+    monkeypatch.setattr(main.db, "card_note_id", lambda con, cid: 7)
+    monkeypatch.setattr(main, "_flush", lambda: 0)
+
+    class Hub:
+        connected = True
+    monkeypatch.setattr(main.asbws, "HUB", Hub())
+    r = c.post("/api/cards", json={
+        "session_id": sid, "segment_index": 3, "seg_start": 30.0,
+        "paraula": "Old", "lema": "old", "frase": "Old 3."}).json()
+    assert recorded == [], "no graba la línea que ahora tiene ese número"
+    assert r["netflix"] == "gone"
+    row = main.CON.execute("SELECT segment_index, frase FROM cards WHERE id=?",
+                           (r["card_id"],)).fetchone()
+    assert tuple(row) == (3, "Old 3.")
+
+
+def _dying_job(c, monkeypatch):
+    """Un trabajo de Whisper vivo en su ventana, con un .srt ya subido."""
+    import threading
+    sid = _file_session(dur=700.0)
+    gate = threading.Event()
+    started = threading.Event()
+
+    def on_window(offset):
+        started.set()
+        gate.wait(5)
+    _Fake(monkeypatch, on_window=on_window)
+    jid = c.post(f"/api/sessions/{sid}/transcribe",
+                 json={"model": "small"}).json()["job_id"]
+    assert started.wait(5)
+    _upload(c, sid)
+    return sid, jid, gate
+
+
+def test_session_hides_the_dying_job(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid, jid, gate = _dying_job(c, monkeypatch)
+    try:
+        assert c.get(f"/api/sessions/{sid}").json()["live_job"] is None
+    finally:
+        gate.set()
+        _wait(jid)
+
+
+def test_transcribe_during_the_dying_job_is_refused_with_a_key(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid, jid, gate = _dying_job(c, monkeypatch)
+    try:
+        r = c.post(f"/api/sessions/{sid}/transcribe", json={"model": "small"})
+        assert r.status_code == 409 and r.json()["error_key"] == "err.transcribe_stopping"
+        assert "already_running" not in r.json()
+    finally:
+        gate.set()
+        _wait(jid)
+    assert _run(c, sid)["status"] in ("done", "error")

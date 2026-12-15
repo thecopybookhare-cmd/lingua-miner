@@ -790,7 +790,9 @@ def session_detail(sid: str):
                              nlp.TOK_VERSION)
         s["tok_version"] = nlp.TOK_VERSION
     s["word_statuses"] = db.word_statuses(CON, _lang())
-    s["live_job"] = jobs.running_with_label(f"transcribe:{sid}")
+    # un trabajo que ya recibió la orden de parar (.srt propio) no se sigue
+    s["live_job"] = (None if sid in _TR_STOP
+                     else jobs.running_with_label(f"transcribe:{sid}"))
     if s["source_type"] == "url":
         s["media_url"] = s["media_path"]
         s["is_hls"] = ".m3u8" in s["media_path"].lower()   # enlace HLS directo
@@ -1217,6 +1219,12 @@ def do_transcribe(sid: str, req: TranscribeReq):
     # usuario ha movido el vídeo, esa misma sigue por donde está ahora.
     label = f"transcribe:{sid}"
     running = jobs.running_with_label(label)
+    if running and sid in _TR_STOP:
+        # se está parando (el usuario cargó sus subtítulos): ni se engancha a
+        # él ni se lanza otro encima; que espere a que termine la ventana
+        return _err("err.transcribe_stopping",
+                    "La transcripción anterior se está parando. Prueba en "
+                    "un momento.", 409)
     if running:
         if req.start is not None:     # sin `start` no se manda al principio
             _TR_FOCUS[sid] = req.start
@@ -2107,6 +2115,7 @@ def create_card(req: CardReq):
     s = db.get_session(CON, req.session_id)
     idx = (_resolve_index(s, req.segment_index, req.seg_start) if s
            else req.segment_index)
+    resolved = idx
     if idx < 0:         # la línea ya no está: el contenido es el del cliente,
         idx = req.segment_index     # no se resuelve a otra línea (ni a -1)
     cid = db.create_card(CON, session_id=req.session_id,
@@ -2128,7 +2137,7 @@ def create_card(req: CardReq):
     # duplicada (la palabra ya está en Anki) se descarta. Antes se anunciaba
     # «en cola», como si fuera a llegar al abrir Anki, y no llegaba nunca.
     st = db.card_status(CON, cid)
-    netflix = _asb_after_card(req.session_id, idx, cid,
+    netflix = _asb_after_card(req.session_id, resolved, cid,
                               bool(req.audio_file), req.frase)
     return {"card_id": cid, "sent_now": st == "sent", "duplicate": st == "duplicate",
             "pending": len(db.pending_cards(CON)),
@@ -2656,6 +2665,8 @@ def _asb_after_card(session_id: str, idx: int, cid: str, has_audio: bool,
         return ""
     if has_audio:
         return "captured"
+    if idx < 0:
+        return "gone"             # la línea ya no está: tarjeta sin audio ni imagen
     if not 0 <= idx < len(json.loads(s["transcript_json"] or "[]")):
         return "offline"          # la línea ya no está: nada que grabar
     note_id = db.card_note_id(CON, cid)
