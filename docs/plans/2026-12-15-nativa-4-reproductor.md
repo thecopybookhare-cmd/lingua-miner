@@ -120,7 +120,7 @@ Cinco casos que ninguna prueba de las tareas cubre del todo. Cada uno tiene su p
 
 ---
 
-### Tarea 1: la disposición y la columna derecha
+### Task 1: la disposición y la columna derecha
 
 **Archivos:** `static/index.html`, `static/style.css`, `static/app.js` (`toggleBrowser`, `setPanelTab`), `tests/test_player_layout.py` (nuevo).
 
@@ -147,7 +147,7 @@ Cinco casos que ninguna prueba de las tareas cubre del todo. Cada uno tiene su p
 - [ ] **Paso 4:** la suite y `node --check`. Esperado: todo verde.
 - [ ] **Paso 5: commit** `feat(player): video on the left, a 270 px column on the right`.
 
-### Tarea 2: transcribir desde la columna
+### Task 2: transcribir desde la columna
 
 **Archivos:** `static/index.html`, `static/app.js` (`loadSession`, el manejador de `#transcribe-btn`, `#subs-input`), `static/i18n.js`, `tests/test_player_layout.py`.
 
@@ -166,7 +166,7 @@ Cinco casos que ninguna prueba de las tareas cubre del todo. Cada uno tiene su p
   - al adjuntar un `.srt` de prueba (`tests/data/` o uno escrito en el momento), salen las líneas sin recargar.
 - [ ] **Paso 5: commit** `feat(player): transcribe or attach subtitles from the empty column`.
 
-### Tarea 3: los controles y el menú «Más»
+### Task 3: los controles y el menú «Más»
 
 **Archivos:** `static/index.html` (sprite: `#i-more`), `static/style.css`, `static/app.js`, `static/i18n.js`, `tests/test_player_layout.py`.
 
@@ -195,7 +195,7 @@ Cinco casos que ninguna prueba de las tareas cubre del todo. Cada uno tiene su p
   - en pantalla completa (`fake-fs`), los controles aparecen al mover el ratón y se esconden solos, como hoy.
 - [ ] **Paso 5: commit** `feat(player): the controls you use every line, the rest under More`.
 
-### Tarea 4: la barra de título del reproductor y el medidor de comprensión
+### Task 4: la barra de título del reproductor y el medidor de comprensión
 
 **Archivos:** `static/index.html`, `static/style.css`, `static/app.js` (`updateComp`, `renderNfBar`, `updateRecs`), `static/i18n.js`, `tests/test_player_layout.py`.
 
@@ -221,7 +221,7 @@ Cinco casos que ninguna prueba de las tareas cubre del todo. Cada uno tiene su p
   - nada se sale de la barra de título.
 - [ ] **Paso 5: commit** `feat(player): one comprehension meter, in the title bar and over Netflix`.
 
-### Tarea 5: la ventana de la palabra
+### Task 5: la ventana de la palabra
 
 **Archivos:** `static/index.html` (`#word-pop`), `static/style.css`, `static/app.js` (`positionPopup` solo si hace falta para el ancho nuevo), `static/i18n.js`, `tests/test_player_layout.py`, `tests/test_style_tokens.py` (si una regla existente nombra los botones viejos).
 
@@ -241,7 +241,7 @@ Cinco casos que ninguna prueba de las tareas cubre del todo. Cada uno tiene su p
   - el rectángulo de `#word-pop` queda dentro del de `#video-wrap`, y la flecha apunta a la palabra.
 - [ ] **Paso 5: commit** `feat(player): the word window, dark, with one purple action`.
 
-### Tarea 6: el editor de tarjeta en la columna
+### Task 6: el editor de tarjeta en la columna
 
 **Archivos:** `static/index.html`, `static/style.css`, `static/app.js` (`openCard`/`closeCard` o sus nombres de hoy, y `sendCard`), `static/i18n.js`, `tests/test_player_layout.py`.
 
@@ -261,7 +261,7 @@ Cinco casos que ninguna prueba de las tareas cubre del todo. Cada uno tiene su p
   - a 1280×860, al crear la tarjeta vuelve a la transcripción en la línea activa.
 - [ ] **Paso 5: commit** `feat(player): the card editor takes the right column`.
 
-### Tarea 7: la línea sobre el vídeo y los avisos
+### Task 7: la línea sobre el vídeo y los avisos
 
 **Archivos:** `static/style.css`, `static/app.js` (`toast`, `lineToast` nuevo, y las llamadas de la decisión 6), `tests/test_player_layout.py`, `tests/test_style_tokens.py` (`test_over_video_is_dark` si hace falta).
 
@@ -283,7 +283,7 @@ Cinco casos que ninguna prueba de las tareas cubre del todo. Cada uno tiene su p
   - un error de Anki (el AnkiConnect falso apagado) sale arriba a la izquierda, con su botón.
 - [ ] **Paso 5: commit** `feat(player): the line in white on dim black; notices where you are looking`.
 
-### Tarea 8: Netflix
+### Task 8: Netflix
 
 **Archivos:** `static/style.css` (`#nf-bar`, `#embed-note`), `extension/content.js` (`note()`), `tests/test_player_layout.py`, `tests/test_netflix.py` (si mira el estilo de `note()`).
 
@@ -304,7 +304,7 @@ Cinco casos que ninguna prueba de las tareas cubre del todo. Cada uno tiene su p
   - con el sistema en claro, la capa sale oscura.
 - [ ] **Paso 5: commit** `feat(netflix): the comprehension bar and notices in the new look`.
 
-### Tarea 9: la comprobación de todo
+### Task 9: la comprobación de todo
 
 **Archivos:** ninguno nuevo, salvo lo que salga de la revisión.
 
