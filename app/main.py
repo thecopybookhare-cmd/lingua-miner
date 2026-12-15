@@ -456,38 +456,49 @@ def _seg_index(segs: list, idx: int, start: float | None) -> int:
     return idx
 
 
-def _segment_es(sid: str, idx: int) -> str:
-    """text_es cacheado del segmento (lo crea si falta).
+def _segment_es(sid: str, idx: int, start: float | None = None) -> str:
+    return _segment_es_at(sid, idx, start)[1]
+
+
+def _segment_es_at(sid: str, idx: int,
+                   start: float | None = None) -> tuple[int, str]:
+    """(índice final, text_es cacheado del segmento); lo crea si falta.
+
+    El índice se resuelve con `start` contra la lectura de aquí, y otra vez
+    contra la del lock: una ventana de Whisper puede haber movido las líneas
+    entre la lectura del endpoint y esta, o durante la traducción.
 
     La traducción (lenta) corre fuera del lock; la escritura relee el
     transcript dentro para no pisar traducciones concurrentes ni resucitar
     un transcript viejo si una retranscripción se cruzó por medio."""
     s = db.get_session(CON, sid)
     if not s:
-        return ""
+        return idx, ""
     segs = json.loads(s["transcript_json"])
+    idx = _seg_index(segs, idx, start)
     if not 0 <= idx < len(segs):
-        return ""
+        return idx, ""
     base = languages.base_code()
     # el caché guarda en qué idioma base se tradujo ("es" si no está marcado,
     # que es lo que eran las traducciones históricas); otra base lo invalida
     if segs[idx].get("text_es") and segs[idx].get("es_b", "es") == base:
-        return segs[idx]["text_es"]
-    es = _sentence_es(segs[idx]["text"])
+        return idx, segs[idx]["text_es"]
+    text = segs[idx]["text"]
+    es = _sentence_es(text)
     with db.LOCK:
         s2 = db.get_session(CON, sid)
         if not s2:
-            return es
+            return idx, es
         segs2 = json.loads(s2["transcript_json"])
-        if (not 0 <= idx < len(segs2)
-                or segs2[idx].get("text") != segs[idx]["text"]):
-            return es                      # retranscrito entre medias: no pisar
+        idx = _seg_index(segs2, idx, start)
+        if not 0 <= idx < len(segs2) or segs2[idx].get("text") != text:
+            return idx, es                 # retranscrito entre medias: no pisar
         if not segs2[idx].get("text_es") or segs2[idx].get("es_b", "es") != base:
             segs2[idx]["text_es"] = es
             segs2[idx]["es_b"] = base
             db.update_transcript(CON, sid, json.dumps(segs2), s2["model_size"],
                                  s2["srt_source"], s2.get("tok_version") or 0)
-    return es
+    return idx, es
 
 
 DEFAULT_SETTINGS = {
@@ -1566,13 +1577,8 @@ def lookup(req: LookupReq):
     word_es = info["word_es"]
     sentence_es = ""
     if req.session_id and req.segment_index >= 0:
-        idx = req.segment_index
-        if req.seg_start is not None:
-            s = db.get_session(CON, req.session_id)
-            if s:
-                idx = _seg_index(json.loads(s["transcript_json"]), idx,
-                                 req.seg_start)
-        sentence_es = _segment_es(req.session_id, idx)
+        sentence_es = _segment_es(req.session_id, req.segment_index,
+                                  req.seg_start)
     if not sentence_es and req.sentence:
         sentence_es = _sentence_es(req.sentence)
     # las glosas ya no dependen del español: wikdict elige el extracto del
@@ -1693,7 +1699,8 @@ def translate_segment(sid: str, idx: int, start: float | None = None):
     idx = _seg_index(segs, idx, start)
     if not 0 <= idx < len(segs):
         return JSONResponse({"error": "bad index"}, status_code=400)
-    return {"index": idx, "text_es": _segment_es(sid, idx)}
+    idx, es = _segment_es_at(sid, idx, start)
+    return {"index": idx, "text_es": es}
 
 
 # ---------- cards ----------
@@ -2049,11 +2056,9 @@ class CardReq(BaseModel):
 
 @app.post("/api/cards")
 def create_card(req: CardReq):
-    idx = req.segment_index
-    if req.seg_start is not None:
-        s = db.get_session(CON, req.session_id)
-        if s:
-            idx = _resolve_index(s, idx, req.seg_start)
+    s = db.get_session(CON, req.session_id)
+    idx = (_resolve_index(s, req.segment_index, req.seg_start) if s
+           else req.segment_index)
     cid = db.create_card(CON, session_id=req.session_id,
                          segment_index=idx, paraula=req.paraula,
                          lema=req.lema, pos=req.pos, paraula_es=req.paraula_es,

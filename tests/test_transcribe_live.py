@@ -577,3 +577,46 @@ def test_without_seg_start_nothing_changes(tmp_path, monkeypatch):
         "lema": "uno", "frase": "Uno."}).json()["card_id"]
     assert main.CON.execute("SELECT segment_index FROM cards WHERE id=?",
                             (cid,)).fetchone()[0] == 1
+
+
+def _insert_on_second_read(monkeypatch, sid):
+    """Entre la lectura del endpoint y la de _segment_es entra una línea
+    antes de las demás: la segunda lectura ya está desplazada."""
+    real = main.db.get_session
+    n = {"c": 0}
+
+    def get_session(con, s):
+        if s == sid:
+            n["c"] += 1
+            if n["c"] == 2:
+                row = real(con, s)
+                segs = json.loads(row["transcript_json"])
+                segs.insert(0, _seg(1.0, "Antes."))
+                main.db.update_transcript(con, s, json.dumps(segs),
+                                          row["model_size"], row["srt_source"],
+                                          row.get("tok_version") or 0)
+        return real(con, s)
+    monkeypatch.setattr(main.db, "get_session", get_session)
+
+
+def test_translate_survives_a_shift_between_reads(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _shifted_session(monkeypatch)
+    _insert_on_second_read(monkeypatch, sid)
+    r = c.post(f"/api/sessions/{sid}/segments/1/translate?start=20.0").json()
+    assert r == {"index": 3, "text_es": "ES:Dos."}
+    segs = _sess(sid)["transcript"]
+    assert segs[3]["text"] == "Dos." and segs[3]["text_es"] == "ES:Dos."
+    assert sum("text_es" in g for g in segs) == 1
+
+
+def test_lookup_survives_a_shift_between_reads(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _shifted_session(monkeypatch)
+    _insert_on_second_read(monkeypatch, sid)
+    r = c.post("/api/lookup", json={
+        "selection": "Dos", "session_id": sid, "segment_index": 1,
+        "seg_start": 20.0}).json()
+    assert r["sentence_es"] == "ES:Dos."
+    segs = _sess(sid)["transcript"]
+    assert segs[3]["text_es"] == "ES:Dos." and sum("text_es" in g for g in segs) == 1
