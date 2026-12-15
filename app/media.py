@@ -158,6 +158,48 @@ def download_window(src: str, start: float, dur: float, out: str,
          timeout=timeout)
 
 
+def listen_cmd(src, out: str) -> list[str]:
+    """Solo el audio, como lo oye Whisper (16 kHz, mono), contando el avance
+    por la salida estándar."""
+    return [_exe("ffmpeg"), "-y", "-nostdin", "-v", "error", *_input(src),
+            "-vn", "-ac", "1", "-ar", "16000",
+            "-progress", "pipe:1", "-nostats", out]
+
+
+def extract_audio(src, out: str, duration: float = 0, progress=None,
+                  timeout: float = 3600) -> None:
+    """Baja el audio de un stream a un wav local para Whisper.
+
+    progress(p) recibe el avance de 0 a 1. Una película de ok.ru en su versión
+    de 240p son 205 MB: un par de minutos sin aviso parecería colgado."""
+    import threading
+    proc = subprocess.Popen(listen_cmd(src, out), stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True)
+    timer = threading.Timer(timeout, proc.kill)
+    timer.start()
+    last = 0.0
+    try:
+        for line in proc.stdout:
+            if not (progress and duration and line.startswith("out_time_us=")):
+                continue
+            try:
+                p = int(line.split("=", 1)[1]) / 1e6 / duration
+            except ValueError:            # «N/A» antes del primer paquete
+                continue
+            p = min(1.0, max(0.0, p))
+            if p > last:
+                last = p
+                progress(p)
+        err = proc.stderr.read()
+        rc = proc.wait()
+    finally:
+        timer.cancel()
+    if rc != 0:
+        raise subprocess.CalledProcessError(rc, "ffmpeg", stderr=err)
+    if progress and last < 1.0:
+        progress(1.0)
+
+
 # Sin timeout, una URL de stream caducada deja a ffmpeg colgado minutos y
 # bloquea la biblioteca (miniaturas) o el minado enteros.
 def _run(cmd: list[str], timeout: float = 90):

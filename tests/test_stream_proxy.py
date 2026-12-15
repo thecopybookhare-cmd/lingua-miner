@@ -153,9 +153,9 @@ def _wait(jid):
     raise TimeoutError
 
 
-def _session(c, monkeypatch, proxy):
+def _session(c, monkeypatch, proxy, formats=None):
     res = {"title": "Dans Paris", "duration": 5383.0,
-           "formats": [{"height": 0, "label": "MP4", "url": _FULL}],
+           "formats": formats or [{"height": 0, "label": "MP4", "url": _FULL}],
            "best_url": _FULL, "best_height": 0, "is_hls": False,
            "is_audio": False, "subs_url": "", "subs_auto": False,
            "proxy": proxy, "headers": _HDRS}
@@ -312,6 +312,7 @@ def test_mining_a_local_file_uses_its_path():
     lambda src: media.audio_cmd(src, 1.0, 2.0, "o.mp3"),
     lambda src: media.frame_cmd(src, 1.0, "o.jpg"),
     lambda src: media.clip_cmd(src, 1.0, 2.0, "o.gif"),
+    lambda src: media.listen_cmd(src, "o.wav"),
 ])
 def test_ffmpeg_sends_the_headers_before_the_input(build):
     cmd = build(media.Remote(_FULL, _HDRS))
@@ -337,3 +338,154 @@ def test_ffmpeg_without_headers_is_unchanged():
     cmd = media.frame_cmd(_FULL, 1.0, "o.jpg")
     assert "-headers" not in cmd
     assert cmd[cmd.index("-i") + 1] == _FULL
+
+
+# ── qué versión de ok.ru es cuál ─────────────────────────────────────────
+
+_MOBILE = "https://vd433.okcdn.ru/?id=7&type=4&srcAg=CHROME"
+_LOWEST = "https://vd433.okcdn.ru/?id=7&type=0&srcAg=CHROME"
+
+
+def _okru_with_hls_twins():
+    """Como lo da yt-dlp de verdad (14-dic): los mp4 no traen altura, pero
+    cada uno lleva el mismo `quality` que su versión HLS, que sí la trae."""
+    def mp4(fid, q, url):
+        return {"format_id": fid, "protocol": "https", "ext": "mp4",
+                "quality": q, "url": url, "http_headers": _HDRS}
+
+    def hls(h, q):
+        return {"format_id": f"hls-{h}", "protocol": "m3u8_native", "ext": "mp4",
+                "height": h, "quality": q, "url": f"https://vd433.okcdn.ru/{h}.m3u8",
+                "manifest_url": "https://vd433.okcdn.ru/master.m3u8",
+                "http_headers": _HDRS}
+    return {"title": "Dans Paris", "duration": 5383.0, "http_headers": _HDRS,
+            "formats": [mp4("mobile", 0, _MOBILE), hls(144, 0),
+                        mp4("lowest", 1, _LOWEST), hls(240, 1),
+                        mp4("full", 5, _FULL), hls(1080, 5)]}
+
+
+def test_okru_files_take_the_height_of_their_hls_twin(monkeypatch):
+    monkeypatch.setattr(stream, "_extract", lambda u: _okru_with_hls_twins())
+    monkeypatch.setattr(stream, "_browser_can_load", lambda u: False)
+    r = stream.resolve(_PAGE)
+    assert [(f["height"], f["url"]) for f in r["formats"]] == [
+        (144, _MOBILE), (240, _LOWEST), (1080, _FULL)]
+    assert [f["label"] for f in r["formats"]] == ["144p", "240p", "1080p"]
+    assert r["best_url"] == _FULL and r["best_height"] == 1080
+
+
+def test_bare_files_without_a_twin_keep_only_the_best(monkeypatch):
+    """RTVE fuera de su zona: mp4 sin altura y sin HLS al lado. Como antes."""
+    info = _okru_with_hls_twins()
+    info["formats"] = [f for f in info["formats"] if "m3u8" not in f["protocol"]]
+    monkeypatch.setattr(stream, "_extract", lambda u: info)
+    r = stream.resolve(_PAGE)
+    assert [(f["height"], f["url"]) for f in r["formats"]] == [(0, _FULL)]
+
+
+@pytest.mark.parametrize("heights,expected", [
+    ([144, 240, 1080], 240),     # 144p: audio a 32 kbps, Whisper perdía palabras
+    ([360, 720], 360),
+    ([144], 144),
+    ([0], 0),                     # sin alturas (podcast, RTVE fuera de zona)
+])
+def test_whisper_listens_to_the_lightest_version_with_decent_audio(monkeypatch, heights, expected):
+    fmts = [{"height": h, "label": f"{h}p", "url": f"https://x/{h}"} for h in heights]
+    monkeypatch.setattr(stream, "resolve", lambda u: {"formats": fmts})
+    assert stream.listen_height(_PAGE) == expected
+
+
+# ── Whisper en un stream ─────────────────────────────────────────────────
+
+_THREE = [{"height": 144, "label": "144p", "url": _MOBILE},
+          {"height": 240, "label": "240p", "url": _LOWEST},
+          {"height": 1080, "label": "1080p", "url": _FULL}]
+
+
+def _transcribe(c, sid):
+    return _wait(c.post(f"/api/sessions/{sid}/transcribe",
+                        json={"model": "small"}).json()["job_id"])
+
+
+def test_whisper_hears_a_stream_through_a_local_copy_of_its_audio(tmp_path, monkeypatch):
+    """Whisper abría la URL guardada al importar, sin cabeceras: ok.ru
+    respondía 400 y el trabajo fallaba a los 4 s. Ahora la app baja antes el
+    audio de la versión ligera, con las cabeceras, y Whisper lee ese archivo."""
+    from pathlib import Path
+
+    from app import transcribe as T
+    c = _client(tmp_path)
+    sid = _session(c, monkeypatch, proxy=True, formats=_THREE)
+    fetched, heard = [], []
+
+    def extract(src, out, duration=0, progress=None):
+        fetched.append(src)
+        Path(out).write_bytes(b"RIFF")
+
+    def whisper(jid, path, model, duration):
+        heard.append((path, Path(path).is_file()))
+        return [{"start": 1.0, "end": 2.0, "text": "Bonjour", "words": [], "tokens": []}]
+    monkeypatch.setattr(main.media, "extract_audio", extract)
+    monkeypatch.setattr(T, "transcribe", whisper)
+    j = _transcribe(c, sid)
+    assert j["status"] == "done", j.get("message")
+    assert fetched == [_LOWEST], "la versión de 240p, no la de 1080p"
+    assert fetched[0].headers == _HDRS
+    (path, existed), = heard
+    assert existed and not path.startswith("http")
+    assert not Path(path).exists(), "el audio temporal se borra"
+    s = main.db.get_session(main.CON, sid)
+    assert s["srt_source"] == "whisper"
+
+
+def test_whisper_reads_a_local_file_directly(tmp_path, monkeypatch):
+    from app import transcribe as T
+    c = _client(tmp_path)
+    sid = main.db.create_session(
+        main.CON, language="fr", title="local", source_type="file",
+        media_path="/videos/a.mp4", srt_source="", model_size="-",
+        duration_secs=10, transcript_json="[]")
+    monkeypatch.setattr(main.media, "extract_audio",
+                        lambda *a, **k: pytest.fail("un archivo local no se baja"))
+    heard = []
+    monkeypatch.setattr(T, "transcribe", lambda jid, path, m, d: heard.append(path) or [])
+    assert _transcribe(c, sid)["status"] == "done"
+    assert heard == ["/videos/a.mp4"]
+
+
+def test_whisper_says_when_the_audio_could_not_be_fetched(tmp_path, monkeypatch):
+    import subprocess
+
+    from app import transcribe as T
+    c = _client(tmp_path)
+    sid = _session(c, monkeypatch, proxy=True, formats=_THREE)
+    outs = []
+
+    def extract(src, out, duration=0, progress=None):
+        outs.append(out)
+        open(out, "wb").write(b"medio")
+        raise subprocess.CalledProcessError(1, "ffmpeg")
+    monkeypatch.setattr(main.media, "extract_audio", extract)
+    monkeypatch.setattr(T, "transcribe", lambda *a: pytest.fail("no hay audio"))
+    j = _transcribe(c, sid)
+    assert j["status"] == "error" and j["key"] == "err.audio_fetch"
+    import os
+    assert not os.path.exists(outs[0]), "no queda el audio a medias"
+
+
+@pytest.mark.skipif(__import__("shutil").which("ffmpeg") is None, reason="no ffmpeg")
+def test_extract_audio_makes_a_16k_mono_wav_and_reports_progress(tmp_path):
+    import json
+    import subprocess
+    src = tmp_path / "a.m4a"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                    "sine=frequency=440:duration=3", "-ac", "2", str(src)], check=True)
+    seen = []
+    media.extract_audio(str(src), str(tmp_path / "o.wav"), duration=3.0,
+                        progress=seen.append)
+    probe = json.loads(subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "stream=sample_rate,channels",
+         "-of", "json", str(tmp_path / "o.wav")], capture_output=True, text=True).stdout)
+    assert probe["streams"][0] == {"sample_rate": "16000", "channels": 1}
+    assert seen and seen[-1] == 1.0
+    assert seen == sorted(seen) and all(0 <= p <= 1 for p in seen)
