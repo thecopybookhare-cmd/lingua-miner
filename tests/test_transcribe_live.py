@@ -486,3 +486,94 @@ def test_stream_without_duration_fetches_all_the_audio_with_fallback(tmp_path, m
     assert len(calls) == 1
     assert _sess(sid)["srt_source"] == "whisper"
     assert not list(tmp_path.glob("whisper-*.wav"))
+
+
+# ---- el servidor busca la línea por su inicio ----
+
+def _seg(start, text):
+    return {"start": start, "end": start + 2.0, "text": text, "words": [],
+            "tokens": [], "logprob": 0.0}
+
+
+def _shifted_session(monkeypatch):
+    """El navegador vio [Uno, Dos, Tres]; luego llegó una línea antes, así que
+    en el servidor el índice 1 ya es «Uno» y «Dos» es el 2."""
+    monkeypatch.setattr(main, "_sentence_es", lambda t: "ES:" + t)
+    monkeypatch.setattr(main.media, "cut_audio", lambda *a, **k: None)
+    monkeypatch.setattr(main.media, "snapshot", lambda *a, **k: None)
+    segs = [_seg(5.0, "Cero."), _seg(10.0, "Uno."), _seg(20.0, "Dos."),
+            _seg(30.0, "Tres.")]
+    return main.db.create_session(
+        main.CON, language="fr", title="film", source_type="local",
+        media_path="/x.mp4", srt_source="whisper", model_size="-",
+        duration_secs=40, transcript_json=json.dumps(segs))
+
+
+def test_seg_index_resolves_by_start():
+    segs = [_seg(5.0, "a"), _seg(10.0, "b"), _seg(20.0, "c")]
+    assert main._seg_index(segs, 1, None) == 1
+    assert main._seg_index(segs, 1, 10.0005) == 1
+    assert main._seg_index(segs, 1, 20.0) == 2
+    assert main._seg_index(segs, 7, 5.0) == 0
+    assert main._seg_index(segs, 1, 99.0) == 1
+
+
+def test_preview_uses_the_line_the_browser_saw(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _shifted_session(monkeypatch)
+    r = c.post("/api/cards/preview", json={
+        "session_id": sid, "segment_index": 1, "seg_start": 20.0,
+        "selection": "Dos"})
+    assert r.json()["frase"] == "Dos."
+
+
+def test_card_keeps_the_right_line_index(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _shifted_session(monkeypatch)
+    body = {"session_id": sid, "segment_index": 1, "seg_start": 20.0,
+            "paraula": "Dos", "lema": "dos", "frase": "Dos."}
+    cid = c.post("/api/cards", json=body).json()["card_id"]
+    row = main.CON.execute("SELECT segment_index FROM cards WHERE id=?",
+                           (cid,)).fetchone()
+    assert row[0] == 2
+    r = c.post("/api/cards/mine", json={
+        "session_id": sid, "segment_index": 1, "seg_start": 20.0,
+        "selection": "Dos"})
+    row = main.CON.execute("SELECT segment_index, frase FROM cards WHERE id=?",
+                           (r.json()["card_id"],)).fetchone()
+    assert (row[0], row[1]) == (2, "Dos.")
+
+
+def test_translate_caches_on_the_right_line(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _shifted_session(monkeypatch)
+    r = c.post(f"/api/sessions/{sid}/segments/1/translate?start=20.0")
+    assert r.json() == {"index": 2, "text_es": "ES:Dos."}
+    segs = _sess(sid)["transcript"]
+    assert segs[2]["text_es"] == "ES:Dos."
+    assert "text_es" not in segs[1]
+
+
+def test_lookup_translates_the_right_sentence(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _shifted_session(monkeypatch)
+    r = c.post("/api/lookup", json={
+        "selection": "Dos", "session_id": sid, "segment_index": 1,
+        "seg_start": 20.0})
+    assert r.json()["sentence_es"] == "ES:Dos."
+    assert _sess(sid)["transcript"][2]["text_es"] == "ES:Dos."
+
+
+def test_without_seg_start_nothing_changes(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _shifted_session(monkeypatch)
+    r = c.post("/api/cards/preview", json={
+        "session_id": sid, "segment_index": 1, "selection": "Uno"})
+    assert r.json()["frase"] == "Uno."
+    r = c.post(f"/api/sessions/{sid}/segments/1/translate")
+    assert r.json()["index"] == 1
+    cid = c.post("/api/cards", json={
+        "session_id": sid, "segment_index": 1, "paraula": "Uno",
+        "lema": "uno", "frase": "Uno."}).json()["card_id"]
+    assert main.CON.execute("SELECT segment_index FROM cards WHERE id=?",
+                            (cid,)).fetchone()[0] == 1

@@ -439,6 +439,23 @@ def _card_word(info: dict) -> str:
     return info["word_es"]
 
 
+def _seg_index(segs: list, idx: int, start: float | None) -> int:
+    """Índice de la línea que empieza en `start`.
+
+    Las líneas llegan mientras el usuario mira (Whisper por ventanas) y se
+    insertan antes de otras: el número que el navegador tiene puede apuntar
+    ya a otra línea. El inicio no cambia. Sin `start`, o si segs[idx] ya
+    empieza ahí, vale idx; si ninguna empieza ahí, también."""
+    if start is None:
+        return idx
+    if 0 <= idx < len(segs) and abs(segs[idx]["start"] - start) <= 0.001:
+        return idx
+    for i, g in enumerate(segs):
+        if abs(g["start"] - start) <= 0.001:
+            return i
+    return idx
+
+
 def _segment_es(sid: str, idx: int) -> str:
     """text_es cacheado del segmento (lo crea si falta).
 
@@ -1471,6 +1488,7 @@ class LookupReq(BaseModel):
     sentence: str = ""
     session_id: str = ""
     segment_index: int = -1
+    seg_start: float | None = None    # inicio de esa línea: ver _seg_index
 
 
 # Categoría de spaCy (UD) → las de las glosas (kaikki y WikDict usan las mismas)
@@ -1548,7 +1566,13 @@ def lookup(req: LookupReq):
     word_es = info["word_es"]
     sentence_es = ""
     if req.session_id and req.segment_index >= 0:
-        sentence_es = _segment_es(req.session_id, req.segment_index)
+        idx = req.segment_index
+        if req.seg_start is not None:
+            s = db.get_session(CON, req.session_id)
+            if s:
+                idx = _seg_index(json.loads(s["transcript_json"]), idx,
+                                 req.seg_start)
+        sentence_es = _segment_es(req.session_id, idx)
     if not sentence_es and req.sentence:
         sentence_es = _sentence_es(req.sentence)
     # las glosas ya no dependen del español: wikdict elige el extracto del
@@ -1660,12 +1684,13 @@ def conjugation_table(lemma: str):
 
 
 @app.post("/api/sessions/{sid}/segments/{idx}/translate")
-def translate_segment(sid: str, idx: int):
+def translate_segment(sid: str, idx: int, start: float | None = None):
     """Dual-subtitle line (Language Reactor style), cached in the transcript."""
     s = db.get_session(CON, sid)
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
     segs = json.loads(s["transcript_json"])
+    idx = _seg_index(segs, idx, start)
     if not 0 <= idx < len(segs):
         return JSONResponse({"error": "bad index"}, status_code=400)
     return {"index": idx, "text_es": _segment_es(sid, idx)}
@@ -1767,6 +1792,7 @@ class PreviewReq(BaseModel):
     pad_before: int = 0   # líneas de más antes del contexto (⏪+)
     pad_after: int = 0
     offset: float = 0.0   # desfase subtítulo↔media en segundos (srt desajustado)
+    seg_start: float | None = None
 
 
 def _build_preview(s: dict, segment_index: int, selection: str,
@@ -1929,6 +1955,11 @@ def _text_preview(s: dict, segs: list, idx: int, selection: str,
     }
 
 
+def _resolve_index(s: dict, idx: int, start: float | None) -> int:
+    """segment_index del navegador → el de ahora (ver _seg_index)."""
+    return _seg_index(json.loads(s["transcript_json"]), idx, start)
+
+
 def _bad_index(s: dict, idx: int):
     n = len(json.loads(s["transcript_json"]))
     if not 0 <= idx < n:
@@ -1943,10 +1974,11 @@ def card_preview(req: PreviewReq):
     s = db.get_session(CON, req.session_id)
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
-    bad = _bad_index(s, req.segment_index)
+    idx = _resolve_index(s, req.segment_index, req.seg_start)
+    bad = _bad_index(s, idx)
     if bad:
         return bad
-    return _build_preview(s, req.segment_index, req.selection,
+    return _build_preview(s, idx, req.selection,
                           req.pad_before, req.pad_after, req.offset)
 
 
@@ -1956,6 +1988,7 @@ class MineReq(BaseModel):
     selection: str
     paraula_es: str = ""
     offset: float = 0.0
+    seg_start: float | None = None
 
 
 @app.post("/api/cards/mine")
@@ -1964,15 +1997,16 @@ def card_mine(req: MineReq):
     s = db.get_session(CON, req.session_id)
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
-    bad = _bad_index(s, req.segment_index)
+    idx = _resolve_index(s, req.segment_index, req.seg_start)
+    bad = _bad_index(s, idx)
     if bad:
         return bad
-    p = _build_preview(s, req.segment_index, req.selection, offset=req.offset)
+    p = _build_preview(s, idx, req.selection, offset=req.offset)
     active_es = (p["senses"][p["active"]]["es"]
                  if p["senses"] and p["active"] >= 0 else "")
     paraula_es = req.paraula_es or p["paraula_es"] or active_es
     cid = db.create_card(
-        CON, session_id=req.session_id, segment_index=req.segment_index,
+        CON, session_id=req.session_id, segment_index=idx,
         paraula=p["paraula"], lema=p["lema"], pos=p["pos"],
         paraula_es=paraula_es, frase=p["frase"], frase_es=p["frase_es"],
         freq_rank=p["freq_rank"], audio_file=p["audio_file"],
@@ -1984,7 +2018,7 @@ def card_mine(req: MineReq):
         db.mark_learning_if_new(CON, p["lema"], _lang())
     _flush()
     st = db.card_status(CON, cid)
-    netflix = _asb_after_card(req.session_id, req.segment_index, cid,
+    netflix = _asb_after_card(req.session_id, idx, cid,
                               bool(p["audio_file"]), p["frase"])
     return {"card_id": cid, "sent_now": st == "sent", "duplicate": st == "duplicate",
             "pending": len(db.pending_cards(CON)),
@@ -2010,12 +2044,18 @@ class CardReq(BaseModel):
     definicio: str | None = None
     exemples: str = ""
     notes: str = ""
+    seg_start: float | None = None
 
 
 @app.post("/api/cards")
 def create_card(req: CardReq):
+    idx = req.segment_index
+    if req.seg_start is not None:
+        s = db.get_session(CON, req.session_id)
+        if s:
+            idx = _resolve_index(s, idx, req.seg_start)
     cid = db.create_card(CON, session_id=req.session_id,
-                         segment_index=req.segment_index, paraula=req.paraula,
+                         segment_index=idx, paraula=req.paraula,
                          lema=req.lema, pos=req.pos, paraula_es=req.paraula_es,
                          frase=req.frase, frase_es=req.frase_es,
                          freq_rank=req.freq_rank, audio_file=req.audio_file,
@@ -2033,7 +2073,7 @@ def create_card(req: CardReq):
     # duplicada (la palabra ya está en Anki) se descarta. Antes se anunciaba
     # «en cola», como si fuera a llegar al abrir Anki, y no llegaba nunca.
     st = db.card_status(CON, cid)
-    netflix = _asb_after_card(req.session_id, req.segment_index, cid,
+    netflix = _asb_after_card(req.session_id, idx, cid,
                               bool(req.audio_file), req.frase)
     return {"card_id": cid, "sent_now": st == "sent", "duplicate": st == "duplicate",
             "pending": len(db.pending_cards(CON)),
