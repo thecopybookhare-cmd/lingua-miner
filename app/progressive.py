@@ -76,13 +76,23 @@ def run(*, dur, start, cov, listen, save, focus=lambda: None, progress=lambda p:
     cursor = max(0.0, start - LEAD)
     while True:
         f = focus()
-        if f is not None and not is_covered(cov, f) and not cursor <= f < cursor + CHUNK:
-            cursor = max(0.0, f - LEAD)
+        # solo salta a un hueco de verdad: no a un resto menor que MIN_GAP ni al final
+        if (f is not None and f < dur and not cursor <= f < cursor + CHUNK
+                and not is_covered(cov, f)):
+            hole = gap_at(cov, f, dur)
+            if hole and hole[0] <= f < hole[1]:
+                cursor = max(0.0, f - LEAD)
         gap = gap_at(cov, cursor, dur)
         if gap is None:
             return cov
         lo, hi_gap = gap
         a = cursor if lo <= cursor < hi_gap else lo
+        if hi_gap - a < MIN_GAP:       # cola mínima: se da por hecha sin oírla
+            cov = add(cov, a, hi_gap)
+            save([], cov)
+            progress(min(1.0, done(cov, dur) / dur))
+            cursor = hi_gap
+            continue
         w = min(a + CHUNK + PAD, hi_gap)
         kept, nxt = keep(listen(a, w), a, w, w >= hi_gap)
         cov = add(cov, a, nxt)

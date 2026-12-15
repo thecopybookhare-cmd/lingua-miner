@@ -2,10 +2,10 @@
 from app import progressive as P
 
 
-def _film(dur):
-    """Una línea de 4 s cada 10 s, y el `listen` que haría el audio cortado."""
-    lines = [{"start": float(s), "end": s + 4.0, "text": f"l{s}", "words": []}
-             for s in range(0, int(dur) - 4, 10)]
+def _film(dur, period=10, length=4):
+    """Una línea de `length` s cada `period` s, y el `listen` que haría el audio cortado."""
+    lines = [{"start": float(s), "end": float(s + length), "text": f"l{s}", "words": []}
+             for s in range(0, int(dur) - length, period)]
     heard = []
 
     def listen(a, w):
@@ -70,8 +70,8 @@ def test_silence_moves_one_chunk():
     assert len(kept) == 1 and hi == 300.0
 
 
-def _run(dur, start, cov=None, focus=None):
-    lines, listen, heard = _film(dur)
+def _run(dur, start, cov=None, focus=None, film=(10, 4)):
+    lines, listen, heard = _film(dur, *film)
     saved, prog = [], []
     kw = {"focus": focus(heard)} if focus else {}
     cov = P.run(dur=dur, start=start, cov=cov or [], listen=listen,
@@ -98,12 +98,16 @@ def _union_covers(saved, line):
 
 
 def test_run_lines_never_overlap_and_cover_every_word():
-    for start in (0.0, 902.0, 13.0, 1203.0):
-        lines, saved, cov, _, _ = _run(1800.0, start)
+    cases = [(st, (10, 4)) for st in (0.0, 902.0, 13.0, 1203.0)]
+    # con 7 s / 5 s la ventana a + 315 cae a media línea
+    cases += [(st, (13, 6)) for st in (0.0, 902.0, 13.0, 1203.0, 8.0)]
+    cases += [(st, (7, 5)) for st in (0.0, 902.0, 13.0, 1203.0, 8.0, 456.5)]
+    for start, film in cases:
+        lines, saved, cov, _, _ = _run(1800.0, start, film=film)
         saved.sort(key=lambda s: s["start"])
         for x, y in zip(saved, saved[1:], strict=False):
-            assert y["start"] >= x["end"] - 0.01, (start, x, y)
-        assert all(_union_covers(saved, ln) for ln in lines), start
+            assert y["start"] >= x["end"] - 0.01, (start, film, x, y)
+        assert all(_union_covers(saved, ln) for ln in lines), (start, film)
         assert cov == [[0.0, 1800.0]]
 
 
@@ -123,3 +127,35 @@ def test_focus_on_done_part_is_ignored():
     _, _, _, heard, _ = _run(1800.0, 0.0,
                              focus=lambda h: (lambda: 100.0 if h else None))
     assert heard[1][0] == 300.0
+
+
+def test_run_cuts_a_line_at_the_window_end():
+    _, _, _, heard, _ = _run(1800.0, 0.0, film=(13, 6))
+    a, w = heard[0]
+    assert 0 < w % 13 < 6, "la ventana cae dentro de una línea"
+    assert heard[1][0] == 305.0, "la siguiente empieza donde acaba la última guardada"
+
+
+def test_focus_at_or_after_the_end_is_ignored():
+    for f in (1800.0, 2500.0):
+        _, _, _, heard, _ = _run(1800.0, 0.0, focus=lambda h, f=f: (lambda: f if h else None))
+        assert heard[1][0] == 300.0, f
+
+
+def test_focus_inside_a_sliver_is_ignored():
+    cov = [[0.0, 100.0], [100.8, 200.0]]          # el hueco de 0,8 s cuenta como hecho
+    _, _, _, heard, _ = _run(1800.0, 500.0, cov=cov,
+                             focus=lambda h: (lambda: 100.3 if h else None))
+    assert heard[0][0] == 498.0 and heard[1][0] == 798.0
+
+
+def test_no_window_shorter_than_min_gap_is_heard():
+    for start in (0.0, 5.5, 902.0, 999.5 + 2.0, 1500.0):
+        for film in ((10, 4), (7, 5)):
+            _, _, cov, heard, _ = _run(1800.0, start, cov=[[0.0, 600.0], [1000.0, 1800.0]],
+                                       film=film)
+            assert all(w - a >= P.MIN_GAP for a, w in heard), (start, film, heard)
+            assert cov == [[0.0, 1800.0]]
+    # el cursor cae a 0,5 s del final del hueco: se da por hecho sin oír
+    _, _, cov, heard, prog = _run(1800.0, 1001.5, cov=[[0.0, 999.0], [1000.0, 1800.0]])
+    assert heard == [] or all(w - a >= P.MIN_GAP for a, w in heard)
