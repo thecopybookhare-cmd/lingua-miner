@@ -36,6 +36,10 @@ let DUAL = false, AUTOPAUSE = false, HIDE_CA = false, HIDE_ES = false;
 let OFFSET = 0;               // desfase subtítulo↔media (s); + = subs más tarde
 let CONDENSED = false;        // saltar huecos sin diálogo al reproducir
 let POP = null, HOVER = null;
+// Transcripción en marcha de la sesión abierta ({sid, jid, rev}) o null.
+// SEG_GEN sube cada vez que cambia la lista de líneas: lo que se pidió con
+// la lista anterior (traducciones) se descarta al llegar.
+let LIVE = null, SEG_GEN = 0;
 let PINNED = false, RESUME = false, HOVER_TIMER = null, CLOSE_TIMER = null;
 const ES_CACHE = {};
 const LOOKUP_CACHE = {};
@@ -405,7 +409,7 @@ function etaText(start, p) {
   return " · " + (min < 1 ? t("job.eta_short") : t("job.eta", min));
 }
 
-async function pollJob(jid, label, { eta = false } = {}) {
+async function pollJob(jid, label, { eta = false, onTick = null } = {}) {
   showProgress(0, label);
   let start = null;
   while (true) {
@@ -418,6 +422,8 @@ async function pollJob(jid, label, { eta = false } = {}) {
     // el ritmo se mide desde que hay avance real (tras cargar el modelo)
     if (eta && !start && p >= 0.03) start = { p, t: Date.now() };
     showProgress(p, jobMsg(j, label) + (eta ? etaText(start, p) : ""));
+    // onTick puede devolver false para dejar de seguir (otra sesión abierta)
+    if (onTick && onTick(j) === false) return null;
     if (j.status === "done") { hideProgress(); return j.result; }
     if (j.status === "error") {
       // error persistente en la píldora (no un toast que se esfuma)
@@ -461,10 +467,65 @@ function placeFloaters(inReader) {
   }
 }
 
+// ---------- transcripción mientras se mira ----------
+const popupsOpen = () => !$("word-pop").hidden || !$("card-panel").hidden;
+
+// Sigue el trabajo de transcripción de la sesión abierta y, cada vez que se
+// guarda un trozo (rev), recoloca las líneas sin tocar el vídeo.
+async function followLive(sid, jid, label) {
+  if (LIVE && LIVE.jid === jid && LIVE.sid === sid) return;   // ya se sigue
+  const me = LIVE = { sid, jid, rev: 0, dirty: false, busy: false };
+  if (!SEGS.length) renderSegs();                // «las primeras líneas llegan…»
+  const res = await pollJob(jid, label, { eta: true, onTick: (j) => {
+    if (LIVE !== me || SESSION?.id !== sid) return false;
+    if (j.rev !== undefined && j.rev !== me.rev) { me.rev = j.rev; me.dirty = true; }
+    // con el popup o el editor abiertos se espera a la siguiente vuelta
+    if (me.dirty && !me.busy && !popupsOpen()) {
+      me.dirty = false; me.busy = true;          // un rev nuevo durante la recarga la repite
+      refreshTranscript().then((ok) => { if (!ok) me.dirty = true; })
+        .finally(() => { me.busy = false; });
+    }
+  } });
+  if (LIVE !== me) { if (!LIVE) hideProgress(); return res; }
+  // fin (o error: lo guardado hasta ahí también se ve): última recarga
+  for (let n = 0; n < 5 && LIVE === me && SESSION?.id === sid; n++) {
+    while (popupsOpen() || me.busy) await new Promise((r) => setTimeout(r, 300));
+    if (await refreshTranscript()) break;       // false: se abrió un popup en medio
+  }
+  if (LIVE === me) { LIVE = null; if (!SEGS.length) renderSegs(); }
+  return res;
+}
+
+// Relee la sesión y cambia las líneas por las nuevas. Recoloca la activa por
+// su inicio (llegan líneas de antes y los números se corren). No toca el vídeo.
+async function refreshTranscript() {
+  const sid = SESSION?.id;
+  if (!sid) return false;
+  const s = await api("/api/sessions/" + sid).catch(() => null);
+  if (!s || s.error || SESSION?.id !== sid) return false;
+  if (popupsOpen()) return false;               // se abrió mientras se leía
+  const map = SegMap.remap(SEGS, s.transcript);
+  const cur = CUR >= 0 ? map(CUR) : -1;
+  if (HOVER) { const h = map(HOVER.segIndex); HOVER = h < 0 ? null : { ...HOVER, segIndex: h }; }
+  for (const f of ["transcript", "srt_source", "model_size", "whisper_done", "live_job"])
+    SESSION[f] = s[f];
+  SEGS = s.transcript; CUR = cur; SEG_GEN++;
+  for (const k in ES_CACHE) delete ES_CACHE[k];
+  for (const k in LOOKUP_CACHE) delete LOOKUP_CACHE[k];
+  const base = SETTINGS?.base_language_effective || "es";
+  SEGS.forEach((seg, i) => {
+    if (seg.text_es && (seg.es_b || "es") === base) ES_CACHE[i] = seg.text_es;
+  });
+  renderSegs(); renderSeekMarks(); updateComp(); renderOverlay();
+  scrollBrowserTo(CUR);
+  return true;
+}
+
 async function openSession(sid, opts = {}) {
   const s = await api("/api/sessions/" + sid);
   SESSION = s; SEGS = s.transcript; STATUS = s.word_statuses || {};
   CUR = -1; POP = null; HOVER = null; PINNED = false; $("word-pop").hidden = true;
+  LIVE = null; SEG_GEN++;               // el seguimiento de otra sesión (o esta) se corta
   setOffset(0);                         // el desfase es por sesión
   // a dónde saltar al cargar: línea buscada > reanudar donde se dejó > inicio
   PENDING_SEEK = 0;
@@ -525,6 +586,8 @@ async function openSession(sid, opts = {}) {
   renderSeekMarks();
   updateComp();
   syncStatuses();
+  // transcripción en marcha (volver a la sesión, recargar la página): engancharse
+  if (s.live_job) followLive(sid, s.live_job, t("job.tr_start"));
 }
 
 // marcadores de subtítulo en la barra (estilo Language Reactor)
@@ -636,6 +699,7 @@ $("video").addEventListener("waiting", () => {
 
 $("back").onclick = () => {
   saveResume(true);                     // recordar dónde lo dejamos (antes de soltar el src)
+  LIVE = null;                          // deja de seguir la transcripción (sigue en el servidor)
   stopPlayback();
   if (document.fullscreenElement) document.exitFullscreen();
   $("quality-menu").hidden = true;
@@ -656,12 +720,14 @@ $("transcribe-btn").onclick = async () => {
     const model = $("model-select").value;
     // los modelos grandes tardan horas en CPU: que nadie lo descubra a mitad
     if (!model.includes("small") && !confirm(t("tr.slow_confirm"))) return;
+    // empieza donde está el vídeo (el tiempo de la transcripción no lleva el desfase)
+    const start = Math.max(0, (V.currentTime || 0) - OFFSET);
     const r = await api(`/api/sessions/${SESSION.id}/transcribe`,
-      { method: "POST", body: JSON.stringify({ model }) });
+      { method: "POST", body: JSON.stringify({ model, start }) });
     if (r.error) { toast(errMsg(r), "err"); return; }
     if (r.already_running) toast(t("tr.already"));
-    const res = await pollJob(r.job_id, t("job.tr_start"), { eta: true });
-    if (res) openSession(SESSION.id);
+    if (LIVE && LIVE.jid === r.job_id) return;     // ya se sigue: sin otro bucle
+    await followLive(SESSION.id, r.job_id, t("job.tr_start"));
   } finally { btn.disabled = false; }
 };
 
@@ -934,7 +1000,11 @@ function scheduleClose() {
 
 function renderSegs() {
   const el = $("subs");
-  if (!SEGS.length) { el.innerHTML = `<p class="dim">${esc(t("pl.no_transcript"))}</p>`; return; }
+  if (!SEGS.length) {
+    const wait = LIVE && LIVE.sid === SESSION?.id;
+    el.innerHTML = `<p class="dim">${esc(t(wait ? "pl.live_wait" : "pl.no_transcript"))}</p>`;
+    return;
+  }
   el.innerHTML = SEGS.map((seg, i) => {
     const low = seg.logprob < -1.0 ? " lowconf" : "";
     return `<div class="seg${low}${i === CUR ? " active" : ""}" id="seg-${i}" data-i="${i}">
@@ -968,17 +1038,25 @@ function renderOverlay() {
 async function fillDual(i) {
   const es = $("overlay-es");
   if (i < 0 || !SEGS[i]) { es.textContent = ""; return; }
+  const gen = SEG_GEN;
+  // el inicio acompaña al índice: si la lista cambia por el camino, el servidor
+  // traduce la línea que se pidió y no la que ahora ocupa ese número
+  const tr = (k) => api(`/api/sessions/${SESSION.id}/segments/${k}/translate?start=${SEGS[k].start}`,
+    { method: "POST" });
   if (ES_CACHE[i] === undefined) {
     ES_CACHE[i] = "";
-    const r = await api(`/api/sessions/${SESSION.id}/segments/${i}/translate`, { method: "POST" });
+    const r = await tr(i);
+    if (gen !== SEG_GEN) return;        // la lista cambió: respuesta de otra lista
     ES_CACHE[i] = r.text_es || "";
   }
   if (i === CUR) es.textContent = ES_CACHE[i];
   for (const j of [i + 1, i + 2])
     if (j < SEGS.length && ES_CACHE[j] === undefined) {
       ES_CACHE[j] = "";
-      api(`/api/sessions/${SESSION.id}/segments/${j}/translate`, { method: "POST" })
-        .then((r) => { ES_CACHE[j] = r.text_es || ""; if (j === CUR) es.textContent = ES_CACHE[j]; });
+      tr(j).then((r) => {
+        if (gen !== SEG_GEN) return;
+        ES_CACHE[j] = r.text_es || ""; if (j === CUR) es.textContent = ES_CACHE[j];
+      });
     }
 }
 
@@ -1026,6 +1104,20 @@ $("video-wrap").addEventListener("mouseleave", () => {
 V.addEventListener("play", wakeControls);
 V.addEventListener("pause", wakeControls);
 V.addEventListener("seeked", wakeControls);   // saltos con A/D también los muestran
+// Con una transcripción en marcha, un salto avisa al servidor: el siguiente
+// trozo empieza ahí. Como mucho un aviso cada 2 s (el último salto no se pierde).
+let FOCUS_AT = 0, FOCUS_TIMER = null;
+function sendFocus() {
+  FOCUS_TIMER = null; FOCUS_AT = Date.now();
+  if (!LIVE || LIVE.sid !== SESSION?.id) return;
+  api(`/api/sessions/${LIVE.sid}/transcribe/focus`, { method: "POST",
+    body: JSON.stringify({ t: Math.max(0, (V.currentTime || 0) - OFFSET) }) }).catch(() => {});
+}
+V.addEventListener("seeked", () => {
+  if (!LIVE || LIVE.sid !== SESSION?.id || FOCUS_TIMER) return;
+  const wait = 2000 - (Date.now() - FOCUS_AT);
+  if (wait <= 0) sendFocus(); else FOCUS_TIMER = setTimeout(sendFocus, wait);
+});
 V.addEventListener("loadedmetadata", () => { $("time-dur").textContent = fmtTime(V.duration || 0); });
 
 // reanudar / saltar: aplicar el punto pendiente cuando el video ya tiene duración
@@ -1179,7 +1271,8 @@ async function openPopup(segIndex, selection, anchorEl, pin) {
     r = await api("/api/lookup", {
       method: "POST",
       body: JSON.stringify({ selection, sentence: SEGS[segIndex].text,
-        session_id: SESSION.id, segment_index: segIndex }),
+        session_id: SESSION.id, segment_index: segIndex,
+        seg_start: SEGS[segIndex].start }),
     });
     LOOKUP_CACHE[key] = r;
   }
@@ -1368,13 +1461,14 @@ function editFromPopup() {
 
 // minado en segundo plano: crea + envía a Anki sin panel ni pausa
 async function mineQuick(segIndex, selection, paraula_es = "") {
+  const segStart = SEGS[segIndex]?.start;    // antes de cualquier espera
   // sobre Netflix, asbplayer graba la línea antes: la tarjeta sale con su audio
   if (EMBED && !SEGS[segIndex]?.audio_file) await nfCapture(segIndex);
   toast(t("ts.card_making"));
   const r = await api("/api/cards/mine", {
     method: "POST",
     body: JSON.stringify({ session_id: SESSION.id, segment_index: segIndex,
-      selection, paraula_es, offset: OFFSET }),
+      seg_start: segStart, selection, paraula_es, offset: OFFSET }),
   });
   if (r.error) { toast(errMsg(r), "err"); return; }
   if (r.word_status) STATUS[r.lema] = r.word_status;
@@ -1387,6 +1481,7 @@ async function mineQuick(segIndex, selection, paraula_es = "") {
 
 // ---------- minado ----------
 async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
+  const segStart = SEGS[segIndex]?.start;    // antes de cualquier espera
   // sobre Netflix, asbplayer graba antes la línea (la reproduce una vez, con
   // la capa escondida): el editor se abre ya con su audio y su imagen
   if (EMBED && !SEGS[segIndex]?.audio_file) await nfCapture(segIndex);
@@ -1396,9 +1491,9 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   const p = await api("/api/cards/preview", {
     method: "POST",
     body: JSON.stringify({ session_id: SESSION.id, segment_index: segIndex,
-      selection, pad_before: padB, pad_after: padA, offset: OFFSET }),
+      seg_start: segStart, selection, pad_before: padB, pad_after: padA, offset: OFFSET }),
   });
-  CARD = { ...p, session_id: SESSION.id, segment_index: segIndex };
+  CARD = { ...p, session_id: SESSION.id, segment_index: segIndex, seg_start: segStart };
   // el clip animado (WebP) sustituye a la captura estática cuando existe
   CARD.image_file = p.clip_file || p.image_file;
   $("c-paraula").value = p.paraula;
@@ -1438,6 +1533,7 @@ async function sendCard() {
   if (!CARD) return;
   const body = {
     session_id: CARD.session_id, segment_index: CARD.segment_index,
+    seg_start: CARD.seg_start,
     paraula: $("c-paraula").value, lema: CARD.lema, pos: CARD.pos,
     paraula_es: $("c-paraula-es").value,
     frase: $("c-frase").value, frase_es: $("c-frase-es").value,

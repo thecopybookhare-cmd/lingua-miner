@@ -244,3 +244,11 @@ def test_every_error_key_the_backend_sends_has_a_translation():
             if isinstance(clave, ast.Constant) and clave.value not in traducidas:
                 faltan.append(f"{py.name}:{n.lineno} -> {clave.value}")
     assert not faltan, "claves de error sin traducir:\n  " + "\n  ".join(faltan)
+
+
+def test_live_texts():
+    """Los textos de la transcripción mientras se mira, en los tres idiomas."""
+    d = _dicts()
+    for lang in ("es", "ca", "en"):
+        for key in ("job.live_first", "job.live", "pl.live_wait"):
+            assert key in d[lang], f"{lang} no tiene {key}"
