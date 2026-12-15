@@ -44,19 +44,19 @@
 
 ## Qué mirar al revisar
 
-1. **Las ventanas de ok.ru.** Una ventana que empieza en el minuto 30 da líneas en el tiempo correcto de la película: `-ss` sobre el HLS cae donde debe. (Tarea 5, comparando con la transcripción completa del 15-dic)
-2. **Tarjetas con líneas llegando de antes.** Se crea una tarjeta mientras llegan líneas anteriores (la vuelta desde el minuto 0), y lleva la frase y el audio de la línea que se veía. (Tareas 3 y 4)
-3. **El vídeo no se reinicia** al llegar un trozo ni al terminar el trabajo: sigue sonando y la posición avanza. (Tarea 4, Playwright)
+1. **Las ventanas de ok.ru.** Una ventana que empieza en el minuto 30 da líneas en el tiempo correcto de la película: `-ss` sobre el HLS cae donde debe. (Task 5, comparando con la transcripción completa del 15-dic)
+2. **Tarjetas con líneas llegando de antes.** Se crea una tarjeta mientras llegan líneas anteriores (la vuelta desde el minuto 0), y lleva la frase y el audio de la línea que se veía. (Tasks 3 y 4)
+3. **El vídeo no se reinicia** al llegar un trozo ni al terminar el trabajo: sigue sonando y la posición avanza. (Task 4, Playwright)
 4. **Volver a pulsar «Transcribir».**
    - Tras cerrar la app a medias, con el mismo modelo, sigue por lo que faltaba.
    - Con otro modelo, empieza de nuevo, y las líneas viejas siguen hasta el primer trozo.
 
-   (Tarea 2)
-5. **Una URL que caduca a mitad.** Se resuelve una vez más; si vuelve a fallar, el trabajo acaba en `err.audio_fetch` con lo hecho guardado. (Tarea 2)
+   (Task 2)
+5. **Una URL que caduca a mitad.** Se resuelve una vez más; si vuelve a fallar, el trabajo acaba en `err.audio_fetch` con lo hecho guardado. (Task 2)
 
 ---
 
-### Tarea 1: las ventanas (`app/progressive.py`) y el audio por tramos (`app/media.py`)
+### Task 1: las ventanas (`app/progressive.py`) y el audio por tramos (`app/media.py`)
 
 **Archivos:** crear `app/progressive.py` y `tests/test_progressive.py`; modificar `app/media.py` (`listen_cmd`, `extract_audio`) y `tests/test_stream_proxy.py` (la prueba parametrizada de cabeceras antes de `-i`).
 
@@ -112,11 +112,11 @@
 - [ ] **Paso 4:** suite y ruff en verde.
 - [ ] **Paso 5: commit** `feat(whisper): plan transcription in 5-minute windows from where you are`.
 
-### Tarea 2: el servidor transcribe por ventanas
+### Task 2: el servidor transcribe por ventanas
 
 **Archivos:** `app/transcribe.py`, `app/db.py`, `app/jobs.py`, `app/stream.py`, `app/main.py`, `static/i18n.js` (solo las claves de trabajo) y `tests/test_transcribe_live.py` (nuevo). También `tests/test_stream_proxy.py`, para adaptar las pruebas de Whisper del PR #37 al camino nuevo.
 
-**Consume** `progressive.run` y `media.extract_audio(start, length)` (tarea 1).
+**Consume** `progressive.run` y `media.extract_audio(start, length)` (Task 1).
 
 **Interfaces que produce:**
 - `transcribe.transcribe_window(model_key: str, wav_path: str, offset: float) -> list[dict]`:
@@ -179,7 +179,7 @@
 - [ ] **Paso 4:** suite y ruff en verde.
 - [ ] **Paso 5: commit** `feat(whisper): transcribe window by window and save as it goes`.
 
-### Tarea 3: el servidor busca la línea por su inicio
+### Task 3: el servidor busca la línea por su inicio
 
 **Archivos:** `app/main.py` y `tests/test_transcribe_live.py`.
 
@@ -202,7 +202,7 @@
 - [ ] **Paso 4:** suite y ruff en verde.
 - [ ] **Paso 5: commit** `fix(cards): find the line by its start while lines are still arriving`.
 
-### Tarea 4: el navegador recibe las líneas mientras mira
+### Task 4: el navegador recibe las líneas mientras mira
 
 **Archivos:**
 - crear `static/segmap.js` y `tests/test_segmap.py`;
@@ -245,7 +245,7 @@
   - al terminar, el vídeo sigue.
 - [ ] **Paso 5: commit** `feat(whisper): lines show up while you watch`.
 
-### Tarea 5: la prueba con ok.ru
+### Task 5: la prueba con ok.ru
 
 **Archivos:** ninguno, salvo lo que salga.
 
