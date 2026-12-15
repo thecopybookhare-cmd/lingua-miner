@@ -308,11 +308,22 @@ def test_mining_a_local_file_uses_its_path():
     assert main._stream_src(s) == "/videos/a.mp4"
 
 
+def test_listen_cmd_cuts_a_window_around_the_input():
+    cmd = media.listen_cmd(media.Remote(_FULL, _HDRS), "o.wav", start=1800, length=315)
+    assert cmd[cmd.index("-ss") + 1] == "1800.000"
+    assert cmd.index("-ss") < cmd.index("-headers") < cmd.index("-i")
+    assert cmd[cmd.index("-t") + 1] == "315.000"
+    assert cmd.index("-i") < cmd.index("-t") < cmd.index("-vn")
+    plain = media.listen_cmd(_FULL, "o.wav")
+    assert "-ss" not in plain and "-t" not in plain
+
+
 @pytest.mark.parametrize("build", [
     lambda src: media.audio_cmd(src, 1.0, 2.0, "o.mp3"),
     lambda src: media.frame_cmd(src, 1.0, "o.jpg"),
     lambda src: media.clip_cmd(src, 1.0, 2.0, "o.gif"),
     lambda src: media.listen_cmd(src, "o.wav"),
+    lambda src: media.listen_cmd(src, "o.wav", start=1800, length=315),
 ])
 def test_ffmpeg_sends_the_headers_before_the_input(build):
     cmd = build(media.Remote(_FULL, _HDRS))
@@ -554,3 +565,19 @@ def test_extract_audio_makes_a_16k_mono_wav_and_reports_progress(tmp_path):
     assert probe["streams"][0] == {"sample_rate": "16000", "channels": 1}
     assert seen and seen[-1] == 1.0
     assert seen == sorted(seen) and all(0 <= p <= 1 for p in seen)
+
+
+@pytest.mark.skipif(__import__("shutil").which("ffmpeg") is None, reason="no ffmpeg")
+def test_extract_audio_cuts_a_window(tmp_path):
+    import json
+    import subprocess
+    src = tmp_path / "a.m4a"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                    "sine=frequency=440:duration=10", "-ac", "2", str(src)], check=True)
+    media.extract_audio(str(src), str(tmp_path / "o.wav"), duration=3.0,
+                        start=2.0, length=3.0)
+    probe = json.loads(subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "stream=sample_rate,channels:format=duration",
+         "-of", "json", str(tmp_path / "o.wav")], capture_output=True, text=True).stdout)
+    assert probe["streams"][0] == {"sample_rate": "16000", "channels": 1}
+    assert abs(float(probe["format"]["duration"]) - 3.0) <= 0.05
