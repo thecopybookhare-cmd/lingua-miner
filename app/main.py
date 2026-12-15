@@ -35,6 +35,7 @@ from . import (
     nlp,
     nouns,
     piper_tts,
+    progressive,
     sample,
     share,
     spacy_models,
@@ -746,6 +747,7 @@ def session_detail(sid: str):
                              nlp.TOK_VERSION)
         s["tok_version"] = nlp.TOK_VERSION
     s["word_statuses"] = db.word_statuses(CON, _lang())
+    s["live_job"] = jobs.running_with_label(f"transcribe:{sid}")
     if s["source_type"] == "url":
         s["media_url"] = s["media_path"]
         s["is_hls"] = ".m3u8" in s["media_path"].lower()   # enlace HLS directo
@@ -1133,6 +1135,24 @@ def youtube_import(req: YoutubeReq):
 class TranscribeReq(BaseModel):
     model: str = config.DEFAULT_WHISPER
     use_sidecar: bool = False
+    start: float = 0.0           # segundo del vídeo por donde empezar a transcribir
+
+
+class FocusReq(BaseModel):
+    t: float
+
+
+# aviso de salto por sesión: el segundo al que el usuario ha movido el vídeo;
+# la transcripción en marcha lo recoge antes de la siguiente ventana
+_TR_FOCUS: dict[str, float] = {}
+
+
+@app.post("/api/sessions/{sid}/transcribe/focus")
+def transcribe_focus(sid: str, req: FocusReq):
+    running = jobs.running_with_label(f"transcribe:{sid}") is not None
+    if running:
+        _TR_FOCUS[sid] = req.t
+    return {"running": running}
 
 
 @app.post("/api/sessions/{sid}/transcribe")
@@ -1147,11 +1167,14 @@ def do_transcribe(sid: str, req: TranscribeReq):
 
     # ya hay una transcripción en curso para esta sesión: devolver esa misma en
     # vez de lanzar otro Whisper (dos modelos a la vez se pelean por la CPU y
-    # todo parece colgado — pasaba al pulsar el botón varias veces)
+    # todo parece colgado — pasaba al pulsar el botón varias veces). Si el
+    # usuario ha movido el vídeo, esa misma sigue por donde está ahora.
     label = f"transcribe:{sid}"
     running = jobs.running_with_label(label)
     if running:
+        _TR_FOCUS[sid] = req.start
         return {"job_id": running, "already_running": True}
+    _TR_FOCUS.pop(sid, None)          # un aviso viejo no vale para un trabajo nuevo
 
     def work(jid):
         from . import transcribe as T
@@ -1162,33 +1185,125 @@ def do_transcribe(sid: str, req: TranscribeReq):
                     sidecar.read_text(encoding="utf-8", errors="replace")))
             db.update_transcript(CON, sid, json.dumps(segs), "-", "srt",
                                  nlp.TOK_VERSION)
-        else:
+            return {"segments": len(segs)}
+        dur = s["duration_secs"] or 0
+        if not dur:
+            # sin duración no hay ventanas que planear: todo de una vez
             src, tmp = _whisper_source(jid, s)
             try:
-                segs = T.transcribe(jid, src, req.model, s["duration_secs"] or 0)
+                segs = T.transcribe(jid, src, req.model, 0)
             finally:
                 if tmp:
                     tmp.unlink(missing_ok=True)
-            db.update_transcript(CON, sid, json.dumps(segs), req.model,
-                                 "whisper", nlp.TOK_VERSION)
-        return {"segments": len(segs)}
+            db.save_whisper(CON, sid, json.dumps(segs), req.model, "[]",
+                            nlp.TOK_VERSION)
+            return {"segments": len(segs)}
+        return _transcribe_windows(jid, s, req, dur)
 
     return {"job_id": jobs.start(work, label=label)}
 
 
-def _whisper_source(jid: str, s: dict) -> tuple[str, Path | None]:
-    """Lo que oye Whisper, y el archivo temporal que hay que borrar después.
+def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> dict:
+    """Whisper por ventanas desde donde está el vídeo, guardando cada una."""
+    from . import transcribe as T
+    sid = s["id"]
+    cov = [list(c) for c in json.loads(s.get("whisper_done") or "[]")]
+    # sigue si es el mismo modelo y queda trabajo; si no, empieza de cero y el
+    # primer guardado reemplaza la transcripción en vez de mezclarse con ella
+    follows = (s["srt_source"] == "whisper" and s["model_size"] == req.model
+               and bool(cov) and progressive.done(cov, dur) < dur - progressive.MIN_GAP)
+    if not follows:
+        cov = []
+    fresh = [not follows]
+    stat = {"sources": None, "good": 0, "refetched": False}
+    is_stream = s.get("source_type") == "stream" and bool(s.get("page_url"))
+    jobs.set_progress(jid, 0.0, "Preparando las primeras líneas…",
+                      key="job.live_first")
 
-    Un archivo local, tal cual. De un stream, su audio bajado antes a un wav:
-    Whisper abría la URL guardada al importar, que caduca, y sin las
-    cabeceras que pide ok.ru (respondía 400 y el trabajo fallaba al momento).
-    Primero del HLS, si el sitio lo da (en ok.ru, 8 min en vez de una hora);
-    si falla, del archivo más ligero que suene bien (stream.listen_height)."""
+    def fetch(a: float, w: float, out: Path):
+        """Baja [a, w] al wav `out` de la primera fuente que responda."""
+        failure = None
+        while True:
+            if stat["sources"] is None:
+                stat["sources"] = _whisper_sources(s)
+            srcs = stat["sources"]
+            order = list(range(stat["good"], len(srcs))) + list(range(stat["good"]))
+            for i in order:
+                try:
+                    media.extract_audio(srcs[i], str(out), w - a, start=a,
+                                        length=w - a)
+                    stat["good"] = i
+                    return
+                except (subprocess.CalledProcessError, OSError) as e:
+                    out.unlink(missing_ok=True)
+                    failure = e
+                    _log.warning("no se pudo bajar el audio para Whisper (%s): %s",
+                                 s.get("page_url") or s["media_path"],
+                                 getattr(e, "stderr", "") or e)
+            # ok.ru deja de contestar si se extrae a menudo: una vez más por
+            # trabajo, para las URL caducadas, y no se insiste
+            if not is_stream or stat["refetched"]:
+                raise jobs.JobError(
+                    "err.audio_fetch",
+                    "No pude bajar el audio de este vídeo. Ábrelo otra vez y "
+                    "vuelve a probar.") from failure
+            stat["refetched"] = True
+            stream.forget(s["page_url"])
+            stat["sources"] = None
+
+    def listen(a: float, w: float):
+        out = config.DL_DIR / f"whisper-{sid}-{a:.0f}.wav"
+        try:
+            fetch(a, w, out)
+            return T.transcribe_window(req.model, str(out), a)
+        finally:
+            out.unlink(missing_ok=True)
+
+    def save(kept, cov_now):
+        with db.LOCK:                       # relee: una traducción puede haberse colado
+            cur = db.get_session(CON, sid)
+            if not cur:
+                return
+            base = [] if fresh[0] else json.loads(cur["transcript_json"] or "[]")
+            fresh[0] = False
+            segs = sorted(base + kept, key=lambda g: g["start"])
+            db.save_whisper(CON, sid, json.dumps(segs), req.model,
+                            json.dumps(cov_now), nlp.TOK_VERSION)
+        jobs.bump(jid)
+
+    def progress(p):
+        pct = round(p * 100)
+        jobs.set_progress(jid, p, f"Transcrito el {pct} %. Puedes ir mirando.",
+                          key="job.live", args=(pct,))
+
+    final = progressive.run(
+        dur=dur, start=max(0.0, min(req.start, dur)), cov=cov, listen=listen,
+        save=save, focus=lambda: _TR_FOCUS.pop(sid, None), progress=progress)
+    _TR_FOCUS.pop(sid, None)
+    return {"segments": len(json.loads(db.get_session(CON, sid)["transcript_json"])),
+            "done": final}
+
+
+def _whisper_sources(s: dict) -> list:
+    """De dónde puede oír Whisper el audio, por orden de preferencia: de un
+    stream, el HLS si el sitio lo da y luego el archivo más ligero que suene
+    bien (stream.listen_height); de un archivo local, él mismo."""
     if s.get("source_type") != "stream" or not s.get("page_url"):
-        return s["media_path"], None
+        return [s["media_path"]]
     listen = stream.resolve(s["page_url"]).get("listen")
     sources = [media.Remote(listen["url"], listen["headers"])] if listen else []
     sources.append(_stream_src(s, height=stream.listen_height(s["page_url"])))
+    return sources
+
+
+def _whisper_source(jid: str, s: dict) -> tuple[str, Path | None]:
+    """Lo que oye Whisper cuando no hay duración que planear, y el archivo
+    temporal que hay que borrar después: un archivo local, tal cual; de un
+    stream, su audio entero bajado antes a un wav (Whisper abría la URL
+    guardada, que caduca y no lleva las cabeceras que pide ok.ru)."""
+    if s.get("source_type") != "stream" or not s.get("page_url"):
+        return s["media_path"], None
+    sources = _whisper_sources(s)
     tmp = config.DL_DIR / f"whisper-{s['id']}.wav"
 
     def report(p: float):

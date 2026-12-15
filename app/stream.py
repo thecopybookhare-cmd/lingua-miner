@@ -439,6 +439,12 @@ def listen_height(url: str) -> int:
     return next((h for h in heights if h >= 240), heights[-1])
 
 
+def forget(url: str) -> None:
+    """Olvida lo que `resolve` guardó de esa página: la próxima vez extrae de nuevo."""
+    for k in [k for k in _CACHE if k.endswith("|" + url)]:
+        del _CACHE[k]
+
+
 # (página, altura) → (URL del archivo, cabeceras) que funcionó la última vez.
 _UPSTREAM: dict[tuple[str, int], tuple[str, dict]] = {}
 
@@ -452,8 +458,7 @@ def upstream(url: str, height: int = 0, fresh: bool = False) -> tuple[str, dict]
     if not fresh and key in _UPSTREAM:
         return _UPSTREAM[key]
     if fresh:                       # la caché de resolve() tendría la misma URL
-        for k in [k for k in _CACHE if k.endswith("|" + url)]:
-            del _CACHE[k]
+        forget(url)
     chosen, _, _ = stream_url(url, height)
     if not chosen:
         _UPSTREAM.pop(key, None)

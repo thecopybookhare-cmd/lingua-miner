@@ -40,18 +40,33 @@ def transcribe(jid: str, media_path: str, model_key: str,
     segments, _info = model.transcribe(
         media_path, language=languages.active_code(), beam_size=beam_size(model_key),
         word_timestamps=True, vad_filter=True)
+    return _build(segments, 0.0, lambda end: jobs.set_progress(
+        jid, min(0.99, end / duration), "Transcribiendo…",
+        key="job.transcribing") if duration else None)
+
+
+def transcribe_window(model_key: str, wav_path: str, offset: float) -> list[dict]:
+    """Las mismas líneas que `transcribe`, de un tramo cortado a un wav, con
+    `offset` (segundos) sumado a todos los tiempos para que sean los del vídeo."""
+    from . import languages
+    segments, _info = _model(model_key).transcribe(
+        wav_path, language=languages.active_code(), beam_size=beam_size(model_key),
+        word_timestamps=True, vad_filter=True)
+    return _build(segments, offset)
+
+
+def _build(segments, offset: float, on_seg=lambda end: None) -> list[dict]:
+    """Las líneas que se guardan, a partir de los segmentos de Whisper."""
     out = []
     for seg in segments:
-        words = [{"w": w.word.strip(), "start": w.start, "end": w.end}
-                 for w in (seg.words or [])]
-        out.append({"start": seg.start, "end": seg.end,
+        words = [{"w": w.word.strip(), "start": w.start + offset,
+                  "end": w.end + offset} for w in (seg.words or [])]
+        out.append({"start": seg.start + offset, "end": seg.end + offset,
                     "text": seg.text.strip(),
                     "logprob": seg.avg_logprob,
                     "words": words,
                     "tokens": nlp.tokenize(seg.text.strip())})
-        if duration:
-            jobs.set_progress(jid, min(0.99, seg.end / duration),
-                              "Transcribiendo…", key="job.transcribing")
+        on_seg(seg.end + offset)
     return out
 
 
