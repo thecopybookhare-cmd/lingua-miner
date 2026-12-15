@@ -351,7 +351,7 @@ def _resolve_with(url: str, lang: str, args: dict | None) -> dict:
             "best_url": formats[-1]["url"],
             "best_height": formats[-1]["height"],
             "is_hls": is_hls, "is_audio": is_audio,
-            "proxy": proxy, "headers": headers,
+            "proxy": proxy, "headers": headers, "listen": _listen_hls(info),
             "subs_url": subs_url, "subs_auto": subs_auto}
 
 
@@ -405,6 +405,25 @@ def stream_url(url: str, height: int = 0) -> tuple[str, list[dict], bool]:
             chosen = exact[0]["url"]
     heights = [{"height": f["height"], "label": f["label"]} for f in fmts]
     return chosen, heights, bool(r.get("is_hls"))
+
+
+def _listen_hls(info: dict) -> dict | None:
+    """La versión HLS de la que Whisper saca el audio, si el sitio la da: la
+    más ligera de 240p o más (ver listen_height), con su audio dentro.
+
+    Medido el 14-dic en ok.ru: su mp4 llega al ritmo de reproducción pasados
+    los primeros 25 MB, y el audio de una película tardaba una hora. El HLS,
+    que su propio reproductor web pide en trozos, llegó a 11× tiempo real
+    (unos 8 min para hora y media). Se pide un trozo tras otro, como un
+    reproductor."""
+    hls = sorted((f for f in info.get("formats", [])
+                  if "m3u8" in (f.get("protocol") or "") and f.get("height")
+                  and f.get("url") and f.get("acodec") != "none"),
+                 key=lambda f: f["height"])
+    if not hls:
+        return None
+    f = next((f for f in hls if f["height"] >= 240), hls[-1])
+    return {"url": f["url"], "headers": _headers_for(info, f["url"])}
 
 
 def listen_height(url: str) -> int:

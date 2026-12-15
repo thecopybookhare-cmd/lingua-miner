@@ -1182,28 +1182,35 @@ def _whisper_source(jid: str, s: dict) -> tuple[str, Path | None]:
     Un archivo local, tal cual. De un stream, su audio bajado antes a un wav:
     Whisper abría la URL guardada al importar, que caduca, y sin las
     cabeceras que pide ok.ru (respondía 400 y el trabajo fallaba al momento).
-    Se baja la versión ligera (stream.listen_height)."""
+    Primero del HLS, si el sitio lo da (en ok.ru, 8 min en vez de una hora);
+    si falla, del archivo más ligero que suene bien (stream.listen_height)."""
     if s.get("source_type") != "stream" or not s.get("page_url"):
         return s["media_path"], None
-    src = _stream_src(s, height=stream.listen_height(s["page_url"]))
+    listen = stream.resolve(s["page_url"]).get("listen")
+    sources = [media.Remote(listen["url"], listen["headers"])] if listen else []
+    sources.append(_stream_src(s, height=stream.listen_height(s["page_url"])))
     tmp = config.DL_DIR / f"whisper-{s['id']}.wav"
 
     def report(p: float):
         pct = round(p * 100)
         jobs.set_progress(jid, 0.0, f"Bajando el audio… {pct} %",
                           key="job.fetch_audio", args=(pct,))
-    report(0.0)
-    try:
-        media.extract_audio(src, str(tmp), s.get("duration_secs") or 0, progress=report)
-    except (subprocess.CalledProcessError, OSError) as e:
-        tmp.unlink(missing_ok=True)
-        _log.warning("no se pudo bajar el audio para Whisper (%s): %s",
-                     s["page_url"], getattr(e, "stderr", "") or e)
-        raise jobs.JobError(
-            "err.audio_fetch",
-            "No pude bajar el audio de este vídeo. Ábrelo otra vez y vuelve "
-            "a probar.") from e
-    return str(tmp), tmp
+    failure = None
+    for src in sources:
+        report(0.0)
+        try:
+            media.extract_audio(src, str(tmp), s.get("duration_secs") or 0,
+                                progress=report)
+            return str(tmp), tmp
+        except (subprocess.CalledProcessError, OSError) as e:
+            tmp.unlink(missing_ok=True)
+            failure = e
+            _log.warning("no se pudo bajar el audio para Whisper (%s): %s",
+                         s["page_url"], getattr(e, "stderr", "") or e)
+    raise jobs.JobError(
+        "err.audio_fetch",
+        "No pude bajar el audio de este vídeo. Ábrelo otra vez y vuelve "
+        "a probar.") from failure
 
 
 def _stream_src(s: dict, height: int | None = None) -> str:

@@ -153,12 +153,12 @@ def _wait(jid):
     raise TimeoutError
 
 
-def _session(c, monkeypatch, proxy, formats=None):
+def _session(c, monkeypatch, proxy, formats=None, listen=None):
     res = {"title": "Dans Paris", "duration": 5383.0,
            "formats": formats or [{"height": 0, "label": "MP4", "url": _FULL}],
            "best_url": _FULL, "best_height": 0, "is_hls": False,
            "is_audio": False, "subs_url": "", "subs_auto": False,
-           "proxy": proxy, "headers": _HDRS}
+           "proxy": proxy, "headers": _HDRS, "listen": listen}
     monkeypatch.setattr(stream, "resolve", lambda u: res)
     j = _wait(c.post("/api/sessions/stream", json={"url": _PAGE}).json()["job_id"])
     assert j["status"] == "done", j.get("message")
@@ -374,6 +374,30 @@ def test_okru_files_take_the_height_of_their_hls_twin(monkeypatch):
     assert r["best_url"] == _FULL and r["best_height"] == 1080
 
 
+def test_whisper_listens_to_okru_through_its_hls(monkeypatch):
+    """El mp4 de ok.ru llega al ritmo de reproducción pasados los primeros
+    25 MB: el audio de una película tardaba una hora. El HLS, que su propio
+    reproductor web pide en trozos, llegó a 11× tiempo real (medido 14-dic)."""
+    monkeypatch.setattr(stream, "_extract", lambda u: _okru_with_hls_twins())
+    monkeypatch.setattr(stream, "_browser_can_load", lambda u: False)
+    r = stream.resolve(_PAGE)
+    assert r["listen"] == {"url": "https://vd433.okcdn.ru/240.m3u8", "headers": _HDRS}
+
+
+@pytest.mark.parametrize("strip", ["hls", "audio"])
+def test_no_hls_with_audio_means_nothing_to_listen_to_there(monkeypatch, strip):
+    info = _okru_with_hls_twins()
+    if strip == "hls":
+        info["formats"] = [f for f in info["formats"] if "m3u8" not in f["protocol"]]
+    else:                                   # vídeo HLS con el audio aparte
+        for f in info["formats"]:
+            if "m3u8" in f["protocol"]:
+                f["acodec"] = "none"
+    monkeypatch.setattr(stream, "_extract", lambda u: info)
+    monkeypatch.setattr(stream, "_browser_can_load", lambda u: False)
+    assert stream.resolve(_PAGE)["listen"] is None
+
+
 def test_bare_files_without_a_twin_keep_only_the_best(monkeypatch):
     """RTVE fuera de su zona: mp4 sin altura y sin HLS al lado. Como antes."""
     info = _okru_with_hls_twins()
@@ -438,6 +462,45 @@ def test_whisper_hears_a_stream_through_a_local_copy_of_its_audio(tmp_path, monk
     assert s["srt_source"] == "whisper"
 
 
+_HLS240 = "https://vd433.okcdn.ru/240.m3u8"
+
+
+def test_whisper_fetches_the_audio_from_the_hls_when_there_is_one(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from app import transcribe as T
+    c = _client(tmp_path)
+    sid = _session(c, monkeypatch, proxy=True, formats=_THREE,
+                   listen={"url": _HLS240, "headers": _HDRS})
+    fetched = []
+    monkeypatch.setattr(main.media, "extract_audio", lambda src, out, duration=0, progress=None:
+                        fetched.append(src) or Path(out).write_bytes(b"RIFF"))
+    monkeypatch.setattr(T, "transcribe", lambda *a: [])
+    assert _transcribe(c, sid)["status"] == "done"
+    assert fetched == [_HLS240] and fetched[0].headers == _HDRS
+
+
+def test_whisper_falls_back_to_the_file_if_the_hls_fails(tmp_path, monkeypatch):
+    import subprocess
+    from pathlib import Path
+
+    from app import transcribe as T
+    c = _client(tmp_path)
+    sid = _session(c, monkeypatch, proxy=True, formats=_THREE,
+                   listen={"url": _HLS240, "headers": _HDRS})
+    fetched = []
+
+    def extract(src, out, duration=0, progress=None):
+        fetched.append(src)
+        if src == _HLS240:
+            raise subprocess.CalledProcessError(1, "ffmpeg")
+        Path(out).write_bytes(b"RIFF")
+    monkeypatch.setattr(main.media, "extract_audio", extract)
+    monkeypatch.setattr(T, "transcribe", lambda *a: [])
+    assert _transcribe(c, sid)["status"] == "done"
+    assert fetched == [_HLS240, _LOWEST]
+
+
 def test_whisper_reads_a_local_file_directly(tmp_path, monkeypatch):
     from app import transcribe as T
     c = _client(tmp_path)
@@ -458,7 +521,8 @@ def test_whisper_says_when_the_audio_could_not_be_fetched(tmp_path, monkeypatch)
 
     from app import transcribe as T
     c = _client(tmp_path)
-    sid = _session(c, monkeypatch, proxy=True, formats=_THREE)
+    sid = _session(c, monkeypatch, proxy=True, formats=_THREE,
+                   listen={"url": _HLS240, "headers": _HDRS})
     outs = []
 
     def extract(src, out, duration=0, progress=None):
@@ -470,7 +534,8 @@ def test_whisper_says_when_the_audio_could_not_be_fetched(tmp_path, monkeypatch)
     j = _transcribe(c, sid)
     assert j["status"] == "error" and j["key"] == "err.audio_fetch"
     import os
-    assert not os.path.exists(outs[0]), "no queda el audio a medias"
+    assert len(outs) == 2, "probó el HLS y el archivo"
+    assert not any(os.path.exists(o) for o in outs), "no queda el audio a medias"
 
 
 @pytest.mark.skipif(__import__("shutil").which("ffmpeg") is None, reason="no ffmpeg")
