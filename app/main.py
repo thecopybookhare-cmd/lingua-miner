@@ -2951,11 +2951,13 @@ def words_import(req: ImportReq):
 # ---------- diccionario enriquecido ----------
 
 @app.get("/api/examples")
-def get_examples(lemma: str, session_id: str = "", index: int = -1):
+def get_examples(lemma: str, session_id: str = "", index: int = -1,
+                 start: float | None = None):
     """Frases del propio contenido del usuario donde aparece el lema."""
     return {"examples": examples.find(CON, lemma, limit=4,
                                       exclude_sid=session_id,
-                                      exclude_idx=index, language=_lang())}
+                                      exclude_idx=index, exclude_start=start,
+                                      language=_lang())}
 
 
 @app.get("/api/tts")

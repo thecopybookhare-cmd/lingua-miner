@@ -5,14 +5,25 @@
 (function () {
   // remap(oldSegs, newSegs) → (i) => j: índice nuevo de la línea vieja i
   // (por su inicio), o -1 si ya no está.
+  // Dos líneas con el mismo inicio se emparejan en orden: la n-ésima vieja con
+  // la n-ésima nueva de ese inicio.
   function remap(oldSegs, newSegs) {
-    const byStart = new Map();
-    newSegs.forEach((s, j) => { if (!byStart.has(s.start)) byStart.set(s.start, j); });
+    const byStart = new Map();                   // inicio → índices nuevos
+    newSegs.forEach((s, j) => {
+      if (!byStart.has(s.start)) byStart.set(s.start, []);
+      byStart.get(s.start).push(j);
+    });
+    const rank = [];                             // n-ésima vieja con ese inicio
+    const seen = new Map();
+    oldSegs.forEach((s, i) => {
+      const n = seen.get(s.start) || 0;
+      rank[i] = n; seen.set(s.start, n + 1);
+    });
     return (i) => {
       const s = oldSegs[i];
       if (!s) return -1;
-      const j = byStart.get(s.start);
-      return j === undefined ? -1 : j;
+      const js = byStart.get(s.start);
+      return js && js[rank[i]] !== undefined ? js[rank[i]] : -1;
     };
   }
   const SegMap = { remap };

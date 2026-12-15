@@ -201,6 +201,15 @@ def test_examples_from_own_content_excludes_current(tmp_path):
     assert "El gos corre" not in texts          # frase actual excluida
 
 
+def test_examples_excludes_current_line_by_start(tmp_path):
+    """Con la transcripción en vivo el número de línea puede estar corrido:
+    la exclusión va por `start`."""
+    c = client(tmp_path)
+    sid_a = _mk_session("A", "El gos corre", "gos")
+    r = c.get(f"/api/examples?lemma=gos&session_id={sid_a}&index=7&start=1.0").json()
+    assert r["examples"] == []
+
+
 @patch("app.piper_tts.speak", return_value="")      # sin voz neural
 @patch("app.tts.shutil.which", return_value=None)   # sin espeak
 def test_tts_degrades_without_any_voice(_which, _piper, tmp_path):

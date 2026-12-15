@@ -468,7 +468,10 @@ function placeFloaters(inReader) {
 }
 
 // ---------- transcripción mientras se mira ----------
-const popupsOpen = () => !$("word-pop").hidden || !$("card-panel").hidden;
+// MINING cuenta cuántas vistas previas / minados hay en vuelo: mientras tanto
+// la lista de líneas no puede cambiar (el índice ya se mandó, el panel aún no existe).
+let MINING = 0;
+const popupsOpen = () => MINING > 0 || !$("word-pop").hidden || !$("card-panel").hidden;
 
 // Sigue el trabajo de transcripción de la sesión abierta y, cada vez que se
 // guarda un trozo (rev), recoloca las líneas sin tocar el vídeo.
@@ -483,6 +486,7 @@ async function followLive(sid, jid, label) {
     if (me.dirty && !me.busy && !popupsOpen()) {
       me.dirty = false; me.busy = true;          // un rev nuevo durante la recarga la repite
       refreshTranscript().then((ok) => { if (!ok) me.dirty = true; })
+        .catch(() => { me.dirty = true; })
         .finally(() => { me.busy = false; });
     }
   } });
@@ -490,6 +494,7 @@ async function followLive(sid, jid, label) {
   // fin (o error: lo guardado hasta ahí también se ve): última recarga
   for (let n = 0; n < 5 && LIVE === me && SESSION?.id === sid; n++) {
     while (popupsOpen() || me.busy) await new Promise((r) => setTimeout(r, 300));
+    if (LIVE !== me || SESSION?.id !== sid) break;
     if (await refreshTranscript()) break;       // false: se abrió un popup en medio
   }
   if (LIVE === me) { LIVE = null; if (!SEGS.length) renderSegs(); }
@@ -504,9 +509,11 @@ async function refreshTranscript() {
   const s = await api("/api/sessions/" + sid).catch(() => null);
   if (!s || s.error || SESSION?.id !== sid) return false;
   if (popupsOpen()) return false;               // se abrió mientras se leía
+  clearTimeout(HOVER_TIMER);                    // un hover pendiente apuntaría a otra línea
   const map = SegMap.remap(SEGS, s.transcript);
   const cur = CUR >= 0 ? map(CUR) : -1;
   if (HOVER) { const h = map(HOVER.segIndex); HOVER = h < 0 ? null : { ...HOVER, segIndex: h }; }
+  if (s.srt_source !== SESSION.srt_source) setOffset(0);   // otra fuente de tiempos
   for (const f of ["transcript", "srt_source", "model_size", "whisper_done", "live_job"])
     SESSION[f] = s[f];
   SEGS = s.transcript; CUR = cur; SEG_GEN++;
@@ -1225,7 +1232,9 @@ V.addEventListener("timeupdate", () => {
     return;
   }
   // condensado: en un hueco sin diálogo, saltar al inicio del próximo segmento
-  if (CONDENSED && !NF_CAPTURING && !V.paused && !AUTOPAUSE && i < 0) {
+  // (con la transcripción en marcha lo sin transcribir aún no es silencio)
+  if (CONDENSED && SEGS.length && !(LIVE && LIVE.sid === SESSION?.id) &&
+      !NF_CAPTURING && !V.paused && !AUTOPAUSE && i < 0) {
     const nxt = SEGS.find((s) => s.start > te);
     if (nxt) { V.currentTime = nxt.start + OFFSET; }
     else if (te > SEGS[SEGS.length - 1].end) { V.pause(); }
@@ -1265,6 +1274,7 @@ async function openPopup(segIndex, selection, anchorEl, pin) {
   $("word-pop").classList.add("loading");   // oculta el pie hasta tener datos
   $("word-pop").hidden = false;
 
+  const gen = SEG_GEN;
   const key = segIndex + ":" + selection;
   let r = LOOKUP_CACHE[key];
   if (!r) {
@@ -1274,6 +1284,7 @@ async function openPopup(segIndex, selection, anchorEl, pin) {
         session_id: SESSION.id, segment_index: segIndex,
         seg_start: SEGS[segIndex].start }),
     });
+    if (gen !== SEG_GEN) return;        // la lista cambió: ese número ya es otra línea
     LOOKUP_CACHE[key] = r;
   }
   if (!POP || POP.selection !== selection || POP.segIndex !== segIndex) return;
@@ -1357,7 +1368,8 @@ $("conj-view").onclick = (e) => { if (e.target === $("conj-view")) closeConj(); 
 async function renderExamples(r) {
   if (!r._examples) {
     const ex = await api(`/api/examples?lemma=${encodeURIComponent(r.lemma)}` +
-      `&session_id=${SESSION.id}&index=${POP ? POP.segIndex : -1}`);
+      `&session_id=${SESSION.id}&index=${POP ? POP.segIndex : -1}` +
+      (POP && SEGS[POP.segIndex] ? `&start=${SEGS[POP.segIndex].start}` : ""));
     r._examples = ex.examples || [];
   }
   if (!POP || POP.lookup !== r) return;
@@ -1465,11 +1477,15 @@ async function mineQuick(segIndex, selection, paraula_es = "") {
   // sobre Netflix, asbplayer graba la línea antes: la tarjeta sale con su audio
   if (EMBED && !SEGS[segIndex]?.audio_file) await nfCapture(segIndex);
   toast(t("ts.card_making"));
-  const r = await api("/api/cards/mine", {
-    method: "POST",
-    body: JSON.stringify({ session_id: SESSION.id, segment_index: segIndex,
-      seg_start: segStart, selection, paraula_es, offset: OFFSET }),
-  });
+  MINING++;
+  let r;
+  try {
+    r = await api("/api/cards/mine", {
+      method: "POST",
+      body: JSON.stringify({ session_id: SESSION.id, segment_index: segIndex,
+        seg_start: segStart, selection, paraula_es, offset: OFFSET }),
+    });
+  } finally { MINING--; }
   if (r.error) { toast(errMsg(r), "err"); return; }
   if (r.word_status) STATUS[r.lema] = r.word_status;
   renderSegs(); renderOverlay(); updateComp(); refreshAnki();
@@ -1488,11 +1504,15 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   V.pause();
   PAD = { b: padB, a: padA };
   toast(t("ts.card_making"));
-  const p = await api("/api/cards/preview", {
-    method: "POST",
-    body: JSON.stringify({ session_id: SESSION.id, segment_index: segIndex,
-      seg_start: segStart, selection, pad_before: padB, pad_after: padA, offset: OFFSET }),
-  });
+  MINING++;
+  let p;
+  try {
+    p = await api("/api/cards/preview", {
+      method: "POST",
+      body: JSON.stringify({ session_id: SESSION.id, segment_index: segIndex,
+        seg_start: segStart, selection, pad_before: padB, pad_after: padA, offset: OFFSET }),
+    });
+  } finally { MINING--; }
   CARD = { ...p, session_id: SESSION.id, segment_index: segIndex, seg_start: segStart };
   // el clip animado (WebP) sustituye a la captura estática cuando existe
   CARD.image_file = p.clip_file || p.image_file;
@@ -1525,8 +1545,16 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   if (p.audio_file) $("c-audio").play().catch(() => {});
 }
 
-$("pad-before").onclick = () => CARD && mine(CARD.segment_index, $("c-paraula").value, PAD.b + 1, PAD.a);
-$("pad-after").onclick = () => CARD && mine(CARD.segment_index, $("c-paraula").value, PAD.b, PAD.a + 1);
+// la línea de la tarjeta se busca por su inicio, no por su número
+const cardLine = () => SEGS.findIndex((s) => s.start === CARD.seg_start);
+function padCard(db, da) {
+  if (!CARD) return;
+  const i = cardLine();
+  if (i < 0) { toast(t("ts.card_gone"), "err"); return; }
+  mine(i, $("c-paraula").value, PAD.b + db, PAD.a + da);
+}
+$("pad-before").onclick = () => padCard(1, 0);
+$("pad-after").onclick = () => padCard(0, 1);
 $("c-cancel").onclick = () => { $("card-panel").hidden = true; };
 
 async function sendCard() {

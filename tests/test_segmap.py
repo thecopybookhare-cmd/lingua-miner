@@ -41,3 +41,10 @@ def test_missing_line_is_minus_one():
     old = _segs(1, 5, 9)
     new = _segs(1, 9)
     assert _run(old, new, [0, 1, 2, -1, 7]) == [0, -1, 1, -1, -1]
+
+
+def test_duplicate_starts_map_to_themselves_in_order():
+    s = _segs(1, 1, 5)
+    assert _run(s, s, [0, 1, 2]) == [0, 1, 2]
+    new = _segs(0, 1, 1, 5)
+    assert _run(s, new, [0, 1, 2]) == [1, 2, 3]
