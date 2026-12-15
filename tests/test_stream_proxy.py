@@ -468,12 +468,13 @@ def test_whisper_hears_a_stream_through_a_local_copy_of_its_audio(tmp_path, monk
     sid = _session(c, monkeypatch, proxy=True, formats=_THREE)
     fetched, heard = [], []
 
-    def whisper(model, path, offset):
+    def whisper(model, path, offset, language=None):
         heard.append((path, Path(path).is_file()))
         return [{"start": offset + 1.0, "end": offset + 2.0, "text": "Bonjour",
                  "words": [], "tokens": []}]
     monkeypatch.setattr(main.media, "extract_audio", _extract_fake(fetched))
     monkeypatch.setattr(T, "transcribe_window", whisper)
+    monkeypatch.setattr(T, "_model", lambda *a, **k: None)
     j = _transcribe(c, sid)
     assert j["status"] == "done", j.get("message")
     assert {f[0] for f in fetched} == {_LOWEST}, "la versión de 240p, no la de 1080p"
@@ -495,7 +496,8 @@ def test_whisper_fetches_the_audio_from_the_hls_when_there_is_one(tmp_path, monk
                    listen={"url": _HLS240, "headers": _HDRS})
     fetched = []
     monkeypatch.setattr(main.media, "extract_audio", _extract_fake(fetched))
-    monkeypatch.setattr(T, "transcribe_window", lambda *a: [])
+    monkeypatch.setattr(T, "transcribe_window", lambda *a, **k: [])
+    monkeypatch.setattr(T, "_model", lambda *a, **k: None)
     assert _transcribe(c, sid)["status"] == "done"
     assert {f[0] for f in fetched} == {_HLS240} and fetched[0][0].headers == _HDRS
     assert fetched[0][1:] == (0.0, 315.0) and fetched[1][1] == 300.0
@@ -509,13 +511,14 @@ def test_whisper_falls_back_to_the_file_if_the_hls_fails(tmp_path, monkeypatch):
     fetched = []
     monkeypatch.setattr(main.media, "extract_audio",
                         _extract_fake(fetched, fail=lambda src: src == _HLS240))
-    monkeypatch.setattr(T, "transcribe_window", lambda *a: [])
+    monkeypatch.setattr(T, "transcribe_window", lambda *a, **k: [])
+    monkeypatch.setattr(T, "_model", lambda *a, **k: None)
     assert _transcribe(c, sid)["status"] == "done"
     assert [f[0] for f in fetched[:2]] == [_HLS240, _LOWEST]
     assert {f[0] for f in fetched[2:]} == {_LOWEST}, "la que funcionó se queda"
 
 
-def test_whisper_reads_a_local_file_directly(tmp_path, monkeypatch):
+def test_whisper_cuts_windows_from_a_local_file_itself(tmp_path, monkeypatch):
     from app import transcribe as T
     c = _client(tmp_path)
     sid = main.db.create_session(
@@ -528,7 +531,8 @@ def test_whisper_reads_a_local_file_directly(tmp_path, monkeypatch):
                         lambda u: pytest.fail("un archivo local no se resuelve"))
     heard = []
     monkeypatch.setattr(T, "transcribe_window",
-                        lambda model, path, offset: heard.append(offset) or [])
+                        lambda model, path, offset, language=None: heard.append(offset) or [])
+    monkeypatch.setattr(T, "_model", lambda *a, **k: None)
     assert _transcribe(c, sid)["status"] == "done"
     assert fetched == [("/videos/a.mp4", 0.0, 10.0)] and heard == [0.0]
 
@@ -549,7 +553,8 @@ def test_whisper_says_when_the_audio_could_not_be_fetched(tmp_path, monkeypatch)
         open(out, "wb").write(b"medio")
         raise subprocess.CalledProcessError(1, "ffmpeg")
     monkeypatch.setattr(main.media, "extract_audio", extract)
-    monkeypatch.setattr(T, "transcribe_window", lambda *a: pytest.fail("no hay audio"))
+    monkeypatch.setattr(T, "transcribe_window", lambda *a, **k: pytest.fail("no hay audio"))
+    monkeypatch.setattr(T, "_model", lambda *a, **k: None)
     j = _transcribe(c, sid)
     assert j["status"] == "error" and j["key"] == "err.audio_fetch"
     assert len(outs) == 4, "el HLS y el archivo, y otra vez con la URL de nuevo"

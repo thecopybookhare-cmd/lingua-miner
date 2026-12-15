@@ -4,11 +4,11 @@ from . import jobs, nlp
 _MODELS: dict[str, object] = {}
 
 
-def _model(key: str):
+def _model(key: str, language: str | None = None):
     from faster_whisper import WhisperModel
 
     from . import languages
-    code = languages.active_code()
+    code = language or languages.active_code()
     models = languages.PROFILES[code]["whisper_models"]
     cache_key = (code, key)
     if cache_key not in _MODELS:
@@ -45,12 +45,16 @@ def transcribe(jid: str, media_path: str, model_key: str,
         key="job.transcribing") if duration else None)
 
 
-def transcribe_window(model_key: str, wav_path: str, offset: float) -> list[dict]:
+def transcribe_window(model_key: str, wav_path: str, offset: float,
+                      language: str | None = None) -> list[dict]:
     """Las mismas líneas que `transcribe`, de un tramo cortado a un wav, con
-    `offset` (segundos) sumado a todos los tiempos para que sean los del vídeo."""
+    `offset` (segundos) sumado a todos los tiempos para que sean los del vídeo.
+    `language`: el de la sesión; si el usuario cambia de idioma de estudio a
+    mitad de un trabajo, las ventanas que quedan no deben cambiar con él."""
     from . import languages
-    segments, _info = _model(model_key).transcribe(
-        wav_path, language=languages.active_code(), beam_size=beam_size(model_key),
+    code = language or languages.active_code()
+    segments, _info = _model(model_key, code).transcribe(
+        wav_path, language=code, beam_size=beam_size(model_key),
         word_timestamps=True, vad_filter=True)
     return _build(segments, offset)
 

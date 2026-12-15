@@ -198,7 +198,9 @@ async def guest_gate(request, call_next):
         # borrar sesiones es una acción de administración: el único DELETE de
         # la API. Los invitados de la red solo estudian, no tocan la biblioteca.
         gated = ((request.method == "POST"
-                  and (p in _ADMIN_POSTS or p.endswith("/transcribe")))
+                  and (p in _ADMIN_POSTS or p.endswith("/transcribe")
+                       # mover el salto de la transcripción es cosa del anfitrión
+                       or p.endswith("/transcribe/focus")))
                  or request.method == "DELETE")
         if gated:
             return _err("err.host_only",
@@ -1135,7 +1137,7 @@ def youtube_import(req: YoutubeReq):
 class TranscribeReq(BaseModel):
     model: str = config.DEFAULT_WHISPER
     use_sidecar: bool = False
-    start: float = 0.0           # segundo del vídeo por donde empezar a transcribir
+    start: float | None = None   # segundo del vídeo por donde empezar (sin él, 0)
 
 
 class FocusReq(BaseModel):
@@ -1172,7 +1174,8 @@ def do_transcribe(sid: str, req: TranscribeReq):
     label = f"transcribe:{sid}"
     running = jobs.running_with_label(label)
     if running:
-        _TR_FOCUS[sid] = req.start
+        if req.start is not None:     # sin `start` no se manda al principio
+            _TR_FOCUS[sid] = req.start
         return {"job_id": running, "already_running": True}
     _TR_FOCUS.pop(sid, None)          # un aviso viejo no vale para un trabajo nuevo
 
@@ -1211,12 +1214,17 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
     # sigue si es el mismo modelo y queda trabajo; si no, empieza de cero y el
     # primer guardado reemplaza la transcripción en vez de mezclarse con ella
     follows = (s["srt_source"] == "whisper" and s["model_size"] == req.model
-               and bool(cov) and progressive.done(cov, dur) < dur - progressive.MIN_GAP)
+               and bool(cov) and progressive.gap_at(cov, 0.0, dur) is not None)
     if not follows:
         cov = []
     fresh = [not follows]
     stat = {"sources": None, "good": 0, "refetched": False}
     is_stream = s.get("source_type") == "stream" and bool(s.get("page_url"))
+    lang = s.get("language") or None     # el de la sesión, no el activo
+    # la primera vez el modelo se descarga: que el mensaje lo diga
+    jobs.set_progress(jid, 0.0, "Cargando modelo… (la primera vez se descarga)",
+                      key="job.model")
+    T._model(req.model, lang)
     jobs.set_progress(jid, 0.0, "Preparando las primeras líneas…",
                       key="job.live_first")
 
@@ -1230,8 +1238,9 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
             order = list(range(stat["good"], len(srcs))) + list(range(stat["good"]))
             for i in order:
                 try:
-                    media.extract_audio(srcs[i], str(out), w - a, start=a,
-                                        length=w - a)
+                    # timeout corto: una ventana colgada no congela el trabajo
+                    media.extract_audio(srcs[i], str(out), w - a, timeout=600,
+                                        start=a, length=w - a)
                     stat["good"] = i
                     return
                 except (subprocess.CalledProcessError, OSError) as e:
@@ -1255,15 +1264,17 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
         out = config.DL_DIR / f"whisper-{sid}-{a:.0f}.wav"
         try:
             fetch(a, w, out)
-            return T.transcribe_window(req.model, str(out), a)
+            return T.transcribe_window(req.model, str(out), a, language=lang)
         finally:
             out.unlink(missing_ok=True)
 
     def save(kept, cov_now):
         with db.LOCK:                       # relee: una traducción puede haberse colado
             cur = db.get_session(CON, sid)
-            if not cur:
-                return
+            if not cur:               # borrada mientras se transcribía: se para
+                raise jobs.JobError(
+                    "err.session_gone",
+                    "La sesión se borró mientras se transcribía.")
             base = [] if fresh[0] else json.loads(cur["transcript_json"] or "[]")
             fresh[0] = False
             segs = sorted(base + kept, key=lambda g: g["start"])
@@ -1277,22 +1288,36 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
                           key="job.live", args=(pct,))
 
     final = progressive.run(
-        dur=dur, start=max(0.0, min(req.start, dur)), cov=cov, listen=listen,
+        dur=dur, start=max(0.0, min(req.start or 0.0, dur)), cov=cov, listen=listen,
         save=save, focus=lambda: _TR_FOCUS.pop(sid, None), progress=progress)
     _TR_FOCUS.pop(sid, None)
-    return {"segments": len(json.loads(db.get_session(CON, sid)["transcript_json"])),
+    last = db.get_session(CON, sid)
+    return {"segments": len(json.loads(last["transcript_json"])) if last else 0,
             "done": final}
 
 
 def _whisper_sources(s: dict) -> list:
     """De dónde puede oír Whisper el audio, por orden de preferencia: de un
     stream, el HLS si el sitio lo da y luego el archivo más ligero que suene
-    bien (stream.listen_height); de un archivo local, él mismo."""
+    bien (stream.pick_listen_height); de un archivo local, él mismo.
+
+    Una sola extracción (`resolve`) por llamada: ok.ru deja de contestar si se
+    le pide a ráfagas, y un fallo no se cachea. Sin formatos, error al momento."""
     if s.get("source_type") != "stream" or not s.get("page_url"):
         return [s["media_path"]]
-    listen = stream.resolve(s["page_url"]).get("listen")
+    r = stream.resolve(s["page_url"])
+    fmts = (r or {}).get("formats") or []
+    if not fmts:
+        raise jobs.JobError(
+            "err.audio_fetch",
+            "No pude bajar el audio de este vídeo. Ábrelo otra vez y vuelve "
+            "a probar.")
+    listen = r.get("listen")
     sources = [media.Remote(listen["url"], listen["headers"])] if listen else []
-    sources.append(_stream_src(s, height=stream.listen_height(s["page_url"])))
+    h = stream.pick_listen_height(fmts)
+    exact = [f for f in fmts if f["height"] == h] if h else []
+    url = exact[0]["url"] if exact else r["best_url"]
+    sources.append(media.Remote(url, r.get("headers") or {}) if r.get("proxy") else url)
     return sources
 
 
