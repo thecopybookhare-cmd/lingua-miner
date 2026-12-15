@@ -151,6 +151,15 @@ def test_sources_follow_study_language(tmp_path):
             assert src["kind"] in ("tv", "pod", "archive"), src
 
 
+def test_french_sources_include_arte():
+    """Arte.tv se ve con «Ver online» (HLS con CORS y subtítulos; probado el
+    14-dic desde Chile). TV5MONDEplus no: usa DRM y yt-dlp no lo abre."""
+    from app import languages
+    fr = {s["name"]: s for s in languages.PROFILES["fr"]["sources"]}
+    assert fr["Arte.tv"]["url"] == "https://www.arte.tv/fr/"
+    assert fr["Arte.tv"]["kind"] == "tv"
+
+
 def test_rec_min_zipf_setting(tmp_path):
     c = client(tmp_path)
     assert c.get("/api/settings").json()["rec_min_zipf"] == 3.5
