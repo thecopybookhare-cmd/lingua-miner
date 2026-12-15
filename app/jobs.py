@@ -21,7 +21,7 @@ def running_with_label(label: str) -> str | None:
     """Job en curso con esa etiqueta, si lo hay. Evita lanzar dos trabajos
     pesados sobre lo mismo (p. ej. dos Whisper a la vez sobre un video, que
     se pelean por la CPU y parecen colgados)."""
-    for jid, j in JOBS.items():
+    for jid, j in list(JOBS.items()):     # copia: otro hilo puede añadir/borrar
         if j["status"] == "running" and j["label"] == label:
             return jid
     return None

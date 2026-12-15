@@ -100,8 +100,19 @@ def _warm_models():
         pass
 
 
+def _sweep_whisper_wavs():
+    """Al arrancar no hay trabajos en marcha: los whisper-*.wav que queden en
+    DL_DIR son de una ventana que se cortó al cerrar la app (≈10 MB cada uno)."""
+    try:
+        for f in config.DL_DIR.glob("whisper-*.wav"):
+            f.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 @asynccontextmanager
 async def lifespan(_app):
+    _sweep_whisper_wavs()
     threading.Thread(target=_warm_models, daemon=True).start()
     yield
 
@@ -444,8 +455,10 @@ def _seg_index(segs: list, idx: int, start: float | None) -> int:
 
     Las líneas llegan mientras el usuario mira (Whisper por ventanas) y se
     insertan antes de otras: el número que el navegador tiene puede apuntar
-    ya a otra línea. El inicio no cambia. Sin `start`, o si segs[idx] ya
-    empieza ahí, vale idx; si ninguna empieza ahí, también."""
+    ya a otra línea. El inicio no cambia. Sin `start`, vale idx; con él, la
+    línea que empieza ahí. Si ninguna empieza ahí (una pasada nueva reemplazó
+    la transcripción) devuelve -1: nunca otra línea con ese número. OJO: -1
+    en una lista de Python es la ÚLTIMA línea; quien llame lo comprueba."""
     if start is None:
         return idx
     if 0 <= idx < len(segs) and abs(segs[idx]["start"] - start) <= 0.001:
@@ -453,7 +466,7 @@ def _seg_index(segs: list, idx: int, start: float | None) -> int:
     for i, g in enumerate(segs):
         if abs(g["start"] - start) <= 0.001:
             return i
-    return idx
+    return -1
 
 
 def _segment_es(sid: str, idx: int, start: float | None = None) -> str:
@@ -1175,6 +1188,9 @@ class FocusReq(BaseModel):
 # aviso de salto por sesión: el segundo al que el usuario ha movido el vídeo;
 # la transcripción en marcha lo recoge antes de la siguiente ventana
 _TR_FOCUS: dict[str, float] = {}
+# sesiones cuyo trabajo de Whisper debe parar antes de su próximo guardado: el
+# usuario cargó sus propios subtítulos, que ganan (se pone bajo db.LOCK)
+_TR_STOP: set[str] = set()
 
 
 @app.post("/api/sessions/{sid}/transcribe/focus")
@@ -1206,32 +1222,52 @@ def do_transcribe(sid: str, req: TranscribeReq):
             _TR_FOCUS[sid] = req.start
         return {"job_id": running, "already_running": True}
     _TR_FOCUS.pop(sid, None)          # un aviso viejo no vale para un trabajo nuevo
+    with db.LOCK:
+        _TR_STOP.discard(sid)         # idem la orden de parar de un trabajo viejo
 
     def work(jid):
-        from . import transcribe as T
-        sidecar = _find_sidecar_subs(Path(s["media_path"]))
-        if req.use_sidecar and sidecar:
-            segs = T.tokens_for_existing(
-                subs.parse_subtitles(
-                    sidecar.read_text(encoding="utf-8", errors="replace")))
-            db.update_transcript(CON, sid, json.dumps(segs), "-", "srt",
-                                 nlp.TOK_VERSION)
-            return {"segments": len(segs)}
-        dur = s["duration_secs"] or 0
-        if not dur:
-            # sin duración no hay ventanas que planear: todo de una vez
-            src, tmp = _whisper_source(jid, s)
-            try:
-                segs = T.transcribe(jid, src, req.model, 0)
-            finally:
-                if tmp:
-                    tmp.unlink(missing_ok=True)
-            db.save_whisper(CON, sid, json.dumps(segs), req.model, "[]",
-                            nlp.TOK_VERSION)
-            return {"segments": len(segs)}
-        return _transcribe_windows(jid, s, req, dur)
+        try:
+            return _transcribe_work(jid, s, req, sid)
+        finally:
+            with db.LOCK:
+                _TR_STOP.discard(sid)
 
     return {"job_id": jobs.start(work, label=label)}
+
+
+def _stop_if_replaced(sid: str):
+    """Para el trabajo si el usuario cargó subtítulos propios mientras tanto."""
+    if sid in _TR_STOP:
+        raise jobs.JobError(
+            "err.transcribe_replaced",
+            "Paré la transcripción: cargaste tus propios subtítulos.")
+
+
+def _transcribe_work(jid: str, s: dict, req: TranscribeReq, sid: str):
+    from . import transcribe as T
+    sidecar = _find_sidecar_subs(Path(s["media_path"]))
+    if req.use_sidecar and sidecar:
+        segs = T.tokens_for_existing(
+            subs.parse_subtitles(
+                sidecar.read_text(encoding="utf-8", errors="replace")))
+        db.update_transcript(CON, sid, json.dumps(segs), "-", "srt",
+                             nlp.TOK_VERSION)
+        return {"segments": len(segs)}
+    dur = s["duration_secs"] or 0
+    if not dur:
+        # sin duración no hay ventanas que planear: todo de una vez
+        src, tmp = _whisper_source(jid, s)
+        try:
+            segs = T.transcribe(jid, src, req.model, 0)
+        finally:
+            if tmp:
+                tmp.unlink(missing_ok=True)
+        with db.LOCK:
+            _stop_if_replaced(sid)
+            db.save_whisper(CON, sid, json.dumps(segs), req.model, "[]",
+                            nlp.TOK_VERSION)
+        return {"segments": len(segs)}
+    return _transcribe_windows(jid, s, req, dur)
 
 
 def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> dict:
@@ -1250,10 +1286,12 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
     is_stream = s.get("source_type") == "stream" and bool(s.get("page_url"))
     lang = s.get("language") or None     # el de la sesión, no el activo
     # la primera vez el modelo se descarga: que el mensaje lo diga
-    jobs.set_progress(jid, 0.0, "Cargando modelo… (la primera vez se descarga)",
+    # al reanudar, la barra arranca donde se quedó, no en 0 %
+    p0 = min(1.0, progressive.done(cov, dur) / dur) if cov and dur else 0.0
+    jobs.set_progress(jid, p0, "Cargando modelo… (la primera vez se descarga)",
                       key="job.model")
     T._model(req.model, lang)
-    jobs.set_progress(jid, 0.0, "Preparando las primeras líneas…",
+    jobs.set_progress(jid, p0, "Preparando las primeras líneas…",
                       key="job.live_first")
 
     def fetch(a: float, w: float, out: Path):
@@ -1289,6 +1327,7 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
             stat["sources"] = None
 
     def listen(a: float, w: float):
+        _stop_if_replaced(sid)
         out = config.DL_DIR / f"whisper-{sid}-{a:.0f}.wav"
         try:
             fetch(a, w, out)
@@ -1298,6 +1337,7 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
 
     def save(kept, cov_now):
         with db.LOCK:                       # relee: una traducción puede haberse colado
+            _stop_if_replaced(sid)          # y un .srt subido gana a Whisper
             cur = db.get_session(CON, sid)
             if not cur:               # borrada mientras se transcribía: se para
                 raise jobs.JobError(
@@ -1444,8 +1484,11 @@ async def attach_subtitles(sid: str, file: UploadFile = File(...)):
     segs = tokens_for_existing(subs.parse_subtitles(text))
     if not segs:
         return _err("err.no_subs", "no se han encontrado subtítulos en el archivo")
-    db.update_transcript(CON, sid, json.dumps(segs), "-", "srt",
-                         nlp.TOK_VERSION)
+    with db.LOCK:                 # el trabajo de Whisper lo ve antes de guardar
+        if jobs.running_with_label(f"transcribe:{sid}"):
+            _TR_STOP.add(sid)
+        db.update_transcript(CON, sid, json.dumps(segs), "-", "srt",
+                             nlp.TOK_VERSION)
     return {"segments": len(segs)}
 
 
@@ -1967,8 +2010,13 @@ def _resolve_index(s: dict, idx: int, start: float | None) -> int:
     return _seg_index(json.loads(s["transcript_json"]), idx, start)
 
 
-def _bad_index(s: dict, idx: int):
+def _bad_index(s: dict, idx: int, start: float | None = None):
     n = len(json.loads(s["transcript_json"]))
+    if idx == -1 and start is not None:
+        # _seg_index: con inicio y sin línea que empiece ahí, la transcripción
+        # se reemplazó entre medias; no se sirve otra línea en su lugar
+        return _err("err.line_gone",
+                    "Esa línea ya no está en la transcripción.")
     if not 0 <= idx < n:
         return _err("err.bad_segment",
                     f"segment_index fuera de rango (0-{n - 1})",
@@ -1982,7 +2030,7 @@ def card_preview(req: PreviewReq):
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
     idx = _resolve_index(s, req.segment_index, req.seg_start)
-    bad = _bad_index(s, idx)
+    bad = _bad_index(s, idx, req.seg_start)
     if bad:
         return bad
     return _build_preview(s, idx, req.selection,
@@ -2005,7 +2053,7 @@ def card_mine(req: MineReq):
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
     idx = _resolve_index(s, req.segment_index, req.seg_start)
-    bad = _bad_index(s, idx)
+    bad = _bad_index(s, idx, req.seg_start)
     if bad:
         return bad
     p = _build_preview(s, idx, req.selection, offset=req.offset)
@@ -2059,6 +2107,8 @@ def create_card(req: CardReq):
     s = db.get_session(CON, req.session_id)
     idx = (_resolve_index(s, req.segment_index, req.seg_start) if s
            else req.segment_index)
+    if idx < 0:         # la línea ya no está: el contenido es el del cliente,
+        idx = req.segment_index     # no se resuelve a otra línea (ni a -1)
     cid = db.create_card(CON, session_id=req.session_id,
                          segment_index=idx, paraula=req.paraula,
                          lema=req.lema, pos=req.pos, paraula_es=req.paraula_es,
@@ -2606,6 +2656,8 @@ def _asb_after_card(session_id: str, idx: int, cid: str, has_audio: bool,
         return ""
     if has_audio:
         return "captured"
+    if not 0 <= idx < len(json.loads(s["transcript_json"] or "[]")):
+        return "offline"          # la línea ya no está: nada que grabar
     note_id = db.card_note_id(CON, cid)
     if not note_id:
         return "pending"

@@ -267,13 +267,13 @@ async function runSearch() {
       <div class="search-group">
         <div class="search-gt">${sourceBadge(g).t} · ${esc(g.title)}</div>
         ${g.hits.map((h) => `
-          <button class="search-hit" data-sid="${g.session_id}" data-seg="${h.index}">
+          <button class="search-hit" data-sid="${g.session_id}" data-seg="${h.index}" data-start="${h.start}">
             <span class="search-ts">${fmtTime(h.start)}</span>
             <span class="search-tx">${esc(h.text).replace(re, "<mark>$1</mark>")}</span>
           </button>`).join("")}
       </div>`).join("");
   for (const b of box.querySelectorAll(".search-hit"))
-    b.onclick = () => openSession(b.dataset.sid, { seg: +b.dataset.seg });
+    b.onclick = () => openSession(b.dataset.sid, { seg: +b.dataset.seg, start: +b.dataset.start });
 }
 
 // ---------- asistente de primer arranque ----------
@@ -506,8 +506,10 @@ async function followLive(sid, jid, label) {
 async function refreshTranscript() {
   const sid = SESSION?.id;
   if (!sid) return false;
+  const gen = SEG_GEN;
   const s = await api("/api/sessions/" + sid).catch(() => null);
   if (!s || s.error || SESSION?.id !== sid) return false;
+  if (SEG_GEN !== gen) return false;            // se reabrió la sesión (p. ej. un .srt propio): no pisarla
   if (popupsOpen()) return false;               // se abrió mientras se leía
   clearTimeout(HOVER_TIMER);                    // un hover pendiente apuntaría a otra línea
   const map = SegMap.remap(SEGS, s.transcript);
@@ -536,7 +538,11 @@ async function openSession(sid, opts = {}) {
   setOffset(0);                         // el desfase es por sesión
   // a dónde saltar al cargar: línea buscada > reanudar donde se dejó > inicio
   PENDING_SEEK = 0;
-  if (opts.seg != null && SEGS[opts.seg]) PENDING_SEEK = SEGS[opts.seg].start;
+  if (opts.start != null && !isNaN(opts.start)) {
+    // por el inicio: si llegó una ventana tras la búsqueda, el número ya no vale
+    const hit = SEGS.find((g) => Math.abs(g.start - opts.start) <= 0.001);
+    PENDING_SEEK = hit ? hit.start : opts.start;
+  } else if (opts.seg != null && SEGS[opts.seg]) PENDING_SEEK = SEGS[opts.seg].start;
   else {
     const rp = s.resume_pos || 0;
     if (rp > 5 && rp < (s.duration_secs || 0) - 15) PENDING_SEEK = rp;
@@ -727,8 +733,8 @@ $("transcribe-btn").onclick = async () => {
     const model = $("model-select").value;
     // los modelos grandes tardan horas en CPU: que nadie lo descubra a mitad
     if (!model.includes("small") && !confirm(t("tr.slow_confirm"))) return;
-    // empieza donde está el vídeo (el tiempo de la transcripción no lleva el desfase)
-    const start = Math.max(0, (V.currentTime || 0) - OFFSET);
+    // empieza donde está el vídeo: Whisper trabaja en el reloj del medio, sin desfase
+    const start = Math.max(0, V.currentTime || 0);
     const r = await api(`/api/sessions/${SESSION.id}/transcribe`,
       { method: "POST", body: JSON.stringify({ model, start }) });
     if (r.error) { toast(errMsg(r), "err"); return; }
@@ -746,6 +752,7 @@ $("subs-input").onchange = async (e) => {
   const r = await fetch(`/api/sessions/${SESSION.id}/subtitles`, { method: "POST", body: fd }).then((x) => x.json());
   if (r.error) { toast(errMsg(r), "err"); return; }
   toast(t("ts.subs_loaded", r.segments), "ok");
+  LIVE = null; hideProgress();          // la transcripción en marcha se para: ganan tus subtítulos
   openSession(SESSION.id);
 };
 
@@ -1008,7 +1015,8 @@ function scheduleClose() {
 function renderSegs() {
   const el = $("subs");
   if (!SEGS.length) {
-    const wait = LIVE && LIVE.sid === SESSION?.id;
+    // solo si Whisper va por ventanas (hay duración); sin ella no llega nada hasta el final
+    const wait = LIVE && LIVE.sid === SESSION?.id && (SESSION?.duration_secs || 0) > 0;
     el.innerHTML = `<p class="dim">${esc(t(wait ? "pl.live_wait" : "pl.no_transcript"))}</p>`;
     return;
   }
@@ -1118,7 +1126,7 @@ function sendFocus() {
   FOCUS_TIMER = null; FOCUS_AT = Date.now();
   if (!LIVE || LIVE.sid !== SESSION?.id) return;
   api(`/api/sessions/${LIVE.sid}/transcribe/focus`, { method: "POST",
-    body: JSON.stringify({ t: Math.max(0, (V.currentTime || 0) - OFFSET) }) }).catch(() => {});
+    body: JSON.stringify({ t: Math.max(0, V.currentTime || 0) }) }).catch(() => {});
 }
 V.addEventListener("seeked", () => {
   if (!LIVE || LIVE.sid !== SESSION?.id || FOCUS_TIMER) return;
@@ -1513,6 +1521,7 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
         seg_start: segStart, selection, pad_before: padB, pad_after: padA, offset: OFFSET }),
     });
   } finally { MINING--; }
+  if (p.error) { toast(errMsg(p), "err"); return; }   // p. ej. la línea ya no está: sin editor vacío
   CARD = { ...p, session_id: SESSION.id, segment_index: segIndex, seg_start: segStart };
   // el clip animado (WebP) sustituye a la captura estática cuando existe
   CARD.image_file = p.clip_file || p.image_file;

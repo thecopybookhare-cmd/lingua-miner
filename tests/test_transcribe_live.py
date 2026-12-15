@@ -515,7 +515,7 @@ def test_seg_index_resolves_by_start():
     assert main._seg_index(segs, 1, 10.0005) == 1
     assert main._seg_index(segs, 1, 20.0) == 2
     assert main._seg_index(segs, 7, 5.0) == 0
-    assert main._seg_index(segs, 1, 99.0) == 1
+    assert main._seg_index(segs, 1, 99.0) == -1
 
 
 def test_preview_uses_the_line_the_browser_saw(tmp_path, monkeypatch):
@@ -620,3 +620,163 @@ def test_lookup_survives_a_shift_between_reads(tmp_path, monkeypatch):
     assert r["sentence_es"] == "ES:Dos."
     segs = _sess(sid)["transcript"]
     assert segs[3]["text_es"] == "ES:Dos." and sum("text_es" in g for g in segs) == 1
+
+
+# ---- C1: una transcripción nueva reemplaza a la vieja ----
+
+def _replaced_session(monkeypatch):
+    """El navegador tenía [..., línea 3 a 30 s]; una pasada nueva reemplazó
+    la transcripción entera (líneas desde 118 s): ninguna empieza a 30 s."""
+    sid = _shifted_session(monkeypatch)
+    new = [_seg(118.0 + 10 * i, f"Whisper line {i}.") for i in range(6)]
+    main.db.save_whisper(main.CON, sid, json.dumps(new), "small", "[]", 1)
+    return sid
+
+
+def _ncards():
+    return main.CON.execute("SELECT COUNT(*) FROM cards").fetchone()[0]
+
+
+def test_seg_index_is_minus_one_when_no_line_starts_there():
+    segs = [_seg(5.0, "a"), _seg(10.0, "b")]
+    assert main._seg_index(segs, 1, 99.0) == -1
+    assert main._seg_index(segs, 7, 99.0) == -1
+    assert main._seg_index(segs, 1, None) == 1
+
+
+def test_mine_with_a_replaced_transcript_makes_no_card(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _replaced_session(monkeypatch)
+    r = c.post("/api/cards/mine", json={
+        "session_id": sid, "segment_index": 3, "seg_start": 30.0,
+        "selection": "line"})
+    assert r.status_code == 400 and r.json()["error_key"] == "err.line_gone"
+    assert _ncards() == 0
+
+
+def test_preview_with_a_replaced_transcript_is_line_gone(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _replaced_session(monkeypatch)
+    r = c.post("/api/cards/preview", json={
+        "session_id": sid, "segment_index": 3, "seg_start": 30.0,
+        "selection": "line"})
+    assert r.status_code == 400 and r.json()["error_key"] == "err.line_gone"
+
+
+def test_lookup_with_a_replaced_transcript_translates_no_other_line(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _replaced_session(monkeypatch)
+    r = c.post("/api/lookup", json={
+        "selection": "line", "sentence": "la frase", "session_id": sid,
+        "segment_index": 3, "seg_start": 30.0}).json()
+    assert r["sentence_es"] == "ES:la frase", "traduce lo que mandó el cliente"
+    assert not any("text_es" in g for g in _sess(sid)["transcript"])
+
+
+def test_translate_with_a_replaced_transcript_is_400(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _replaced_session(monkeypatch)
+    assert c.post(f"/api/sessions/{sid}/segments/3/translate?start=30.0"
+                  ).status_code == 400
+    assert c.post(f"/api/sessions/{sid}/segments/-1/translate?start=30.0"
+                  ).status_code == 400
+    assert not any("text_es" in g for g in _sess(sid)["transcript"])
+
+
+def test_create_card_keeps_the_clients_index_when_the_line_is_gone(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _replaced_session(monkeypatch)
+    cid = c.post("/api/cards", json={
+        "session_id": sid, "segment_index": 3, "seg_start": 30.0,
+        "paraula": "Tres", "lema": "tres", "frase": "Tres."}).json()["card_id"]
+    row = main.CON.execute("SELECT segment_index, frase FROM cards WHERE id=?",
+                           (cid,)).fetchone()
+    assert tuple(row) == (3, "Tres."), "el contenido es el del cliente"
+
+
+# ---- I1: un .srt subido durante la transcripción gana ----
+
+_SRT = b"1\n00:00:01,000 --> 00:00:02,500\nHola amigo.\n\n"
+
+
+def _upload(c, sid):
+    r = c.post(f"/api/sessions/{sid}/subtitles",
+               files={"file": ("a.srt", _SRT, "text/plain")})
+    assert r.status_code == 200, r.text
+
+
+def _upload_at(c, sid, when):
+    done = []
+
+    def on_window(offset):
+        if offset == when and not done:
+            done.append(1)
+            _upload(c, sid)
+    return on_window
+
+
+def test_srt_uploaded_before_the_first_window_is_not_wiped(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _file_session(dur=700.0)
+    _Fake(monkeypatch, on_window=_upload_at(c, sid, 0))
+    j = _run(c, sid)
+    s = _sess(sid)
+    assert [g["text"] for g in s["transcript"]] == ["Hola amigo."]
+    assert s["srt_source"] == "srt"
+    assert j["status"] == "error" and j["key"] == "err.transcribe_replaced"
+    assert j["message"]
+
+
+def test_srt_uploaded_after_a_window_is_not_mixed_with_whisper(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _file_session(dur=700.0)
+    fake = _Fake(monkeypatch, on_window=_upload_at(c, sid, 300))
+    j = _run(c, sid)
+    s = _sess(sid)
+    assert [g["text"] for g in s["transcript"]] == ["Hola amigo."]
+    assert s["srt_source"] == "srt"
+    assert j["key"] == "err.transcribe_replaced"
+    assert [o for _, o in fake.windows] == [0, 300], "no sigue con más ventanas"
+
+
+def test_a_new_transcription_after_an_upload_is_not_blocked(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _file_session(dur=700.0)
+    _Fake(monkeypatch, on_window=_upload_at(c, sid, 0))
+    _run(c, sid)
+    _Fake(monkeypatch)
+    j = _run(c, sid)
+    assert j["status"] == "done", j["message"]
+    assert _sess(sid)["srt_source"] == "whisper"
+
+
+def test_upload_without_a_running_job_leaves_no_stop_mark(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _file_session(dur=700.0)
+    _upload(c, sid)
+    assert sid not in main._TR_STOP
+
+
+# ---- menores ----
+
+def test_resumed_run_starts_its_progress_where_it_was(tmp_path, monkeypatch):
+    c = _client(tmp_path, monkeypatch)
+    sid = _file_session(dur=700.0)
+    cov = [[0.0, 400.0]]
+    main.db.save_whisper(main.CON, sid, "[]", "small", json.dumps(cov), 1)
+    seen = []
+    _Fake(monkeypatch, on_window=lambda o: seen.append(
+        [j["progress"] for j in main.jobs.JOBS.values()
+         if j["status"] == "running"][0]))
+    _run(c, sid)
+    assert seen and seen[0] >= 0.5, seen
+
+
+def test_startup_sweeps_only_whisper_wavs(tmp_path, monkeypatch):
+    monkeypatch.setattr(main.config, "DL_DIR", tmp_path)
+    for n in ("whisper-ab-0.wav", "whisper-ab.wav", "other.wav", "whisper-x.mp3"):
+        (tmp_path / n).write_bytes(b"x")
+    main._sweep_whisper_wavs()
+    left = {p.name for p in tmp_path.iterdir()}
+    assert {"other.wav", "whisper-x.mp3"} <= left
+    assert not {"whisper-ab-0.wav", "whisper-ab.wav"} & left
