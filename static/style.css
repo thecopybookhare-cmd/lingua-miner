@@ -298,16 +298,20 @@ video { width: 100%; max-height: 56vh; background: var(--video-bg); display: blo
   position: absolute; left: 0; right: 0; bottom: 12%; text-align: center;
   pointer-events: none; padding: 0 24px; max-height: 72%;
   display: flex; flex-direction: column; justify-content: flex-end;
-  align-items: center; overflow: hidden;
+  align-items: center;
+  /* sin overflow: #line-toast sale por arriba. La línea y la traducción se
+     recortan solas (overflow propio) y el 72 % las sigue reteniendo. Ni aquí
+     ni en #video-wrap: z-index, transform, filter, opacity ni isolation, o
+     el aviso (z 65) dejaría de pintarse sobre #word-pop (z 60). */
   transition: bottom .25s ease;
 }
 #overlay-ca, #overlay-es {
   pointer-events: auto; display: inline-block;
   background: var(--video-shade); border-radius: 12px; padding: 7px 16px;
   font-size: calc(24px * var(--sub-scale, 1)); line-height: 1.45; color: var(--on-video);
-  font-weight: 600;
   text-shadow: 0 1px 3px var(--video-bg); max-width: 92%; overflow: hidden;
 }
+#overlay-ca { font-weight: 600; }
 #overlay-ca.longtext { font-size: calc(16px * var(--sub-scale, 1)); line-height: 1.35; }
 #overlay-es {
   display: block; margin: 7px auto 0; font-size: calc(16.5px * var(--sub-scale, 1));
@@ -555,7 +559,10 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
    palabra. Va dentro de #overlay-sub, encima de la línea; siempre oscuro porque
    va sobre el vídeo, y sin eventos de puntero para no tapar las palabras. */
 #line-toast {
-  flex: none; max-width: 92%; margin: 0 auto 8px; padding: 6px 14px;
+  /* fuera del flujo: no encoge la línea nunca. `width: fit-content` con
+     left/right 0 y margen auto lo centra y deja el texto corto estrecho */
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 65;
+  width: fit-content; max-width: 92%; margin: 0 auto; padding: 6px 14px;
   pointer-events: none; text-align: center; overflow-wrap: anywhere;
   background: var(--pop); border: 1px solid var(--pop-line);
   color: var(--ink); color-scheme: dark;
@@ -708,6 +715,10 @@ button.small { font-size: 12px; padding: 6px 10px; }
   background: var(--pop); border: 1px solid var(--pop-line);
   border-radius: 12px; padding: 10px 18px;
   box-shadow: var(--shadow-pop); animation: toast-in .18s ease;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
 }
 #progress-pill[hidden] { display: none; }
 #gp-bar[hidden] { display: none; }

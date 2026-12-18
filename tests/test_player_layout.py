@@ -1006,3 +1006,61 @@ def test_hide_line_toast_leaves_nothing_painted():
 
 def test_closing_the_session_clears_the_line_toast():
     assert "hideLineToast()" in _src("closeSession")
+
+
+# ---------- tarea 7, ronda de arreglos 1 ----------
+
+def test_every_animation_name_has_its_keyframes():
+    """F1: borrar un @keyframes que otra regla todavía usa quita su animación sin avisar."""
+    css = _css()
+    defined = set(re.findall(r"@keyframes\s+([\w-]+)", css))
+    used = set()
+    for _sels, decls in _rules(css):
+        for prop in ("animation", "animation-name"):
+            for part in (decls.get(prop) or "").split(","):
+                for tok in part.split():
+                    if re.fullmatch(r"[a-zA-Z_-][\w-]*", tok) and not re.fullmatch(
+                            r"ease|ease-in|ease-out|ease-in-out|linear|infinite|none|forwards|backwards|both|"
+                            r"normal|reverse|alternate|paused|running", tok):
+                        used.add(tok)
+    assert used and used <= defined, used - defined
+
+
+def test_progress_pill_keeps_its_entry_keyframes():
+    css = _css()
+    kf = css[css.index("@keyframes toast-in"):]
+    assert "translate(-50%, 8px)" in kf[:kf.index("}\n}") + 3]
+
+
+def test_only_the_line_is_bold_not_the_translation():
+    """F2 (R31): el peso 600 es de #overlay-ca; #overlay-es conserva el suyo."""
+    shared = [d for sels, d in _rules(_css()) if "#overlay-ca" in sels and "#overlay-es" in sels]
+    assert shared and all("font-weight" not in d for d in shared)
+    assert _base("#overlay-ca", "font-weight") == "600"
+    assert _base("#overlay-es", "font-weight") is None
+
+
+def test_line_toast_is_out_of_the_flow_above_the_line():
+    """F3 + F4 (R32): no encoge la línea y se pinta sobre la ventana de palabra (z 60)."""
+    assert _base("#line-toast", "position") == "absolute"
+    assert _base("#line-toast", "bottom") == "calc(100% + 8px)"
+    assert _base("#line-toast", "width") == "fit-content"
+    assert _base("#line-toast", "left") == "0" and _base("#line-toast", "right") == "0"
+    assert _base("#line-toast", "margin") == "0 auto"
+    assert _base("#line-toast", "max-width") == "92%"
+    assert _base("#line-toast", "flex") is None
+    z = int(_base("#line-toast", "z-index"))
+    assert int(_base("#word-pop", "z-index")) < z < int(_base("#toast", "z-index"))
+
+
+def test_overlay_sub_does_not_clip_and_makes_no_stacking_context():
+    """El aviso sale de #overlay-sub y se pinta sobre #word-pop: ni recorte ni contexto de apilado."""
+    for sels, decls in _rules(_css()):
+        if "#overlay-sub" in sels or "#video-wrap" in sels:
+            for prop in ("z-index", "transform", "filter", "opacity", "isolation", "will-change", "contain"):
+                assert prop not in decls, (sels, prop)
+            if "#overlay-sub" in sels:
+                assert "overflow" not in decls, sels
+    # la línea y la traducción se recortan solas: el límite del 72 % sigue reteniendo una línea larguísima
+    assert all(_base(sel, "overflow") == "hidden" for sel in ("#overlay-ca", "#overlay-es"))
+    assert _base("#overlay-sub", "max-height") == "72%"
