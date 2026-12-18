@@ -475,20 +475,26 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 #word-pop[hidden] { display: none; }
 /* el desplazamiento vive aquí: #word-pop no recorta y deja ver la flecha */
 #wp-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-#word-pop .wp-head { align-items: center; }
+/* cabecera que salta de línea: palabra e IPA primero; si no caben con los
+   iconos, estos bajan JUNTOS (.wp-ics) a la derecha. × queda arriba a la
+   derecha, fuera del flujo, con su sitio reservado */
+#word-pop .wp-head { position: relative; flex-wrap: wrap; padding-right: 36px; }
+#word-pop .wp-id { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+#word-pop .wp-ics { display: flex; gap: 8px; flex: none; margin-left: auto; }
 #word-pop .wp-head .wp-ic { flex: none; width: 32px; height: 32px; }
+/* una palabra solo se parte si ella sola es más ancha que la fila */
 #wp-word { min-width: 0; overflow-wrap: anywhere; }
-#wp-close { flex: none; }
+#wp-close { position: absolute; top: 0; right: 0; }
 @keyframes pop-in {
   from { opacity: 0; transform: translateY(5px) scale(.98); }
   to { opacity: 1; transform: none; }
 }
-#word-pop .wp-head { display: flex; align-items: baseline; gap: 8px; }
+#word-pop .wp-head { display: flex; align-items: center; gap: 4px 8px; }
 #wp-word {
   font-size: 26px; font-weight: 700;
   color: var(--ink);
 }
-#wp-ipa { font-size: 14px; color: var(--dim); flex: 1; }
+#wp-ipa { font-size: 14px; color: var(--dim); flex: none; }
 #wp-close { padding: 2px 8px; font-size: 13px; background: transparent; border-color: transparent; }
 .wp-chips { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
 .wp-chip {

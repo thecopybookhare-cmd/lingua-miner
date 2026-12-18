@@ -523,18 +523,32 @@ def test_word_pop_does_not_clip_its_arrow():
 
 
 def test_word_pop_icons_live_in_the_head():
-    # F3: repetir, decir y diccionario van en la cabecera, junto a ×; la fila
-    # de acciones solo lleva las dos acciones con texto
-    head = next(n for n in _by_id("word-pop").walk() if "wp-head" in n.classes)
-    ids = [n.attrs["id"] for n in head.walk() if n.tag == "button"]
-    assert ids == ["wp-replay", "wp-say", "wp-dict", "wp-close"]
-    row = next(n for n in _by_id("word-pop").walk() if "wp-icons" in n.classes)
+    # F3 + F4: los tres iconos van juntos en un envoltorio de la cabecera; × no
+    # va en él. La cabecera salta de línea: palabra e IPA primero, y los iconos
+    # bajan JUNTOS; una palabra nunca se parte salvo que sola no quepa.
+    pop = _by_id("word-pop")
+    head = next(n for n in pop.walk() if "wp-head" in n.classes)
+    ics = next(n for n in head.walk() if "wp-ics" in n.classes)
+    assert [n.attrs["id"] for n in ics.walk() if n.tag == "button"] == ["wp-replay", "wp-say", "wp-dict"]
+    assert not _contains(ics, _by_id("wp-close")) and _contains(head, _by_id("wp-close"))
+    ident = next(n for n in head.walk() if "wp-id" in n.classes)
+    assert _contains(ident, _by_id("wp-word")) and _contains(ident, _by_id("wp-ipa"))
+    assert not _contains(ident, ics) and not _contains(ics, ident)
+    row = next(n for n in pop.walk() if "wp-icons" in n.classes)
     assert [n.attrs["id"] for n in row.walk() if n.tag == "button"] == ["wp-card", "wp-edit"]
     assert _decl("#wp-card", "flex") == "1"
     assert _decl("#wp-edit", "flex") == "1"
-    assert _decl("#wp-word", "min-width") == "0"
+    assert _decl("#word-pop .wp-head", "flex-wrap") == "wrap"
+    assert _decl("#word-pop .wp-ics", "margin-left") == "auto"
+    assert _decl("#word-pop .wp-ics", "flex") == "none"
+    assert _decl("#wp-close", "position") == "absolute"
+    # la palabra no cede su ancho al IPA: este no se estira ni se encoge
+    assert _decl("#wp-ipa", "flex") in (None, "none", "0 0 auto")
+    # y aún se rompe si ella sola es más ancha que la fila
     assert _decl("#wp-word", "overflow-wrap") == "anywhere"
+    assert _decl("#word-pop .wp-id", "flex-wrap") == "wrap"
     assert _decl("#word-pop .wp-head .wp-ic", "flex") == "none"
+
 
 
 # ---------- tarea 6: el editor de tarjeta en la columna ----------
