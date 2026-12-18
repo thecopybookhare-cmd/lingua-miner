@@ -451,7 +451,7 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 
 /* ---------- word popup ---------- */
 #word-pop {
-  position: fixed; z-index: 60; width: 324px; background: var(--pop);
+  position: fixed; z-index: 60; width: 345px; background: var(--pop);
   border: 1px solid var(--pop-line); border-radius: 12px; padding: 14px 16px;
   color: var(--ink); color-scheme: dark; box-shadow: var(--shadow-pop);
   animation: pop-in .14s ease;
@@ -473,28 +473,39 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
   border-radius: 6px; padding: 2px 10px; font-size: 12px; font-weight: 600;
 }
 #wp-meta { font-size: 12px; color: var(--dim); }
-.wp-icons { display: flex; gap: 10px; margin: 9px 0; }
+.wp-icons { display: flex; flex-wrap: wrap; gap: 8px; margin: 9px 0; }
 .wp-ic {
-  width: 38px; height: 38px; border-radius: 50%; padding: 0;
+  width: 38px; height: 38px; padding: 0;
   border: 1px solid var(--btn-line); background: transparent;
   font-size: 16px; cursor: pointer; transition: background .15s ease;
 }
 .wp-ic:hover { background: var(--sel); }
-.wp-primary { background: var(--acc-fill); color: var(--on-acc); border-color: transparent; }
-.wp-primary:hover { background: var(--acc-fill); filter: brightness(.92); }
+/* «Crear tarjeta» (button.primary) es la única acción violeta; «Editar antes»
+   es secundaria, con borde */
+#wp-card, #wp-edit { height: 38px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
+#wp-edit { background: transparent; border-color: var(--btn-line); }
+#wp-edit:hover { background: var(--sel); }
 #wp-ctx { margin: 8px 0; }
 #wp-sentence-es { font-size: 14px; line-height: 1.45; }
 #wp-sentence-ca { font-size: 13px; font-style: italic; color: var(--dim); margin-top: 4px; }
 #wp-senses .sense.active { outline: 2px solid var(--acc); }
 #wp-foot { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; font-weight: 600; }
 #wp-word-es { color: var(--ink); }
-#wp-status { display: flex; gap: 4px; margin: 10px 0 2px; }
-#wp-status button { flex: 1; font-size: 11.5px; padding: 6px 3px; border-radius: 6px; text-transform: none; }
+/* un solo selector gris; cada opción lleva su raya siempre, la elegida además el fondo */
+#wp-status { display: flex; gap: 2px; margin: 10px 0 2px; padding: 2px; background: var(--well); border-radius: 6px; }
+#wp-status button {
+  position: relative; flex: 1; font-size: 11.5px; padding: 6px 3px 8px; border-radius: 6px;
+  background: transparent; border: 1px solid transparent; text-transform: none;
+}
+#wp-status button::after {
+  content: ""; position: absolute; left: 8px; right: 8px; bottom: 3px; height: 2px;
+  border-radius: 1px; background: transparent;
+}
+#wp-status [data-st="unknown"]::after { background: var(--w-new); }
+#wp-status [data-st="learning"]::after { background: var(--w-learn); }
+#wp-status button:hover { background: var(--sel); }
 /* el borde de acento distingue «elegido» del hover, que también es --sel */
 #wp-status button.on { background: var(--sel); color: var(--ink); border-color: var(--acc); }
-#wp-status button.on[data-st="unknown"] { box-shadow: inset 0 -2px 0 var(--w-new); }
-#wp-status button.on[data-st="learning"] { box-shadow: inset 0 -2px 0 var(--w-learn); }
-#wp-status button.on[data-st="known"], #wp-status button.on[data-st="ignored"] { box-shadow: none; }
 
 /* ---------- toast ---------- */
 #toast {

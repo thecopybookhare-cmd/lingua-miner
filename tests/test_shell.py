@@ -1001,7 +1001,9 @@ def test_word_popup_stays_inside_the_window():
     assert "fullscreenElement" in body and "fake-fs" in body and "EMBED" in body
     # arriba: sitio hasta la barra; abajo: sitio hasta el borde de la ventana
     assert re.search(r"rect\.top\s*-\s*gap\s*-\s*topLimit", body)
-    assert re.search(r"innerHeight\s*-\s*rect\.bottom\s*-\s*gap\s*-\s*8", body)
+    # (fuera del vídeo el límite de abajo sigue siendo el borde de la ventana)
+    assert re.search(r"bottomLimit\s*-\s*rect\.bottom\s*-\s*gap", body)
+    assert re.search(r"innerHeight\s*-\s*8", body)
 
 
 # ---------- la tanda final de arreglos ----------

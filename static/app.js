@@ -1533,8 +1533,10 @@ V.addEventListener("timeupdate", () => {
 
 // ---------- popup de palabra ----------
 function markStatusButtons(st) {
-  for (const b of $("wp-status").querySelectorAll("button"))
+  for (const b of $("wp-status").querySelectorAll("button")) {
     b.classList.toggle("on", b.dataset.st === st);
+    b.setAttribute("aria-pressed", b.dataset.st === st ? "true" : "false");
+  }
 }
 
 async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
@@ -1714,9 +1716,17 @@ function positionPopup(anchorEl) {
   const pop = $("word-pop");
   const rect = anchorEl.getBoundingClientRect();
   pop.hidden = false;
-  const w = pop.offsetWidth || 324, gap = 12;
-  const x = Math.min(Math.max(8, rect.left + rect.width / 2 - w / 2),
-                     window.innerWidth - w - 8);
+  // con la palabra dentro del vídeo, la ventana no sale de él; fuera (columna,
+  // lista de palabras, lector) los límites son los de la ventana del navegador
+  const wrap = $("video-wrap");
+  const inVideo = !!wrap && wrap.contains(anchorEl);
+  const box = inVideo ? wrap.getBoundingClientRect()
+    : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+  pop.style.maxWidth = inVideo && box.right - box.left < 345 + 16
+    ? (box.right - box.left - 16) + "px" : "";
+  const w = pop.offsetWidth || 345, gap = 12;
+  const x = Math.min(Math.max(box.left + 8, rect.left + rect.width / 2 - w / 2),
+                     box.right - w - 8);
   pop.style.left = x + "px";
   // estilo Migaku: nunca tapa la palabra. Con sitio arriba, se ancla por el
   // borde INFERIOR (crece hacia arriba al llegar el contenido async); si no,
@@ -1737,9 +1747,11 @@ function positionPopup(anchorEl) {
   const tb = $("titlebar");
   const tbShown = !EMBED && !document.fullscreenElement &&
     !document.querySelector("#video-col.fake-fs") && tb && tb.offsetParent !== null;
-  const topLimit = tbShown ? tb.getBoundingClientRect().bottom + 8 : 8;
+  let topLimit = tbShown ? tb.getBoundingClientRect().bottom + 8 : 8;
+  if (inVideo) topLimit = Math.max(topLimit, box.top + 8);
+  const bottomLimit = inVideo ? box.bottom - 8 : window.innerHeight - 8;
   const room = above ? rect.top - gap - topLimit
-                     : window.innerHeight - rect.bottom - gap - 8;
+                     : bottomLimit - rect.bottom - gap;
   pop.style.maxHeight = Math.max(120, room) + "px";
   // flecha estilo Migaku apuntando a la palabra: horizontal en el centro de la
   // palabra (recortada al ancho del popup), arriba o abajo según el lado.

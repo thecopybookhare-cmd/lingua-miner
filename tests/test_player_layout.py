@@ -421,3 +421,64 @@ def test_title_gives_way_not_the_meter():
     assert _decl("#page-title", "overflow") == "hidden"
     assert _decl("#page-title", "text-overflow") == "ellipsis"
     assert _decl("#page-title", "flex") in (None, "0 1 auto", "1 1 auto")
+
+
+# ---------- tarea 5: la ventana de la palabra ----------
+
+def test_word_pop_is_dark_and_floats():
+    # R8: 12 px, no 10 (spec §3 y test_corner_radii)
+    assert _decl("#word-pop", "color-scheme") == "dark"
+    assert _decl("#word-pop", "width") == "345px"
+    assert _decl("#word-pop", "background") == "var(--pop)"
+    assert _decl("#word-pop", "border-radius") == "12px"
+    assert _decl("#word-pop", "box-shadow") == "var(--shadow-pop)"
+
+
+def test_create_card_is_the_one_purple_action():
+    card, edit = _by_id("wp-card"), _by_id("wp-edit")
+    assert "primary" in card.classes
+    assert card.attrs.get("data-i18n") == "wp.create"
+    assert "primary" not in edit.classes
+    assert edit.attrs.get("data-i18n") == "wp.edit_first"
+    # el nombre accesible es el texto visible: sin aria-label
+    assert "aria-label" not in card.attrs and "aria-label" not in edit.attrs
+    for i in ("wp-card", "wp-edit"):
+        assert not any(n.tag == "svg" for n in _by_id(i).walk()), i
+    for lang_marker in ('"wp.create": "Crear tarjeta"', '"wp.edit_first": "Editar antes"'):
+        assert lang_marker in I18N_JS
+    assert len(re.findall(r'"wp\.create":', I18N_JS)) == 3
+    assert len(re.findall(r'"wp\.edit_first":', I18N_JS)) == 3
+    assert _decl("#wp-edit", "border-color") == "var(--btn-line)"
+
+
+def test_status_stripes():
+    base = "#wp-status button::after"
+    assert _decl(base, "background") == "transparent"
+    assert _decl('#wp-status [data-st="unknown"]::after', "background") == "var(--w-new)"
+    assert _decl('#wp-status [data-st="learning"]::after', "background") == "var(--w-learn)"
+    for st in ("known", "ignored"):
+        assert _decl(f'#wp-status [data-st="{st}"]::after', "background") is None
+    # un solo selector grisáceo con esquinas de 6 px y sin rayas de caja en .on
+    assert _decl("#wp-status", "background") == "var(--well)"
+    assert _decl("#wp-status button", "border-radius") == "6px"
+    for sels, _d in _rules(_css()):
+        if any(s.startswith("#wp-status button.on[") for s in sels):
+            raise AssertionError("queda una raya inset en .on")
+    # el estado elegido se anuncia
+    assert 'setAttribute("aria-pressed"' in _fn("markStatusButtons")
+
+
+def test_tracking_key_still_5():
+    assert '"5": "tracking"' in APP_JS
+    assert APP_JS.count('"5": "tracking"') == 2
+
+
+def test_word_pop_stays_inside_the_video():
+    # R9: con el ancla dentro de #video-wrap, la ventana se recorta a su
+    # rectángulo. Si positionPopup deja de leer #video-wrap (o de ramificar
+    # según el ancla), este test falla.
+    body = _fn("positionPopup")
+    assert '$("video-wrap")' in body
+    assert re.search(r"\.contains\(\s*anchorEl\s*\)", body)
+    assert "getBoundingClientRect" in body
+    assert "maxWidth" in body
