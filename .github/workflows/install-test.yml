@@ -63,16 +63,19 @@ jobs:
 
   windows-double-click:
     # Lo que hace alguien en Windows sin tocar PowerShell: doble clic en
-    # LinguaMiner-Setup.cmd. Baja bootstrap.ps1 de main y clona main, así que
-    # en un PR probaría main y no el PR: solo en main, el semanal y a mano.
-    if: github.event_name != 'pull_request'
+    # LinguaMiner-Setup.cmd. LINGUAMINER_REPO hace que clone este checkout: en
+    # un PR se prueba el PR, no lo que ya está en main.
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - name: Double-click LinguaMiner-Setup.cmd
         shell: cmd
-        run: echo.| LinguaMiner-Setup.cmd
+        env:
+          LINGUAMINER_REPO: ${{ github.workspace }}
+        run: |
+          git config --global --add safe.directory *
+          echo.| LinguaMiner-Setup.cmd
       - name: First minute, in the copy it installed
         shell: bash
         env:

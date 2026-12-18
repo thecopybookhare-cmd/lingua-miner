@@ -72,3 +72,74 @@ def test_powershell_scripts_are_balanced():
                 assert pila and pares[pila.pop()] == c, f"{name}: desbalance"
         assert not pila, f"{name}: {len(pila)} sin cerrar"
         assert en_str is None, f"{name}: comilla sin cerrar"
+
+
+# ── Windows: nada que se comporte como un troyano ──
+# Defender marcó el instalador de doble clic como troyano en un PC de verdad.
+# No tenía ningún virus: hacía lo mismo que los que se descargan así, abrir
+# PowerShell sin protecciones, bajar un script y ejecutarlo en memoria.
+
+SETUP = "LinguaMiner-Setup.cmd"
+
+
+def _code(name: str) -> str:
+    """El archivo sin comentarios: lo que de verdad se ejecuta."""
+    marca = ("rem ", "rem\t", "::") if name.endswith(".cmd") else ("#",)
+    return "\n".join(ln for ln in read(name).splitlines()
+                     if not ln.strip().lower().startswith(marca))
+
+
+@pytest.mark.parametrize("name", [SETUP, *PS])
+@pytest.mark.parametrize("patron", [
+    r"\|\s*iex\b", r"\binvoke-expression\b", r"\birm\b", r"\binvoke-restmethod\b",
+    r"\biwr\b", r"\binvoke-webrequest\b", r"downloadstring", r"\bcurl\b",
+    r"\bbitsadmin\b", r"\bcertutil\b", r"executionpolicy\s+bypass",
+    r"-enc(odedcommand)?\b", r"windowstyle\s+hidden"])
+def test_windows_installers_never_download_and_run_a_script(name, patron):
+    import re
+    assert not re.search(patron, _code(name), re.I), (
+        f"{name} usa «{patron}»: es lo que hace saltar a los antivirus")
+
+
+def test_setup_gets_the_code_with_git_and_runs_the_local_installer():
+    src = _code(SETUP)
+    assert "git clone" in src and "pull --ff-only" in src
+    assert "-ExecutionPolicy RemoteSigned -File" in src
+    assert "install.ps1" in src
+
+
+def test_setup_is_ascii_with_windows_line_endings():
+    """cmd.exe lee el archivo con la página de códigos OEM y, con finales de
+    línea de Unix, pierde etiquetas y bloques."""
+    raw = (ROOT / SETUP).read_bytes()
+    raw.decode("ascii")
+    assert raw.count(b"\n") == raw.count(b"\r\n")
+
+
+def test_setup_survives_being_replaced_by_its_own_update():
+    """Desde la carpeta de la app, el `git pull` reemplaza este mismo archivo, y
+    cmd.exe lo va leyendo por posición mientras corre: todo lo que va después
+    tiene que estar en un bloque entre paréntesis, que se lee entero antes."""
+    lines = [ln for ln in _code(SETUP).splitlines() if ln.strip()]
+    start, end = lines.index("("), len(lines) - 1
+    assert lines[end] == ")", "el bloque tiene que ser lo último del archivo"
+    pull = next(i for i, ln in enumerate(lines) if "pull --ff-only" in ln)
+    assert start < pull < end
+    assert lines[end - 1].strip().startswith("exit /b")
+    # dentro del bloque, %ERRORLEVEL% se sustituye antes de ejecutar nada
+    assert "%errorlevel%" not in "\n".join(lines[start:end]).lower()
+
+
+def test_setup_closes_every_parenthesis():
+    import re
+    depth = 0
+    for ln in _code(SETUP).splitlines():
+        ln = re.sub(r'"[^"]*"', "", ln).replace("^(", "").replace("^)", "")
+        depth += ln.count("(") - ln.count(")")
+        assert depth >= 0, ln
+    assert depth == 0
+
+
+@pytest.mark.parametrize("name", ["README.md", "docs/install-guide.md"])
+def test_docs_never_tell_windows_users_to_paste_a_download_and_run_line(name):
+    assert "| iex" not in read(name)
