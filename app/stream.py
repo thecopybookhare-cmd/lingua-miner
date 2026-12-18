@@ -433,10 +433,21 @@ def listen_height(url: str) -> int:
     32 kbps y Whisper perdía palabras (67 % de coincidencia con lo que oye en
     la de 1080p); la de 240p, a 48 kbps, llega al 76 % y pesa 205 MB en vez
     de 2,9 GB. Bajar la de 1080p a la velocidad de ok.ru eran unos 40 min."""
-    heights = sorted(f["height"] for f in (resolve(url).get("formats") or []))
+    return pick_listen_height(resolve(url).get("formats") or [])
+
+
+def pick_listen_height(formats: list[dict]) -> int:
+    """listen_height sobre unos formatos ya resueltos (sin extraer otra vez)."""
+    heights = sorted(f["height"] for f in formats)
     if not heights:
         return 0
     return next((h for h in heights if h >= 240), heights[-1])
+
+
+def forget(url: str) -> None:
+    """Olvida lo que `resolve` guardó de esa página: la próxima vez extrae de nuevo."""
+    for k in [k for k in _CACHE if k.endswith("|" + url)]:
+        del _CACHE[k]
 
 
 # (página, altura) → (URL del archivo, cabeceras) que funcionó la última vez.
@@ -452,8 +463,7 @@ def upstream(url: str, height: int = 0, fresh: bool = False) -> tuple[str, dict]
     if not fresh and key in _UPSTREAM:
         return _UPSTREAM[key]
     if fresh:                       # la caché de resolve() tendría la misma URL
-        for k in [k for k in _CACHE if k.endswith("|" + url)]:
-            del _CACHE[k]
+        forget(url)
     chosen, _, _ = stream_url(url, height)
     if not chosen:
         _UPSTREAM.pop(key, None)

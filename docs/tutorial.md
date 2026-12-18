@@ -64,14 +64,16 @@ the auto-captions are useless, you don't have to delete the video and start
 over. Your word statuses are stored per word, not per subtitle file, so
 re-transcribing never costs you vocabulary you'd already marked.
 
-> **It looks stuck.** On a 50-minute episode, several minutes pass before the
-> percentage moves — that's the model loading and the voice detection pass.
-> Press Transcribe **once** and let it work. Pressing it repeatedly used to
-> start extra jobs that fought each other for the CPU; the app now refuses,
-> but patience is still the right move.
+> **Lines arrive while you watch.** Whisper starts from where the video is, in
+> 5-minute windows. The first lines show up in about a minute (the first time
+> also loads the model) and the rest keep arriving as you keep watching — you
+> don't have to wait for the percentage. Press Transcribe **once**; if you
+> jump ahead, it follows you. Closing the video doesn't lose anything: pressing
+> Transcribe again resumes where it left off.
 
 You can also attach your own `.srt` at any time with the paperclip button,
 which is what you want when you find a better subtitle file than the site ships.
+Attaching your own subtitles stops a transcription that is running: yours win.
 
 ## 3. Reading the colours
 

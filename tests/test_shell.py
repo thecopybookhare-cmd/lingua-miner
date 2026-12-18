@@ -395,7 +395,9 @@ def _keydown_handlers():
 
 def test_rerenders_do_not_navigate():
     calls = re.findall(r"openSession\(SESSION\.id[^\n]*", APP_JS)
-    assert len(calls) >= 4, calls
+    # el fin de una transcripción ya no reabre la sesión: refreshTranscript
+    # cambia las líneas en su sitio (transcripción mientras se mira)
+    assert len(calls) >= 3, calls
     for c in calls:
         assert c.startswith("openSession(SESSION.id, { reload: true })"), c
 
