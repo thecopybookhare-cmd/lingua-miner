@@ -258,12 +258,19 @@ button.primary:hover { background: var(--acc-fill); filter: brightness(.92); }
 
 /* ---------- player ---------- */
 #player-top { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-#transcribe-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-#transcribe-bar select {
-  font-weight: 600; font-size: 13.5px;
+.sr-only { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+#subs-empty { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 16px 14px; }
+#subs-empty[hidden], #subs-empty [hidden] { display: none; }
+#subs-empty p { margin: 0; font-size: 13.5px; line-height: 1.45; }
+#subs-empty .empty-title { font-size: 15px; font-weight: 600; color: var(--ink); }
+#subs-empty .dim { margin-bottom: 4px; }
+#subs-empty select {
+  font-weight: 600; font-size: 13.5px; min-width: 0; max-width: 100%;
   background: var(--bg); color: var(--ink);
   border: 1px solid var(--btn-line); border-radius: 6px; padding: 9px 10px;
 }
+#subs-empty button, #subs-empty .filebtn { justify-content: center; }
+#side-panel:has(#subs-input:focus-visible) label[for="subs-input"] { outline: 2px solid var(--acc); outline-offset: 2px; }
 #job-msg { color: var(--dim); font-size: 13px; }
 progress { accent-color: var(--acc); }
 
@@ -996,8 +1003,6 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   main, .page-body { padding: 18px 14px; }
 }
 @media (max-width: 480px) {
-  #transcribe-bar { min-width: 0; width: 100%; }
-  #model-select { max-width: 100%; min-width: 0; flex: 1 1 100%; }
 }
 
 /* ---------- fuentes públicas por idioma (descubrir contenido) ---------- */

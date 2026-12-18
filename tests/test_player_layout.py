@@ -2,9 +2,10 @@
 import re
 from pathlib import Path
 
-from tests.test_shell import ROOT_NODE, _by_id
+from tests.test_shell import ROOT_NODE, _by_id, _fn
 from tests.test_style_tokens import _css, _decl, _rules
 
+I18N_JS = (Path(__file__).resolve().parent.parent / "static" / "i18n.js").read_text(encoding="utf-8")
 APP_JS = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text(encoding="utf-8")
 
 
@@ -99,3 +100,43 @@ def test_toggle_browser_uses_col_open_when_narrow():
     body = re.search(r"function toggleBrowser\(\) \{(.*?)\n\}\n", APP_JS, re.S).group(1)
     assert "col-open" in body and "WIDE.matches" in body
     assert 'matchMedia("(min-width: 1100px)")' in APP_JS
+
+
+# ---------- tarea 2: transcribir desde la columna ----------
+def test_empty_column_offers_transcription():
+    empty = _by_id("subs-empty")
+    assert _contains(empty, _by_id("model-select"))
+    btn = _by_id("transcribe-btn")
+    assert _contains(empty, btn)
+    assert "primary" in btn.attrs.get("class", "").split()
+    labels = [n for n in empty.walk() if n.tag == "label" and n.attrs.get("for") == "subs-input"]
+    assert labels, "falta la etiqueta de #subs-input dentro de #subs-empty"
+
+
+def test_subs_input_outside_hidden_containers():
+    """WebKit puede negarse a abrir el selector de un input dentro de un subárbol oculto."""
+    inp = _by_id("subs-input")
+    assert not _contains(_by_id("subs-empty"), inp)
+    assert inp.parent is _by_id("side-panel")   # #player nace oculto: lo que cuenta es la columna
+    assert "hidden" not in inp.attrs
+
+
+def test_empty_column_texts():
+    want = {
+        "es": ("Este vídeo aún no tiene subtítulos", "Transcríbelo con Whisper o adjunta un .srt"),
+    }
+    for key in ("pl.empty_title", "pl.empty_hint", "pl.attach_srt"):
+        assert I18N_JS.count(f'"{key}":') == 3, key
+    for text in want["es"]:
+        assert text in I18N_JS
+    assert "pl.no_transcript" not in I18N_JS and "pl.no_transcript" not in APP_JS
+
+
+def test_live_wait_lives_in_the_empty_column():
+    body = _fn("renderSegs")
+    assert "pl.live_wait" not in body and "pl.no_transcript" not in body
+    assert 'setPanelMode("empty")' in body
+    assert "pl.live_wait" in _fn("renderEmpty")
+    i = APP_JS.index('$("transcribe-btn").onclick')
+    handler = APP_JS[i:APP_JS.index("\n};", i)]
+    assert "start" in handler and "followLive(" in handler

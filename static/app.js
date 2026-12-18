@@ -1179,14 +1179,26 @@ function scheduleClose() {
   CLOSE_TIMER = setTimeout(() => { if (!PINNED) closePopup(); }, 250);
 }
 
+// la columna sin líneas: la oferta de transcribir, o la espera si esta sesión se está transcribiendo
+function renderEmpty() {
+  const live = !!(LIVE && LIVE.sid === SESSION?.id);
+  // sin duración Whisper no va por ventanas: no llega nada hasta el final
+  const wait = live ? ((SESSION?.duration_secs || 0) > 0 ? "pl.live_wait" : "job.tr_start") : "";
+  $("empty-title").hidden = $("empty-hint").hidden = live;
+  $("model-select").hidden = $("transcribe-btn").hidden = live;
+  $("empty-wait").hidden = !live;
+  $("empty-wait").textContent = live ? t(wait) : "";
+}
+
 function renderSegs() {
   const el = $("subs");
   if (!SEGS.length) {
-    // solo si Whisper va por ventanas (hay duración); sin ella no llega nada hasta el final
-    const wait = LIVE && LIVE.sid === SESSION?.id && (SESSION?.duration_secs || 0) > 0;
-    el.innerHTML = `<p class="dim">${esc(t(wait ? "pl.live_wait" : "pl.no_transcript"))}</p>`;
+    el.innerHTML = "";
+    setPanelMode("empty");
+    renderEmpty();
     return;
   }
+  if (PANEL_MODE === "empty") setPanelMode(PANEL_TAB);
   el.innerHTML = SEGS.map((seg, i) => {
     const low = seg.logprob < -1.0 ? " lowconf" : "";
     return `<div class="seg${low}${i === CUR ? " active" : ""}" id="seg-${i}" data-i="${i}">
@@ -2362,7 +2374,7 @@ $("set-import").onchange = async (e) => {
 };
 
 // ---------- panel de palabras (Language Reactor) ----------
-let RANKS = null, PANEL_TAB = "subs";
+let RANKS = null, PANEL_TAB = "subs", PANEL_MODE = "subs";
 
 async function loadRanks() {
   if (!RANKS) RANKS = (await api("/api/vocab/ranks")).ranks || {};
@@ -2371,6 +2383,7 @@ async function loadRanks() {
 
 // la columna muestra una sola cosa: las líneas, las palabras, el editor o la oferta de transcribir
 function setPanelMode(mode) {
+  PANEL_MODE = mode;
   if (mode === "subs" || mode === "words") PANEL_TAB = mode;
   $("tab-subs").classList.toggle("on", mode === "subs");
   $("tab-words").classList.toggle("on", mode === "words");

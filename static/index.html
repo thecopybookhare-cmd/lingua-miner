@@ -175,18 +175,7 @@
 
 <main id="player" hidden>
   <div id="player-top">
-    <div id="transcribe-bar">
-      <select id="model-select">
-        <option value="catala-large">Whisper large-v3 catalán (AINA) — máxima calidad</option>
-        <option value="large-v3">Whisper large-v3 genérico</option>
-        <option value="small">Whisper small — rápido</option>
-      </select>
-      <button id="transcribe-btn"><svg class="ic"><use href="#i-mic"/></svg><span data-i18n="pl.transcribe">Transcribir</span></button>
-      <label class="filebtn small"><svg class="ic"><use href="#i-paperclip"/></svg>.srt
-        <input type="file" id="subs-input" accept=".srt,.vtt">
-      </label>
-      <button id="condensed-dl" class="small" title="Audio condensado: solo el diálogo, para escuchar en el móvil" data-i18n-title="tip.condensed_dl"><svg class="ic"><use href="#i-wave"/></svg><span data-i18n="pl.condensed_dl">Audio condensado</span></button>
-    </div>
+    <button id="condensed-dl" class="small" title="Audio condensado: solo el diálogo, para escuchar en el móvil" data-i18n-title="tip.condensed_dl"><svg class="ic"><use href="#i-wave"/></svg><span data-i18n="pl.condensed_dl">Audio condensado</span></button>
   </div>
 
   <div id="stage">
@@ -315,7 +304,19 @@
         <button id="tab-words" class="ptab" data-i18n="panel.words">Palabras</button>
       </div>
       <div id="subs"></div>
-      <div id="subs-empty" hidden></div>
+      <div id="subs-empty" hidden>
+        <p id="empty-title" class="empty-title" data-i18n="pl.empty_title">Este vídeo aún no tiene subtítulos</p>
+        <p id="empty-hint" class="dim" data-i18n="pl.empty_hint">Transcríbelo con Whisper o adjunta un .srt</p>
+        <p id="empty-wait" class="dim" hidden></p>
+        <select id="model-select">
+          <option value="catala-large">Whisper large-v3 catalán (AINA) — máxima calidad</option>
+          <option value="large-v3">Whisper large-v3 genérico</option>
+          <option value="small">Whisper small — rápido</option>
+        </select>
+        <button id="transcribe-btn" class="primary"><svg class="ic"><use href="#i-mic"/></svg><span data-i18n="pl.transcribe">Transcribir</span></button>
+        <label for="subs-input" class="filebtn small"><svg class="ic"><use href="#i-paperclip"/></svg><span data-i18n="pl.attach_srt">Adjuntar .srt</span></label>
+      </div>
+      <input type="file" id="subs-input" class="sr-only" accept=".srt,.vtt">
       <div id="words-view" hidden>
         <button id="vocab-level-btn" data-i18n="words.level_btn">Establecer nivel de vocabulario</button>
         <p class="dim" id="words-hint" data-i18n="words.hint">clic = diccionario · clic derecho = conocida ↔ nueva</p>
