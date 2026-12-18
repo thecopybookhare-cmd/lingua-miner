@@ -1,6 +1,11 @@
 """PR 4 · tarea 1: el reproductor con el vídeo a la izquierda y una columna de 270 px."""
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 from tests.test_shell import ROOT_NODE, _by_id, _fn
 from tests.test_style_tokens import _css, _decl, _rules
@@ -658,3 +663,99 @@ def test_card_fits_the_narrow_column():
     row = _by_id("c-audio").parent
     assert "audio-row" in row.classes
     assert _base("#card-panel .audio-row", "flex-wrap") == "wrap"
+
+
+# ---------- tarea 6, ronda 1: solo closeCard() cierra el editor ----------
+def _src(name):
+    """El texto completo de `function name(…) {…}` en app.js."""
+    start = APP_JS.index(f"function {name}(")
+    body = _fn(name)
+    return APP_JS[start:APP_JS.index(body, start) + len(body)]
+
+
+def _line(prefix):
+    i = APP_JS.index(prefix)
+    return APP_JS[i:APP_JS.index("\n", i)]
+
+
+def _run_card(script):
+    """Ejecuta el estado del editor (funciones reales de app.js) con un DOM mínimo; devuelve el JSON."""
+    code = "\n".join([
+        "const els = {};",
+        "class El { constructor(id){ this.id=id; this.hidden=false; this.parentNode=null; this.scrollTop=0;"
+        " this._c=new Set(); this.classList={contains:(c)=>this._c.has(c), add:(c)=>this._c.add(c),"
+        " remove:(c)=>this._c.delete(c), toggle:(c,on)=>{ (on===undefined?!this._c.has(c):on)?this._c.add(c):this._c.delete(c); }}; }"
+        " append(e){ e.parentNode=this; } scrollIntoView(){} }",
+        "const $ = (id) => els[id] || (els[id] = new El(id));",
+        "for (const id of ['side-panel','video-col','reader','card-panel','panel-tabs','tab-subs','tab-words',"
+        "'subs','words-view','subs-empty','stage','browser-btn']) $(id);",
+        "$('card-panel').parentNode = $('side-panel'); $('card-panel').hidden = true;",
+        "$('side-panel').classList.add('x');",
+        "let EMBED = false, SEGS = [{start:1}], CUR = 0, PANEL_TAB = 'subs', PANEL_MODE = 'subs', REDO = false;",
+        "const window = {matchMedia: () => ({matches: false})};",
+        "const WIDE = {matches: true}; const document = {fullscreenElement: null};",
+        "const calls = {empty: 0}; function renderEmpty(){ calls.empty++; } function renderWords(){}",
+        "function scrollBrowserTo(){} function syncBrowserBtn(){}",
+        "let FLOAT_READER = false;",
+        _line("let CARD_SAVE"),
+        _line("const cardHome"), _line("const cardInColumn"),
+        *[_src(n) for n in ("cardHost", "placeCard", "restoreColumn", "openCard", "closeCard", "columnShown",
+                            "showColumn", "hideColumn", "setPanelMode")],
+        script,
+    ])
+    out = subprocess.run(["node", "-e", code], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout.strip().splitlines()[-1])
+
+
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="sin node")
+
+
+@needs_node
+def test_card_state_survives_a_view_change_and_closes_to_empty():
+    """F1: setPanelMode("empty") con el editor abierto no lo esconde ni deja CARD_SAVE rancio."""
+    r = _run_card("""
+      openCard();
+      SEGS = []; setPanelMode('empty');                   // renderSegs sin líneas
+      const open = !$('card-panel').hidden, mode = PANEL_MODE, saved = CARD_SAVE.mode;
+      closeCard();
+      const after = {mode: PANEL_MODE, save: CARD_SAVE, empty: calls.empty, hidden: $('card-panel').hidden,
+                     tabs: $('panel-tabs').hidden, subsEmpty: $('subs-empty').hidden};
+      SEGS = [{start:1}]; setPanelMode('subs'); openCard();   // el siguiente abre con valores nuevos
+      console.log(JSON.stringify({open, mode, saved, after, again: CARD_SAVE}));
+    """)
+    assert r["open"] and r["mode"] == "card" and r["saved"] == "empty"
+    assert r["after"] == {"mode": "empty", "save": None, "empty": 1, "hidden": True,
+                          "tabs": False, "subsEmpty": False}
+    assert r["again"]["mode"] == "subs"
+
+
+@needs_node
+def test_card_closes_to_the_tab_when_lines_arrive():
+    r = _run_card("""
+      SEGS = []; PANEL_MODE = 'empty'; $('subs-empty').hidden = false;
+      openCard();
+      SEGS = [{start:1}];                                  // llegan líneas: renderSegs no hace nada visible
+      closeCard();
+      console.log(JSON.stringify({mode: PANEL_MODE, subs: $('subs').hidden, save: CARD_SAVE}));
+    """)
+    assert r == {"mode": "subs", "subs": False, "save": None}
+
+
+@needs_node
+def test_card_saves_once_and_pad_reopen_keeps_it():
+    r = _run_card("""
+      PANEL_TAB = PANEL_MODE = 'words';
+      openCard(); openCard();                              // «‹+» con el editor abierto
+      const s = {...CARD_SAVE}; closeCard();
+      console.log(JSON.stringify({s, mode: PANEL_MODE}));
+    """)
+    assert r["s"]["mode"] == "words" and r["mode"] == "words"
+
+
+def test_opening_another_session_closes_the_editor():
+    """F1/R26: otra sesión cierra el editor antes de cambiar SESSION; la misma (reload) lo conserva."""
+    body = _fn("openSession")
+    guard = "if (s.id !== SESSION?.id) closeCard();"
+    assert guard in body
+    assert body.index("s.error") < body.index(guard) < body.index("SESSION = s;")

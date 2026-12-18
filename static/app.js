@@ -636,6 +636,7 @@ async function openSession(sid, opts = {}) {
   const s = await api("/api/sessions/" + sid);
   // Atrás puede llevar a una sesión ya borrada
   if (!s || s.error) { toast(errMsg(s), "err"); return; }
+  if (s.id !== SESSION?.id) closeCard();   // otra sesión: su tarjeta ya no vale (la misma, recargada, la conserva)
   SESSION = s; SEGS = s.transcript; STATUS = s.word_statuses || {};
   CUR = -1; POP = null; HOVER = null; PINNED = false; $("word-pop").hidden = true;
   LIVE = null; SEG_GEN++;               // el seguimiento de otra sesión (o esta) se corta
@@ -2569,6 +2570,13 @@ async function loadRanks() {
 
 // la columna muestra una sola cosa: las líneas, las palabras, el editor o la oferta de transcribir
 function setPanelMode(mode) {
+  // con el editor en la columna solo lo cierra closeCard(): un cambio de vista
+  // (renderSegs: «empty» sin líneas, PANEL_TAB al llegar) solo corrige a dónde vuelve
+  if (mode !== "card" && cardInColumn() && CARD_SAVE) {
+    CARD_SAVE.mode = mode;
+    if (mode === "subs" || mode === "words") PANEL_TAB = mode;
+    return;
+  }
   PANEL_MODE = mode;
   if (mode !== "empty") REDO = false;      // la oferta de «Volver a transcribir» se acaba al irte
   if (mode === "subs" || mode === "words") PANEL_TAB = mode;
