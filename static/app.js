@@ -1050,12 +1050,24 @@ function setOffset(v) {
   $("offset-ctl").classList.toggle("on", OFFSET !== 0);
 }
 function bumpOffset(d) { setOffset(OFFSET + d); }
-function toggleBrowser() {
+// desde 1100 px la columna se ve siempre y G la esconde; por debajo sale
+// escondida y G (o el editor) le pone #stage.col-open
+const WIDE = window.matchMedia("(min-width: 1100px)");
+function columnShown() {
   const p = $("side-panel");
-  p.hidden = !p.hidden;
-  $("browser-btn").classList.toggle("on", !p.hidden);
-  if (!p.hidden) scrollBrowserTo(CUR);
+  if (EMBED || WIDE.matches) return !p.hidden;
+  return $("stage").classList.contains("col-open");
 }
+function syncBrowserBtn() { $("browser-btn").classList.toggle("on", columnShown()); }
+function toggleBrowser() {
+  if (EMBED || WIDE.matches) $("side-panel").hidden = !$("side-panel").hidden;
+  else $("stage").classList.toggle("col-open");
+  syncBrowserBtn();
+  if (columnShown()) scrollBrowserTo(CUR);
+}
+WIDE.addEventListener("change", syncBrowserBtn);
+if (EMBED) $("side-panel").hidden = true;        // la capa de Netflix la abre con G
+syncBrowserBtn();
 function toggleFullscreen() {
   if (EMBED) { embedPost({ type: "cmd", op: "fullscreen" }); return; }   // la de Netflix
   const col = $("video-col");
@@ -1981,15 +1993,6 @@ function rebuildKeymap() {
   for (const [act, key] of Object.entries(km)) KEY2ACTION[key] = act;
 }
 
-function renderHelpLine() {
-  // la línea de ayuda refleja el keymap real (tras remapear en la configuración no miente)
-  const km = SETTINGS?.keymap || DEFAULT_KEYMAP;
-  const U = (a) => (km[a] || "?").toUpperCase();
-  $("help-line").textContent = t("help.line",
-    U("prev"), U("next"), U("replay"), U("mine"), U("recommended"),
-    U("subs"), U("dual"), U("browser"), U("fullscreen"));
-}
-
 function applySettings() {
   document.documentElement.style.setProperty("--sub-scale", SETTINGS.sub_scale);
   setUILang(SETTINGS.ui_lang || "auto");         // "auto" → idioma del navegador
@@ -2006,7 +2009,6 @@ function applySettings() {
   }
   rebuildKeymap();
   renderKeyEditor();
-  renderHelpLine();
   $("set-sub-scale").value = Math.round(SETTINGS.sub_scale * 100);
   $("set-sub-val").textContent = Math.round(SETTINGS.sub_scale * 100);
   $("set-dual").checked = SETTINGS.dual_default;
@@ -2367,13 +2369,22 @@ async function loadRanks() {
   return RANKS;
 }
 
+// la columna muestra una sola cosa: las líneas, las palabras, el editor o la oferta de transcribir
+function setPanelMode(mode) {
+  if (mode === "subs" || mode === "words") PANEL_TAB = mode;
+  $("tab-subs").classList.toggle("on", mode === "subs");
+  $("tab-words").classList.toggle("on", mode === "words");
+  $("subs").hidden = mode !== "subs";
+  $("words-view").hidden = mode !== "words";
+  $("card-panel").hidden = mode !== "card";
+  $("subs-empty").hidden = mode !== "empty";
+  if (mode === "words") renderWords();
+}
 function setPanelTab(t) {
-  PANEL_TAB = t;
-  $("tab-subs").classList.toggle("on", t === "subs");
-  $("tab-words").classList.toggle("on", t === "words");
-  $("subs").hidden = t !== "subs";
-  $("words-view").hidden = t !== "words";
-  if (t === "words") renderWords();
+  // el editor sigue fuera de la columna hasta la tarea 6: una pestaña no lo cierra
+  const card = !$("card-panel").hidden;
+  setPanelMode(t);
+  $("card-panel").hidden = !card;
 }
 $("tab-subs").onclick = () => setPanelTab("subs");
 $("tab-words").onclick = () => setPanelTab("words");

@@ -245,7 +245,6 @@
         </button>
       </div>
       </div>
-      <div id="help-line">A/D frase · S repetir · Q tarjeta · ⇧Q editar · R recomendada · 1-4 estado · W subs · E dual · K condensado · [ ] sincronía · G transcripción · F pantalla completa · ? ayuda · atajos</div>
 
       <aside id="card-panel" hidden>
         <h3 data-i18n="card.new">Nueva tarjeta</h3>
@@ -310,12 +309,13 @@
       </div>
 
     </div>
-    <aside id="side-panel" hidden>
-      <div id="panel-tabs">
+    <aside id="side-panel">
+      <div id="panel-tabs" role="group">
         <button id="tab-subs" class="ptab on" data-i18n="panel.subs">Subtítulos</button>
         <button id="tab-words" class="ptab" data-i18n="panel.words">Palabras</button>
       </div>
       <div id="subs"></div>
+      <div id="subs-empty" hidden></div>
       <div id="words-view" hidden>
         <button id="vocab-level-btn" data-i18n="words.level_btn">Establecer nivel de vocabulario</button>
         <p class="dim" id="words-hint" data-i18n="words.hint">clic = diccionario · clic derecho = conocida ↔ nueva</p>

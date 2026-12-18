@@ -428,14 +428,14 @@ def test_shadows_only_on_floating():
 
 
 def test_page_children_of_video_col_follow_the_system():
-    # #video-col es oscuro, pero estos dos cuelgan de él y están sobre la página
-    for sel in ("#help-line", "#card-panel"):
+    # #video-col es oscuro, pero #card-panel cuelga de él y está sobre la página
+    for sel in ("#card-panel",):
         assert _decl(sel, "color-scheme") == "light dark", sel
 
 
 def test_page_reset_is_scoped_to_the_app_not_the_netflix_layer():
     # en embed heredan «dark» de html.embed body: el reset no puede alcanzarlos
-    for sel in ("#help-line", "#card-panel"):
+    for sel in ("#card-panel",):
         for sels, decls in _rules(_css()):
             if "color-scheme" not in decls:
                 continue
@@ -604,7 +604,7 @@ def test_corner_radii():
                 ".share-url", ".filebtn", ".yt input", ".badge"):
         assert _exact(sel, "border-radius") == "6px", sel
     assert [d["border-radius"] for sl, d in _all_decls() if sl == ["button"] and "border-radius" in d] == ["6px"]
-    for sel in (".scard", "#video-wrap", "#controls", "#side-panel",
+    for sel in (".scard", "#video-wrap", "#controls",
                 "#onboarding .onb-card", "#reader-page"):
         assert _exact(sel, "border-radius") == "10px", sel
     for sel in ("#word-pop", "dialog", ".modal-box", "#toast",
