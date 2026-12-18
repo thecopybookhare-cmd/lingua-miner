@@ -241,29 +241,6 @@
         </div>
       </div>
 
-      <aside id="card-panel" hidden>
-        <h3 data-i18n="card.new">Nueva tarjeta</h3>
-        <div class="row"><label data-i18n="card.word">Palabra</label><input id="c-paraula"></div>
-        <div class="row"><label id="lbl-word-es">Palabra ES</label><input id="c-paraula-es"></div>
-        <div id="senses"></div>
-        <div class="row"><label data-i18n="card.sentence">Frase</label><textarea id="c-frase" rows="2"></textarea></div>
-        <div class="row"><label id="lbl-sentence-es">Frase ES</label><textarea id="c-frase-es" rows="2"></textarea></div>
-        <div class="row"><label data-i18n="card.definition">Definición</label><textarea id="c-definicio" rows="2"></textarea></div>
-        <div class="row"><label data-i18n="card.examples">Ejemplos de tus vídeos</label><textarea id="c-exemples" rows="2" placeholder="Ninguno todavía: salen cuando la palabra aparece en otros vídeos" data-i18n-ph="card.examples_ph"></textarea></div>
-        <div class="row"><label data-i18n="card.notes">Notas</label><textarea id="c-notes" rows="2" placeholder="Lo que quieras recordar. ⇧Intro para otra línea" data-i18n-ph="card.notes_ph"></textarea></div>
-        <div class="row meta"><span id="c-meta"></span></div>
-        <div class="row">
-          <audio id="c-audio" controls></audio>
-          <button id="pad-before" title="Incluir el segmento anterior" data-i18n-title="tip.pad_before" data-i18n-aria="tip.pad_before" aria-label="Incluir el segmento anterior"><svg class="ic"><use href="#i-chevron-l"/></svg>+</button>
-          <button id="pad-after" title="Incluir el segmento siguiente" data-i18n-title="tip.pad_after" data-i18n-aria="tip.pad_after" aria-label="Incluir el segmento siguiente">+<svg class="ic"><use href="#i-chevron-r"/></svg></button>
-        </div>
-        <img id="c-image" alt="">
-        <div class="row actions">
-          <button id="c-cancel" data-i18n="card.cancel">Cancelar</button>
-          <button id="c-send" class="primary" data-i18n="card.add">Añadir a Anki (⏎)</button>
-        </div>
-      </aside>
-
       <div id="word-pop" hidden>
         <span id="wp-arrow"></span>
         <div id="wp-body">
@@ -332,6 +309,28 @@
         <p class="dim" id="words-hint" data-i18n="words.hint">clic = diccionario · clic derecho = conocida ↔ nueva</p>
         <div id="words-list"></div>
       </div>
+      <aside id="card-panel" hidden>
+        <h3 data-i18n="card.new">Nueva tarjeta</h3>
+        <div class="row"><label data-i18n="card.word">Palabra</label><input id="c-paraula"></div>
+        <div class="row"><label id="lbl-word-es">Palabra ES</label><input id="c-paraula-es"></div>
+        <div id="senses"></div>
+        <div class="row"><label data-i18n="card.sentence">Frase</label><textarea id="c-frase" rows="2"></textarea></div>
+        <div class="row"><label id="lbl-sentence-es">Frase ES</label><textarea id="c-frase-es" rows="2"></textarea></div>
+        <div class="row"><label data-i18n="card.definition">Definición</label><textarea id="c-definicio" rows="2"></textarea></div>
+        <div class="row"><label data-i18n="card.examples">Ejemplos de tus vídeos</label><textarea id="c-exemples" rows="2" placeholder="Ninguno todavía: salen cuando la palabra aparece en otros vídeos" data-i18n-ph="card.examples_ph"></textarea></div>
+        <div class="row"><label data-i18n="card.notes">Notas</label><textarea id="c-notes" rows="2" placeholder="Lo que quieras recordar. ⇧Intro para otra línea" data-i18n-ph="card.notes_ph"></textarea></div>
+        <div class="row meta"><span id="c-meta"></span></div>
+        <div class="row audio-row">
+          <audio id="c-audio" controls></audio>
+          <button id="pad-before" title="Incluir el segmento anterior" data-i18n-title="tip.pad_before" data-i18n-aria="tip.pad_before" aria-label="Incluir el segmento anterior"><svg class="ic"><use href="#i-chevron-l"/></svg>+</button>
+          <button id="pad-after" title="Incluir el segmento siguiente" data-i18n-title="tip.pad_after" data-i18n-aria="tip.pad_after" aria-label="Incluir el segmento siguiente">+<svg class="ic"><use href="#i-chevron-r"/></svg></button>
+        </div>
+        <img id="c-image" alt="">
+        <div class="row actions">
+          <button id="c-cancel" data-i18n="card.cancel">Cancelar</button>
+          <button id="c-send" class="primary" data-i18n="card.create">Crear tarjeta (⏎)</button>
+        </div>
+      </aside>
     </aside>
   </div>
   <input type="file" id="subs-input" class="sr-only" accept=".srt,.vtt">

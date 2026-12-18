@@ -530,3 +530,131 @@ def test_word_pop_icons_live_in_the_head():
     assert _decl("#wp-word", "min-width") == "0"
     assert _decl("#wp-word", "overflow-wrap") == "anywhere"
     assert _decl("#word-pop .wp-head .wp-ic", "flex") == "none"
+
+
+# ---------- tarea 6: el editor de tarjeta en la columna ----------
+def test_card_panel_in_the_column():
+    """Falla mientras #card-panel cuelgue de #video-col."""
+    assert _contains(_by_id("side-panel"), _by_id("card-panel"))
+    assert not _contains(_by_id("video-col"), _by_id("card-panel"))
+    assert "hidden" in _by_id("card-panel").attrs
+
+
+def test_card_actions():
+    """Falla mientras el botón diga «Añadir a Anki» (card.add)."""
+    send, cancel = _by_id("c-send"), _by_id("c-cancel")
+    assert "primary" in send.classes
+    assert send.attrs.get("data-i18n") == "card.create"
+    row = send.parent
+    assert "actions" in row.classes and cancel.parent is row
+    assert row.children.index(cancel) < row.children.index(send)
+    for lang in ('"card.create": "Crear tarjeta (⏎)"', '"card.create": "Crea la targeta (⏎)"',
+                 '"card.create": "Make card (⏎)"'):
+        assert lang in I18N_JS, lang
+    assert "card.add" not in I18N_JS and "card.add" not in APP_JS
+
+
+def test_card_panel_is_not_floating():
+    """Falla mientras la regla base de #card-panel tenga sombra o position: fixed."""
+    assert _base("#card-panel", "box-shadow") is None
+    assert _base("#card-panel", "position") != "fixed"
+    assert _base("#card-panel", "background") == "var(--surf)"
+
+
+def test_card_panel_floats_in_the_reader_and_in_fullscreen():
+    """R13/R14: donde no hay columna pintada, el editor flota como hasta ahora."""
+    for host in ("#reader > #card-panel", "#video-col > #card-panel"):
+        for prop, want in (("position", "fixed"), ("width", "350px"), ("height", "100vh"),
+                           ("background", "var(--pop)"), ("box-shadow", "var(--shadow-pop)"),
+                           ("z-index", "40")):
+            found = None
+            for sels, decls in _rules(_css()):
+                if host in sels and prop in decls:
+                    found = decls[prop]
+            assert found == want, (host, prop, found)
+        assert "var(--pop-line)" in (_base(host, "border-left") or "")
+
+
+def test_card_panel_hidden_is_what_popups_watch():
+    """Falla si setPanelMode deja de usar .hidden en #card-panel o popupsOpen deja de mirarlo."""
+    body = _fn("setPanelMode")
+    assert '$("card-panel").hidden = mode !== "card"' in body
+    assert re.search(r'const popupsOpen = .*!\$\("card-panel"\)\.hidden', APP_JS)
+
+
+def test_card_tabs_hidden_while_the_editor_is_in_the_column():
+    """R15: sin pestañas con el editor; solo Cancelar, Esc o crear lo cierran."""
+    assert '$("panel-tabs").hidden = mode === "card"' in _fn("setPanelMode")
+    assert any("#panel-tabs[hidden]" in s and d.get("display") == "none"
+               for s, d in _rules(_css()))
+    assert "hidden" not in re.search(r"function setPanelTab\(t\) \{(.*?)\n\}\n", APP_JS, re.S).group(1)
+    assert "hasta la tarea 6" not in APP_JS
+
+
+def test_card_host_is_one_function():
+    """R14: lector → #reader; pantalla completa o fake-fs → #video-col; si no → #side-panel."""
+    body = _fn("cardHost")
+    assert body.index("FLOAT_READER") < body.index("fullscreenElement") < body.index("side-panel")
+    assert "fake-fs" in body and 'return $("video-col")' in body and 'return $("reader")' in body
+    # todo sitio que entra o sale de la pantalla completa recoloca el editor
+    assert "placeCard()" in _fn("placeFloaters")
+    assert "placeCard()" in _fn("setFakeFs")
+    assert "placeCard()" in re.search(r'"fullscreenchange", \(\) => \{(.*?)\n\}\);', APP_JS, re.S).group(1)
+    assert "setFakeFs(" in _fn("toggleFullscreen")
+    assert 'classList.remove("fake-fs")' not in APP_JS.replace(_fn("setFakeFs"), "")
+    assert 'classList.add("fake-fs")' not in APP_JS.replace(_fn("setFakeFs"), "")
+    # el lugar nuevo se decide en un sitio: abrir y recolocar usan placeCard
+    assert "placeCard()" in _fn("openCard")
+
+
+def test_toggle_browser_does_nothing_with_the_editor_in_the_column():
+    """R16: falla si toggleBrowser deja de salir con el editor abierto en la columna."""
+    body = _fn("toggleBrowser")
+    assert "cardInColumn()" in body
+    assert body.index("cardInColumn()") < body.index("col-open")
+    assert "return" in body[:body.index("col-open")]
+    assert "keepCardPainted()" in re.search(r"WIDE\.addEventListener\(\"change\", (.*?)\n", APP_JS).group(1)
+    assert "showColumn()" in _fn("keepCardPainted")
+
+
+def test_card_open_saves_once_and_close_restores():
+    """R17: el modo y la columna se guardan una vez; cerrar los restaura."""
+    placed = _fn("placeCard")
+    assert re.search(r"if \(!CARD_SAVE\) CARD_SAVE = \{ mode: .*shown: columnShown\(\)", placed)
+    assert "CARD_SAVE =" not in _fn("openCard")
+    closed = _fn("restoreColumn")
+    for part in ("CARD_SAVE", "hideColumn()", "showColumn()", "PANEL_TAB", "SEGS.length",
+                 "scrollBrowserTo(CUR)"):
+        assert part in closed, part
+    assert closed.index("CARD_SAVE = null") > closed.index("const s = CARD_SAVE")
+    assert "restoreColumn()" in _fn("closeCard")
+    assert "closeCard()" in _fn("closeSession")
+    assert 'hidden = true; $("word-pop")' not in _fn("closeSession")
+    assert APP_JS.count('$("c-cancel").onclick = () => closeCard()') == 1
+    assert "closeCard()" in _fn("sendCard")
+    esc = APP_JS[APP_JS.index('if (e.key === "Escape") {\n    // las páginas'):]
+    assert "closeCard()" in esc[:300]
+    assert '$("card-panel").hidden = true' not in APP_JS.replace(_fn("closeCard"), "")
+
+
+def test_card_opening_scrolls_to_the_editor():
+    """R18: abrir lleva la columna al principio del editor; bajo 760 px, lo trae a la vista."""
+    body = _fn("openCard")
+    assert "scrollTop = 0" in body
+    assert "scrollIntoView" in body and "759.98px" in body
+
+
+def test_card_actions_stay_at_the_foot():
+    """R18: Cancelar y Crear siguen visibles mientras el contenido se desplaza."""
+    assert _base("#card-panel .actions", "position") == "sticky"
+    assert _base("#card-panel .actions", "bottom") == "0"
+    assert _base("#card-panel .actions", "background") == "inherit"
+
+
+def test_card_fits_the_narrow_column():
+    """R18: nada se sale de los 270 px (254 de ancho útil)."""
+    assert _base("#card-panel", "min-width") in (None, "0")
+    assert _base("#c-audio", "min-width") == "0"
+    row = _by_id("c-audio").parent
+    assert "audio-row" in row.classes
+    assert _base("#card-panel .audio-row", "flex-wrap") == "wrap"

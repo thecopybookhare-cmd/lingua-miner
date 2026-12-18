@@ -489,19 +489,81 @@ function uploadWithProgress(url, fd) {
 
 // ---------- sesión ----------
 let PENDING_SEEK = 0;                    // reanudar / saltar desde búsqueda
-// El popup y el editor de tarjetas viven dentro del reproductor para verse
-// con el vídeo en pantalla completa (fuera del elemento a pantalla completa
-// no se pinta nada). Pero en el lector el reproductor está oculto, y ellos
-// con él: el popup se «abría» con 0×0 píxeles. Se mudan al lector y vuelven.
-const FLOATERS = ["card-panel", "word-pop"].map((id) => {
+// La ventana de la palabra vive dentro del reproductor para verse con el vídeo en
+// pantalla completa (fuera del elemento a pantalla completa no se pinta nada). Pero en
+// el lector el reproductor está oculto, y ella con él: se «abría» con 0×0 píxeles. Se
+// muda al lector y vuelve.
+const FLOATERS = ["word-pop"].map((id) => {
   const el = $(id);
   return { el, parent: el.parentNode, next: el.nextSibling };
 });
+let FLOAT_READER = false;
 function placeFloaters(inReader) {
+  FLOAT_READER = inReader;
   for (const f of FLOATERS) {
     if (inReader) $("reader").append(f.el);
     else if (f.el.parentNode !== f.parent) f.parent.insertBefore(f.el, f.next);
   }
+  placeCard();
+}
+
+// ---------- el editor de tarjeta ----------
+// Vive en la columna (#side-panel). Flota solo donde la columna no se pinta: en el
+// lector (no tiene) y en pantalla completa (real o falsa: solo se pinta #video-col).
+let CARD_SAVE = null;       // { mode, shown }: lo que había antes de abrirlo en la columna
+function cardHost() {
+  if (FLOAT_READER) return $("reader");
+  if (document.fullscreenElement || $("video-col").classList.contains("fake-fs")) return $("video-col");
+  return $("side-panel");
+}
+const cardHome = () => $("card-panel").parentNode === $("side-panel");   // cerrado o abierto
+const cardInColumn = () => !$("card-panel").hidden && cardHome();
+// Pone el editor abierto en su sitio. Se llama al abrirlo y en cada cambio de
+// anfitrión (sesión de texto, pantalla completa dentro o fuera): idempotente.
+function placeCard() {
+  const card = $("card-panel");
+  if (card.hidden) return;
+  const host = cardHost();
+  if (card.parentNode !== host) host.append(card);
+  if (host === $("side-panel")) {
+    if (!CARD_SAVE) CARD_SAVE = { mode: PANEL_MODE === "card" ? PANEL_TAB : PANEL_MODE, shown: columnShown() };
+    showColumn();
+    setPanelMode("card");
+  } else if (CARD_SAVE) {
+    restoreColumn();                    // flota: la columna vuelve a como estaba
+  }
+}
+function restoreColumn() {
+  const s = CARD_SAVE;
+  CARD_SAVE = null;
+  if (!s) return;
+  if (s.shown) showColumn(); else hideColumn();
+  const mode = s.mode === "empty" && SEGS.length ? PANEL_TAB : s.mode;
+  setPanelMode(mode);
+  if (mode === "empty") renderEmpty();
+  if (mode === "subs") scrollBrowserTo(CUR);
+}
+function openCard() {
+  const card = $("card-panel");
+  const was = !card.hidden;             // «‹+» / «+›» lo reabren con él ya abierto
+  card.hidden = false;
+  placeCard();
+  if (was) return;
+  if (cardInColumn()) $("side-panel").scrollTop = 0;
+  // bajo 760 px la columna va debajo del vídeo: traer el editor a la vista
+  if (!EMBED && window.matchMedia("(max-width: 759.98px)").matches)
+    card.scrollIntoView({ block: "nearest" });
+}
+function closeCard() {
+  const card = $("card-panel");
+  if (card.hidden) return;
+  card.hidden = true;
+  const s = CARD_SAVE;
+  if (s) restoreColumn();
+}
+// la columna del editor nunca se queda sin pintar con él abierto
+function keepCardPainted() {
+  if (cardInColumn() && !columnShown()) showColumn();
 }
 
 // ---------- transcripción mientras se mira ----------
@@ -758,6 +820,7 @@ $("video").addEventListener("waiting", () => {
 // Cerrar el vídeo o el libro y volver a la lista: «‹ Biblioteca» y Atrás.
 // Cada vista apaga lo suyo, como hacían sus dos botones de volver.
 function closeSession({ fromHistory = false } = {}) {
+  closeCard();                          // también en el lector: ya no se pintaría
   releaseFocus([$("player"), $("reader")]);
   if (VIEW === "player") {
     saveResume(true);                   // recordar dónde lo dejamos (antes de soltar el src)
@@ -765,9 +828,9 @@ function closeSession({ fromHistory = false } = {}) {
     stopPlayback();
     if (document.fullscreenElement) document.exitFullscreen();
     $("quality-menu").hidden = true; closeMoreMenu();
-    $("video-col").classList.remove("fake-fs");
+    setFakeFs(false);
     $("player").hidden = true;
-    $("card-panel").hidden = true; $("word-pop").hidden = true;
+    $("word-pop").hidden = true;
     $("comp").hidden = true; $("rec-chip").hidden = true;
     $("lib-search").value = ""; $("search-results").hidden = true;
     $("session-list").hidden = false;   // volver a la biblioteca limpia
@@ -856,6 +919,7 @@ $("shortcuts-btn").onclick = () => toggleHelp();
 $("attach-btn").onclick = () => $("subs-input").click();   // el selector de archivos pide un gesto: aquí mismo
 $("retranscribe-btn").onclick = () => {
   if (LIVE && LIVE.sid === SESSION?.id) return;            // ya hay una en marcha: no se ofrece otra
+  if (cardInColumn()) return;                              // la columna es del editor
   REDO = true;
   showColumn();
   setPanelMode("empty"); renderEmpty();
@@ -1137,28 +1201,38 @@ function showColumn() {
   else $("stage").classList.add("col-open");
   syncBrowserBtn();
 }
+function hideColumn() {
+  if (EMBED || WIDE.matches) $("side-panel").hidden = true;
+  else $("stage").classList.remove("col-open");
+  syncBrowserBtn();
+}
 function toggleBrowser() {
+  if (cardInColumn()) return;           // con el editor abierto la columna es suya
   if (EMBED || WIDE.matches) $("side-panel").hidden = !$("side-panel").hidden;
   else $("stage").classList.toggle("col-open");
   syncBrowserBtn();
   if (columnShown()) scrollBrowserTo(CUR);
 }
-WIDE.addEventListener("change", syncBrowserBtn);
+WIDE.addEventListener("change", () => { keepCardPainted(); syncBrowserBtn(); });
 if (EMBED) $("side-panel").hidden = true;        // la capa de Netflix la abre con G
 syncBrowserBtn();
 function toggleFullscreen() {
   if (EMBED) { embedPost({ type: "cmd", op: "fullscreen" }); return; }   // la de Netflix
   const col = $("video-col");
   if (document.fullscreenElement) { document.exitFullscreen(); return; }
-  if (col.classList.contains("fake-fs")) { col.classList.remove("fake-fs"); $("fs-btn").classList.remove("alt"); return; }
+  if (col.classList.contains("fake-fs")) { setFakeFs(false); return; }
   const p = col.requestFullscreen ? col.requestFullscreen() : Promise.reject();
-  Promise.resolve(p).catch(() => {
-    col.classList.add("fake-fs");
-    $("fs-btn").classList.add("alt");
-  });
+  Promise.resolve(p).catch(() => setFakeFs(true));
+}
+// la pantalla completa falsa (clase en #video-col): el editor abierto cambia de anfitrión
+function setFakeFs(on) {
+  $("video-col").classList.toggle("fake-fs", on);
+  $("fs-btn").classList.toggle("alt", on);
+  placeCard();
 }
 document.addEventListener("fullscreenchange", () => {
   $("fs-btn").classList.toggle("alt", !!document.fullscreenElement);
+  placeCard();
 });
 
 // ---------- render ----------
@@ -1887,7 +1961,7 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   else $("c-audio").removeAttribute("src");
   if (conImagen) $("c-image").src = "/media/" + CARD.image_file;
   else $("c-image").removeAttribute("src");
-  $("card-panel").hidden = false;
+  openCard();
   if (p.audio_file) $("c-audio").play().catch(() => {});
 }
 
@@ -1901,7 +1975,7 @@ function padCard(db, da) {
 }
 $("pad-before").onclick = () => padCard(1, 0);
 $("pad-after").onclick = () => padCard(0, 1);
-$("c-cancel").onclick = () => { $("card-panel").hidden = true; };
+$("c-cancel").onclick = () => closeCard();
 
 async function sendCard() {
   if (!CARD) return;
@@ -1917,9 +1991,10 @@ async function sendCard() {
     image_file: CARD.image_file, font: CARD.font,
   };
   const r = await api("/api/cards", { method: "POST", body: JSON.stringify(body) });
-  $("card-panel").hidden = true;
+  closeCard();
   if (r.word_status) STATUS[CARD.lema] = r.word_status;
   renderSegs();
+  if (PANEL_MODE === "subs") scrollBrowserTo(CUR);
   renderOverlay();
   updateComp();
   refreshAnki();
@@ -1950,9 +2025,9 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") {
     // las páginas no se cierran con Esc: solo lo que va encima
-    closePopup(); $("card-panel").hidden = true;
+    closePopup(); closeCard();
     $("help-view").hidden = true; $("conj-view").hidden = true;
-    if ($("video-col").classList.contains("fake-fs")) { $("video-col").classList.remove("fake-fs"); $("fs-btn").classList.remove("alt"); }
+    if ($("video-col").classList.contains("fake-fs")) setFakeFs(false);
     sbStep("escape");                   // y la barra, si va encima
     return;
   }
@@ -2501,19 +2576,17 @@ function setPanelMode(mode) {
   $("tab-words").classList.toggle("on", mode === "words");
   $("subs").hidden = mode !== "subs";
   $("words-view").hidden = mode !== "words";
-  $("card-panel").hidden = mode !== "card";
+  if (cardHome()) $("card-panel").hidden = mode !== "card";   // flotando, no es de la columna
+  $("panel-tabs").hidden = mode === "card";                      // el editor se cierra con Cancelar, Esc o creando
   $("subs-empty").hidden = mode !== "empty";
   if (mode === "words") renderWords();
 }
 function setPanelTab(t) {
-  // el editor sigue fuera de la columna hasta la tarea 6: una pestaña no lo cierra
-  const card = !$("card-panel").hidden;
   if (t === "subs" && !SEGS.length) {   // sin líneas no hay qué listar: la oferta (o la espera)
     setPanelMode("empty"); PANEL_TAB = "subs"; renderEmpty();
     return;
   }
   setPanelMode(t);
-  $("card-panel").hidden = !card;
 }
 $("tab-subs").onclick = () => setPanelTab("subs");
 $("tab-words").onclick = () => setPanelTab("words");

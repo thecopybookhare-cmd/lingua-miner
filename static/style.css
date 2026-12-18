@@ -326,8 +326,8 @@ video { width: 100%; max-height: 56vh; background: var(--video-bg); display: blo
 .t.st-tracking { text-decoration: underline dotted var(--acc); text-decoration-thickness: .12em; }
 .t.st-ignored { opacity: .45; }
 
-/* #card-panel cuelga de #video-col (oscuro) pero está sobre la página:
-   sigue al sistema. En la capa de Netflix hereda «dark» de html.embed body. */
+/* Flotando en pantalla completa, #card-panel cuelga de #video-col (oscuro) pero está
+   sobre la página: sigue al sistema. En la capa de Netflix hereda «dark» de html.embed body. */
 html:not(.embed) #card-panel { color-scheme: light dark; }
 
 /* barra de controles: debajo del vídeo. En pantalla completa flota encima
@@ -412,12 +412,22 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 .dim { color: var(--dim); }
 
 /* ---------- card panel ---------- */
-#card-panel {
+/* Vive en la columna (#side-panel): sin sombra, sin position: fixed. Solo flota donde no hay
+   columna pintada: en el lector y en pantalla completa (cuelga entonces de #reader o #video-col). */
+#card-panel { background: var(--surf); padding: 2px 4px; min-width: 0; }
+#reader > #card-panel, #video-col > #card-panel {
   position: fixed; top: 0; right: 0; width: 350px; height: 100vh;
   overflow-y: auto; background: var(--pop); padding: 18px;
   border-left: 1px solid var(--pop-line); box-shadow: var(--shadow-pop);
   z-index: 40;
 }
+/* Cancelar y Crear siguen a la vista mientras los campos se desplazan; el fondo es el del anfitrión */
+#card-panel .actions {
+  position: sticky; bottom: 0; background: inherit; padding: 8px 0; flex-wrap: wrap;
+}
+#card-panel .actions button { flex: 1 1 auto; }
+#card-panel .audio-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#panel-tabs[hidden] { display: none; }
 #card-panel h3 {
   font-weight: 700;
   margin: 2px 0 12px;
@@ -445,7 +455,7 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 .sense:hover, .sense.active { background: var(--sel); border-color: var(--acc); }
 .sense small { color: inherit; opacity: .6; }
 #c-image { width: 100%; border-radius: 12px; margin-top: 8px; }
-#c-audio { width: 100%; height: 36px; }
+#c-audio { flex: 1 1 100%; min-width: 0; width: 100%; height: 36px; }
 .meta { color: var(--dim); font-size: 12.5px; }
 .actions { display: flex; gap: 8px; justify-content: flex-end; }
 

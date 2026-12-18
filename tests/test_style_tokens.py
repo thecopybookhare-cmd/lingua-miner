@@ -362,7 +362,8 @@ def test_word_states_have_no_border_and_rec_wins():
 OVER_VIDEO = ["#video-col", "#word-pop", "#toast", "#nf-bar", "#embed-note"]
 FLOATING = [
     "dialog", ".modal-box", "#word-pop", "#toast", "#progress-pill",
-    "#more-menu", "#card-panel", "#embed-note", "#nf-bar",
+    "#more-menu", "#reader > #card-panel", "#video-col > #card-panel",
+    "#embed-note", "#nf-bar",
 ]
 
 
@@ -427,7 +428,7 @@ def test_shadows_only_on_floating():
 
 
 def test_page_children_of_video_col_follow_the_system():
-    # #video-col es oscuro, pero #card-panel cuelga de él y está sobre la página
+    # #video-col es oscuro; el editor cuelga de él al flotar en pantalla completa y está sobre la página
     for sel in ("#card-panel",):
         assert _decl(sel, "color-scheme") == "light dark", sel
 
