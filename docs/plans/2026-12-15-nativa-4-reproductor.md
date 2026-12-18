@@ -115,7 +115,7 @@ La base trae la transcripción por ventanas de #38. Lo que este PR no puede romp
 
 - **El botón Transcribir** (`#transcribe-btn`) conserva su manejador tal cual: manda `start = V.currentTime` (reloj del vídeo, sin `OFFSET`) y sigue el trabajo con `followLive()`. Cambia de sitio, no de lógica. «Volver a transcribir…» del menú «Más» llama al mismo manejador (p. ej. `$("transcribe-btn").click()`), no a otro camino.
 - **Al terminar Whisper no se recarga la sesión.** Las líneas llegan solas: `refreshTranscript()` las cambia en su sitio sin tocar el vídeo, y llama a `renderSegs()`. `openSession(…, { reload: true })` solo queda para un `.srt` propio y para Ajustes.
-- **Mientras llegan líneas, la lista se recoloca por su inicio** (`SegMap.remap`, `SEG_GEN`, `popupsOpen()`, `MINING`). Lo que este PR mueva de sitio (ventana de la palabra, editor de tarjeta en la columna) sigue contando en `popupsOpen()`: con el editor abierto en la columna no se recoloca nada.
+- **Mientras llegan líneas, la lista se recoloca por su inicio** (`SegMap.remap`, `SEG_GEN`, `popupsOpen()`, `MINING`). Lo que este PR mueva de sitio (ventana de la palabra, editor de tarjeta en la columna) sigue contando en `popupsOpen()`: con el editor abierto en la columna no se recoloca nada. Por eso `setPanelMode()` muestra y esconde `#card-panel` (y la tarea 5, `#word-pop`) con el atributo `hidden`, que es lo que mira `popupsOpen()`; si se usa una clase, `popupsOpen()` se actualiza en el mismo commit y una prueba lo vigila (`test_card_panel_hidden_is_what_popups_watch` en la tarea 6: `setPanelMode` pone `hidden` en `#card-panel`, leído del texto de `app.js`).
 - **Las peticiones con índice de línea llevan su inicio** (`seg_start`, `?start=`): si el editor nuevo arma la tarjeta, usa `cardLine()` / `CARD.seg_start` como hoy.
 - **Al cerrar la sesión** (`closeSession`) se deja de seguir la transcripción (`LIVE = null`); al volver, `openSession` se engancha por `live_job`.
 
@@ -270,6 +270,7 @@ Cinco casos que ninguna prueba de las tareas cubre del todo. Cada uno tiene su p
   - `test_card_panel_in_the_column`: `#card-panel` está dentro de `#side-panel`;
   - `test_card_actions`: `#c-send` es `primary` con texto `card.create` («Crear tarjeta (⏎)»), y `#c-cancel` va antes que `#c-send`;
   - `test_card_panel_is_not_floating`: `#card-panel` no tiene `box-shadow` (vive en la columna, no flota).
+  - `test_card_panel_hidden_is_what_popups_watch`: en `app.js`, `setPanelMode` muestra y esconde `#card-panel` con `.hidden`, y `popupsOpen` sigue mirando `$("card-panel").hidden` (o lo que lo sustituya, en los dos sitios a la vez).
 - [ ] **Paso 2:** verlas fallar.
 - [ ] **Paso 3:** mover el marcado. En `app.js`, abrir y cerrar con el modo de columna. ⏎ y Esc no cambian.
 - [ ] **Paso 4:** la suite. En Playwright (caso 2 de «Qué mirar»):
