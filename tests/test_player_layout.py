@@ -482,3 +482,51 @@ def test_word_pop_stays_inside_the_video():
     assert re.search(r"\.contains\(\s*anchorEl\s*\)", body)
     assert "getBoundingClientRect" in body
     assert "maxWidth" in body
+
+
+# ---------- tarea 5, ronda de arreglos ----------
+
+def test_word_pop_picks_its_side_by_room_inside_the_video():
+    # F1: dentro del vídeo, arriba/abajo se decide con los sitios acotados por
+    # el vídeo; fuera, con los de la ventana. Si vuelve `roomAbove = rect.top`
+    # como única comparación, este test falla.
+    body = _fn("positionPopup")
+    assert re.search(r"rect\.top\s*-\s*gap\s*-\s*topLimit", body)
+    assert re.search(r"bottomLimit\s*-\s*rect\.bottom\s*-\s*gap", body)
+    assert body.index("topLimit =") < body.index("const above")
+    assert body.index("bottomLimit =") < body.index("const above")
+    above = body[body.index("const above"):].split(";", 1)[0]
+    assert "inVideo" in above
+
+
+def test_word_pop_does_not_clip_its_arrow():
+    # F2: #word-pop no recorta (la flecha está a -8 px, fuera de la caja); el
+    # desplazamiento vive en #wp-body, que no contiene la flecha
+    assert _decl("#word-pop", "overflow-y") in (None, "visible")
+    assert _decl("#word-pop", "overflow") in (None, "visible")
+    assert _decl("#word-pop", "display") == "flex"
+    assert _decl("#word-pop", "flex-direction") == "column"
+    assert _decl("#word-pop[hidden]", "display") == "none"
+    assert _decl("#wp-body", "overflow-y") == "auto"
+    assert _decl("#wp-body", "min-height") == "0"
+    assert _decl("#wp-body", "overscroll-behavior") == "contain"
+    pop, body, arrow = _by_id("word-pop"), _by_id("wp-body"), _by_id("wp-arrow")
+    assert body.parent is pop and arrow.parent is pop
+    assert not _contains(body, arrow)
+    for i in ("wp-word", "wp-status", "wp-examples", "wp-close", "wp-card"):
+        assert _contains(body, _by_id(i)), i
+
+
+def test_word_pop_icons_live_in_the_head():
+    # F3: repetir, decir y diccionario van en la cabecera, junto a ×; la fila
+    # de acciones solo lleva las dos acciones con texto
+    head = next(n for n in _by_id("word-pop").walk() if "wp-head" in n.classes)
+    ids = [n.attrs["id"] for n in head.walk() if n.tag == "button"]
+    assert ids == ["wp-replay", "wp-say", "wp-dict", "wp-close"]
+    row = next(n for n in _by_id("word-pop").walk() if "wp-icons" in n.classes)
+    assert [n.attrs["id"] for n in row.walk() if n.tag == "button"] == ["wp-card", "wp-edit"]
+    assert _decl("#wp-card", "flex") == "1"
+    assert _decl("#wp-edit", "flex") == "1"
+    assert _decl("#wp-word", "min-width") == "0"
+    assert _decl("#wp-word", "overflow-wrap") == "anywhere"
+    assert _decl("#word-pop .wp-head .wp-ic", "flex") == "none"

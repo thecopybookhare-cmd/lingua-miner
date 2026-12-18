@@ -266,40 +266,42 @@
 
       <div id="word-pop" hidden>
         <span id="wp-arrow"></span>
-        <div class="wp-head">
-          <span id="wp-word"></span><span id="wp-ipa"></span>
-          <button id="wp-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button>
-        </div>
-        <div class="wp-chips">
-          <span id="wp-level" class="wp-chip"></span>
-          <span id="wp-meta"></span>
-        </div>
-        <div class="wp-icons">
-          <button id="wp-replay" class="wp-ic" title="Repetir segmento (S)" data-i18n-title="tip.wp_replay" aria-label="Repetir segmento"><svg class="ic"><use href="#i-volume"/></svg></button>
-          <button id="wp-card" class="primary" title="Crear tarjeta (Q)" data-i18n-title="tip.wp_card" data-i18n="wp.create">Crear tarjeta</button>
-          <button id="wp-edit" title="Editar y crear (⇧Q)" data-i18n-title="tip.wp_edit" data-i18n="wp.edit_first">Editar antes</button>
-          <button id="wp-say" class="wp-ic" title="Pronunciar palabra" data-i18n-title="tip.wp_say" aria-label="Pronunciar palabra" hidden><svg class="ic"><use href="#i-speech"/></svg></button>
-          <button id="wp-dict" class="wp-ic" title="Definición del Viccionari (online)" data-i18n-title="tip.wp_dict" aria-label="Definición online" hidden><svg class="ic"><use href="#i-globe"/></svg></button>
-        </div>
-        <div id="wp-ctx">
-          <div id="wp-sentence-es"></div>
-          <div id="wp-sentence-ca"></div>
-        </div>
-        <div id="wp-senses"></div>
-        <div id="wp-gloss" hidden></div>
-        <div id="wp-userdefs" hidden></div>
-        <button id="wp-conj-btn" class="wp-conj-btn" hidden><svg class="ic"><use href="#i-book"/></svg><span data-i18n="conj.btn">Conjugació</span></button>
-        <div id="wp-examples"></div>
-        <div id="wp-def" class="dim" hidden></div>
-        <div id="wp-foot"><span class="dim">→</span>
-          <span id="wp-word-es" contenteditable="true" spellcheck="false"
-                data-i18n-dph="wp.trans_ph"
-                title="Haz clic para editar la traducción de la tarjeta" data-i18n-title="tip.wp_word_es"></span></div>
-        <div id="wp-status">
-          <button data-st="unknown" title="Atajo: 1" data-i18n-title="tip.sc1" data-i18n="st.unknown">Nueva</button>
-          <button data-st="learning" title="Atajo: 2" data-i18n-title="tip.sc2" data-i18n="st.learning">Aprendiendo</button>
-          <button data-st="known" title="Atajo: 3" data-i18n-title="tip.sc3" data-i18n="st.known">Conocida</button>
-          <button data-st="ignored" title="Atajo: 4" data-i18n-title="tip.sc4" data-i18n="st.ignored">Ignorar</button>
+        <div id="wp-body">
+          <div class="wp-head">
+            <span id="wp-word"></span><span id="wp-ipa"></span>
+            <button id="wp-replay" class="wp-ic" title="Repetir segmento (S)" data-i18n-title="tip.wp_replay" aria-label="Repetir segmento"><svg class="ic"><use href="#i-volume"/></svg></button>
+            <button id="wp-say" class="wp-ic" title="Pronunciar palabra" data-i18n-title="tip.wp_say" aria-label="Pronunciar palabra" hidden><svg class="ic"><use href="#i-speech"/></svg></button>
+            <button id="wp-dict" class="wp-ic" title="Definición del Viccionari (online)" data-i18n-title="tip.wp_dict" aria-label="Definición online" hidden><svg class="ic"><use href="#i-globe"/></svg></button>
+            <button id="wp-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button>
+          </div>
+          <div class="wp-chips">
+            <span id="wp-level" class="wp-chip"></span>
+            <span id="wp-meta"></span>
+          </div>
+          <div class="wp-icons">
+            <button id="wp-card" class="primary" title="Crear tarjeta (Q)" data-i18n-title="tip.wp_card" data-i18n="wp.create">Crear tarjeta</button>
+            <button id="wp-edit" title="Editar y crear (⇧Q)" data-i18n-title="tip.wp_edit" data-i18n="wp.edit_first">Editar antes</button>
+          </div>
+          <div id="wp-ctx">
+            <div id="wp-sentence-es"></div>
+            <div id="wp-sentence-ca"></div>
+          </div>
+          <div id="wp-senses"></div>
+          <div id="wp-gloss" hidden></div>
+          <div id="wp-userdefs" hidden></div>
+          <button id="wp-conj-btn" class="wp-conj-btn" hidden><svg class="ic"><use href="#i-book"/></svg><span data-i18n="conj.btn">Conjugació</span></button>
+          <div id="wp-examples"></div>
+          <div id="wp-def" class="dim" hidden></div>
+          <div id="wp-foot"><span class="dim">→</span>
+            <span id="wp-word-es" contenteditable="true" spellcheck="false"
+                  data-i18n-dph="wp.trans_ph"
+                  title="Haz clic para editar la traducción de la tarjeta" data-i18n-title="tip.wp_word_es"></span></div>
+          <div id="wp-status">
+            <button data-st="unknown" title="Atajo: 1" data-i18n-title="tip.sc1" data-i18n="st.unknown">Nueva</button>
+            <button data-st="learning" title="Atajo: 2" data-i18n-title="tip.sc2" data-i18n="st.learning">Aprendiendo</button>
+            <button data-st="known" title="Atajo: 3" data-i18n-title="tip.sc3" data-i18n="st.known">Conocida</button>
+            <button data-st="ignored" title="Atajo: 4" data-i18n-title="tip.sc4" data-i18n="st.ignored">Ignorar</button>
+          </div>
         </div>
       </div>
 

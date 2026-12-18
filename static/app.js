@@ -1728,11 +1728,23 @@ function positionPopup(anchorEl) {
   const x = Math.min(Math.max(box.left + 8, rect.left + rect.width / 2 - w / 2),
                      box.right - w - 8);
   pop.style.left = x + "px";
+  // R30: la ventana no sale de la pantalla ni tapa la barra de título; si el
+  // contenido no cabe, se desplaza por dentro. Con la barra a la vista el
+  // límite de arriba es su borde inferior; sin ella (Netflix incrustado,
+  // pantalla completa falsa o real) son 8 px. Dentro del vídeo, además, los
+  // límites son los del vídeo.
+  const tb = $("titlebar");
+  const tbShown = !EMBED && !document.fullscreenElement &&
+    !document.querySelector("#video-col.fake-fs") && tb && tb.offsetParent !== null;
+  let topLimit = tbShown ? tb.getBoundingClientRect().bottom + 8 : 8;
+  if (inVideo) topLimit = Math.max(topLimit, box.top + 8);
+  const bottomLimit = inVideo ? box.bottom - 8 : window.innerHeight - 8;
   // estilo Migaku: nunca tapa la palabra. Con sitio arriba, se ancla por el
   // borde INFERIOR (crece hacia arriba al llegar el contenido async); si no,
   // va debajo anclado por arriba. Así el popup jamás se expande sobre la palabra.
-  const roomAbove = rect.top, roomBelow = window.innerHeight - rect.bottom;
-  const above = roomAbove >= roomBelow;
+  // Dentro del vídeo se elige el lado con más sitio dentro del vídeo.
+  const roomAbove = rect.top - gap - topLimit, roomBelow = bottomLimit - rect.bottom - gap;
+  const above = inVideo ? roomAbove >= roomBelow : rect.top >= window.innerHeight - rect.bottom;
   if (above) {
     pop.style.top = "auto";
     pop.style.bottom = Math.max(8, window.innerHeight - rect.top + gap) + "px";
@@ -1740,18 +1752,7 @@ function positionPopup(anchorEl) {
     pop.style.bottom = "auto";
     pop.style.top = Math.max(8, rect.bottom + gap) + "px";
   }
-  // R30: la ventana no sale de la pantalla ni tapa la barra de título; si el
-  // contenido no cabe, se desplaza por dentro. Con la barra a la vista el
-  // límite de arriba es su borde inferior; sin ella (Netflix incrustado,
-  // pantalla completa falsa o real) son 8 px.
-  const tb = $("titlebar");
-  const tbShown = !EMBED && !document.fullscreenElement &&
-    !document.querySelector("#video-col.fake-fs") && tb && tb.offsetParent !== null;
-  let topLimit = tbShown ? tb.getBoundingClientRect().bottom + 8 : 8;
-  if (inVideo) topLimit = Math.max(topLimit, box.top + 8);
-  const bottomLimit = inVideo ? box.bottom - 8 : window.innerHeight - 8;
-  const room = above ? rect.top - gap - topLimit
-                     : bottomLimit - rect.bottom - gap;
+  const room = above ? roomAbove : roomBelow;
   pop.style.maxHeight = Math.max(120, room) + "px";
   // flecha estilo Migaku apuntando a la palabra: horizontal en el centro de la
   // palabra (recortada al ancho del popup), arriba o abajo según el lado.
