@@ -1121,11 +1121,14 @@ def test_content_note_style():
     assert decls["box-shadow"] == f"{_dark_token('shadow-pop')}".lower()
     assert decls["border-radius"] == "10px"
     assert decls["padding"] == "8px 14px"
-    assert decls["line-height"] == "1.4"
-    assert decls["font"].startswith("600 13px ")
+    assert "line-height" not in decls  # un line-height antes de font se pierde: va dentro
+    assert decls["font"].startswith("600 13px/1.4 ")
+    assert decls["width"] == "max-content"
     assert "-apple-system" in decls["font"] and "system-ui" in decls["font"]
     assert decls["max-width"] == "min(420px,calc(100vw - 32px))"
     assert decls["box-sizing"] == "border-box"
+    order = [d.split(":", 1)[0].strip() for d in css.split(";") if ":" in d]
+    assert "line-height" not in order[: order.index("font")], "font lo reiniciaría"
     for gone in ("#16182a", "999px", "#333a58"):
         assert gone not in css
     # lo que no cambia

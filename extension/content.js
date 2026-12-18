@@ -45,10 +45,10 @@
     // Aspecto de lo que flota en la app (bloque oscuro de tokens de static/style.css:
     // --pop, --ink, --pop-line, --shadow-pop). Aquí no existen los tokens: van escritos.
     el.style.cssText = "position:fixed;top:16px;left:50%;transform:translateX(-50%);"
-      + "z-index:2147483001;box-sizing:border-box;max-width:min(420px,calc(100vw - 32px));"
+      + "z-index:2147483001;box-sizing:border-box;width:max-content;max-width:min(420px,calc(100vw - 32px));"
       + "background:#2C2C2E;color:#F5F5F7;border:1px solid #48484A;"
-      + "border-radius:10px;padding:8px 14px;line-height:1.4;"
-      + "font:600 13px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;"
+      + "border-radius:10px;padding:8px 14px;"
+      + "font:600 13px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;"
       + "box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:none";
     (document.fullscreenElement || document.body || document.documentElement).appendChild(el);
     setTimeout(() => el.remove(), 4000);
