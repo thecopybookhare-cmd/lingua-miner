@@ -410,3 +410,14 @@ def test_title_bar_width_steps():
                 steps[sel] = int(m.group(1))
     assert set(steps) == {".comp-new", ".comp-level", ".rec-words"}
     assert steps[".comp-new"] > steps[".comp-level"] > steps[".rec-words"]
+
+
+def test_title_gives_way_not_the_meter():
+    # un nombre de archivo largo: el título se recorta con puntos suspensivos;
+    # lo de la derecha conserva su anchura de contenido
+    for sel in ("#title-right", ".comp", "#rec-chip"):
+        assert _decl(sel, "flex") == "none", sel
+    assert _decl("#page-title", "min-width") == "0"
+    assert _decl("#page-title", "overflow") == "hidden"
+    assert _decl("#page-title", "text-overflow") == "ellipsis"
+    assert _decl("#page-title", "flex") in (None, "0 1 auto", "1 1 auto")

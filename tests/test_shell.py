@@ -985,7 +985,7 @@ def test_titlebar_chips_shrink_instead_of_overflowing():
     assert _decl(".comp-text", "overflow") == "hidden"
     assert _decl(".comp-text", "text-overflow") == "ellipsis"
     assert _decl(".comp", "min-width") == "0"
-    assert _decl("#title-right > *", "min-width") == "0"
+    assert _decl("#title-right", "flex") == "none"   # el título cede, no el medidor
     assert _decl("#title-right", "min-width") == "0"
     assert _decl("#page-title", "min-width") == "0"
     # el botón de la barra y la miga siguen a la vista
