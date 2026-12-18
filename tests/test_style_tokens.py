@@ -608,12 +608,13 @@ def test_corner_radii():
                 "#onboarding .onb-card", "#reader-page"):
         assert _exact(sel, "border-radius") == "10px", sel
     for sel in ("#word-pop", "dialog", ".modal-box", "#toast", "#line-toast",
-                "#progress-pill", "#embed-note"):
+                "#progress-pill"):
         assert _exact(sel, "border-radius") == "12px", sel
     for sel in ("#reader-bar", "#reader-fill"):
         assert _exact(sel, "border-radius") == "2px", sel
     assert _exact(".comp-track", "border-radius") == "3px"
     assert _exact("body.embed #nf-bar", "border-radius") == "10px"
+    assert _exact("#embed-note", "border-radius") == "10px"
 
 
 def test_kbd_keys():

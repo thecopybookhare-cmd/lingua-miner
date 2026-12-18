@@ -1304,7 +1304,7 @@ body.embed #nf-bar[hidden] { display: none; }
   background: var(--pop); border: 1px solid var(--pop-line); color: var(--ink);
   color-scheme: dark;
   font-weight: 600; font-size: 13px;
-  padding: 8px 14px; border-radius: 12px; box-shadow: var(--shadow-pop);
+  padding: 8px 14px; border-radius: 10px; box-shadow: var(--shadow-pop);
 }
 
 /* cifras que no bailan al cambiar */

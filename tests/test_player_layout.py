@@ -1064,3 +1064,70 @@ def test_overlay_sub_does_not_clip_and_makes_no_stacking_context():
     # la línea y la traducción se recortan solas: el límite del 72 % sigue reteniendo una línea larguísima
     assert all(_base(sel, "overflow") == "hidden" for sel in ("#overlay-ca", "#overlay-es"))
     assert _base("#overlay-sub", "max-height") == "72%"
+
+
+# ---- Netflix: la barra y los avisos con el aspecto de lo que flota ----
+
+CONTENT_JS = (Path(__file__).resolve().parent.parent / "extension" / "content.js").read_text(encoding="utf-8")
+STYLE_CSS = (Path(__file__).resolve().parent.parent / "static" / "style.css").read_text(encoding="utf-8")
+
+
+def test_nf_bar_floats():
+    """La barra de comprensión flota como lo demás: --pop, borde de 1 px, 10 px."""
+    assert _decl("body.embed #nf-bar", "background") == "var(--pop)"
+    assert _decl("body.embed #nf-bar", "border") == "1px solid var(--pop-line)"
+    assert _decl("body.embed #nf-bar", "border-radius") == "10px"
+
+
+def test_embed_note_same_style():
+    """El aviso de la app dentro del iframe tiene lo mismo que la barra."""
+    assert _decl("#embed-note", "background") == "var(--pop)"
+    assert _decl("#embed-note", "border") == "1px solid var(--pop-line)"
+    assert _decl("#embed-note", "border-radius") == "10px"
+
+
+def _dark_token(name):
+    """El valor oscuro del token: lo que va tras la coma de light-dark(claro, oscuro)."""
+    m = re.search(rf"--{re.escape(name)}:\s*(.*?);", STYLE_CSS)
+    assert m, name
+    val = m.group(1)
+    if "light-dark(" not in val:
+        return val.strip()
+    head, _, rest = val.partition("light-dark(")
+    depth, cut = 0, None
+    for i, ch in enumerate(rest):
+        depth += (ch == "(") - (ch == ")")
+        if ch == "," and depth == 0:
+            cut = i
+            break
+    return " ".join((head + rest[cut + 1:].rsplit(")", 1)[0]).split())
+
+
+def _note_css():
+    m = re.search(r"function note\(text\) \{.*?cssText = (.*?);\n", CONTENT_JS, re.S)
+    assert m, "note() no encontrada"
+    return "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1)))
+
+
+def test_content_note_style():
+    """note() vive en la página de Netflix, sin los tokens: sus valores van escritos
+    y tienen que coincidir con los del bloque oscuro de style.css."""
+    css = _note_css().lower()
+    decls = dict(d.split(":", 1) for d in css.split(";") if ":" in d)
+    bg, ink, line = (_dark_token(t).lower() for t in ("pop", "ink", "pop-line"))
+    assert decls["background"] == bg
+    assert decls["color"] == ink
+    assert decls["border"] == f"1px solid {line}"
+    assert decls["box-shadow"] == f"{_dark_token('shadow-pop')}".lower()
+    assert decls["border-radius"] == "10px"
+    assert decls["padding"] == "8px 14px"
+    assert decls["line-height"] == "1.4"
+    assert decls["font"].startswith("600 13px ")
+    assert "-apple-system" in decls["font"] and "system-ui" in decls["font"]
+    assert decls["max-width"] == "min(420px,calc(100vw - 32px))"
+    assert decls["box-sizing"] == "border-box"
+    for gone in ("#16182a", "999px", "#333a58"):
+        assert gone not in css
+    # lo que no cambia
+    assert decls["top"] == "16px" and decls["z-index"] == "2147483001"
+    assert decls["pointer-events"] == "none"
