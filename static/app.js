@@ -2396,6 +2396,10 @@ function setPanelMode(mode) {
 function setPanelTab(t) {
   // el editor sigue fuera de la columna hasta la tarea 6: una pestaña no lo cierra
   const card = !$("card-panel").hidden;
+  if (t === "subs" && !SEGS.length) {   // sin líneas no hay qué listar: la oferta (o la espera)
+    setPanelMode("empty"); PANEL_TAB = "subs"; renderEmpty();
+    return;
+  }
   setPanelMode(t);
   $("card-panel").hidden = !card;
 }

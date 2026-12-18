@@ -140,3 +140,11 @@ def test_live_wait_lives_in_the_empty_column():
     i = APP_JS.index('$("transcribe-btn").onclick')
     handler = APP_JS[i:APP_JS.index("\n};", i)]
     assert "start" in handler and "followLive(" in handler
+
+
+def test_subtitles_tab_without_lines_keeps_the_offer():
+    body = _fn("setPanelTab")
+    guard = body.index("!SEGS.length")
+    assert guard < body.index("setPanelMode(t)")
+    head = body[guard:body.index("setPanelMode(t)")]
+    assert 'setPanelMode("empty")' in head and "renderEmpty()" in head and 'PANEL_TAB = "subs"' in head
