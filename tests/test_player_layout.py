@@ -117,7 +117,7 @@ def test_subs_input_outside_hidden_containers():
     """WebKit puede negarse a abrir el selector de un input dentro de un subárbol oculto."""
     inp = _by_id("subs-input")
     assert not _contains(_by_id("subs-empty"), inp)
-    assert inp.parent is _by_id("side-panel")   # #player nace oculto: lo que cuenta es la columna
+    assert inp.parent is _by_id("player")       # ni la columna ni el vídeo: se esconden
     assert "hidden" not in inp.attrs
 
 
@@ -279,3 +279,47 @@ def test_redo_offer():
         assert _contains(empty, _by_id(i2)), i2
     assert _by_id("redo-cancel").attrs.get("data-i18n") == "btn.cancel"
     assert "primary" not in _by_id("redo-cancel").attrs.get("class", "").split()
+
+
+# ---------- tarea 3, ronda de arreglos 1 ----------
+def test_subs_input_has_no_hidden_ancestor():
+    """El selector de archivos no cuelga de la columna ni del vídeo (que se esconden)."""
+    inp = _by_id("subs-input")
+    n, ancestors = inp.parent, []
+    while n is not None:
+        ancestors.append(n.attrs.get("id"))
+        n = n.parent
+    assert "side-panel" not in ancestors and "video-col" not in ancestors, ancestors
+    assert "player" in ancestors
+    assert any(n2.attrs.get("for") == "subs-input" for n2 in _by_id("subs-empty").walk())
+
+
+def test_fullscreen_hides_the_cursor_with_the_controls():
+    hits = [d for sels, d in _rules(_css())
+            if any("hide-ctl" in s and "#video-wrap" in s and "#controls" not in s
+                   and ("fullscreen" in s or "fake-fs" in s) for s in sels)
+            and d.get("cursor") == "none"]
+    assert hits
+
+
+def test_menu_close_mutes_word_hover_until_the_pointer_moves():
+    assert "HOVER_MUTE" in _fn("closeMoreMenu")
+    i = APP_JS.index("tok.onmouseenter = () => {")
+    assert "HOVER_MUTE" in APP_JS[i:i + 200]
+    j = APP_JS.index('document.addEventListener("mousemove"')
+    assert "HOVER_MUTE = null" in APP_JS[j:j + 300]
+
+
+def test_narrow_video_column_drops_the_button_words():
+    assert _base("#controls", "container-type") == "inline-size"
+    css = _css()
+    m = re.search(r"@container\s*\(max-width:\s*(\d+)px\)\s*\{", css)
+    assert m and int(m.group(1)) >= 450
+    depth, j = 1, m.end()
+    while depth:
+        depth += {"{": 1, "}": -1}.get(css[j], 0)
+        j += 1
+    body = css[m.end():j - 1]
+    assert ".ctl-txt" in body and "display: none" in body
+    for i in ("prev-btn", "replay-btn", "next-btn"):   # el nombre accesible queda en el title
+        assert _by_id(i).attrs.get("data-i18n-title")

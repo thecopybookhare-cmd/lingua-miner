@@ -269,7 +269,7 @@ button.primary:hover { background: var(--acc-fill); filter: brightness(.92); }
   border: 1px solid var(--btn-line); border-radius: 6px; padding: 9px 10px;
 }
 #subs-empty button, #subs-empty .filebtn { justify-content: center; }
-#side-panel:has(#subs-input:focus-visible) label[for="subs-input"] { outline: 2px solid var(--acc); outline-offset: 2px; }
+#player:has(#subs-input:focus-visible) label[for="subs-input"] { outline: 2px solid var(--acc); outline-offset: 2px; }
 #job-msg { color: var(--dim); font-size: 13px; }
 progress { accent-color: var(--acc); }
 
@@ -333,6 +333,10 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
   background: transparent; border-color: transparent; border-radius: 6px;
 }
 #controls .ctl-txt { margin-left: 7px; font-size: 13px; }
+/* estrecho (columna abierta): Anterior/Repetir/Siguiente quedan solo con icono (el nombre sigue en el title).
+   La consulta es de #controls, no de #video-col: la contención de ésta rompería el fixed de #card-panel. */
+#controls { container-type: inline-size; }
+@container (max-width: 600px) { .ctl-txt { display: none; } }
 #speed-btn { margin-left: auto; }
 #controls .icon:hover { background: var(--sel); border-color: transparent; }
 #controls .tlabel {
@@ -364,6 +368,8 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
   border: 1px solid var(--pop-line); border-radius: 10px;
   transition: opacity .25s ease, transform .25s ease;
 }
+#video-col:fullscreen #video-wrap.hide-ctl,
+#video-col.fake-fs #video-wrap.hide-ctl { cursor: none; }
 #video-col:fullscreen #video-wrap.hide-ctl + #controls,
 #video-col.fake-fs #video-wrap.hide-ctl + #controls {
   opacity: 0; pointer-events: none; transform: translateY(6px);

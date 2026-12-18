@@ -806,6 +806,13 @@ $("transcribe-btn").onclick = async () => {
 };
 
 // ---------- el menú «Más» ----------
+// el puntero: mientras HOVER_MUTE esté puesto, pasar sobre una palabra no abre su tarjeta
+let HOVER_MUTE = null;
+const PTR = { x: 0, y: 0 };
+document.addEventListener("mousemove", (e) => {
+  PTR.x = e.clientX; PTR.y = e.clientY;
+  if (HOVER_MUTE && (e.clientX !== HOVER_MUTE.x || e.clientY !== HOVER_MUTE.y)) HOVER_MUTE = null;
+}, true);
 const menuItems = () => [...$("more-menu").querySelectorAll("button:not([hidden]):not(:disabled)")]
   .filter((b) => !b.closest("[hidden]"));
 function openMoreMenu() {
@@ -816,6 +823,7 @@ function openMoreMenu() {
 }
 function closeMoreMenu() {
   if ($("more-menu").hidden) return;
+  HOVER_MUTE = { x: PTR.x, y: PTR.y };     // al irse el menú, la palabra de debajo no se abre sola
   const hadFocus = $("more-menu").contains(document.activeElement);
   $("more-menu").hidden = true;
   $("more-btn").setAttribute("aria-expanded", "false");
@@ -1204,6 +1212,7 @@ function bindTokenEvents(container, segIndex) {
       openPopup(segIndex, sel || tok.textContent, tok, true, onLine);
     };
     tok.onmouseenter = () => {
+      if (HOVER_MUTE) return;
       HOVER = { segIndex, text: tok.textContent, lemma: tok.dataset.l, el: tok };
       clearTimeout(CLOSE_TIMER);
       if (PINNED) return;
