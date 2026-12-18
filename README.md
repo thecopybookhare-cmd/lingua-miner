@@ -273,7 +273,7 @@ playback · `G` subtitle browser · `P` auto-pause · `F` fullscreen ·
 | "Anki closed" badge | Open Anki with AnkiConnect installed; the queue sends itself |
 | Video won't play | `.mkv` files are remuxed to mp4 automatically on import |
 | Empty translations | Run `./install.sh` again (downloads the translator) |
-| Slow transcription | Pick the `small` model in the selector. A 50-min episode takes a few minutes before the progress bar moves — press *Transcribe* once and let it run |
+| Slow transcription | Pick the `small` model in the selector. Lines start arriving about a minute after you press *Transcribe*, from where the video is, and keep coming while you watch — press it once; closing the video and pressing it again resumes |
 
 New to all this? The [step-by-step install guide](docs/install-guide.md) covers
 the same ground with no assumed terminal experience.

@@ -308,11 +308,22 @@ def test_mining_a_local_file_uses_its_path():
     assert main._stream_src(s) == "/videos/a.mp4"
 
 
+def test_listen_cmd_cuts_a_window_around_the_input():
+    cmd = media.listen_cmd(media.Remote(_FULL, _HDRS), "o.wav", start=1800, length=315)
+    assert cmd[cmd.index("-ss") + 1] == "1800.000"
+    assert cmd.index("-ss") < cmd.index("-headers") < cmd.index("-i")
+    assert cmd[cmd.index("-t") + 1] == "315.000"
+    assert cmd.index("-i") < cmd.index("-t") < cmd.index("-vn")
+    plain = media.listen_cmd(_FULL, "o.wav")
+    assert "-ss" not in plain and "-t" not in plain
+
+
 @pytest.mark.parametrize("build", [
     lambda src: media.audio_cmd(src, 1.0, 2.0, "o.mp3"),
     lambda src: media.frame_cmd(src, 1.0, "o.jpg"),
     lambda src: media.clip_cmd(src, 1.0, 2.0, "o.gif"),
     lambda src: media.listen_cmd(src, "o.wav"),
+    lambda src: media.listen_cmd(src, "o.wav", start=1800, length=315),
 ])
 def test_ffmpeg_sends_the_headers_before_the_input(build):
     cmd = build(media.Remote(_FULL, _HDRS))
@@ -431,10 +442,25 @@ def _transcribe(c, sid):
                         json={"model": "small"}).json()["job_id"])
 
 
+def _extract_fake(fetched, fail=lambda src: False):
+    """extract_audio falseado: apunta de dónde y qué tramo se pide."""
+    import subprocess
+    from pathlib import Path
+
+    def extract(src, out, duration=0, progress=None, timeout=3600,
+                start=0.0, length=0.0):
+        fetched.append((src, start, length))
+        Path(out).write_bytes(b"RIFF")
+        if fail(src):
+            raise subprocess.CalledProcessError(1, "ffmpeg")
+    return extract
+
+
 def test_whisper_hears_a_stream_through_a_local_copy_of_its_audio(tmp_path, monkeypatch):
     """Whisper abría la URL guardada al importar, sin cabeceras: ok.ru
     respondía 400 y el trabajo fallaba a los 4 s. Ahora la app baja antes el
-    audio de la versión ligera, con las cabeceras, y Whisper lee ese archivo."""
+    audio de la versión ligera, con las cabeceras, y Whisper lee ese archivo
+    (de cada ventana, que se borra al terminar con ella)."""
     from pathlib import Path
 
     from app import transcribe as T
@@ -442,22 +468,20 @@ def test_whisper_hears_a_stream_through_a_local_copy_of_its_audio(tmp_path, monk
     sid = _session(c, monkeypatch, proxy=True, formats=_THREE)
     fetched, heard = [], []
 
-    def extract(src, out, duration=0, progress=None):
-        fetched.append(src)
-        Path(out).write_bytes(b"RIFF")
-
-    def whisper(jid, path, model, duration):
+    def whisper(model, path, offset, language=None):
         heard.append((path, Path(path).is_file()))
-        return [{"start": 1.0, "end": 2.0, "text": "Bonjour", "words": [], "tokens": []}]
-    monkeypatch.setattr(main.media, "extract_audio", extract)
-    monkeypatch.setattr(T, "transcribe", whisper)
+        return [{"start": offset + 1.0, "end": offset + 2.0, "text": "Bonjour",
+                 "words": [], "tokens": []}]
+    monkeypatch.setattr(main.media, "extract_audio", _extract_fake(fetched))
+    monkeypatch.setattr(T, "transcribe_window", whisper)
+    monkeypatch.setattr(T, "_model", lambda *a, **k: None)
     j = _transcribe(c, sid)
     assert j["status"] == "done", j.get("message")
-    assert fetched == [_LOWEST], "la versión de 240p, no la de 1080p"
-    assert fetched[0].headers == _HDRS
-    (path, existed), = heard
-    assert existed and not path.startswith("http")
-    assert not Path(path).exists(), "el audio temporal se borra"
+    assert {f[0] for f in fetched} == {_LOWEST}, "la versión de 240p, no la de 1080p"
+    assert fetched[0][0].headers == _HDRS
+    assert len(fetched) == len(heard) > 1, "una descarga y una escucha por ventana"
+    assert all(existed and not path.startswith("http") for path, existed in heard)
+    assert not any(Path(path).exists() for path, _ in heard), "el audio temporal se borra"
     s = main.db.get_session(main.CON, sid)
     assert s["srt_source"] == "whisper"
 
@@ -466,58 +490,55 @@ _HLS240 = "https://vd433.okcdn.ru/240.m3u8"
 
 
 def test_whisper_fetches_the_audio_from_the_hls_when_there_is_one(tmp_path, monkeypatch):
-    from pathlib import Path
-
     from app import transcribe as T
     c = _client(tmp_path)
     sid = _session(c, monkeypatch, proxy=True, formats=_THREE,
                    listen={"url": _HLS240, "headers": _HDRS})
     fetched = []
-    monkeypatch.setattr(main.media, "extract_audio", lambda src, out, duration=0, progress=None:
-                        fetched.append(src) or Path(out).write_bytes(b"RIFF"))
-    monkeypatch.setattr(T, "transcribe", lambda *a: [])
+    monkeypatch.setattr(main.media, "extract_audio", _extract_fake(fetched))
+    monkeypatch.setattr(T, "transcribe_window", lambda *a, **k: [])
+    monkeypatch.setattr(T, "_model", lambda *a, **k: None)
     assert _transcribe(c, sid)["status"] == "done"
-    assert fetched == [_HLS240] and fetched[0].headers == _HDRS
+    assert {f[0] for f in fetched} == {_HLS240} and fetched[0][0].headers == _HDRS
+    assert fetched[0][1:] == (0.0, 315.0) and fetched[1][1] == 300.0
 
 
 def test_whisper_falls_back_to_the_file_if_the_hls_fails(tmp_path, monkeypatch):
-    import subprocess
-    from pathlib import Path
-
     from app import transcribe as T
     c = _client(tmp_path)
     sid = _session(c, monkeypatch, proxy=True, formats=_THREE,
                    listen={"url": _HLS240, "headers": _HDRS})
     fetched = []
-
-    def extract(src, out, duration=0, progress=None):
-        fetched.append(src)
-        if src == _HLS240:
-            raise subprocess.CalledProcessError(1, "ffmpeg")
-        Path(out).write_bytes(b"RIFF")
-    monkeypatch.setattr(main.media, "extract_audio", extract)
-    monkeypatch.setattr(T, "transcribe", lambda *a: [])
+    monkeypatch.setattr(main.media, "extract_audio",
+                        _extract_fake(fetched, fail=lambda src: src == _HLS240))
+    monkeypatch.setattr(T, "transcribe_window", lambda *a, **k: [])
+    monkeypatch.setattr(T, "_model", lambda *a, **k: None)
     assert _transcribe(c, sid)["status"] == "done"
-    assert fetched == [_HLS240, _LOWEST]
+    assert [f[0] for f in fetched[:2]] == [_HLS240, _LOWEST]
+    assert {f[0] for f in fetched[2:]} == {_LOWEST}, "la que funcionó se queda"
 
 
-def test_whisper_reads_a_local_file_directly(tmp_path, monkeypatch):
+def test_whisper_cuts_windows_from_a_local_file_itself(tmp_path, monkeypatch):
     from app import transcribe as T
     c = _client(tmp_path)
     sid = main.db.create_session(
         main.CON, language="fr", title="local", source_type="file",
         media_path="/videos/a.mp4", srt_source="", model_size="-",
         duration_secs=10, transcript_json="[]")
-    monkeypatch.setattr(main.media, "extract_audio",
-                        lambda *a, **k: pytest.fail("un archivo local no se baja"))
+    fetched = []
+    monkeypatch.setattr(main.media, "extract_audio", _extract_fake(fetched))
+    monkeypatch.setattr(main.stream, "resolve",
+                        lambda u: pytest.fail("un archivo local no se resuelve"))
     heard = []
-    monkeypatch.setattr(T, "transcribe", lambda jid, path, m, d: heard.append(path) or [])
+    monkeypatch.setattr(T, "transcribe_window",
+                        lambda model, path, offset, language=None: heard.append(offset) or [])
+    monkeypatch.setattr(T, "_model", lambda *a, **k: None)
     assert _transcribe(c, sid)["status"] == "done"
-    assert heard == ["/videos/a.mp4"]
+    assert fetched == [("/videos/a.mp4", 0.0, 10.0)] and heard == [0.0]
 
 
 def test_whisper_says_when_the_audio_could_not_be_fetched(tmp_path, monkeypatch):
-    import subprocess
+    import os
 
     from app import transcribe as T
     c = _client(tmp_path)
@@ -525,16 +546,18 @@ def test_whisper_says_when_the_audio_could_not_be_fetched(tmp_path, monkeypatch)
                    listen={"url": _HLS240, "headers": _HDRS})
     outs = []
 
-    def extract(src, out, duration=0, progress=None):
+    def extract(src, out, duration=0, progress=None, timeout=3600,
+                start=0.0, length=0.0):
+        import subprocess
         outs.append(out)
         open(out, "wb").write(b"medio")
         raise subprocess.CalledProcessError(1, "ffmpeg")
     monkeypatch.setattr(main.media, "extract_audio", extract)
-    monkeypatch.setattr(T, "transcribe", lambda *a: pytest.fail("no hay audio"))
+    monkeypatch.setattr(T, "transcribe_window", lambda *a, **k: pytest.fail("no hay audio"))
+    monkeypatch.setattr(T, "_model", lambda *a, **k: None)
     j = _transcribe(c, sid)
     assert j["status"] == "error" and j["key"] == "err.audio_fetch"
-    import os
-    assert len(outs) == 2, "probó el HLS y el archivo"
+    assert len(outs) == 4, "el HLS y el archivo, y otra vez con la URL de nuevo"
     assert not any(os.path.exists(o) for o in outs), "no queda el audio a medias"
 
 
@@ -554,3 +577,19 @@ def test_extract_audio_makes_a_16k_mono_wav_and_reports_progress(tmp_path):
     assert probe["streams"][0] == {"sample_rate": "16000", "channels": 1}
     assert seen and seen[-1] == 1.0
     assert seen == sorted(seen) and all(0 <= p <= 1 for p in seen)
+
+
+@pytest.mark.skipif(__import__("shutil").which("ffmpeg") is None, reason="no ffmpeg")
+def test_extract_audio_cuts_a_window(tmp_path):
+    import json
+    import subprocess
+    src = tmp_path / "a.m4a"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                    "sine=frequency=440:duration=10", "-ac", "2", str(src)], check=True)
+    media.extract_audio(str(src), str(tmp_path / "o.wav"), duration=3.0,
+                        start=2.0, length=3.0)
+    probe = json.loads(subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "stream=sample_rate,channels:format=duration",
+         "-of", "json", str(tmp_path / "o.wav")], capture_output=True, text=True).stdout)
+    assert probe["streams"][0] == {"sample_rate": "16000", "channels": 1}
+    assert abs(float(probe["format"]["duration"]) - 3.0) <= 0.05

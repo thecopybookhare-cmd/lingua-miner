@@ -158,22 +158,24 @@ def download_window(src: str, start: float, dur: float, out: str,
          timeout=timeout)
 
 
-def listen_cmd(src, out: str) -> list[str]:
+def listen_cmd(src, out: str, start: float = 0.0, length: float = 0.0) -> list[str]:
     """Solo el audio, como lo oye Whisper (16 kHz, mono), contando el avance
-    por la salida estándar."""
-    return [_exe("ffmpeg"), "-y", "-nostdin", "-v", "error", *_input(src),
+    por la salida estándar. Con start/length, solo ese tramo."""
+    seek = ["-ss", f"{start:.3f}"] if start > 0 else []
+    cut = ["-t", f"{length:.3f}"] if length > 0 else []
+    return [_exe("ffmpeg"), "-y", "-nostdin", "-v", "error", *seek, *_input(src), *cut,
             "-vn", "-ac", "1", "-ar", "16000",
             "-progress", "pipe:1", "-nostats", out]
 
 
 def extract_audio(src, out: str, duration: float = 0, progress=None,
-                  timeout: float = 3600) -> None:
+                  timeout: float = 3600, start: float = 0.0, length: float = 0.0) -> None:
     """Baja el audio de un stream a un wav local para Whisper.
 
     progress(p) recibe el avance de 0 a 1. Una película de ok.ru en su versión
     de 240p son 205 MB: un par de minutos sin aviso parecería colgado."""
     import threading
-    proc = subprocess.Popen(listen_cmd(src, out), stdout=subprocess.PIPE,
+    proc = subprocess.Popen(listen_cmd(src, out, start, length), stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True)
     timer = threading.Timer(timeout, proc.kill)
     timer.start()
