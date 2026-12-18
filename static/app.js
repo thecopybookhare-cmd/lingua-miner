@@ -20,6 +20,9 @@ let TOAST_T = null;
 const toast = (msg, cls = "ok", accion = null, ms = null) => {
   const t = $("toast");
   clearTimeout(TOAST_T);
+  // en pantalla completa real solo se pinta lo que va dentro de ella
+  const host = document.fullscreenElement || document.body;
+  if (t.parentNode !== host) host.append(t);
   t.textContent = msg; t.className = cls; t.hidden = false;
   if (accion) {
     const b = document.createElement("button");
@@ -728,6 +731,7 @@ async function openSession(sid, opts = {}) {
     SPEED_IX = Math.max(0, SPEEDS.indexOf(sp));
     $("speed-btn").textContent = sp + "×";
   }
+  if (!EMBED && !SEGS.length) showColumn();   // la oferta de transcribir tiene que verse, también con la ventana estrecha
   renderSegs();
   renderOverlay();
   renderSeekMarks();
@@ -908,6 +912,12 @@ const menuItems = () => [...$("more-menu").querySelectorAll("button:not([hidden]
   .filter((b) => !b.closest("[hidden]"));
 function openMoreMenu() {
   $("retranscribe-btn").disabled = !!(LIVE && LIVE.sid === SESSION?.id);   // ya se está transcribiendo
+  $("retranscribe-btn").querySelector("span").textContent =
+    t(SEGS.length ? "pl.retranscribe" : "pl.transcribe") + (SEGS.length ? "" : "…");
+  // abre hacia arriba: con el vídeo pequeño no cabe entero y se desplaza por dentro
+  const top = inFullscreen() ? 0 : $("titlebar").getBoundingClientRect().bottom;
+  $("more-menu").style.maxHeight =
+    Math.max(120, $("more-btn").getBoundingClientRect().top - top - 14) + "px";
   $("more-menu").hidden = false;
   $("more-btn").setAttribute("aria-expanded", "true");
   menuItems()[0]?.focus();
@@ -943,11 +953,12 @@ $("more-menu").addEventListener("keydown", (e) => {
     : (i + step + items.length) % items.length;
   items[next].focus();
 });
-$("shortcuts-btn").onclick = () => toggleHelp();
+$("shortcuts-btn").onclick = () => { leaveFullscreen(); toggleHelp(); };
 $("attach-btn").onclick = () => $("subs-input").click();   // el selector de archivos pide un gesto: aquí mismo
 $("retranscribe-btn").onclick = () => {
   if (LIVE && LIVE.sid === SESSION?.id) return;            // ya hay una en marcha: no se ofrece otra
   if (cardInColumn()) return;                              // la columna es del editor
+  leaveFullscreen();                                       // la columna no se pinta en pantalla completa
   REDO = true;
   showColumn();
   setPanelMode("empty"); renderEmpty();
@@ -955,8 +966,10 @@ $("retranscribe-btn").onclick = () => {
 };
 $("redo-cancel").onclick = () => setPanelMode(PANEL_TAB);
 
+$("subs-input").addEventListener("cancel", (e) => e.target.blur());
 $("subs-input").onchange = async (e) => {
   const f = e.target.files[0];
+  e.target.blur();                      // con el foco aquí las teclas del reproductor no responden
   if (!f) return;
   const fd = new FormData();
   fd.append("file", f);
@@ -1180,7 +1193,9 @@ $("autopause-btn").onclick = () => setAutopause(!AUTOPAUSE);
 $("condensed-btn").onclick = () => setCondensed(!CONDENSED);
 $("offset-minus").onclick = () => bumpOffset(-0.1);
 $("offset-plus").onclick = () => bumpOffset(0.1);
-$("browser-btn").onclick = () => toggleBrowser();
+$("browser-btn").onclick = () => {
+  if (inFullscreen()) { leaveFullscreen(); showColumn(); } else toggleBrowser();
+};
 $("fs-btn").onclick = () => toggleFullscreen();
 $("speed-btn").onclick = () => {
   SPEED_IX = (SPEED_IX + 1) % SPEEDS.length;
@@ -1241,7 +1256,18 @@ function toggleBrowser() {
   syncBrowserBtn();
   if (columnShown()) scrollBrowserTo(CUR);
 }
-WIDE.addEventListener("change", () => { keepCardPainted(); syncBrowserBtn(); });
+// cada tamaño esconde la columna a su manera: al cruzar los 1100 px se pasa de una
+// a otra, y lo que se escondió con G en ancho se recuerda para cuando vuelva
+let WIDE_HIDDEN = false;
+function crossWide() {
+  if (EMBED) return;
+  const p = $("side-panel"), st = $("stage").classList;
+  if (WIDE.matches) { p.hidden = WIDE_HIDDEN && !st.contains("col-open"); return; }
+  WIDE_HIDDEN = p.hidden;
+  if (p.hidden) st.remove("col-open");
+  p.hidden = false;
+}
+WIDE.addEventListener("change", () => { crossWide(); keepCardPainted(); syncBrowserBtn(); });
 if (EMBED) $("side-panel").hidden = true;        // la capa de Netflix la abre con G
 syncBrowserBtn();
 function toggleFullscreen() {
@@ -1251,6 +1277,12 @@ function toggleFullscreen() {
   if (col.classList.contains("fake-fs")) { setFakeFs(false); return; }
   const p = col.requestFullscreen ? col.requestFullscreen() : Promise.reject();
   Promise.resolve(p).catch(() => setFakeFs(true));
+}
+// lo que se abre fuera del vídeo (la columna, los atajos) no se ve en pantalla completa
+const inFullscreen = () => !!document.fullscreenElement || $("video-col").classList.contains("fake-fs");
+function leaveFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  if ($("video-col").classList.contains("fake-fs")) setFakeFs(false);
 }
 // la pantalla completa falsa (clase en #video-col): el editor abierto cambia de anfitrión
 function setFakeFs(on) {
@@ -1445,7 +1477,8 @@ async function fillDual(i) {
 
 function scrollBrowserTo(i) {
   const panel = $("side-panel");
-  if (panel.hidden || i < 0) return;
+  // con el editor o «Palabras» en la columna, las líneas no se ven: no se toca el desplazamiento
+  if (panel.hidden || PANEL_MODE !== "subs" || i < 0) return;
   const row = $("seg-" + i);
   if (!row) return;
   panel.scrollTop = row.offsetTop - panel.clientHeight / 2 + row.offsetHeight / 2;
@@ -1658,6 +1691,7 @@ async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
   // la línea de la palabra ya se había ido (el hover llegó en su final):
   // vuelve, y el popup se re-ancla a su palabra (refindAnchor)
   if (onLine && CUR !== segIndex) setCur(segIndex);
+  $("wp-body").scrollTop = 0;             // otra palabra empieza por arriba
   $("wp-word").textContent = selection;
   $("wp-ipa").textContent = "";
   $("wp-meta").textContent = "…";
@@ -2041,7 +2075,9 @@ document.addEventListener("keydown", (e) => {
   if (!EMBED && LMNav.isSidebarShortcut(e, IS_MAC)) {
     e.preventDefault(); sbStep("toggle"); return;
   }
-  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT" || e.target.isContentEditable) {
+  // el de archivos no es un campo de escribir: solo Espacio y Enter son suyos
+  const typing = e.target.tagName === "INPUT" && (e.target.type !== "file" || e.key === " " || e.key === "Enter");
+  if (typing || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT" || e.target.isContentEditable) {
     // la tarjeta a medio hacer se queda en Biblioteca: Enter en un campo de
     // otra página no la manda
     if (e.key === "Enter" && !e.shiftKey && PAGE === "biblioteca" && !$("card-panel").hidden) { e.preventDefault(); sendCard(); }
@@ -2112,7 +2148,8 @@ document.addEventListener("keydown", (e) => {
   else if (act === "autopause") setAutopause(!AUTOPAUSE);
   else if (act === "fullscreen") toggleFullscreen();
   else if (act === "recommended") nextRec();
-  else if (e.key === "Enter" && !$("card-panel").hidden) sendCard();
+  // Cancelar y Crear tarjeta ya responden solos a Enter
+  else if (e.key === "Enter" && !$("card-panel").hidden && !e.target.closest?.("#c-cancel, #c-send")) sendCard();
 });
 
 // ---------- estadísticas ----------
@@ -2219,6 +2256,13 @@ function rebuildKeymap() {
   for (const [act, key] of Object.entries(km)) KEY2ACTION[key] = act;
 }
 
+// las teclas que enseña el menú «Más» son las que tiene puestas el usuario
+function syncMenuKeys() {
+  const km = SETTINGS?.keymap || DEFAULT_KEYMAP;
+  for (const a of ["dual", "autopause", "browser"])
+    $(a + "-btn").querySelector("kbd").textContent = (km[a] || "").toUpperCase();
+}
+
 function applySettings() {
   document.documentElement.style.setProperty("--sub-scale", SETTINGS.sub_scale);
   setUILang(SETTINGS.ui_lang || "auto");         // "auto" → idioma del navegador
@@ -2234,6 +2278,7 @@ function applySettings() {
     saveSettings({ base_language: detectUILang() === "es" ? "es" : "en" });
   }
   rebuildKeymap();
+  syncMenuKeys();
   renderKeyEditor();
   $("set-sub-scale").value = Math.round(SETTINGS.sub_scale * 100);
   $("set-sub-val").textContent = Math.round(SETTINGS.sub_scale * 100);
@@ -2614,6 +2659,7 @@ function setPanelMode(mode) {
   if (cardHome()) $("card-panel").hidden = mode !== "card";   // flotando, no es de la columna
   $("panel-tabs").hidden = mode === "card";                      // el editor se cierra con Cancelar, Esc o creando
   $("subs-empty").hidden = mode !== "empty";
+  $("subs-input").tabIndex = mode === "empty" ? 0 : -1;          // sin la oferta, Tab no pasa por un control que no se ve
   if (mode === "words") renderWords();
 }
 function setPanelTab(t) {

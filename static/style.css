@@ -738,8 +738,9 @@ button.small { font-size: 12px; padding: 6px 10px; }
   position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 40;
   min-width: 270px; display: flex; flex-direction: column; gap: 1px; padding: 5px;
   background: var(--pop); border: 1px solid var(--pop-line); border-radius: 10px;
-  box-shadow: var(--shadow-pop); color: var(--ink);
+  box-shadow: var(--shadow-pop); color: var(--ink); overflow-y: auto;
 }
+#more-menu > * { flex-shrink: 0; }
 #more-menu[hidden] { display: none; }
 #more-menu:not([hidden]) { animation: menu-in 150ms ease; }
 @keyframes menu-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -754,7 +755,11 @@ button.small { font-size: 12px; padding: 6px 10px; }
 #more-menu .mi:hover { background: var(--sel); border-color: transparent; }
 #more-menu :is(.mi, .icon):focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
 #more-menu .mi:disabled { opacity: .45; cursor: default; background: transparent; }
-#more-menu kbd { font-family: inherit; font-size: 12px; color: var(--dim); }
+#more-menu kbd {
+  font-family: inherit; font-size: 12px; color: var(--dim);
+  border: 1px solid var(--btn-line); border-radius: 4px; padding: 0 5px;
+}
+#more-menu kbd:empty { display: none; }
 /* interruptor: cuadro con un punto cuando está activo (no es un botón relleno) */
 #more-menu .mi.toggle::before {
   content: ""; flex: none; width: 14px; height: 14px; box-sizing: border-box;
@@ -1112,6 +1117,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
      y Google (48dp), y borrar una sesión no se deshace */
   .scard-del { width: 40px; height: 40px; }
   .close-btn { min-width: 40px; min-height: 40px; }
+  #word-pop .wp-head { padding-right: 44px; }   /* la ✕ mide 40 aquí */
   button.small { min-height: 40px; }
   main, .page-body { padding: 18px 14px; }
 }

@@ -712,11 +712,11 @@ def _run_card(script):
         "const WIDE = {matches: true}; const document = {fullscreenElement: null};",
         "const calls = {empty: 0}; function renderEmpty(){ calls.empty++; } function renderWords(){}",
         "function scrollBrowserTo(){} function syncBrowserBtn(){}",
-        "let FLOAT_READER = false;",
+        "let FLOAT_READER = false, WIDE_HIDDEN = false;",
         _line("let CARD_SAVE"),
         _line("const cardHome"), _line("const cardInColumn"),
         *[_src(n) for n in ("cardHost", "placeCard", "restoreColumn", "openCard", "closeCard", "columnShown",
-                            "showColumn", "hideColumn", "setPanelMode", "cardToTop")],
+                            "showColumn", "hideColumn", "setPanelMode", "cardToTop", "crossWide")],
         script,
     ])
     out = subprocess.run(["node", "-e", code], capture_output=True, text=True)
@@ -1134,3 +1134,47 @@ def test_content_note_style():
     # lo que no cambia
     assert decls["top"] == "16px" and decls["z-index"] == "2147483001"
     assert decls["pointer-events"] == "none"
+
+
+# ---------- la revisión final ----------
+@needs_node
+def test_column_survives_crossing_1100():
+    out = _run_card("""
+      const st = () => [$('side-panel').hidden, columnShown()], r = [];
+      hideColumn(); WIDE.matches = false; crossWide(); r.push(st());      // escondida al estrechar
+      showColumn(); r.push(st());                                         // y G la trae
+      hideColumn(); WIDE.matches = true; crossWide(); r.push(st());       // en ancho sigue escondida
+      showColumn(); WIDE.matches = false; crossWide(); r.push($('side-panel').hidden);
+      console.log(JSON.stringify(r));""")
+    assert out == [[False, False], [False, True], [True, False], False]
+
+
+@needs_node
+def test_file_input_is_a_tab_stop_only_with_the_offer():
+    out = _run_card("""
+      const r = []; for (const m of ['subs', 'empty', 'words']) { setPanelMode(m); r.push($('subs-input').tabIndex); }
+      console.log(JSON.stringify(r));""")
+    assert out == [-1, 0, -1]
+
+
+def test_video_without_lines_opens_the_column():
+    assert re.search(r"if \(!EMBED && !SEGS\.length\) showColumn\(\);.*\n  renderSegs\(\);", APP_JS)
+
+
+def test_scroll_only_moves_the_lines():
+    assert 'PANEL_MODE !== "subs"' in _fn("scrollBrowserTo")
+
+
+def test_more_menu_fits_above_the_button_and_shows_the_real_keys():
+    assert "maxHeight" in _fn("openMoreMenu") and "pl.transcribe" in _fn("openMoreMenu")
+    assert "km[a]" in _fn("syncMenuKeys") and "syncMenuKeys();" in _fn("applySettings")
+
+
+def test_menu_items_outside_the_video_leave_fullscreen():
+    for item in ("browser", "shortcuts", "retranscribe"):
+        body = APP_JS.split(f'$("{item}-btn").onclick = ', 1)[1][:400]
+        assert "leaveFullscreen()" in body, item
+
+
+def test_toast_is_painted_in_real_fullscreen():
+    assert "document.fullscreenElement || document.body" in APP_JS
