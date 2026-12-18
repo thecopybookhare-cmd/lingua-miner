@@ -305,6 +305,7 @@ video { width: 100%; max-height: 56vh; background: var(--video-bg); display: blo
   pointer-events: auto; display: inline-block;
   background: var(--video-shade); border-radius: 12px; padding: 7px 16px;
   font-size: calc(24px * var(--sub-scale, 1)); line-height: 1.45; color: var(--on-video);
+  font-weight: 600;
   text-shadow: 0 1px 3px var(--video-bg); max-width: 92%; overflow: hidden;
 }
 #overlay-ca.longtext { font-size: calc(16px * var(--sub-scale, 1)); line-height: 1.35; }
@@ -536,22 +537,42 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 /* el borde de acento distingue «elegido» del hover, que también es --sel */
 #wp-status button.on { background: var(--sel); color: var(--ink); border-color: var(--acc); }
 
-/* ---------- toast ---------- */
+/* ---------- avisos ---------- */
+/* #toast: arriba a la izquierda del área de contenido, bajo la barra de título
+   (48 px). Con la barra lateral acoplada (200 px) arranca a su derecha; por
+   debajo de 760 px la barra flota encima y no estorba. No tapa ni los
+   controles del reproductor ni los botones del editor. */
 #toast {
-  position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+  position: fixed; top: 58px; left: 10px; max-width: min(420px, calc(100vw - 20px));
   background: var(--pop); border: 1px solid var(--pop-line);
   color: var(--ink); color-scheme: dark;
-  font-weight: 600; font-size: 14px;
+  font-weight: 600; font-size: 14px; overflow-wrap: anywhere;
   padding: 11px 20px; border-radius: 12px; z-index: 70;
   box-shadow: var(--shadow-pop);
-  animation: toast-in .18s ease;
 }
-@keyframes toast-in {
-  from { opacity: 0; transform: translate(-50%, 8px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+#app:not(.sb-hidden) ~ #toast { left: 210px; }
+/* #line-toast: lo que contesta a una tecla o a un botón de la ventana de
+   palabra. Va dentro de #overlay-sub, encima de la línea; siempre oscuro porque
+   va sobre el vídeo, y sin eventos de puntero para no tapar las palabras. */
+#line-toast {
+  flex: none; max-width: 92%; margin: 0 auto 8px; padding: 6px 14px;
+  pointer-events: none; text-align: center; overflow-wrap: anywhere;
+  background: var(--pop); border: 1px solid var(--pop-line);
+  color: var(--ink); color-scheme: dark;
+  font-weight: 600; font-size: 14px; line-height: 1.4; border-radius: 12px;
+  box-shadow: var(--shadow-pop);
 }
-#toast.ok { border-color: var(--ok); }
-#toast.err { border-color: var(--err); }
+#line-toast[hidden] { display: none; }
+/* `translate` y no `transform`: sobre Netflix #toast conserva su translateX(-50%) */
+@keyframes notice-in {
+  from { opacity: 0; translate: 0 -6px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #toast:not([hidden]), #line-toast:not([hidden]) { animation: notice-in 150ms ease; }
+}
+#toast.ok, #line-toast.ok { border-color: var(--ok); }
+#toast.err, #line-toast.err { border-color: var(--err); }
 
 /* ---------- dialogo (puerto Anki) ---------- */
 dialog {
@@ -1051,6 +1072,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
     transform: translateX(-100%); transition: transform 200ms;
   }
   #app.sb-open #sidebar { transform: none; }
+  #app:not(.sb-hidden) ~ #toast { left: 10px; }     /* la barra flota: no hay que esquivarla */
   #sb-scrim { position: fixed; inset: 0; z-index: 44; background: var(--video-shade); }
   /* en el reproductor, la transcripción pasa debajo del vídeo */
   #stage { flex-direction: column; }
@@ -1220,7 +1242,11 @@ body.embed #side-panel {
 }
 /* con la lista abierta, el subtítulo se corre para no quedar debajo */
 body.embed #stage:has(#side-panel:not([hidden])) #overlay-sub { right: 372px; }
-body.embed #toast { top: 18px; bottom: auto; }
+/* sin barra lateral ni de título; la regla `#app ~ #toast` iguala a la de la
+   barra acoplada, que si no pesaría más */
+body.embed #toast, body.embed #app ~ #toast {
+  top: 18px; left: 50%; transform: translateX(-50%);
+}
 /* asbplayer graba la línea con su propio margen */
 body.embed #pad-before, body.embed #pad-after { display: none; }
 /* asbplayer graba la pestaña tal como se ve: mientras graba una línea, nada

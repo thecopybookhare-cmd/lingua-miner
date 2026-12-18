@@ -157,7 +157,7 @@ def test_no_untranslated_strings_reaching_the_dom_from_js():
             continue
         if _SPANISH.search(t) and len(t.strip()) > 4:
             bad.append(t.strip()[:70])
-    for m in re.finditer(r"\btoast\(\s*([`\"'])((?:[^\\]|\\.)*?)\1", js):
+    for m in re.finditer(r"\b(?:toast|lineToast)\(\s*([`\"'])((?:[^\\]|\\.)*?)\1", js):
         t = m.group(2)
         if "${t(" not in t and _SPANISH.search(t):
             bad.append("toast: " + t[:60])
@@ -204,7 +204,7 @@ def test_no_bare_literal_is_passed_to_a_function_that_paints():
     «err»), no texto.
     """
     js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
-    pinta = re.compile(r"\b(pollJob|showProgress|toast|setLabel)\s*\(")
+    pinta = re.compile(r"\b(pollJob|showProgress|toast|lineToast|setLabel)\s*\(")
     malas = []
     for n, linea in enumerate(js.split("\n"), 1):
         if linea.strip().startswith("//") or not pinta.search(linea):

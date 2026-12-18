@@ -31,6 +31,26 @@ const toast = (msg, cls = "ok", accion = null, ms = null) => {
   TOAST_T = setTimeout(() => (t.hidden = true), ms ?? (accion ? 7000 : 2600));
 };
 
+// El aviso de lo que contestas con una tecla o con un botón de la ventana de
+// palabra sale junto a la línea, donde ya estás mirando. #line-toast es lo
+// primero de #overlay-sub: queda justo encima de la línea y no la mueve. Solo
+// cuando el vídeo es lo que se ve; en el lector, en otra página o sobre
+// Netflix hace lo mismo que toast().
+let LINE_TOAST_T = null;
+function lineToast(msg, cls = "ok") {
+  if (EMBED || VIEW !== "player" || PAGE !== "biblioteca") { toast(msg, cls); return; }
+  const t = $("line-toast");
+  clearTimeout(LINE_TOAST_T);
+  // esconder y volver a enseñar reinicia la entrada si ya había uno pintado
+  t.hidden = true;
+  t.textContent = msg; t.className = cls; t.hidden = false;
+  LINE_TOAST_T = setTimeout(() => (t.hidden = true), 1600);
+}
+function hideLineToast() {
+  clearTimeout(LINE_TOAST_T);
+  $("line-toast").hidden = true;
+}
+
 let SESSION = null, SEGS = [], CARD = null, PAD = { b: 0, a: 0 };
 let STATUS = {};              // lemma -> learning|known|ignored|tracking (ausente = desconocida)
 let CUR = -1;
@@ -838,6 +858,7 @@ function closeSession({ fromHistory = false } = {}) {
     setFakeFs(false);
     $("player").hidden = true;
     $("word-pop").hidden = true;
+    hideLineToast();
     $("comp").hidden = true; $("rec-chip").hidden = true;
     $("lib-search").value = ""; $("search-results").hidden = true;
     $("session-list").hidden = false;   // volver a la biblioteca limpia
@@ -1085,7 +1106,7 @@ async function setStatus(lemma, status) {
   else STATUS[r.lemma] = status;
   renderSegs(); renderOverlay(); updateComp();
   if (POP && POP.lemma === r.lemma) markStatusButtons(status);
-  toast(`"${r.lemma}" → ${t("stx." + status)}`);
+  lineToast(`"${r.lemma}" → ${t("stx." + status)}`);
 }
 
 // Comprensión estilo Migaku: de las palabras del contenido (sin las
@@ -1183,7 +1204,7 @@ function setCondensed(v) {
   CONDENSED = v;
   $("condensed-btn").classList.toggle("on", v);
   $("condensed-btn").setAttribute("aria-checked", v);
-  if (v) toast(t("ts.condensed_on"));
+  if (v) lineToast(t("ts.condensed_on"));
 }
 function setOffset(v) {
   OFFSET = Math.round(v * 10) / 10;      // pasos de 0.1 s
@@ -1902,7 +1923,7 @@ async function mineQuick(segIndex, selection, paraula_es = "") {
   const segStart = SEGS[segIndex]?.start;    // antes de cualquier espera
   // sobre Netflix, asbplayer graba la línea antes: la tarjeta sale con su audio
   if (EMBED && !SEGS[segIndex]?.audio_file) await nfCapture(segIndex);
-  toast(t("ts.card_making"));
+  lineToast(t("ts.card_making"));
   MINING++;
   let r;
   try {
@@ -1915,8 +1936,8 @@ async function mineQuick(segIndex, selection, paraula_es = "") {
   if (r.error) { toast(errMsg(r), "err"); return; }
   if (r.word_status) STATUS[r.lema] = r.word_status;
   renderSegs(); renderOverlay(); updateComp(); refreshAnki();
-  if (r.duplicate) toast(t("ts.card_dup", r.paraula), "err");
-  else toast(r.sent_now ? t("ts.card_sent", r.paraula) : t("ts.card_queued", r.paraula),
+  if (r.duplicate) lineToast(t("ts.card_dup", r.paraula), "err");
+  else lineToast(r.sent_now ? t("ts.card_sent", r.paraula) : t("ts.card_queued", r.paraula),
              r.sent_now ? "ok" : "err");
   nfCardToast(r);
 }
@@ -1929,7 +1950,7 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   if (EMBED && !SEGS[segIndex]?.audio_file) await nfCapture(segIndex);
   V.pause();
   PAD = { b: padB, a: padA };
-  toast(t("ts.card_making"));
+  lineToast(t("ts.card_making"));
   MINING++;
   let p;
   try {
@@ -2005,8 +2026,8 @@ async function sendCard() {
   renderOverlay();
   updateComp();
   refreshAnki();
-  if (r.duplicate) toast(t("ts.card_dup", body.paraula), "err");
-  else toast(r.sent_now ? t("ts.card_added") : t("ts.card_queue"), r.sent_now ? "ok" : "err");
+  if (r.duplicate) lineToast(t("ts.card_dup", body.paraula), "err");
+  else lineToast(r.sent_now ? t("ts.card_added") : t("ts.card_queue"), r.sent_now ? "ok" : "err");
   nfCardToast(r);
 }
 $("c-send").onclick = sendCard;
@@ -2052,7 +2073,7 @@ document.addEventListener("keydown", (e) => {
   if (statusKeys[e.key]) {
     const lemma = (POP && !$("word-pop").hidden) ? POP.lemma : HOVER?.lemma;
     if (lemma) setStatus(lemma, statusKeys[e.key]);
-    else toast(t("ts.hover", e.key), "err");
+    else lineToast(t("ts.hover", e.key), "err");
     return;
   }
   if (e.key === "[") { e.preventDefault(); bumpOffset(-0.1); return; }
@@ -2074,14 +2095,14 @@ document.addEventListener("keydown", (e) => {
     // incrustada y con el foco en Netflix, el portapapeles lo escribe esa página
     if (EMBED && !document.hasFocus()) {
       embedPost({ type: "cmd", op: "copy", text: SEGS[CUR].text });
-      toast(t("ts.copied"), "ok");
-    } else navigator.clipboard.writeText(SEGS[CUR].text).then(() => toast(t("ts.copied"), "ok"));
+      lineToast(t("ts.copied"), "ok");
+    } else navigator.clipboard.writeText(SEGS[CUR].text).then(() => lineToast(t("ts.copied"), "ok"));
   }
   else if (act === "mine") {
     const inPop = POP && !$("word-pop").hidden;
     const seg = inPop ? POP.segIndex : HOVER?.segIndex;
     const sel = inPop ? POP.selection : HOVER?.text;
-    if (sel === undefined) { toast(t("ts.hover", (SETTINGS?.keymap?.mine || "Q").toUpperCase()), "err"); return; }
+    if (sel === undefined) { lineToast(t("ts.hover", (SETTINGS?.keymap?.mine || "Q").toUpperCase()), "err"); return; }
     const chosen = inPop ? (POP.chosen || "") : "";
     if (inPop) closePopup();
     if (e.shiftKey) mine(seg, sel);
@@ -2817,7 +2838,7 @@ function readerKey(e) {
   if (estados[e.key]) {
     const lemma = (POP && !$("word-pop").hidden) ? POP.lemma : HOVER?.lemma;
     if (lemma) setStatus(lemma, estados[e.key]);
-    else toast(t("ts.hover", e.key), "err");
+    else lineToast(t("ts.hover", e.key), "err");
     return;
   }
   const k = e.key.toLowerCase();
@@ -2830,14 +2851,14 @@ function readerKey(e) {
     const txt = readerOne() ? (SEGS[READ_ONE]?.text || "")
                             : $("reader-page").textContent.trim();
     if (txt) navigator.clipboard.writeText(txt)
-        .then(() => toast(t("ts.copied"), "ok"));
+        .then(() => lineToast(t("ts.copied"), "ok"));
   }
   else if (act === "mine") {
     const inPop = POP && !$("word-pop").hidden;
     const seg = inPop ? POP.segIndex : HOVER?.segIndex;
     const sel = inPop ? POP.selection : HOVER?.text;
     if (sel === undefined) {
-      toast(t("ts.hover", (SETTINGS?.keymap?.mine || "Q").toUpperCase()), "err");
+      lineToast(t("ts.hover", (SETTINGS?.keymap?.mine || "Q").toUpperCase()), "err");
       return;
     }
     const chosen = inPop ? (POP.chosen || "") : "";
@@ -2942,7 +2963,7 @@ function updateRecs() {
 }
 
 function nextRec() {
-  if (!RECS.length) { toast(t("ts.no_recs"), "err"); return; }
+  if (!RECS.length) { lineToast(t("ts.no_recs"), "err"); return; }
   const now = V.currentTime;
   const nxt = RECS.find((i) => SEGS[i].start > now + 0.05) ?? RECS[0];
   gotoSeg(nxt);
@@ -3166,7 +3187,7 @@ function downloadAsbSettings() {
 }
 
 function copyText(text) {
-  navigator.clipboard?.writeText(text).then(() => toast(t("ts.copied"), "ok")).catch(() => {});
+  navigator.clipboard?.writeText(text).then(() => lineToast(t("ts.copied"), "ok")).catch(() => {});
 }
 
 // La estructura está en index.html (data-i18n); cada 2 s solo cambian las

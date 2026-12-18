@@ -11,7 +11,8 @@ from tests.test_shell import ROOT_NODE, _by_id, _fn
 from tests.test_style_tokens import _css, _decl, _rules
 
 I18N_JS = (Path(__file__).resolve().parent.parent / "static" / "i18n.js").read_text(encoding="utf-8")
-APP_JS = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text(encoding="utf-8")
+APP_JS_PATH = Path(__file__).resolve().parent.parent / "static" / "app.js"
+APP_JS = APP_JS_PATH.read_text(encoding="utf-8")
 
 
 def _contains(outer, inner):
@@ -823,3 +824,185 @@ def test_card_sentences_show_three_lines():
     assert _by_id("c-frase").attrs["rows"] == "3" and _by_id("c-frase-es").attrs["rows"] == "3"
     for i in ("c-definicio", "c-exemples", "c-notes"):
         assert _by_id(i).attrs["rows"] == "2", i
+
+
+# ---------- tarea 7: la línea sobre el vídeo y los avisos ----------
+
+def test_line_is_white_on_dim_black():
+    assert _base("#overlay-ca", "color") == "var(--on-video)"
+    assert _base("#overlay-ca", "background") == "var(--video-shade)"
+    assert _base("#overlay-ca", "font-weight") == "600"
+
+
+def test_general_toast_top_left():
+    assert _base("#toast", "position") == "fixed"
+    assert _base("#toast", "top") and _base("#toast", "left")
+    assert _base("#toast", "bottom") is None
+    assert _base("#toast", "transform") is None          # ya no se centra con translate
+    assert _base("#toast", "max-width")                  # el texto largo parte línea
+
+
+def test_general_toast_clears_the_docked_sidebar():
+    """Con la barra acoplada (200 px) el aviso arranca a su derecha; flotando (< 760 px), no."""
+    assert _base("#app:not(.sb-hidden) ~ #toast", "left") == "210px"
+    narrow = _media("max-width: 759.98px")
+    assert re.search(r"#app:not\(\.sb-hidden\) ~ #toast\s*\{\s*left:\s*10px", narrow)
+
+
+def test_embed_toast_keeps_its_top_centre():
+    assert _base("body.embed #toast", "top") == "18px"
+    assert _base("body.embed #toast", "left") == "50%"
+    assert _base("body.embed #toast", "transform") == "translateX(-50%)"
+    # la regla de la barra acoplada pesa más que `body.embed #toast`: la embed la iguala
+    assert _base("body.embed #app ~ #toast", "left") == "50%"
+
+
+def test_line_toast_exists():
+    ln = _by_id("line-toast")
+    assert _contains(_by_id("video-wrap"), ln)
+    assert ln.parent is _by_id("overlay-sub")
+    assert _by_id("overlay-sub").children[0] is ln       # primero: queda justo encima de la línea
+    assert "hidden" in ln.attrs
+    assert ln.attrs.get("role") == "status"
+
+
+def test_line_toast_look():
+    assert _base("#line-toast", "pointer-events") == "none"
+    assert _base("#line-toast", "color-scheme") == "dark"
+    assert _base("#line-toast", "background") == "var(--pop)"
+    assert _base("#line-toast", "border-radius") == "12px"
+    assert int(_base("#line-toast", "font-size").removesuffix("px")) >= 13
+    assert _base("#line-toast[hidden]", "display") == "none"
+    assert _base("#line-toast.err", "border-color") == "var(--err)"
+
+
+def test_notices_animate_150ms_and_not_with_reduced_motion():
+    css = _css()
+    assert "@keyframes notice-in" in css
+    # translate (no transform): el aviso de Netflix conserva su translateX(-50%)
+    kf = css[css.index("@keyframes notice-in"):]
+    kf = kf[:kf.index("}\n}") + 3]
+    assert "transform" not in kf and "translate:" in kf
+    anims = {}
+    for sels, decls in _rules(css):
+        for s in sels:
+            if s in ("#toast:not([hidden])", "#line-toast:not([hidden])") and "animation" in decls:
+                anims[s] = decls["animation"]
+    # dentro de no-preference: ninguna regla de nivel superior los anima
+    top = [b for b in re.findall(r"(?m)^(#toast|#line-toast)\s*\{[^}]*animation", css)]
+    assert not top
+    assert anims == {"#toast:not([hidden])": "notice-in 150ms ease",
+                     "#line-toast:not([hidden])": "notice-in 150ms ease"}
+    assert re.search(r"@media \(prefers-reduced-motion: no-preference\) \{[^@]*#toast:not\(\[hidden\]\)", css)
+
+
+# las cuatro de la tarea van en test_key_answers_use_line_toast; estas son el resto de la decisión 6
+KEY_ANSWERS = ["ts.card_making", "ts.card_sent", "ts.card_queued", "ts.card_dup", "ts.card_added",
+               "ts.card_queue"]
+STAY_GENERAL = ["ts.card_gone", "ts.link_copied", "ts.report_copied", "ts.report_manual", "ts.nf_pick",
+                "ts.nf_line", "ts.synced", "ts.anki_none", "ts.marked"]
+
+
+def _calls(key):
+    return [ln.strip() for ln in APP_JS.split("\n") if f't("{key}"' in ln and "toast(" in ln.lower()]
+
+
+@pytest.mark.parametrize("key", ["ts.copied", "ts.hover", "ts.condensed_on", "ts.no_recs"])
+def test_key_answers_use_line_toast(key):
+    calls = _calls(key)
+    assert calls, key
+    for ln in calls:
+        assert "lineToast(" in ln, ln
+        assert not re.search(r"\btoast\(", ln), ln
+
+
+@pytest.mark.parametrize("key", KEY_ANSWERS)
+def test_every_answer_next_to_the_line_goes_to_line_toast(key):
+    for ln in _calls(key):
+        assert "lineToast(" in ln and not re.search(r"\btoast\(", ln), ln
+
+
+@pytest.mark.parametrize("key", STAY_GENERAL)
+def test_other_notices_stay_in_the_general_toast(key):
+    calls = _calls(key)
+    assert calls, key
+    for ln in calls:
+        assert re.search(r"\btoast\(", ln) and "lineToast(" not in ln, ln
+
+
+def test_set_status_success_goes_to_line_toast():
+    body = _src("setStatus")
+    assert "lineToast(`\"${r.lemma}\"" in body
+    assert re.search(r"toast\(errMsg\(r\), \"err\"\)", body) and "lineToast(errMsg" not in body
+
+
+def test_no_error_goes_to_line_toast():
+    assert not re.search(r"lineToast\(\s*errMsg", APP_JS)
+    # el aviso de Netflix de embed.js no cambia
+    assert "lineToast" not in (APP_JS_PATH.parent / "embed.js").read_text(encoding="utf-8")
+
+
+def _run_line_toast(script):
+    code = "\n".join([
+        "const els = {}; const timers = []; let now = 0;",
+        "class El { constructor(id){ this.id=id; this.hidden=true; this.textContent=''; this.className=''; } }",
+        "const $ = (id) => els[id] || (els[id] = new El(id));",
+        "const setTimeout = (f, ms) => { timers.push({f, ms, off:false}); return timers.length; };",
+        "const clearTimeout = (h) => { if (h && timers[h-1]) timers[h-1].off = true; };",
+        "const fire = () => { for (const t of timers) if (!t.off) { t.off = true; t.f(); } };",
+        "let EMBED = false, VIEW = 'player', PAGE = 'biblioteca'; const out = [];",
+        "const toast = (m, c) => out.push(['toast', m, c]);",
+        _line("let LINE_TOAST_T"),
+        _src("lineToast"), _src("hideLineToast"),
+        script,
+    ])
+    r = subprocess.run(["node", "-e", code], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+@needs_node
+def test_line_toast_paints_for_1_6_seconds():
+    r = _run_line_toast("""
+      lineToast('hola');
+      const a = {t: $('line-toast').textContent, cls: $('line-toast').className, hidden: $('line-toast').hidden,
+                 ms: timers.map(t => t.ms)};
+      fire();
+      console.log(JSON.stringify({a, after: $('line-toast').hidden, out}));
+    """)
+    assert r["a"] == {"t": "hola", "cls": "ok", "hidden": False, "ms": [1600]}
+    assert r["after"] is True and r["out"] == []
+
+
+@needs_node
+def test_line_toast_keeps_the_class_and_a_second_call_replaces_the_first():
+    r = _run_line_toast("""
+      lineToast('uno', 'err'); lineToast('dos');
+      console.log(JSON.stringify({t: $('line-toast').textContent, cls: $('line-toast').className,
+        hidden: $('line-toast').hidden, live: timers.filter(t => !t.off).length, total: timers.length}));
+    """)
+    assert r == {"t": "dos", "cls": "ok", "hidden": False, "live": 1, "total": 2}
+
+
+@needs_node
+@pytest.mark.parametrize("setup", ["EMBED = true", "VIEW = 'reader'", "VIEW = 'list'", "PAGE = 'ajustes'"])
+def test_line_toast_falls_back_to_the_general_toast(setup):
+    r = _run_line_toast(f"""
+      {setup};
+      lineToast('hola', 'err');
+      console.log(JSON.stringify({{out, hidden: $('line-toast').hidden, timers: timers.length}}));
+    """)
+    assert r == {"out": [["toast", "hola", "err"]], "hidden": True, "timers": 0}
+
+
+@needs_node
+def test_hide_line_toast_leaves_nothing_painted():
+    r = _run_line_toast("""
+      lineToast('hola'); hideLineToast();
+      console.log(JSON.stringify({hidden: $('line-toast').hidden, live: timers.filter(t => !t.off).length}));
+    """)
+    assert r == {"hidden": True, "live": 0}
+
+
+def test_closing_the_session_clears_the_line_toast():
+    assert "hideLineToast()" in _src("closeSession")
