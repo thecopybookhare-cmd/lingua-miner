@@ -335,7 +335,6 @@ WORD_STATES = [
     (".t.rec-w2", "text-decoration-thickness", ".12em"),
     (".t.rec-w1", "background", "var(--w-rec-bg)"),
     (".t.rec-w2", "background", "var(--w-rec2-bg)"),
-    ("#rec-chip", "background", "var(--w-rec-bg)"),
     (".t.wp-cur", "outline", "1px solid currentColor"),
     (".t.wp-cur", "outline-offset", "1px"),
 ]
@@ -610,8 +609,9 @@ def test_corner_radii():
     for sel in ("#word-pop", "dialog", ".modal-box", "#toast",
                 "#progress-pill", "#embed-note"):
         assert _exact(sel, "border-radius") == "12px", sel
-    for sel in ("#reader-bar", "#reader-fill", "#nf-bar .nfb-track"):
+    for sel in ("#reader-bar", "#reader-fill"):
         assert _exact(sel, "border-radius") == "2px", sel
+    assert _exact(".comp-track", "border-radius") == "3px"
     assert _exact("body.embed #nf-bar", "border-radius") == "10px"
 
 
@@ -640,9 +640,10 @@ def test_transcript_marked_words_use_ink(state):
     assert _decl(f".seg .t{state}", "color") == "var(--ink)"
 
 
-def test_rec_chip_keeps_the_badge_box():
-    assert _decl("#rec-chip", "padding") is None
-    assert _decl("#rec-chip", "border-radius") is None
+def test_rec_chip_is_a_quiet_text_button():
+    assert _decl("#rec-chip", "border-color") == "transparent"
+    assert _decl("#rec-chip", "background") is None
+    assert _decl("#rec-chip .rec-num", "text-decoration") == "underline var(--w-rec)"
 
 
 @pytest.mark.parametrize("mode", ["light", "dark"])

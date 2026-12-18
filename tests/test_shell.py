@@ -233,7 +233,7 @@ def test_titlebar():
     assert tb.contains(title) and title.tag == "h1"
     right = _by_id("title-right")
     assert tb.contains(right)
-    for i in ("lib-search-sec", "rec-chip", "comp-chip"):
+    for i in ("lib-search-sec", "rec-chip", "comp"):
         assert right.contains(_by_id(i)), i
     search = _by_id("lib-search-sec")
     assert search.tag == "div" and "search-wrap" in search.classes
@@ -285,8 +285,8 @@ def test_title_right_follows_the_view():
     # la chapa de «a tu nivel» sale con el vídeo y con el libro; la de
     # «siguiente recomendada» solo con el vídeo (nextRec() maneja V)
     assert _decl(f"{not_player} #rec-chip", "display") == "none"
-    assert _decl(f"{not_player}{not_reader} #comp-chip", "display") == "none"
-    assert _decl(f"{not_player} #comp-chip", "display") is None
+    assert _decl(f"{not_player}{not_reader} #comp", "display") == "none"
+    assert _decl(f"{not_player} #comp", "display") is None
     assert _decl(f"{not_list} #lib-search-sec", "display") == "none"
 
 
@@ -980,11 +980,12 @@ def test_tutorials_guide_link_is_ink_underlined():
 # ---------- ronda de arreglos 2: barra de título estrecha y ventana de la palabra ----------
 
 def test_titlebar_chips_shrink_instead_of_overflowing():
-    # a 400 px las chapas se encogen con puntos suspensivos y no empujan la página
-    assert _decl("#title-right .badge", "white-space") == "nowrap"
-    assert _decl("#title-right .badge", "overflow") == "hidden"
-    assert _decl("#title-right .badge", "text-overflow") == "ellipsis"
-    assert _decl("#title-right .badge", "min-width") == "0"
+    # a 400 px el medidor se encoge con puntos suspensivos y no empuja la página
+    assert _decl(".comp-text", "white-space") == "nowrap"
+    assert _decl(".comp-text", "overflow") == "hidden"
+    assert _decl(".comp-text", "text-overflow") == "ellipsis"
+    assert _decl(".comp", "min-width") == "0"
+    assert _decl("#title-right > *", "min-width") == "0"
     assert _decl("#title-right", "min-width") == "0"
     assert _decl("#page-title", "min-width") == "0"
     # el botón de la barra y la miga siguen a la vista

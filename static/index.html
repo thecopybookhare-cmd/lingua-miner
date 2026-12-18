@@ -85,8 +85,11 @@
              placeholder="Buscar en los subtítulos de tu biblioteca…"
              data-i18n-ph="lib.search_ph">
     </div>
-    <div id="rec-chip" class="badge" hidden title="Frases i+1: la única palabra nueva se subraya en verde — las óptimas para hacer flashcard. Clic o tecla R para saltar entre ellas." data-i18n-title="tip.rec_chip"></div>
-    <div id="comp-chip" class="badge" hidden title="Porcentaje de palabras de este contenido que ya conoces" data-i18n-title="tip.comp_chip"></div>
+    <button id="rec-chip" type="button" hidden title="Frases i+1: la única palabra nueva se subraya en verde — las óptimas para hacer flashcard. Clic o tecla R para saltar entre ellas." data-i18n-title="tip.rec_chip"></button>
+    <div id="comp" class="comp" hidden title="Porcentaje de palabras de este contenido que ya conoces" data-i18n-title="tip.comp">
+      <div class="comp-track"><span class="comp-k"></span><span class="comp-l"></span><span class="comp-n"></span><i class="comp-mark" style="left:60%"></i><i class="comp-mark" style="left:75%"></i><i class="comp-mark" style="left:90%"></i></div>
+      <span class="comp-text"></span>
+    </div>
   </div>
 </header>
 
@@ -636,9 +639,9 @@
 <!-- solo incrustada sobre Netflix: «esperando subtítulos», «conecta asbplayer»… -->
 <div id="embed-note" hidden></div>
 <!-- solo incrustada sobre Netflix: la comprensión del episodio, baja al llevar el ratón arriba -->
-<div id="nf-bar" hidden title="Palabras de este episodio que ya conoces (morado), que estás aprendiendo (amarillo) y nuevas (rojo). Las ignoradas no cuentan." data-i18n-title="tip.nf_bar">
-  <div class="nfb-track"><span class="nfb-k"></span><span class="nfb-l"></span><span class="nfb-n"></span></div>
-  <span id="nf-bar-text"></span>
+<div id="nf-bar" class="comp" hidden title="Palabras de este episodio que ya conoces (morado), que estás aprendiendo (amarillo) y nuevas (rojo). Las ignoradas no cuentan." data-i18n-title="tip.nf_bar">
+  <div class="comp-track"><span class="comp-k"></span><span class="comp-l"></span><span class="comp-n"></span><i class="comp-mark" style="left:60%"></i><i class="comp-mark" style="left:75%"></i><i class="comp-mark" style="left:90%"></i></div>
+  <span id="nf-bar-text" class="comp-text"></span>
 </div>
 
 <div id="help-view" class="modal-view" hidden>

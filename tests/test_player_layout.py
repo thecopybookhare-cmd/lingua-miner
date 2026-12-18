@@ -313,7 +313,7 @@ def test_menu_close_mutes_word_hover_until_the_pointer_moves():
 def test_narrow_video_column_drops_the_button_words():
     assert _base("#controls", "container-type") == "inline-size"
     css = _css()
-    m = re.search(r"@container\s*\(max-width:\s*(\d+)px\)\s*\{", css)
+    m = re.search(r"@container\s*\(max-width:\s*(\d+)px\)\s*\{(?=\s*\.ctl-txt)", css)
     assert m and int(m.group(1)) >= 450
     depth, j = 1, m.end()
     while depth:
@@ -323,3 +323,90 @@ def test_narrow_video_column_drops_the_button_words():
     assert ".ctl-txt" in body and "display: none" in body
     for i in ("prev-btn", "replay-btn", "next-btn"):   # el nombre accesible queda en el title
         assert _by_id(i).attrs.get("data-i18n-title")
+
+
+# ---------- tarea 4: el medidor de comprensión ----------
+
+def _comp_parts(root):
+    def cls(c):
+        return [n for n in root.walk() if c in n.classes]
+    return cls
+
+
+def test_comp_replaces_the_chip():
+    assert not [n for n in ROOT_NODE.walk() if n.attrs.get("id") == "comp-chip"]
+    comp = _by_id("comp")
+    assert _contains(_by_id("title-right"), comp)
+    cls = _comp_parts(comp)
+    track = cls("comp-track")
+    assert len(track) == 1
+    for c in ("comp-k", "comp-l", "comp-n"):
+        assert len([n for n in track[0].walk() if c in n.classes]) == 1, c
+    assert len([n for n in track[0].walk() if "comp-mark" in n.classes]) == 3
+    assert len(cls("comp-text")) == 1
+    assert "hidden" in comp.attrs and comp.attrs.get("data-i18n-title")
+
+
+def test_nf_bar_uses_the_same_component():
+    bar = _by_id("nf-bar")
+    cls = _comp_parts(bar)
+    assert len(cls("comp-track")) == 1 and len(cls("comp-text")) == 1
+    assert cls("comp-text")[0] is _by_id("nf-bar-text")
+    assert "nfb" not in _css().replace("#nf-bar-text", "")
+    assert "nfb-" not in APP_JS
+
+
+def test_comp_colors():
+    assert _decl(".comp-k", "background") == "var(--acc)"
+    assert _decl(".comp-l", "background") == "var(--w-learn)"
+    assert _decl(".comp-n", "background") == "var(--w-new)"
+    assert _decl(".comp-track", "background") == "var(--track)"
+    assert _decl(".comp-track", "height") == "6px"
+    assert _decl(".comp-track", "border-radius") == "3px"
+
+
+def test_comp_marks_at_60_75_90():
+    marks = [n for n in _by_id("comp").walk() if "comp-mark" in n.classes]
+    assert [n.attrs.get("style", "").replace(" ", "").rstrip(";") for n in marks] == [
+        "left:60%", "left:75%", "left:90%"]
+    marks = [n for n in _by_id("nf-bar").walk() if "comp-mark" in n.classes]
+    assert len(marks) == 3
+
+
+def test_comp_text():
+    for lang, new in (("es", "{0} nuevas"), ("ca", "{0} noves"), ("en", "{0} new")):
+        assert f'"comp.new": "{new}"' in I18N_JS, lang
+    assert '"comp.text": "Entiendes el {0} %"' in I18N_JS
+    assert I18N_JS.count('"comp.text":') == 3 and I18N_JS.count('"comp.new":') == 3
+    for gone in ("chip.comp", "nfb.text", "tip.comp_chip"):
+        assert f'"{gone}"' not in I18N_JS and gone not in APP_JS
+
+
+def test_comp_renderer_is_shared():
+    body = _fn("renderComp")
+    assert ".comp-text" in body and "data-level" in body or "dataset.level" in body
+    for fn in ("updateComp", "renderNfBar"):
+        assert "renderComp(" in _fn(fn), fn
+
+
+def test_rec_chip_is_not_a_pill():
+    chip = _by_id("rec-chip")
+    assert chip.tag == "button" and chip.attrs.get("type") == "button"
+    assert "badge" not in chip.classes
+
+
+def test_title_bar_width_steps():
+    css = _css()
+    assert _base("#titlebar", "container-type") == "inline-size"
+    steps = {}
+    for m in re.finditer(r"@container\s*\(max-width:\s*(\d+)px\)\s*\{", css):
+        depth, j = 1, m.end()
+        while depth:
+            depth += {"{": 1, "}": -1}.get(css[j], 0)
+            j += 1
+        body = css[m.end():j - 1]
+        for sel in (".comp-new", ".comp-level", ".rec-words"):
+            if sel in body and "display: none" in body:
+                steps[sel] = int(m.group(1))
+    assert set(steps) == {".comp-new", ".comp-level", ".rec-words"}
+    assert steps[".comp-new"] > steps[".comp-level"] > steps[".rec-words"]

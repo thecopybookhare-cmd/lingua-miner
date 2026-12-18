@@ -768,7 +768,7 @@ function closeSession({ fromHistory = false } = {}) {
     $("video-col").classList.remove("fake-fs");
     $("player").hidden = true;
     $("card-panel").hidden = true; $("word-pop").hidden = true;
-    $("comp-chip").hidden = true; $("rec-chip").hidden = true;
+    $("comp").hidden = true; $("rec-chip").hidden = true;
     $("lib-search").value = ""; $("search-results").hidden = true;
     $("session-list").hidden = false;   // volver a la biblioteca limpia
   } else if (VIEW === "reader") {
@@ -1043,15 +1043,32 @@ function compLevel(pct) {
   return pct >= 90 ? "easy" : pct >= 75 ? "fit" : pct >= 60 ? "hard" : "vhard";
 }
 
+// el medidor de comprensión: lo pinta igual en la barra de título (#comp) y
+// sobre Netflix (#nf-bar). Las cifras de siempre: % conocido y palabras nuevas.
+function renderComp(root, s) {
+  if (!s.total) { root.hidden = true; return; }
+  const part = (n) => ((n / s.total) * 100).toFixed(1) + "%";
+  root.querySelector(".comp-k").style.width = part(s.known);
+  root.querySelector(".comp-l").style.width = part(s.learning);
+  root.querySelector(".comp-n").style.width = part(s.unknown);
+  const pct = Math.round((s.known / s.total) * 100);
+  const lvl = compLevel(pct);
+  const text = root.querySelector(".comp-text");
+  text.textContent = t("comp.text", pct);
+  for (const [cls, msg] of [["comp-level", t("lvl." + lvl)], ["comp-new", t("comp.new", s.newCount)]]) {
+    const el = document.createElement("span");
+    el.className = cls; el.textContent = msg;
+    text.append(el);
+  }
+  root.dataset.level = lvl;
+  root.hidden = false;
+}
+
 function updateComp() {
-  const chip = $("comp-chip");
   const s = compStats();
   if (EMBED) renderNfBar(s);
-  if (!s.total) { chip.hidden = true; return; }
-  const pct = Math.round((s.known / s.total) * 100);
-  chip.innerHTML = `<svg class="ic ic-xs"><use href="#i-chart"/></svg>` + esc(t("chip.comp", pct, s.newCount));
-  chip.hidden = false;
-  chip.className = "badge " + (pct >= 90 ? "up" : pct >= 60 ? "pending" : "");
+  renderComp($("comp"), s);
+  if (!s.total) return;
   updateRecs();
   if (!$("side-panel").hidden && PANEL_TAB === "words") renderWords();
 }
@@ -1060,16 +1077,8 @@ function updateComp() {
 function renderNfBar(s) {
   const bar = $("nf-bar");
   if (!bar) return;
-  if (!s.total) { bar.hidden = true; return; }
-  const part = (n) => ((n / s.total) * 100).toFixed(1) + "%";
-  bar.querySelector(".nfb-k").style.width = part(s.known);
-  bar.querySelector(".nfb-l").style.width = part(s.learning);
-  bar.querySelector(".nfb-n").style.width = part(s.unknown);
-  const pct = Math.round((s.known / s.total) * 100);
-  const lvl = compLevel(pct);
-  $("nf-bar-text").textContent = t("nfb.text", pct, t("lvl." + lvl), s.newCount);
-  bar.dataset.level = lvl;
-  bar.hidden = false;
+  renderComp(bar, s);
+  if (!s.total) return;
   if (NFB_WANT) bar.classList.add("show");   // el ratón ya estaba arriba
 }
 
@@ -2815,7 +2824,14 @@ function updateRecs() {
   SEGS.forEach((seg, i) => { if (segRecTier(seg) === 1) RECS.push(i); });
   const chip = $("rec-chip");
   if (!SEGS.length || !RECS.length) chip.hidden = true;
-  else { chip.innerHTML = `<svg class="ic ic-xs"><use href="#i-star"/></svg>${t("chip.recs", RECS.length)}`; chip.hidden = false; }
+  else {
+    // el número va aparte de las palabras: con la barra muy estrecha solo queda el número
+    const [pre, post] = t("chip.recs", "\u0001").split("\u0001");
+    chip.innerHTML = `<svg class="ic ic-xs"><use href="#i-star"/></svg>`
+      + `<span class="rec-words">${esc(pre)}</span><span class="rec-num">${RECS.length}</span><span class="rec-words">${esc(post)}</span>`;
+    chip.setAttribute("aria-label", t("chip.recs", RECS.length));
+    chip.hidden = false;
+  }
   // filas del navegador de subtítulos: verde (i+1) / azul (i+2)
   document.querySelectorAll(".seg.rec-1, .seg.rec-2")
     .forEach((d) => d.classList.remove("rec-1", "rec-2"));
