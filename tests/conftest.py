@@ -13,6 +13,27 @@ def no_forms_download(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_real_anki(monkeypatch):
+    """Ningún test habla con un Anki de verdad: en el Mac del usuario el suyo
+    escucha en 8767, uno de los puertos que prueba la app. Las notas que
+    pasan por /ankiconnect piden mazos y crean el del idioma; sin esto, una
+    prueba que no simulara AnkiConnect podía tocar su colección. Las pruebas
+    que simulan requests.post (o anki.invoke) siguen igual: su parche manda."""
+    import requests
+
+    from app import anki, config
+    real_post = requests.post
+
+    def guarded(url, *args, **kwargs):
+        if any(str(url).rstrip("/").endswith(f":{p}") for p in config.ANKI_PORTS):
+            raise requests.ConnectionError(f"tests: sin AnkiConnect real ({url})")
+        return real_post(url, *args, **kwargs)
+
+    monkeypatch.setattr(requests, "post", guarded)
+    monkeypatch.setattr(anki, "_PORT", None)
+
+
+@pytest.fixture(autouse=True)
 def isolated_settings(monkeypatch, tmp_path):
     """Los tests nunca leen/escriben el settings.json real del usuario.
     Se parchea en config: main Y languages.active_code() la comparten."""
@@ -41,13 +62,15 @@ def no_wikdict_download(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_media_probe(request, monkeypatch):
     """resolve() pide un byte del archivo elegido para detectar un 403 (vídeo
-    bloqueado por país). Los tests usan URLs inventadas: sin esto, cada uno
+    bloqueado por país) y si solo se sirve al navegador de la extracción.
+    Los tests usan URLs inventadas: sin esto, cada uno
     haría una petición de verdad. Los que prueban la comprobación en sí
     llevan @pytest.mark.real_probe."""
     if request.node.get_closest_marker("real_probe"):
         return
     from app import stream
     monkeypatch.setattr(stream, "_forbidden", lambda url: False)
+    monkeypatch.setattr(stream, "_agent_bound", lambda url, headers: False)
 
 
 @pytest.fixture(autouse=True)

@@ -5,6 +5,7 @@ import json
 
 def find(con, lemma: str, limit: int = 4,
          exclude_sid: str = "", exclude_idx: int = -1,
+         exclude_start: float | None = None,
          language: str = "") -> list[dict]:
     """`language` limita la búsqueda a las sesiones de ese idioma: «die» es
     un lema alemán y uno inglés, y los ejemplos no pueden mezclarse."""
@@ -23,7 +24,9 @@ def find(con, lemma: str, limit: int = 4,
         except Exception:
             continue
         for i, seg in enumerate(segs):
-            if row["id"] == exclude_sid and i == exclude_idx:
+            if row["id"] == exclude_sid and (
+                    seg.get("start") == exclude_start if exclude_start is not None
+                    else i == exclude_idx):
                 continue
             text = (seg.get("text") or "").strip()
             if not text or text in seen:

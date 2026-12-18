@@ -63,6 +63,9 @@ PROFILES = {
         "sources": [
             {"name": "france.tv", "kind": "tv", "url": "https://www.france.tv/",
              "note": "Televisión pública francesa", "note_en": "French public television"},
+            {"name": "Arte.tv", "kind": "tv", "url": "https://www.arte.tv/fr/",
+             "note": "Películas, series y documentales gratis",
+             "note_en": "Free films, series and documentaries"},
             {"name": "Radio France", "kind": "pod",
              "url": "https://www.radiofrance.fr/podcasts",
              "note": "Podcasts de France Inter, Culture…", "note_en": "Podcasts from France Inter, France Culture…"},

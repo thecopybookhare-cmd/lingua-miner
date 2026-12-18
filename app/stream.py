@@ -15,6 +15,9 @@ _VIDEO_EXT = {"mp4", "webm", "mkv", "mov", "m4v", "flv", "ts"}
 # de RTVE responde 403 al User-Agent de python-requests y 206 a un navegador.
 _BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                "(KHTML, like Gecko) Chrome/130.0 Safari/537.36")
+# El reproductor de la app de escritorio en macOS (WKWebView) y Safari.
+_WEBKIT_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
+              "(KHTML, like Gecko) Version/18.0 Safari/605.1.15")
 
 # Abrir una sesión de streaming dispara varias llamadas a yt-dlp seguidas
 # (resolver + cambiar calidad + minar), cada una ~1-3 s. Las URLs de yt-dlp
@@ -83,10 +86,21 @@ def _bare_file(f: dict) -> bool:
 
 
 def _unlabeled_video(info: dict) -> list[dict]:
-    """El mejor de esos mp4 sin altura, como último recurso de vídeo."""
-    bare = [f for f in info.get("formats", []) if _bare_file(f)]
+    """Esos mp4 sin altura, como último recurso de vídeo.
+
+    ok.ru los da con el mismo `quality` que su versión HLS, que sí trae la
+    altura: así se sabe cuál es cuál (de 144p a 1080p) y el reproductor puede
+    ofrecerlos todos. Sin esa pista (RTVE fuera de su zona), solo el mejor."""
+    fmts = info.get("formats", [])
+    bare = [f for f in fmts if _bare_file(f)]
     if not bare:
         return []
+    twin = {f["quality"]: f["height"] for f in fmts
+            if f.get("height") and f.get("quality") is not None}
+    heights = [twin.get(f.get("quality")) for f in bare]
+    if all(heights) and len(set(heights)) == len(heights):
+        return sorted(({"height": h, "label": f"{h}p", "url": f["url"]}
+                       for f, h in zip(bare, heights, strict=True)), key=lambda x: x["height"])
     f = bare[-1]                         # yt-dlp ordena de peor a mejor
     return [{"height": 0, "label": f.get("format_note") or "MP4", "url": f["url"]}]
 
@@ -106,6 +120,42 @@ def _forbidden(url: str) -> bool:
     except Exception:  # noqa: BLE001
         return False
     return r.status_code in (401, 403, 451)
+
+
+def _status(url: str, headers: dict) -> int | None:
+    """Código con que el servidor responde a un byte del archivo (None si no
+    llega a responder)."""
+    import requests
+    try:
+        r = requests.get(url, headers={**headers, "Range": "bytes=0-0"},
+                         timeout=8, stream=True)
+        r.close()
+    except Exception:  # noqa: BLE001
+        return None
+    return r.status_code
+
+
+def _agent_bound(url: str, headers: dict) -> bool:
+    """¿El archivo solo se sirve al navegador con que se extrajo?
+
+    ok.ru firma sus mp4 para el navegador de la extracción (srcAg=CHROME en la
+    URL): a Chrome le da 206 y a Safari, 400. El reproductor de la app en macOS
+    es Safari (WKWebView) y ffmpeg no se presenta como ningún navegador, así
+    que el vídeo se quedaba negro en 0:00. Esos archivos los pide la app con
+    las cabeceras de la extracción (ver main.session_media)."""
+    other = _status(url, {"User-Agent": _WEBKIT_UA})
+    if other is None or other < 400:
+        return False
+    own = _status(url, headers)
+    return own is not None and own < 400
+
+
+def _headers_for(info: dict, url: str) -> dict:
+    """Las cabeceras HTTP con que yt-dlp pediría ese formato."""
+    for f in info.get("formats", []):
+        if f.get("url") == url:
+            return dict(f.get("http_headers") or {})
+    return dict(info.get("http_headers") or {})
 
 
 def _hls_stream(info: dict) -> tuple[str, int]:
@@ -292,6 +342,8 @@ def _resolve_with(url: str, lang: str, args: dict | None) -> dict:
     if not is_hls and _forbidden(formats[-1]["url"]):
         # El HLS ya se probó en _browser_can_load; esto cubre mp4 y audio.
         return {"blocked": True, "title": info.get("title") or url}
+    headers = _headers_for(info, formats[-1]["url"])
+    proxy = not is_hls and _agent_bound(formats[-1]["url"], headers)
     subs_url, subs_auto = _subs_url(info, lang)
     return {"title": info.get("title") or url,
             "duration": float(info.get("duration") or 0),
@@ -299,6 +351,7 @@ def _resolve_with(url: str, lang: str, args: dict | None) -> dict:
             "best_url": formats[-1]["url"],
             "best_height": formats[-1]["height"],
             "is_hls": is_hls, "is_audio": is_audio,
+            "proxy": proxy, "headers": headers, "listen": _listen_hls(info),
             "subs_url": subs_url, "subs_auto": subs_auto}
 
 
@@ -352,3 +405,68 @@ def stream_url(url: str, height: int = 0) -> tuple[str, list[dict], bool]:
             chosen = exact[0]["url"]
     heights = [{"height": f["height"], "label": f["label"]} for f in fmts]
     return chosen, heights, bool(r.get("is_hls"))
+
+
+def _listen_hls(info: dict) -> dict | None:
+    """La versión HLS de la que Whisper saca el audio, si el sitio la da: la
+    más ligera de 240p o más (ver listen_height), con su audio dentro.
+
+    Medido el 14-dic en ok.ru: su mp4 llega al ritmo de reproducción pasados
+    los primeros 25 MB, y el audio de una película tardaba una hora. El HLS,
+    que su propio reproductor web pide en trozos, llegó a 11× tiempo real
+    (unos 8 min para hora y media). Se pide un trozo tras otro, como un
+    reproductor."""
+    hls = sorted((f for f in info.get("formats", [])
+                  if "m3u8" in (f.get("protocol") or "") and f.get("height")
+                  and f.get("url") and f.get("acodec") != "none"),
+                 key=lambda f: f["height"])
+    if not hls:
+        return None
+    f = next((f for f in hls if f["height"] >= 240), hls[-1])
+    return {"url": f["url"], "headers": _headers_for(info, f["url"])}
+
+
+def listen_height(url: str) -> int:
+    """La versión de la que Whisper saca el audio: la más ligera de 240p o más.
+
+    Medido el 14-dic con una película de ok.ru: la de 144p trae el audio a
+    32 kbps y Whisper perdía palabras (67 % de coincidencia con lo que oye en
+    la de 1080p); la de 240p, a 48 kbps, llega al 76 % y pesa 205 MB en vez
+    de 2,9 GB. Bajar la de 1080p a la velocidad de ok.ru eran unos 40 min."""
+    return pick_listen_height(resolve(url).get("formats") or [])
+
+
+def pick_listen_height(formats: list[dict]) -> int:
+    """listen_height sobre unos formatos ya resueltos (sin extraer otra vez)."""
+    heights = sorted(f["height"] for f in formats)
+    if not heights:
+        return 0
+    return next((h for h in heights if h >= 240), heights[-1])
+
+
+def forget(url: str) -> None:
+    """Olvida lo que `resolve` guardó de esa página: la próxima vez extrae de nuevo."""
+    for k in [k for k in _CACHE if k.endswith("|" + url)]:
+        del _CACHE[k]
+
+
+# (página, altura) → (URL del archivo, cabeceras) que funcionó la última vez.
+_UPSTREAM: dict[tuple[str, int], tuple[str, dict]] = {}
+
+
+def upstream(url: str, height: int = 0, fresh: bool = False) -> tuple[str, dict]:
+    """(URL del archivo, cabeceras de la extracción), para pedirlo en nombre
+    del reproductor. Se reusa la última que funcionó: las de ok.ru valen 24 h,
+    y volver a extraer a cada salto del vídeo hace que ok.ru deje de responder
+    («Unable to extract player»). fresh=True la vuelve a extraer."""
+    key = (url, height)
+    if not fresh and key in _UPSTREAM:
+        return _UPSTREAM[key]
+    if fresh:                       # la caché de resolve() tendría la misma URL
+        forget(url)
+    chosen, _, _ = stream_url(url, height)
+    if not chosen:
+        _UPSTREAM.pop(key, None)
+        return "", {}
+    _UPSTREAM[key] = (chosen, dict(resolve(url).get("headers") or {}))
+    return _UPSTREAM[key]

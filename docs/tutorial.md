@@ -64,14 +64,16 @@ the auto-captions are useless, you don't have to delete the video and start
 over. Your word statuses are stored per word, not per subtitle file, so
 re-transcribing never costs you vocabulary you'd already marked.
 
-> **It looks stuck.** On a 50-minute episode, several minutes pass before the
-> percentage moves — that's the model loading and the voice detection pass.
-> Press Transcribe **once** and let it work. Pressing it repeatedly used to
-> start extra jobs that fought each other for the CPU; the app now refuses,
-> but patience is still the right move.
+> **Lines arrive while you watch.** Whisper starts from where the video is, in
+> 5-minute windows. The first lines show up in about a minute (the first time
+> also loads the model) and the rest keep arriving as you keep watching — you
+> don't have to wait for the percentage. Press Transcribe **once**; if you
+> jump ahead, it follows you. Closing the video doesn't lose anything: pressing
+> Transcribe again resumes where it left off.
 
 You can also attach your own `.srt` at any time with the paperclip button,
 which is what you want when you find a better subtitle file than the site ships.
+Attaching your own subtitles stops a transcription that is running: yours win.
 
 ## 3. Reading the colours
 
@@ -82,12 +84,12 @@ Every word in the subtitle is coloured by what you know:
 | Look | Meaning |
 |---|---|
 | red underline | new — you've never marked this word |
-| orange underline | learning — it's in Anki but not mature yet |
+| yellow highlight | learning — it's in Anki but not mature yet |
 | no mark | known |
-| grey | ignored — you told the app to stop asking |
-| **filled block** | **recommended: mine this one** |
+| faded | ignored — you told the app to stop asking |
+| **green underline on a light marker** | **recommended: mine this one** |
 
-The filled block is the part worth understanding. A word gets highlighted only
+The green marker is the part worth understanding. A word gets highlighted only
 when three things are true at once: you don't know it, it's **frequent enough
 to be worth your time**, and it's **not a proper noun**.
 
@@ -97,10 +99,10 @@ and useless. The version of this feature that only checked "one unknown word in
 the sentence" spent its time recommending names.
 
 How frequent counts as frequent enough follows your own level. Set it under
-⚙️ → *Recommended words*, from **Very frequent** (only the highest-value words)
+**Settings → Recommendations → Recommended words**, from **Very frequent** (only the highest-value words)
 down to **All but names**. Start strict and loosen it as your vocabulary grows.
 
-The header chip shows what percentage of the whole video you already know, plus
+The chip in the title bar at the top of the window shows what percentage of the whole video you already know, plus
 how many new words are left.
 
 ## 4. Making a card
@@ -241,17 +243,27 @@ skips the gaps between lines while you watch.
 
 ## 9. Bringing in words you already know
 
-If you already study this language in Anki, don't start from zero. Go to ⚙️ →
-*Vocabulary you already know*, pick one of your decks, and the app marks those
-words as known.
+If you already study this language in Anki, don't start from zero. Go to the
+**Your level** page, find *Load what you already know*, and under
+*From your Anki deck* pick one of your decks. Only the cards you've
+studied count: with an interval of 21 days or more the word becomes known, with
+less it becomes learning. New cards are left out.
 
-It reads the first field of each note, strips the HTML and audio tags, and
-skips anything that looks like a sentence rather than a word. **It never
-overwrites a status you set yourself** — it only fills in blanks.
+You don't have to say which field holds the word. For each note type the app
+picks the field whose entries are words in the language you study, so a deck
+that starts with a card number, or whose front is the translation, works too.
+When it's done it tells you which field it read.
 
-After that, word states also keep syncing from your Anki review intervals, so a
-word you've matured stops being highlighted in the video without you doing
-anything.
+It doesn't touch words that already have a status, with one exception: if you
+import the deck again later, words you were learning whose cards have matured
+become known. Words you mine in the app keep syncing from your Anki reviews on
+their own, but words from an imported deck only update when you import it
+again.
+
+Rather start from frequency? The same section has **Set vocabulary level**: it
+marks the most frequent words of the language as known, up to where you choose
+(the player's *Words* tab has it too). Coming from Migaku, jpdb or LingQ?
+**Import a word list** takes their vocabulary export.
 
 ## 10. Settings worth knowing
 
@@ -278,7 +290,7 @@ whoever connects full access, so only turn it on for people you trust.
 
 ## 11. Keyboard shortcuts
 
-Migaku's layout, all remappable in ⚙️.
+Migaku's layout, all remappable under **Settings → Keyboard shortcuts**.
 
 | Key | Does |
 |---|---|

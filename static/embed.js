@@ -132,10 +132,10 @@ let EMBED_PX = -1, EMBED_PY = -1;      // último sitio del puntero dentro de la
 let EMBED_EP = "", EMBED_TITLE = "", EMBED_RETRY = null;
 let EMBED_OLD = null, EMBED_OLD_UNTIL = 0;   // sesión del episodio anterior
 
-function embedNote(key) {
+function embedNote(key, ...args) {
   const el = document.getElementById("embed-note");
   if (!el) return;
-  el.textContent = key ? t(key) : "";
+  el.textContent = key ? t(key, ...args) : "";
   el.hidden = !key;
 }
 
@@ -157,6 +157,10 @@ async function nfCapture(i) {
     if (!r || r.error) { toast(errMsg(r, t("err.asb_offline")), "err"); return null; }
     const seg = SEGS[r.segment_index];
     if (seg) { seg.audio_file = r.audio_file; seg.image_file = r.image_file; }
+    // asbplayer grabó la ventana entera: la tarjeta irá a pocos fps. Después
+    // de los avisos de la tarjeta, que si no lo taparían enseguida.
+    if (r.image_warning)
+      setTimeout(() => toast(t("ts.big_image", r.image_warning), "err", null, 10000), 3000);
     return r;
   } catch (e) {
     return null;
@@ -182,13 +186,13 @@ async function embedOpen() {
   }
   if (!r || r.error) {
     const offline = !r || r.error_key === "err.asb_offline";
-    embedNote(offline ? "embed.asb_offline" : "embed.waiting_subs");
+    embedNote(offline ? "embed.asb_offline" : "embed.waiting_subs", ASB_PICK);
     again(offline ? 3000 : 2000);
     return;
   }
   // episodio nuevo: asbplayer tarda un momento en cargar su pista
   if (r.session_id === EMBED_OLD && Date.now() < EMBED_OLD_UNTIL) {
-    embedNote("embed.waiting_subs");
+    embedNote("embed.waiting_subs", ASB_PICK);
     again(2000);
     return;
   }
@@ -212,10 +216,50 @@ function embedEpisode(d) {
 }
 
 const EMBED_ZONES = ["overlay-ca", "overlay-es", "word-pop", "card-panel", "side-panel",
-  "help-view", "conj-view", "toast", "embed-note"];
+  "help-view", "conj-view", "toast", "embed-note", "nf-bar"];
+
+// ---------- la barra de comprensión: baja al llevar el ratón arriba ----------
+// content.js avisa («top») cuando el puntero entra o sale de la franja de
+// arriba de Netflix. Visible, la barra es zona de la app: el puntero sobre ella
+// ya no es de Netflix, y lo sigue el pointermove de initEmbed.
+const NFB_BAND = 90;              // px: la franja de arriba (la misma que content.js)
+const NFB_HIDE_MS = 1000;
+let NFB_TIMER = null;
+let NFB_WANT = false;             // el ratón está arriba: si aún no hay datos, baja al tenerlos
+
+function nfBarInside(x, y) {
+  const bar = document.getElementById("nf-bar");
+  if (!bar || !bar.classList.contains("show") || x < 0) return false;
+  const r = bar.getBoundingClientRect();
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+
+function nfBarHover(on) {
+  const bar = document.getElementById("nf-bar");
+  if (!bar) return;
+  clearTimeout(NFB_TIMER);
+  NFB_WANT = on;
+  if (on) { if (!bar.hidden) bar.classList.add("show"); return; }
+  NFB_TIMER = setTimeout(() => {
+    if (!nfBarInside(EMBED_PX, EMBED_PY)) bar.classList.remove("show");
+  }, NFB_HIDE_MS);
+}
+
+// El puntero sobre la capa (una zona de la app) no lo ve content.js. Pasa al
+// bajar la barra: su zona cruza un instante bajo el puntero quieto y la capa
+// se queda con él; el siguiente movimiento solo llega aquí. Aquí la barra
+// solo se mantiene (sobre ella, o aún arriba) o se esconde: bajarla es cosa de
+// content.js, con el puntero sobre Netflix. Si no, bajaba también al pasar
+// por arriba de la lista (G), del editor o de la ayuda, y les quitaba clics.
+function nfBarFollow(x, y) {
+  const want = nfBarInside(x, y) || (NFB_WANT && y < NFB_BAND);
+  if (want !== NFB_WANT) nfBarHover(want);
+}
 
 function embedRect(el) {
   if (!el || el.hidden) return null;
+  // escondida arriba no cuenta: si no, robaría clics a la barra de Netflix
+  if (el.id === "nf-bar" && !el.classList.contains("show")) return null;
   const cs = getComputedStyle(el);
   if (cs.display === "none" || cs.visibility === "hidden") return null;
   const r = el.getBoundingClientRect();
@@ -271,6 +315,33 @@ function embedRelease() {
   embedPost({ type: "release" });
 }
 
+// La extensión que necesita esta versión de la app. Tras actualizar
+// LinguaMiner, Chrome sigue con el content.js de antes hasta que se recarga la
+// extensión: sin esto, lo nuevo (la barra de comprensión) no aparecería y
+// nadie sabría por qué.
+const EXT_MIN = "1.44.0";
+let EMBED_EXT_WARNED = false;
+
+function verLess(a, b) {
+  const pa = a.split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = b.split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) < (pb[i] || 0);
+  }
+  return false;
+}
+
+function embedCheckExt(ext) {
+  if (EMBED_EXT_WARNED || (ext && !verLess(ext, EXT_MIN))) return;
+  EMBED_EXT_WARNED = true;
+  toast(t("embed.ext_old"), "err", { label: t("embed.copy_ext"), fn: () => {
+    const text = "chrome://extensions";
+    if (!document.hasFocus()) embedPost({ type: "cmd", op: "copy", text });
+    else navigator.clipboard?.writeText(text).catch(() => embedPost({ type: "cmd", op: "copy", text }));
+    toast(t("ts.copied"), "ok");
+  } });
+}
+
 function embedOnMessage(e) {
   if (e.source !== window.parent) return;
   const d = e.data;
@@ -279,6 +350,7 @@ function embedOnMessage(e) {
     EMBED_ORIGIN = e.origin;                 // desde aquí, solo a ese origen
     EMBED_LAST_ZONES = EMBED_LAST_KEYS = "";
     embedReport();
+    embedCheckExt(String(d.ext || ""));
     return;
   }
   if (!EMBED_ORIGIN || e.origin !== EMBED_ORIGIN) return;
@@ -302,6 +374,9 @@ function embedOnMessage(e) {
       if (el) el.click();
       break;
     }
+    case "top":
+      nfBarHover(!!d.on);
+      break;
     case "outside-click":
       closePopup();
       document.getElementById("help-view").hidden = true;
@@ -320,6 +395,7 @@ function initEmbed() {
     document.addEventListener(type, (e) => {
       EMBED_PX = e.clientX;
       EMBED_PY = e.clientY;
+      if (type === "pointermove") nfBarFollow(e.clientX, e.clientY);
       if (type === "pointermove" && !embedInside(e.clientX, e.clientY)) embedRelease();
     }, true);
   }

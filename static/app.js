@@ -15,9 +15,14 @@ let TOAST_T = null;
 // el tercer argumento pinta un botón dentro del aviso. Lo pide el "deshacer"
 // del lector: dar un recuento sin marcha atrás es lo que hace que la gente
 // desconfíe de su propio contador.
-const toast = (msg, cls = "ok", accion = null) => {
+// `ms`: cuánto se ve (por defecto 2,6 s, o 7 s con botón); los avisos largos
+// necesitan más para leerse.
+const toast = (msg, cls = "ok", accion = null, ms = null) => {
   const t = $("toast");
   clearTimeout(TOAST_T);
+  // en pantalla completa real solo se pinta lo que va dentro de ella
+  const host = document.fullscreenElement || document.body;
+  if (t.parentNode !== host) host.append(t);
   t.textContent = msg; t.className = cls; t.hidden = false;
   if (accion) {
     const b = document.createElement("button");
@@ -26,8 +31,28 @@ const toast = (msg, cls = "ok", accion = null) => {
     b.onclick = () => { t.hidden = true; accion.fn(); };
     t.appendChild(b);
   }
-  TOAST_T = setTimeout(() => (t.hidden = true), accion ? 7000 : 2600);
+  TOAST_T = setTimeout(() => (t.hidden = true), ms ?? (accion ? 7000 : 2600));
 };
+
+// El aviso de lo que contestas con una tecla o con un botón de la ventana de
+// palabra sale junto a la línea, donde ya estás mirando. #line-toast es lo
+// primero de #overlay-sub: queda justo encima de la línea y no la mueve. Solo
+// cuando el vídeo es lo que se ve; en el lector, en otra página o sobre
+// Netflix hace lo mismo que toast().
+let LINE_TOAST_T = null;
+function lineToast(msg, cls = "ok") {
+  if (EMBED || VIEW !== "player" || PAGE !== "biblioteca") { toast(msg, cls); return; }
+  const t = $("line-toast");
+  clearTimeout(LINE_TOAST_T);
+  // esconder y volver a enseñar reinicia la entrada si ya había uno pintado
+  t.hidden = true;
+  t.textContent = msg; t.className = cls; t.hidden = false;
+  LINE_TOAST_T = setTimeout(() => (t.hidden = true), 1600);
+}
+function hideLineToast() {
+  clearTimeout(LINE_TOAST_T);
+  $("line-toast").hidden = true;
+}
 
 let SESSION = null, SEGS = [], CARD = null, PAD = { b: 0, a: 0 };
 let STATUS = {};              // lemma -> learning|known|ignored|tracking (ausente = desconocida)
@@ -36,6 +61,10 @@ let DUAL = false, AUTOPAUSE = false, HIDE_CA = false, HIDE_ES = false;
 let OFFSET = 0;               // desfase subtítulo↔media (s); + = subs más tarde
 let CONDENSED = false;        // saltar huecos sin diálogo al reproducir
 let POP = null, HOVER = null;
+// Transcripción en marcha de la sesión abierta ({sid, jid, rev}) o null.
+// SEG_GEN sube cada vez que cambia la lista de líneas: lo que se pidió con
+// la lista anterior (traducciones) se descarta al llegar.
+let LIVE = null, SEG_GEN = 0;
 let PINNED = false, RESUME = false, HOVER_TIMER = null, CLOSE_TIMER = null;
 const ES_CACHE = {};
 const LOOKUP_CACHE = {};
@@ -45,15 +74,28 @@ const DEFAULT_KEYMAP = { prev: "a", next: "d", replay: "s", mine: "q",
   fullscreen: "f", recommended: "r" };
 const SPEEDS = [1, 1.25, 1.5, 0.75];
 let SPEED_IX = 0;
+// PAGE: la página a la vista. VIEW: lo que enseña Biblioteca (list, player o
+// reader). SB: la barra lateral, con las reglas de nav.js (LMNav.sidebarStep).
+let PAGE = "biblioteca", VIEW = "list";
+let SB = { pref: "shown", auto: false, overlay: false };
+// en el Mac cambian el atajo de la barra (⌃⌘S) y el de asbplayer (⌃⇧F)
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
 
-// ---------- badge de Anki ----------
+// ---------- estado de Anki (al pie de la barra lateral) ----------
+// El punto sigue a data-state (up, down o squatted); la cola pendiente va
+// debajo, solo mientras Anki no está.
 async function refreshAnki() {
   const s = await api("/api/anki/status");
   const b = $("anki-badge");
-  const q = s.pending > 0 ? t("anki.queued", s.pending) + " · " : "";
-  if (s.up) { b.textContent = s.pending > 0 ? t("anki.sending", s.pending) : `Anki ✓ (:${s.port})`; b.className = "badge up"; }
-  else if (s.reason === "squatted") { b.textContent = q + t("anki.squatted"); b.className = "badge err"; }
-  else { b.textContent = q + t("anki.closed"); b.className = s.pending > 0 ? "badge pending" : "badge"; }
+  const state = s.up ? "up" : s.reason === "squatted" ? "squatted" : "down";
+  b.dataset.state = state;
+  b.querySelector(".anki-label").textContent = state === "up"
+    ? (s.pending > 0 ? t("anki.sending", s.pending) : t("anki.up"))
+    : t(state === "squatted" ? "anki.squatted" : "anki.closed");
+  const sub = b.querySelector(".anki-sub");
+  sub.hidden = s.up || !(s.pending > 0);
+  sub.textContent = sub.hidden ? "" : t("anki.queued", s.pending);
+  b.title = s.up ? t("tip.anki_up") : t("tip.anki_badge");
   b.dataset.reason = s.reason || "";
   if (s.model) $("asb-model").textContent = s.model;   // en asbplayer se elige este
   refreshDegraded();
@@ -77,8 +119,7 @@ async function refreshDegraded() {
 // Importar el vocabulario que ya sabes desde otra herramienta. Sin esto, quien
 // viene de Migaku con 8000 palabras ve su primer vídeo rojo entero.
 // Probar el bucle sin buscar contenido ni esperar a Whisper.
-$("sample-btn").onclick = async () => {
-  const b = $("sample-btn");
+async function startSample(b) {
   b.disabled = true;
   toast(t("sample.building"), "ok");
   const r = await api("/api/sessions/sample", { method: "POST" }).catch(() => null);
@@ -86,7 +127,9 @@ $("sample-btn").onclick = async () => {
   if (!r || r.error) { toast(errMsg(r, t("sample.err")), "err"); return; }
   await loadSessions();
   openSession(r.session_id);
-};
+}
+$("sample-btn").onclick = () => startSample($("sample-btn"));
+$("tut-sample").onclick = () => startSample($("tut-sample"));
 
 $("seed-file").onchange = async (e) => {
   const f = e.target.files[0];
@@ -101,6 +144,7 @@ $("seed-file").onchange = async (e) => {
   if (!r || r.error) { st.textContent = errMsg(r, t("seedfile.err")); return; }
   st.textContent = t("seedfile.done", r.marked, r.read, r.skipped);
   toast(t("seedfile.done", r.marked, r.read, r.skipped), "ok");
+  refreshLevel();
 };
 
 // .apkg: tarjetas sin AnkiConnect (también para AnkiDroid y AnkiMobile).
@@ -124,7 +168,13 @@ $("degraded-report").onclick = async () => {
   const r = await api("/api/diagnostics?extra=" + encodeURIComponent(what));
   if (r?.issue_url) window.open(r.issue_url, "_blank", "noopener");
 };
+// en verde lleva a Ajustes → Anki; si no, al diálogo del puerto
 $("anki-badge").onclick = () => {
+  if ($("anki-badge").dataset.state === "up") {
+    showPage("ajustes", { push: true, section: "anki" });
+    sbStep("choose");                   // está en la barra: elegirlo la cierra si va encima
+    return;
+  }
   const reason = $("anki-badge").dataset.reason;
   $("port-msg").textContent = reason === "squatted"
     ? t("port.msg_squatted")
@@ -167,10 +217,10 @@ const SRC_LABEL = () => ({ whisper: "Whisper", srt: "SRT", youtube_subs: t("src.
 // badge de origen (arriba a la izquierda de la miniatura)
 function sourceBadge(s) {
   const p = (s.page_url || "").toLowerCase();
-  if (s.source_type === "stream" && p.includes("youtube")) return { t: "▶ YouTube", c: "yt" };
+  if (s.source_type === "stream" && p.includes("youtube")) return { t: "YouTube", c: "yt" };
   if (s.source_type === "stream" && (p.includes("3cat") || p.includes("ccma"))) return { t: "3cat", c: "tv" };
   if (s.source_type === "stream") return { t: t("lib.stream"), c: "st" };
-  if (s.source_type === "youtube") return { t: "▶ YouTube", c: "yt" };
+  if (s.source_type === "youtube") return { t: "YouTube", c: "yt" };
   if (s.source_type === "url") return { t: t("lib.link"), c: "st" };
   if (s.source_type === "text") return { t: t("lib.book"), c: "txt" };
   if (s.source_type === "asbplayer") return { t: "Netflix", c: "tv" };
@@ -199,11 +249,11 @@ async function loadSessions() {
       </div>
       <div class="scard-body">
         <div class="scard-title" title="${esc(s.title)}">${esc(s.title)}</div>
-        <div class="pills">
-          ${s.comp_pct !== null && s.comp_pct !== undefined ? `<span class="pill comp"><svg class="ic ic-xs"><use href="#i-chart"/></svg>${t("pill.known", s.comp_pct)}</span>` : ""}
-          ${s.new_words ? `<span class="pill new">${t("pill.new", s.new_words)}</span>` : ""}
-          <span class="pill">${SRC_LABEL()[s.srt_source] ?? s.srt_source}</span>
-        </div>
+        <div class="scard-sub">${[
+          s.comp_pct !== null && s.comp_pct !== undefined ? t("pill.known", s.comp_pct) : "",
+          s.new_words ? t("pill.new", s.new_words) : "",
+          SRC_LABEL()[s.srt_source] ?? s.srt_source,
+        ].filter(Boolean).join(", ")}</div>
       </div>
     </article>`).join("");
   for (const card of $("session-list").children) {
@@ -218,8 +268,19 @@ async function loadSessions() {
   // el ejemplo solo tiene sentido con la biblioteca vacía, y solo donde hay
   // frases validadas para ese idioma
   $("sample-cta").hidden = !($("library-empty").hidden === false && SETTINGS?.has_sample);
+  syncLibraryPrimary();
   $("lib-search-sec").hidden = list.length === 0;
   refreshOnboarding();
+}
+
+// Un solo botón relleno en la biblioteca, por prioridad: el ejemplo, la
+// descarga del primer arranque y, si no hay ninguno de los dos, «Abrir archivo».
+function syncLibraryPrimary() {
+  const sampleShown = !$("sample-cta").hidden;
+  const dlShown = !$("onboarding").hidden && !$("onb-download").hidden;
+  // «Probar con un ejemplo» queda siempre relleno: solo se ve cuando es la acción principal
+  $("onb-download").classList.toggle("primary", !sampleShown);
+  $("open-file").classList.toggle("primary", !sampleShown && !dlShown);
 }
 
 async function deleteSession(sid, title) {
@@ -263,13 +324,13 @@ async function runSearch() {
       <div class="search-group">
         <div class="search-gt">${sourceBadge(g).t} · ${esc(g.title)}</div>
         ${g.hits.map((h) => `
-          <button class="search-hit" data-sid="${g.session_id}" data-seg="${h.index}">
+          <button class="search-hit" data-sid="${g.session_id}" data-seg="${h.index}" data-start="${h.start}">
             <span class="search-ts">${fmtTime(h.start)}</span>
             <span class="search-tx">${esc(h.text).replace(re, "<mark>$1</mark>")}</span>
           </button>`).join("")}
       </div>`).join("");
   for (const b of box.querySelectorAll(".search-hit"))
-    b.onclick = () => openSession(b.dataset.sid, { seg: +b.dataset.seg });
+    b.onclick = () => openSession(b.dataset.sid, { seg: +b.dataset.seg, start: +b.dataset.start });
 }
 
 // ---------- asistente de primer arranque ----------
@@ -293,12 +354,12 @@ function syncOnbLang() {
 
 async function refreshOnboarding() {
   const s = await api("/api/setup-status").catch(() => null);
-  if (!s) return;
+  if (!s) { syncLibraryPrimary(); return; }
   const allReady = ONB_ORDER.every((k) => s.checks[k] || ONB_OPTIONAL.has(k));
   // mostrar mientras no esté todo listo, o si la biblioteca está vacía
   const show = !ONB_DISMISSED && (!allReady || !s.has_sessions);
   $("onboarding").hidden = !show;
-  if (!show) return;
+  if (!show) { syncLibraryPrimary(); return; }
   // los 3 pasos solo mientras no haya minado nada; luego sobran
   $("onb-steps").hidden = !!s.has_sessions;
   $("onb-need").hidden = !!s.has_sessions;
@@ -316,6 +377,7 @@ async function refreshOnboarding() {
   const needsDl = !s.checks.translator || !s.checks.dictionary || !s.checks.forms
     || !s.checks.spacy;
   $("onb-download").hidden = !needsDl;
+  syncLibraryPrimary();
 }
 
 $("onb-download").onclick = async () => {
@@ -330,7 +392,9 @@ $("onb-language").onchange = async () => {
   loadSessions();
   refreshOnboarding();   // traductor y diccionarios son por idioma
 };
-$("onb-dismiss").onclick = () => { ONB_DISMISSED = true; $("onboarding").hidden = true; };
+$("onb-dismiss").onclick = () => {
+  ONB_DISMISSED = true; $("onboarding").hidden = true; syncLibraryPrimary();
+};
 
 $("file-input").onchange = async (e) => {
   const f = e.target.files[0];
@@ -405,7 +469,7 @@ function etaText(start, p) {
   return " · " + (min < 1 ? t("job.eta_short") : t("job.eta", min));
 }
 
-async function pollJob(jid, label, { eta = false } = {}) {
+async function pollJob(jid, label, { eta = false, onTick = null } = {}) {
   showProgress(0, label);
   let start = null;
   while (true) {
@@ -418,6 +482,8 @@ async function pollJob(jid, label, { eta = false } = {}) {
     // el ritmo se mide desde que hay avance real (tras cargar el modelo)
     if (eta && !start && p >= 0.03) start = { p, t: Date.now() };
     showProgress(p, jobMsg(j, label) + (eta ? etaText(start, p) : ""));
+    // onTick puede devolver false para dejar de seguir (otra sesión abierta)
+    if (onTick && onTick(j) === false) return null;
     if (j.status === "done") { hideProgress(); return j.result; }
     if (j.status === "error") {
       // error persistente en la píldora (no un toast que se esfuma)
@@ -446,29 +512,171 @@ function uploadWithProgress(url, fd) {
 
 // ---------- sesión ----------
 let PENDING_SEEK = 0;                    // reanudar / saltar desde búsqueda
-// El popup y el editor de tarjetas viven dentro del reproductor para verse
-// con el vídeo en pantalla completa (fuera del elemento a pantalla completa
-// no se pinta nada). Pero en el lector el reproductor está oculto, y ellos
-// con él: el popup se «abría» con 0×0 píxeles. Se mudan al lector y vuelven.
-const FLOATERS = ["card-panel", "word-pop"].map((id) => {
+// La ventana de la palabra vive dentro del reproductor para verse con el vídeo en
+// pantalla completa (fuera del elemento a pantalla completa no se pinta nada). Pero en
+// el lector el reproductor está oculto, y ella con él: se «abría» con 0×0 píxeles. Se
+// muda al lector y vuelve.
+const FLOATERS = ["word-pop"].map((id) => {
   const el = $(id);
   return { el, parent: el.parentNode, next: el.nextSibling };
 });
+let FLOAT_READER = false;
 function placeFloaters(inReader) {
+  FLOAT_READER = inReader;
   for (const f of FLOATERS) {
     if (inReader) $("reader").append(f.el);
     else if (f.el.parentNode !== f.parent) f.parent.insertBefore(f.el, f.next);
   }
+  placeCard();
 }
 
+// ---------- el editor de tarjeta ----------
+// Vive en la columna (#side-panel). Flota solo donde la columna no se pinta: en el
+// lector (no tiene) y en pantalla completa (real o falsa: solo se pinta #video-col).
+let CARD_SAVE = null;       // { mode, shown }: lo que había antes de abrirlo en la columna
+function cardHost() {
+  if (FLOAT_READER) return $("reader");
+  if (document.fullscreenElement || $("video-col").classList.contains("fake-fs")) return $("video-col");
+  return $("side-panel");
+}
+const cardHome = () => $("card-panel").parentNode === $("side-panel");   // cerrado o abierto
+const cardInColumn = () => !$("card-panel").hidden && cardHome();
+// Pone el editor abierto en su sitio. Se llama al abrirlo y en cada cambio de
+// anfitrión (sesión de texto, pantalla completa dentro o fuera): idempotente.
+function placeCard() {
+  const card = $("card-panel");
+  if (card.hidden) return;
+  const host = cardHost();
+  if (card.parentNode !== host) host.append(card);
+  if (host === $("side-panel")) {
+    const entering = !CARD_SAVE;        // entra en la columna ahora (abrir, o volver de pantalla completa)
+    if (entering) CARD_SAVE = { mode: PANEL_MODE === "card" ? PANEL_TAB : PANEL_MODE, shown: columnShown() };
+    showColumn();
+    setPanelMode("card");
+    if (entering) cardToTop();          // solo al entrar: repetido, no mueve a quien escribe más abajo
+  } else if (CARD_SAVE) {
+    restoreColumn();                    // flota: la columna vuelve a como estaba
+  }
+}
+// #side-panel tiene scroll-behavior: smooth; el editor debe salir ya arriba, no deslizándose
+function cardToTop() {
+  $("side-panel").scrollTo({ top: 0, behavior: "instant" });
+}
+function restoreColumn() {
+  const s = CARD_SAVE;
+  CARD_SAVE = null;
+  if (!s) return;
+  if (s.shown) showColumn(); else hideColumn();
+  const mode = s.mode === "empty" && SEGS.length ? PANEL_TAB : s.mode;
+  setPanelMode(mode);
+  if (mode === "empty") renderEmpty();
+  if (mode === "subs") scrollBrowserTo(CUR);
+}
+function openCard() {
+  const card = $("card-panel");
+  const was = !card.hidden;             // «‹+» / «+›» lo reabren con él ya abierto
+  card.hidden = false;
+  placeCard();
+  if (was) return;
+  // bajo 760 px la columna va debajo del vídeo: traer la columna a la vista (no la
+  // tarjeta, más alta que ella: desplazaría la columna hasta el final del editor)
+  if (cardInColumn() && !EMBED && window.matchMedia("(max-width: 759.98px)").matches)
+    $("side-panel").scrollIntoView({ block: "nearest" });
+}
+function closeCard() {
+  const card = $("card-panel");
+  if (card.hidden) return;
+  card.hidden = true;
+  const s = CARD_SAVE;
+  if (s) restoreColumn();
+}
+// la columna del editor nunca se queda sin pintar con él abierto
+function keepCardPainted() {
+  if (cardInColumn() && !columnShown()) showColumn();
+}
+
+// ---------- transcripción mientras se mira ----------
+// MINING cuenta cuántas vistas previas / minados hay en vuelo: mientras tanto
+// la lista de líneas no puede cambiar (el índice ya se mandó, el panel aún no existe).
+let MINING = 0;
+const popupsOpen = () => MINING > 0 || !$("word-pop").hidden || !$("card-panel").hidden;
+
+// Sigue el trabajo de transcripción de la sesión abierta y, cada vez que se
+// guarda un trozo (rev), recoloca las líneas sin tocar el vídeo.
+async function followLive(sid, jid, label) {
+  if (LIVE && LIVE.jid === jid && LIVE.sid === sid) return;   // ya se sigue
+  const me = LIVE = { sid, jid, rev: 0, dirty: false, busy: false };
+  if (!SEGS.length) renderSegs();                // «las primeras líneas llegan…»
+  const res = await pollJob(jid, label, { eta: true, onTick: (j) => {
+    if (LIVE !== me || SESSION?.id !== sid) return false;
+    if (j.rev !== undefined && j.rev !== me.rev) { me.rev = j.rev; me.dirty = true; }
+    // con el popup o el editor abiertos se espera a la siguiente vuelta
+    if (me.dirty && !me.busy && !popupsOpen()) {
+      me.dirty = false; me.busy = true;          // un rev nuevo durante la recarga la repite
+      refreshTranscript().then((ok) => { if (!ok) me.dirty = true; })
+        .catch(() => { me.dirty = true; })
+        .finally(() => { me.busy = false; });
+    }
+  } });
+  if (LIVE !== me) { if (!LIVE) hideProgress(); return res; }
+  // fin (o error: lo guardado hasta ahí también se ve): última recarga
+  for (let n = 0; n < 5 && LIVE === me && SESSION?.id === sid; n++) {
+    while (popupsOpen() || me.busy) await new Promise((r) => setTimeout(r, 300));
+    if (LIVE !== me || SESSION?.id !== sid) break;
+    if (await refreshTranscript()) break;       // false: se abrió un popup en medio
+  }
+  if (LIVE === me) { LIVE = null; if (!SEGS.length) renderSegs(); }
+  return res;
+}
+
+// Relee la sesión y cambia las líneas por las nuevas. Recoloca la activa por
+// su inicio (llegan líneas de antes y los números se corren). No toca el vídeo.
+async function refreshTranscript() {
+  const sid = SESSION?.id;
+  if (!sid) return false;
+  const gen = SEG_GEN;
+  const s = await api("/api/sessions/" + sid).catch(() => null);
+  if (!s || s.error || SESSION?.id !== sid) return false;
+  if (SEG_GEN !== gen) return false;            // se reabrió la sesión (p. ej. un .srt propio): no pisarla
+  if (popupsOpen()) return false;               // se abrió mientras se leía
+  clearTimeout(HOVER_TIMER);                    // un hover pendiente apuntaría a otra línea
+  const map = SegMap.remap(SEGS, s.transcript);
+  const cur = CUR >= 0 ? map(CUR) : -1;
+  if (HOVER) { const h = map(HOVER.segIndex); HOVER = h < 0 ? null : { ...HOVER, segIndex: h }; }
+  if (s.srt_source !== SESSION.srt_source) setOffset(0);   // otra fuente de tiempos
+  for (const f of ["transcript", "srt_source", "model_size", "whisper_done", "live_job"])
+    SESSION[f] = s[f];
+  SEGS = s.transcript; CUR = cur; SEG_GEN++;
+  for (const k in ES_CACHE) delete ES_CACHE[k];
+  for (const k in LOOKUP_CACHE) delete LOOKUP_CACHE[k];
+  const base = SETTINGS?.base_language_effective || "es";
+  SEGS.forEach((seg, i) => {
+    if (seg.text_es && (seg.es_b || "es") === base) ES_CACHE[i] = seg.text_es;
+  });
+  renderSegs(); renderSeekMarks(); updateComp(); renderOverlay();
+  scrollBrowserTo(CUR);
+  return true;
+}
+
+// opts.reload: volver a pintar la sesión abierta sin cambiar de página ni
+// tocar el historial (un cambio en Ajustes, unos subtítulos propios).
+// opts.fromHistory: la abre Atrás o Adelante, que ya tienen su entrada.
 async function openSession(sid, opts = {}) {
   const s = await api("/api/sessions/" + sid);
+  // Atrás puede llevar a una sesión ya borrada
+  if (!s || s.error) { toast(errMsg(s), "err"); return; }
+  if (s.id !== SESSION?.id) closeCard();   // otra sesión: su tarjeta ya no vale (la misma, recargada, la conserva)
   SESSION = s; SEGS = s.transcript; STATUS = s.word_statuses || {};
   CUR = -1; POP = null; HOVER = null; PINNED = false; $("word-pop").hidden = true;
+  LIVE = null; SEG_GEN++;               // el seguimiento de otra sesión (o esta) se corta
   setOffset(0);                         // el desfase es por sesión
   // a dónde saltar al cargar: línea buscada > reanudar donde se dejó > inicio
   PENDING_SEEK = 0;
-  if (opts.seg != null && SEGS[opts.seg]) PENDING_SEEK = SEGS[opts.seg].start;
+  if (opts.start != null && !isNaN(opts.start)) {
+    // por el inicio: si llegó una ventana tras la búsqueda, el número ya no vale
+    const hit = SEGS.find((g) => Math.abs(g.start - opts.start) <= 0.001);
+    PENDING_SEEK = hit ? hit.start : opts.start;
+  } else if (opts.seg != null && SEGS[opts.seg]) PENDING_SEEK = SEGS[opts.seg].start;
   else {
     const rp = s.resume_pos || 0;
     if (rp > 5 && rp < (s.duration_secs || 0) - 15) PENDING_SEEK = rp;
@@ -489,7 +697,6 @@ async function openSession(sid, opts = {}) {
   if (lector) {
     stopPlayback();                     // veníamos de un vídeo: apagarlo
     $("home").hidden = true; $("player").hidden = true; $("reader").hidden = false;
-    $("reader-title").textContent = s.title || "";
     READ_ONE = -1;                      // cada libro empieza en modo página
     $("reader-mode").classList.remove("on");
     $("reader-say").hidden = true;
@@ -499,9 +706,13 @@ async function openSession(sid, opts = {}) {
     READ_PAGE = Math.floor((s.resume_pos || 0) / READ_PER_PAGE);
     if (opts.seg != null) READ_PAGE = Math.floor(opts.seg / READ_PER_PAGE);
     renderReader();
+    enterSession("reader", opts);
     return;
   }
   $("home").hidden = true; $("player").hidden = false; $("reader").hidden = true;
+  // antes de pedir el vídeo, como hasta ahora: el reproductor sale enseguida,
+  // y si se cambia de página mientras carga, la entrada ya está en su sitio
+  enterSession("player", opts);
   STALLS = [];
   if (EMBED) {
     PENDING_SEEK = 0;                   // Netflix ya reanuda solo: no se le mueve
@@ -520,11 +731,14 @@ async function openSession(sid, opts = {}) {
     SPEED_IX = Math.max(0, SPEEDS.indexOf(sp));
     $("speed-btn").textContent = sp + "×";
   }
+  if (!EMBED && !SEGS.length) showColumn();   // la oferta de transcribir tiene que verse, también con la ventana estrecha
   renderSegs();
   renderOverlay();
   renderSeekMarks();
   updateComp();
   syncStatuses();
+  // transcripción en marcha (volver a la sesión, recargar la página): engancharse
+  if (s.live_job) followLive(sid, s.live_job, t("job.tr_start"));
 }
 
 // marcadores de subtítulo en la barra (estilo Language Reactor)
@@ -634,19 +848,38 @@ $("video").addEventListener("waiting", () => {
   }
 });
 
-$("back").onclick = () => {
-  saveResume(true);                     // recordar dónde lo dejamos (antes de soltar el src)
-  stopPlayback();
-  if (document.fullscreenElement) document.exitFullscreen();
-  $("quality-menu").hidden = true;
-  $("video-col").classList.remove("fake-fs");
-  $("player").hidden = true; $("home").hidden = false;
-  $("card-panel").hidden = true; $("word-pop").hidden = true;
-  $("comp-chip").hidden = true; $("rec-chip").hidden = true;
-  $("lib-search").value = ""; $("search-results").hidden = true;
-  $("session-list").hidden = false;     // volver a la biblioteca limpia
+// Cerrar el vídeo o el libro y volver a la lista: «‹ Biblioteca» y Atrás.
+// Cada vista apaga lo suyo, como hacían sus dos botones de volver.
+function closeSession({ fromHistory = false } = {}) {
+  closeCard();                          // también en el lector: ya no se pintaría
+  releaseFocus([$("player"), $("reader")]);
+  if (VIEW === "player") {
+    saveResume(true);                   // recordar dónde lo dejamos (antes de soltar el src)
+    LIVE = null;                        // deja de seguir la transcripción (sigue en el servidor)
+    stopPlayback();
+    if (document.fullscreenElement) document.exitFullscreen();
+    $("quality-menu").hidden = true; closeMoreMenu();
+    setFakeFs(false);
+    $("player").hidden = true;
+    $("word-pop").hidden = true;
+    hideLineToast();
+    $("comp").hidden = true; $("rec-chip").hidden = true;
+    $("lib-search").value = ""; $("search-results").hidden = true;
+    $("session-list").hidden = false;   // volver a la biblioteca limpia
+  } else if (VIEW === "reader") {
+    $("reader").hidden = true;
+    if (RD_AUDIO) { RD_AUDIO.pause(); RD_AUDIO = null; }
+  }
+  $("home").hidden = false;
+  // sin sesión: el historial y lo que repinta (Ajustes, Anki) ya no la ven.
+  // El hover pendiente (180 ms) abriría la ventana de una sesión cerrada.
+  clearTimeout(HOVER_TIMER);
+  SESSION = null;
+  setView("list");
+  sbStep("closeSession");
+  if (!fromHistory) pushEntry("biblioteca");
   loadSessions();
-};
+}
 
 $("transcribe-btn").onclick = async () => {
   const btn = $("transcribe-btn");
@@ -656,25 +889,115 @@ $("transcribe-btn").onclick = async () => {
     const model = $("model-select").value;
     // los modelos grandes tardan horas en CPU: que nadie lo descubra a mitad
     if (!model.includes("small") && !confirm(t("tr.slow_confirm"))) return;
+    // empieza donde está el vídeo: Whisper trabaja en el reloj del medio, sin desfase
+    const start = Math.max(0, V.currentTime || 0);
     const r = await api(`/api/sessions/${SESSION.id}/transcribe`,
-      { method: "POST", body: JSON.stringify({ model }) });
+      { method: "POST", body: JSON.stringify({ model, start }) });
     if (r.error) { toast(errMsg(r), "err"); return; }
     if (r.already_running) toast(t("tr.already"));
-    const res = await pollJob(r.job_id, t("job.tr_start"), { eta: true });
-    if (res) openSession(SESSION.id);
+    if (LIVE && LIVE.jid === r.job_id) return;     // ya se sigue: sin otro bucle
+    await followLive(SESSION.id, r.job_id, t("job.tr_start"));
   } finally { btn.disabled = false; }
 };
 
+// ---------- el menú «Más» ----------
+// el puntero: mientras HOVER_MUTE esté puesto, pasar sobre una palabra no abre su tarjeta
+let HOVER_MUTE = null;
+const PTR = { x: 0, y: 0 };
+document.addEventListener("mousemove", (e) => {
+  PTR.x = e.clientX; PTR.y = e.clientY;
+  if (HOVER_MUTE && (e.clientX !== HOVER_MUTE.x || e.clientY !== HOVER_MUTE.y)) HOVER_MUTE = null;
+}, true);
+const menuItems = () => [...$("more-menu").querySelectorAll("button:not([hidden]):not(:disabled)")]
+  .filter((b) => !b.closest("[hidden]"));
+function openMoreMenu() {
+  $("retranscribe-btn").disabled = !!(LIVE && LIVE.sid === SESSION?.id);   // ya se está transcribiendo
+  $("retranscribe-btn").querySelector("span").textContent =
+    t(SEGS.length ? "pl.retranscribe" : "pl.transcribe") + (SEGS.length ? "" : "…");
+  // abre hacia arriba: con el vídeo pequeño no cabe entero y se desplaza por dentro
+  const top = inFullscreen() ? 0 : $("titlebar").getBoundingClientRect().bottom;
+  $("more-menu").style.maxHeight =
+    Math.max(120, $("more-btn").getBoundingClientRect().top - top - 14) + "px";
+  $("more-menu").hidden = false;
+  $("more-btn").setAttribute("aria-expanded", "true");
+  menuItems()[0]?.focus();
+}
+function closeMoreMenu() {
+  if ($("more-menu").hidden) return;
+  HOVER_MUTE = { x: PTR.x, y: PTR.y };     // al irse el menú, la palabra de debajo no se abre sola
+  const hadFocus = $("more-menu").contains(document.activeElement);
+  $("more-menu").hidden = true;
+  $("more-btn").setAttribute("aria-expanded", "false");
+  if (hadFocus) $("more-btn").focus();
+  wakeControls();                         // en pantalla completa vuelve a contar el tiempo para esconderlos
+}
+$("more-btn").onclick = () => ($("more-menu").hidden ? openMoreMenu() : closeMoreMenu());
+// un clic fuera lo cierra; elegir una acción también (los interruptores y los ajustes no)
+document.addEventListener("click", (e) => {
+  if ($("more-menu").hidden || e.target.closest("#more-wrap")) return;
+  closeMoreMenu();
+});
+$("more-menu").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b || b.getAttribute("role") === "menuitemcheckbox" || b.hasAttribute("data-keep")) return;
+  if (b.closest("#quality-menu") || b.getAttribute("role") === "menuitem") closeMoreMenu();
+});
+// flechas dentro del menú: mueven el foco y no llegan a las teclas del reproductor
+$("more-menu").addEventListener("keydown", (e) => {
+  if (!e.key.startsWith("Arrow") && e.key !== "Home" && e.key !== "End") return;
+  e.preventDefault(); e.stopPropagation();
+  const items = menuItems(), i = items.indexOf(document.activeElement);
+  if (!items.length) return;
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+  const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1
+    : (i + step + items.length) % items.length;
+  items[next].focus();
+});
+$("shortcuts-btn").onclick = () => { leaveFullscreen(); toggleHelp(); };
+$("attach-btn").onclick = () => $("subs-input").click();   // el selector de archivos pide un gesto: aquí mismo
+$("retranscribe-btn").onclick = () => {
+  if (LIVE && LIVE.sid === SESSION?.id) return;            // ya hay una en marcha: no se ofrece otra
+  if (cardInColumn()) return;                              // la columna es del editor
+  leaveFullscreen();                                       // la columna no se pinta en pantalla completa
+  REDO = true;
+  showColumn();
+  setPanelMode("empty"); renderEmpty();
+  $("model-select").focus();
+};
+$("redo-cancel").onclick = () => setPanelMode(PANEL_TAB);
+
+$("subs-input").addEventListener("cancel", (e) => e.target.blur());
 $("subs-input").onchange = async (e) => {
   const f = e.target.files[0];
+  e.target.blur();                      // con el foco aquí las teclas del reproductor no responden
   if (!f) return;
   const fd = new FormData();
   fd.append("file", f);
-  const r = await fetch(`/api/sessions/${SESSION.id}/subtitles`, { method: "POST", body: fd }).then((x) => x.json());
+  const sid = SESSION.id;
+  const r = await fetch(`/api/sessions/${sid}/subtitles`, { method: "POST", body: fd }).then((x) => x.json());
   if (r.error) { toast(errMsg(r), "err"); return; }
   toast(t("ts.subs_loaded", r.segments), "ok");
-  openSession(SESSION.id);
+  if (SESSION?.id === sid) {
+    LIVE = null; hideProgress();        // la transcripción en marcha se para: ganan tus subtítulos
+    openSession(SESSION.id, { reload: true });
+  }
 };
+
+// nombre del idioma de estudio en el de la interfaz («francés»)
+function activeLangName() {
+  const lc = SETTINGS?.language || "ca";
+  const ln = t("lang." + lc);
+  if (ln !== "lang." + lc) return ln;
+  return (SETTINGS?.languages || []).find((l) => l.code === lc)?.name || lc;  // sin clave i18n → nombre del perfil
+}
+
+// tras marcar palabras en masa, el vídeo o libro abierto se repinta con los estados nuevos
+async function refreshStatuses() {
+  if (!SESSION) return;
+  const s = await api("/api/sessions/" + SESSION.id);
+  STATUS = s.word_statuses || {};
+  renderSegs(); renderOverlay(); updateComp();
+}
 
 // sembrar vocabulario desde un mazo de Anki que ya estudias
 async function loadSeedDecks() {
@@ -682,11 +1005,46 @@ async function loadSeedDecks() {
   try {
     const r = await api("/api/anki/decks");
     const decks = r.decks || [];
-    $("seed-section").hidden = !decks.length;
+    // sin mazos (Anki cerrado) se esconde solo la parte de Anki: el nivel por
+    // frecuencia y la lista de palabras funcionan sin él
+    $("seed-anki").hidden = !decks.length;
+    $("seed-note").hidden = !decks.length;
+    const prev = sel.value;  // el mazo elegido sobrevive a la reconstrucción
     sel.innerHTML = decks.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
-    if (r.error) $("seed-status").textContent = errMsg(r);
-  } catch { $("seed-section").hidden = true; }
+    if (decks.includes(prev)) sel.value = prev;
+    // sin Anki no se escribe nada; con mazos, el estado es del botón de importar
+    if (!decks.length) $("seed-status").textContent = "";
+  } catch { $("seed-anki").hidden = true; $("seed-status").textContent = ""; $("seed-note").hidden = true; }
 }
+// Tu nivel: cuántas palabras conoces y cuántas aprendes, con una barra
+async function loadLevel() {
+  loadSeedDecks();
+  let sc = null;
+  try {
+    const r = await api("/api/stats");
+    if (r && !r.error) sc = r.status_counts || null;
+  } catch { sc = null; }
+  if (!sc) {
+    $("lvl-known").textContent = t("stats.error");
+    $("lvl-learning").textContent = "";
+    $("lvl-bar").removeAttribute("aria-label");
+    $("lvl-bar").children[0].style.width = "0%";
+    $("lvl-bar").children[1].style.width = "0%";
+    return;
+  }
+  const known = sc.known || 0, learning = sc.learning || 0;
+  const total = known + learning;
+  const msg = t("level.known", known.toLocaleString(UILANG), activeLangName());
+  $("lvl-known").textContent = msg;
+  $("lvl-learning").textContent = t("level.learning", learning.toLocaleString(UILANG));
+  const bar = $("lvl-bar");
+  bar.setAttribute("aria-label", msg);
+  // sin palabras (instalación nueva) los dos tramos miden 0 %, nunca NaN
+  bar.children[0].style.width = (total ? (known / total) * 100 : 0) + "%";
+  bar.children[1].style.width = (total ? (learning / total) * 100 : 0) + "%";
+}
+const refreshLevel = () => { if (PAGE === "nivel") loadLevel(); };
+
 $("seed-btn").onclick = async () => {
   const deck = $("seed-deck").value;
   if (!deck) return;
@@ -700,9 +1058,14 @@ $("seed-btn").onclick = async () => {
     if (r.error) { $("seed-status").textContent = errMsg(r); return; }
     const res = await pollJob(r.job_id, t("seed.working"));
     if (!res) return;
-    $("seed-status").textContent = t("seed.done", res.marked, res.skipped);
-    toast(t("seed.done", res.marked, res.skipped), "ok");
-    if (SESSION) { renderSegs(); renderOverlay(); updateComp(); }
+    // sin tarjetas estudiadas, o sin un campo en el idioma: no se marcó nada
+    const ok = res.read > 0 && res.fields.length > 0;
+    const msg = !res.read ? t("seed.none")
+      : !ok ? t("seed.no_field", activeLangName())
+      : t("seed.done", res.known, res.learning, res.fields.join(", "), res.skipped);
+    $("seed-status").textContent = msg;
+    toast(msg, ok ? "ok" : "err");
+    if (ok) { await refreshStatuses(); refreshLevel(); }
   } catch { $("seed-status").textContent = t("seed.err"); }
   finally { btn.disabled = false; }
 };
@@ -756,14 +1119,14 @@ async function setStatus(lemma, status) {
   else STATUS[r.lemma] = status;
   renderSegs(); renderOverlay(); updateComp();
   if (POP && POP.lemma === r.lemma) markStatusButtons(status);
-  toast(`"${r.lemma}" → ${t("stx." + status)}`);
+  lineToast(`"${r.lemma}" → ${t("stx." + status)}`);
 }
 
-// score de comprensión estilo Migaku: % de palabras del contenido que ya conoces
-function updateComp() {
-  const chip = $("comp-chip");
-  if (!SEGS.length) { chip.hidden = true; return; }
-  let total = 0, known = 0;
+// Comprensión estilo Migaku: de las palabras del contenido (sin las
+// ignoradas), cuántas conoces, cuántas estás aprendiendo («seguimiento»
+// cuenta aquí) y cuántas son nuevas; newCount = lemas nuevos distintos.
+function compStats() {
+  let total = 0, known = 0, learning = 0, unknown = 0;
   const newLemmas = new Set();
   for (const seg of SEGS)
     for (const t of (seg.tokens || []))
@@ -772,15 +1135,56 @@ function updateComp() {
         if (st === "ignored") continue;
         total++;
         if (st === "known") known++;
-        else if (st === "unknown") newLemmas.add(t.lemma);
+        else if (st === "unknown") { unknown++; newLemmas.add(t.lemma); }
+        else learning++;                     // learning y tracking
       }
-  if (!total) { chip.hidden = true; return; }
-  const pct = Math.round((known / total) * 100);
-  chip.innerHTML = `<svg class="ic ic-xs"><use href="#i-chart"/></svg>` + esc(t("chip.comp", pct, newLemmas.size));
-  chip.hidden = false;
-  chip.className = "badge " + (pct >= 90 ? "up" : pct >= 60 ? "pending" : "");
+  return { total, known, learning, unknown, newCount: newLemmas.size };
+}
+
+// ¿el contenido está a tu nivel? Escala de LinguaMiner (dic-2026): solo
+// cuentan como conocidas las palabras marcadas o minadas, así que lo que se
+// entiende de verdad es más; por eso no es la de 95–98 % de la investigación.
+function compLevel(pct) {
+  return pct >= 90 ? "easy" : pct >= 75 ? "fit" : pct >= 60 ? "hard" : "vhard";
+}
+
+// el medidor de comprensión: lo pinta igual en la barra de título (#comp) y
+// sobre Netflix (#nf-bar). Las cifras de siempre: % conocido y palabras nuevas.
+function renderComp(root, s) {
+  if (!s.total) { root.hidden = true; return; }
+  const part = (n) => ((n / s.total) * 100).toFixed(1) + "%";
+  root.querySelector(".comp-k").style.width = part(s.known);
+  root.querySelector(".comp-l").style.width = part(s.learning);
+  root.querySelector(".comp-n").style.width = part(s.unknown);
+  const pct = Math.round((s.known / s.total) * 100);
+  const lvl = compLevel(pct);
+  const text = root.querySelector(".comp-text");
+  text.textContent = t("comp.text", pct);
+  for (const [cls, msg] of [["comp-level", t("lvl." + lvl)], ["comp-new", t("comp.new", s.newCount)]]) {
+    const el = document.createElement("span");
+    el.className = cls; el.textContent = msg;
+    text.append(el);
+  }
+  root.dataset.level = lvl;
+  root.hidden = false;
+}
+
+function updateComp() {
+  const s = compStats();
+  if (EMBED) renderNfBar(s);
+  renderComp($("comp"), s);
+  if (!s.total) return;
   updateRecs();
   if (!$("side-panel").hidden && PANEL_TAB === "words") renderWords();
+}
+
+// la barra de arriba sobre Netflix (ver nfBarHover en embed.js)
+function renderNfBar(s) {
+  const bar = $("nf-bar");
+  if (!bar) return;
+  renderComp(bar, s);
+  if (!s.total) return;
+  if (NFB_WANT) bar.classList.add("show");   // el ratón ya estaba arriba
 }
 
 // ---------- toggles ----------
@@ -789,7 +1193,9 @@ $("autopause-btn").onclick = () => setAutopause(!AUTOPAUSE);
 $("condensed-btn").onclick = () => setCondensed(!CONDENSED);
 $("offset-minus").onclick = () => bumpOffset(-0.1);
 $("offset-plus").onclick = () => bumpOffset(0.1);
-$("browser-btn").onclick = () => toggleBrowser();
+$("browser-btn").onclick = () => {
+  if (inFullscreen()) { leaveFullscreen(); showColumn(); } else toggleBrowser();
+};
 $("fs-btn").onclick = () => toggleFullscreen();
 $("speed-btn").onclick = () => {
   SPEED_IX = (SPEED_IX + 1) % SPEEDS.length;
@@ -800,17 +1206,20 @@ $("speed-btn").onclick = () => {
 function setDual(v) {
   DUAL = v;
   $("dual-btn").classList.toggle("on", v);
+  $("dual-btn").setAttribute("aria-checked", v);
   $("overlay-es").hidden = !v || HIDE_ES;
   if (v) fillDual(CUR);
 }
 function setAutopause(v) {
   AUTOPAUSE = v;
   $("autopause-btn").classList.toggle("on", v);
+  $("autopause-btn").setAttribute("aria-checked", v);
 }
 function setCondensed(v) {
   CONDENSED = v;
   $("condensed-btn").classList.toggle("on", v);
-  if (v) toast(t("ts.condensed_on"));
+  $("condensed-btn").setAttribute("aria-checked", v);
+  if (v) lineToast(t("ts.condensed_on"));
 }
 function setOffset(v) {
   OFFSET = Math.round(v * 10) / 10;      // pasos de 0.1 s
@@ -818,25 +1227,72 @@ function setOffset(v) {
   $("offset-ctl").classList.toggle("on", OFFSET !== 0);
 }
 function bumpOffset(d) { setOffset(OFFSET + d); }
-function toggleBrowser() {
+// desde 1100 px la columna se ve siempre y G la esconde; por debajo sale
+// escondida y G (o el editor) le pone #stage.col-open
+const WIDE = window.matchMedia("(min-width: 1100px)");
+function columnShown() {
   const p = $("side-panel");
-  p.hidden = !p.hidden;
-  $("browser-btn").classList.toggle("on", !p.hidden);
-  if (!p.hidden) scrollBrowserTo(CUR);
+  if (EMBED || WIDE.matches) return !p.hidden;
+  return $("stage").classList.contains("col-open");
 }
+function syncBrowserBtn() {
+  $("browser-btn").classList.toggle("on", columnShown());
+  $("browser-btn").setAttribute("aria-checked", columnShown());
+}
+function showColumn() {
+  if (EMBED || WIDE.matches) $("side-panel").hidden = false;
+  else $("stage").classList.add("col-open");
+  syncBrowserBtn();
+}
+function hideColumn() {
+  if (EMBED || WIDE.matches) $("side-panel").hidden = true;
+  else $("stage").classList.remove("col-open");
+  syncBrowserBtn();
+}
+function toggleBrowser() {
+  if (cardInColumn()) return;           // con el editor abierto la columna es suya
+  if (EMBED || WIDE.matches) $("side-panel").hidden = !$("side-panel").hidden;
+  else $("stage").classList.toggle("col-open");
+  syncBrowserBtn();
+  if (columnShown()) scrollBrowserTo(CUR);
+}
+// cada tamaño esconde la columna a su manera: al cruzar los 1100 px se pasa de una
+// a otra, y lo que se escondió con G en ancho se recuerda para cuando vuelva
+let WIDE_HIDDEN = false;
+function crossWide() {
+  if (EMBED) return;
+  const p = $("side-panel"), st = $("stage").classList;
+  if (WIDE.matches) { p.hidden = WIDE_HIDDEN && !st.contains("col-open"); return; }
+  WIDE_HIDDEN = p.hidden;
+  if (p.hidden) st.remove("col-open");
+  p.hidden = false;
+}
+WIDE.addEventListener("change", () => { crossWide(); keepCardPainted(); syncBrowserBtn(); });
+if (EMBED) $("side-panel").hidden = true;        // la capa de Netflix la abre con G
+syncBrowserBtn();
 function toggleFullscreen() {
   if (EMBED) { embedPost({ type: "cmd", op: "fullscreen" }); return; }   // la de Netflix
   const col = $("video-col");
   if (document.fullscreenElement) { document.exitFullscreen(); return; }
-  if (col.classList.contains("fake-fs")) { col.classList.remove("fake-fs"); $("fs-btn").classList.remove("alt"); return; }
+  if (col.classList.contains("fake-fs")) { setFakeFs(false); return; }
   const p = col.requestFullscreen ? col.requestFullscreen() : Promise.reject();
-  Promise.resolve(p).catch(() => {
-    col.classList.add("fake-fs");
-    $("fs-btn").classList.add("alt");
-  });
+  Promise.resolve(p).catch(() => setFakeFs(true));
+}
+// lo que se abre fuera del vídeo (la columna, los atajos) no se ve en pantalla completa
+const inFullscreen = () => !!document.fullscreenElement || $("video-col").classList.contains("fake-fs");
+function leaveFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  if ($("video-col").classList.contains("fake-fs")) setFakeFs(false);
+}
+// la pantalla completa falsa (clase en #video-col): el editor abierto cambia de anfitrión
+function setFakeFs(on) {
+  $("video-col").classList.toggle("fake-fs", on);
+  $("fs-btn").classList.toggle("alt", on);
+  placeCard();
 }
 document.addEventListener("fullscreenchange", () => {
   $("fs-btn").classList.toggle("alt", !!document.fullscreenElement);
+  placeCard();
 });
 
 // ---------- render ----------
@@ -888,20 +1344,24 @@ function tokenHtml(seg) {
 }
 
 function bindTokenEvents(container, segIndex) {
+  // una palabra de la línea en pantalla (no de la lista ni del lector): su
+  // popup deja esa línea fija mientras el vídeo está en pausa
+  const onLine = container.id === "overlay-ca";
   for (const tok of container.querySelectorAll(".t")) {
     tok.onclick = (ev) => {
       ev.stopPropagation();
       clearTimeout(HOVER_TIMER);       // el hover pendiente no debe pisar este popup
       const sel = window.getSelection().toString().trim();
-      openPopup(segIndex, sel || tok.textContent, tok, true);
+      openPopup(segIndex, sel || tok.textContent, tok, true, onLine);
     };
     tok.onmouseenter = () => {
+      if (HOVER_MUTE) return;
       HOVER = { segIndex, text: tok.textContent, lemma: tok.dataset.l, el: tok };
       clearTimeout(CLOSE_TIMER);
       if (PINNED) return;
       clearTimeout(HOVER_TIMER);
       HOVER_TIMER = setTimeout(
-        () => { if (!PINNED) openPopup(segIndex, tok.textContent, tok, false); }, 180);
+        () => { if (!PINNED) openPopup(segIndex, tok.textContent, tok, false, onLine); }, 180);
     };
     tok.onmouseleave = () => {
       if (HOVER && HOVER.el === tok) HOVER = null;
@@ -923,7 +1383,7 @@ function bindTokenEvents(container, segIndex) {
     // frase por el de esa palabra sola.
     clearTimeout(HOVER_TIMER);
     const first = s.anchorNode.parentElement?.closest(".t") || container.querySelector(".t");
-    if (first) openPopup(segIndex, sel, first, true);
+    if (first) openPopup(segIndex, sel, first, true, onLine);
   };
 }
 
@@ -932,9 +1392,29 @@ function scheduleClose() {
   CLOSE_TIMER = setTimeout(() => { if (!PINNED) closePopup(); }, 250);
 }
 
+// la columna sin líneas: la oferta de transcribir, o la espera si esta sesión se está transcribiendo
+function renderEmpty() {
+  const live = !!(LIVE && LIVE.sid === SESSION?.id);
+  // sin duración Whisper no va por ventanas: no llega nada hasta el final
+  const wait = live ? ((SESSION?.duration_secs || 0) > 0 ? "pl.live_wait" : "job.tr_start") : "";
+  // «Volver a transcribir…»: con líneas ya hechas, la misma oferta avisa de que las nuevas las sustituyen
+  const redo = REDO && !live && SEGS.length > 0;
+  $("empty-title").hidden = $("empty-hint").hidden = live || redo;
+  $("redo-title").hidden = $("redo-hint").hidden = $("redo-cancel").hidden = !redo;
+  $("model-select").hidden = $("transcribe-btn").hidden = live;
+  $("empty-wait").hidden = !live;
+  $("empty-wait").textContent = live ? t(wait) : "";
+}
+
 function renderSegs() {
   const el = $("subs");
-  if (!SEGS.length) { el.innerHTML = `<p class="dim">${esc(t("pl.no_transcript"))}</p>`; return; }
+  if (!SEGS.length) {
+    el.innerHTML = "";
+    setPanelMode("empty");
+    renderEmpty();
+    return;
+  }
+  if (PANEL_MODE === "empty") setPanelMode(PANEL_TAB);
   el.innerHTML = SEGS.map((seg, i) => {
     const low = seg.logprob < -1.0 ? " lowconf" : "";
     return `<div class="seg${low}${i === CUR ? " active" : ""}" id="seg-${i}" data-i="${i}">
@@ -945,13 +1425,14 @@ function renderSegs() {
     div.querySelector(".time").onclick = () => { V.currentTime = SEGS[i].start + OFFSET; V.play(); };
     bindTokenEvents(div, i);
   }
+  reanchorPopup();
 }
 
 function renderOverlay() {
   // Con una sesión de texto no hay subtítulo que pintar: lo que hay que
   // repintar es la página. Se delega aquí y no en cada sitio que llama,
   // porque son tres y era fácil olvidarse de uno.
-  if (!$("reader").hidden) { renderReader(); return; }
+  if (!$("reader").hidden) { renderReader(); reanchorPopup(); return; }
   const ca = $("overlay-ca");
   if (CUR < 0 || !SEGS[CUR]) { ca.innerHTML = ""; $("overlay-es").textContent = ""; return; }
   const long = SEGS[CUR].text.length > 140;
@@ -961,30 +1442,43 @@ function renderOverlay() {
   ca.innerHTML = tokenHtml(SEGS[CUR]);   // el resaltado va por palabra (ver tokenHtml)
   bindTokenEvents(ca, CUR);
   // el popup abierto sigue a su palabra tras el re-render (su span murió)
-  if (POP && POP.anchor && !POP.anchor.isConnected) positionPopup(POP.anchor);
+  reanchorPopup();
   if (DUAL && !HIDE_ES) fillDual(CUR);
 }
 
 async function fillDual(i) {
   const es = $("overlay-es");
+  // closeSession() ya soltó la sesión, pero aún llega el timeupdate que
+  // dispara V.load() en stopPlayback(): sin sesión no hay nada que traducir
+  if (!SESSION) return;
   if (i < 0 || !SEGS[i]) { es.textContent = ""; return; }
+  const gen = SEG_GEN;
+  // el inicio acompaña al índice: si la lista cambia por el camino, el servidor
+  // traduce la línea que se pidió y no la que ahora ocupa ese número
+  const tr = (k) => api(`/api/sessions/${SESSION.id}/segments/${k}/translate?start=${SEGS[k].start}`,
+    { method: "POST" });
   if (ES_CACHE[i] === undefined) {
     ES_CACHE[i] = "";
-    const r = await api(`/api/sessions/${SESSION.id}/segments/${i}/translate`, { method: "POST" });
+    const r = await tr(i);
+    if (gen !== SEG_GEN) return;        // la lista cambió: respuesta de otra lista
     ES_CACHE[i] = r.text_es || "";
+    if (!SESSION) return;               // se cerró mientras traducía
   }
   if (i === CUR) es.textContent = ES_CACHE[i];
   for (const j of [i + 1, i + 2])
     if (j < SEGS.length && ES_CACHE[j] === undefined) {
       ES_CACHE[j] = "";
-      api(`/api/sessions/${SESSION.id}/segments/${j}/translate`, { method: "POST" })
-        .then((r) => { ES_CACHE[j] = r.text_es || ""; if (j === CUR) es.textContent = ES_CACHE[j]; });
+      tr(j).then((r) => {
+        if (gen !== SEG_GEN) return;
+        ES_CACHE[j] = r.text_es || ""; if (j === CUR) es.textContent = ES_CACHE[j];
+      });
     }
 }
 
 function scrollBrowserTo(i) {
   const panel = $("side-panel");
-  if (panel.hidden || i < 0) return;
+  // con el editor o «Palabras» en la columna, las líneas no se ven: no se toca el desplazamiento
+  if (panel.hidden || PANEL_MODE !== "subs" || i < 0) return;
   const row = $("seg-" + i);
   if (!row) return;
   panel.scrollTop = row.offsetTop - panel.clientHeight / 2 + row.offsetHeight / 2;
@@ -1010,22 +1504,46 @@ function wakeControls() {
   $("video-wrap").classList.remove("hide-ctl");
   clearTimeout(CTL_TIMER);
   if (!V.paused)
-    CTL_TIMER = setTimeout(() => $("video-wrap").classList.add("hide-ctl"), 2600);
+    CTL_TIMER = setTimeout(() => {
+      if (!$("more-menu").hidden) return;        // con el menú abierto no se esconden
+      $("video-wrap").classList.add("hide-ctl");
+    }, 2600);
 }
-$("video-wrap").addEventListener("mousemove", wakeControls);
-$("video-wrap").addEventListener("touchstart", wakeControls, { passive: true });
+// en pantalla completa los controles flotan encima pero ya no están dentro de #video-wrap
+for (const id of ["video-wrap", "controls"]) {
+  $(id).addEventListener("mousemove", wakeControls);
+  $(id).addEventListener("touchstart", wakeControls, { passive: true });
+}
 window.addEventListener("resize", syncCtlH);
 // al abrir el popup se pausa el video → aparecen los controles → el subtítulo
 // sube (lift): re-pegar el popup a la palabra cuando la transición termina
 $("overlay-sub").addEventListener("transitionend", (e) => {
   if (e.propertyName === "bottom" && POP && POP.anchor) positionPopup(POP.anchor);
 });
-$("video-wrap").addEventListener("mouseleave", () => {
-  if (!V.paused) { clearTimeout(CTL_TIMER); $("video-wrap").classList.add("hide-ctl"); }
-});
+for (const id of ["video-wrap", "controls"]) {
+  $(id).addEventListener("mouseleave", (e) => {
+    // pasar del vídeo a los controles (o al revés) no los esconde
+    if (e.relatedTarget?.closest?.("#video-wrap, #controls")) return;
+    if (!V.paused && $("more-menu").hidden) { clearTimeout(CTL_TIMER); $("video-wrap").classList.add("hide-ctl"); }
+  });
+}
 V.addEventListener("play", wakeControls);
 V.addEventListener("pause", wakeControls);
 V.addEventListener("seeked", wakeControls);   // saltos con A/D también los muestran
+// Con una transcripción en marcha, un salto avisa al servidor: el siguiente
+// trozo empieza ahí. Como mucho un aviso cada 2 s (el último salto no se pierde).
+let FOCUS_AT = 0, FOCUS_TIMER = null;
+function sendFocus() {
+  FOCUS_TIMER = null; FOCUS_AT = Date.now();
+  if (!LIVE || LIVE.sid !== SESSION?.id) return;
+  api(`/api/sessions/${LIVE.sid}/transcribe/focus`, { method: "POST",
+    body: JSON.stringify({ t: Math.max(0, V.currentTime || 0) }) }).catch(() => {});
+}
+V.addEventListener("seeked", () => {
+  if (!LIVE || LIVE.sid !== SESSION?.id || FOCUS_TIMER) return;
+  const wait = 2000 - (Date.now() - FOCUS_AT);
+  if (wait <= 0) sendFocus(); else FOCUS_TIMER = setTimeout(sendFocus, wait);
+});
 V.addEventListener("loadedmetadata", () => { $("time-dur").textContent = fmtTime(V.duration || 0); });
 
 // reanudar / saltar: aplicar el punto pendiente cuando el video ya tiene duración
@@ -1125,7 +1643,7 @@ V.addEventListener("timeupdate", () => {
   if (!seeking && V.duration) $("seek").value = Math.round((t / V.duration) * 1000);
   $("time-cur").textContent = fmtTime(t);
   const te = t - OFFSET;                 // tiempo en el reloj de los subtítulos
-  const i = SEGS.findIndex((s) => te >= s.start && te <= s.end);
+  let i = SEGS.findIndex((s) => te >= s.start && te <= s.end);
   // mientras asbplayer graba una línea (la reproduce), nada de auto-pausa
   if (AUTOPAUSE && !NF_CAPTURING && !V.paused && CUR >= 0 && i !== CUR) {
     V.pause();
@@ -1133,21 +1651,30 @@ V.addEventListener("timeupdate", () => {
     return;
   }
   // condensado: en un hueco sin diálogo, saltar al inicio del próximo segmento
-  if (CONDENSED && !NF_CAPTURING && !V.paused && !AUTOPAUSE && i < 0) {
+  // (con la transcripción en marcha lo sin transcribir aún no es silencio)
+  if (CONDENSED && SEGS.length && !(LIVE && LIVE.sid === SESSION?.id) &&
+      !NF_CAPTURING && !V.paused && !AUTOPAUSE && i < 0) {
     const nxt = SEGS.find((s) => s.start > te);
     if (nxt) { V.currentTime = nxt.start + OFFSET; }
     else if (te > SEGS[SEGS.length - 1].end) { V.pause(); }
   }
+  // Con el popup de una palabra de la línea abierto y el vídeo en pausa, la
+  // línea se queda. El hover pausa 180 ms después de entrar en la palabra (y
+  // sobre Netflix la pausa viaja por mensajes): si en ese rato la línea
+  // terminaba, quedaba el popup solo (prueba real en Netflix, dic-2026).
+  if (V.paused && POP?.hold && !$("word-pop").hidden) i = POP.segIndex;
   setCur(i);
 });
 
 // ---------- popup de palabra ----------
 function markStatusButtons(st) {
-  for (const b of $("wp-status").querySelectorAll("button"))
+  for (const b of $("wp-status").querySelectorAll("button")) {
     b.classList.toggle("on", b.dataset.st === st);
+    b.setAttribute("aria-pressed", b.dataset.st === st ? "true" : "false");
+  }
 }
 
-async function openPopup(segIndex, selection, anchorEl, pin) {
+async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
   if (pin && POP && !$("word-pop").hidden &&
       POP.selection === selection && POP.segIndex === segIndex) {
     closePopup();
@@ -1155,8 +1682,16 @@ async function openPopup(segIndex, selection, anchorEl, pin) {
   }
   if (!V.paused) { V.pause(); RESUME = !pin; }
   PINNED = !!pin;
-  POP = { segIndex, selection, anchor: anchorEl,
+  // de dónde viene la palabra: el span ancla muere al repintar y se busca su
+  // equivalente en ese mismo sitio (refindAnchor)
+  const from = anchorEl.closest("#overlay-ca") ? "overlay"
+    : anchorEl.closest("#reader-page") ? "reader" : "segs";
+  POP = { segIndex, selection, anchor: anchorEl, hold: onLine, from,
           lemma: (anchorEl.dataset?.l || selection).toLowerCase() };
+  // la línea de la palabra ya se había ido (el hover llegó en su final):
+  // vuelve, y el popup se re-ancla a su palabra (refindAnchor)
+  if (onLine && CUR !== segIndex) setCur(segIndex);
+  $("wp-body").scrollTop = 0;             // otra palabra empieza por arriba
   $("wp-word").textContent = selection;
   $("wp-ipa").textContent = "";
   $("wp-meta").textContent = "…";
@@ -1173,14 +1708,17 @@ async function openPopup(segIndex, selection, anchorEl, pin) {
   $("word-pop").classList.add("loading");   // oculta el pie hasta tener datos
   $("word-pop").hidden = false;
 
+  const gen = SEG_GEN;
   const key = segIndex + ":" + selection;
   let r = LOOKUP_CACHE[key];
   if (!r) {
     r = await api("/api/lookup", {
       method: "POST",
       body: JSON.stringify({ selection, sentence: SEGS[segIndex].text,
-        session_id: SESSION.id, segment_index: segIndex }),
+        session_id: SESSION.id, segment_index: segIndex,
+        seg_start: SEGS[segIndex].start }),
     });
+    if (gen !== SEG_GEN) return;        // la lista cambió: ese número ya es otra línea
     LOOKUP_CACHE[key] = r;
   }
   if (!POP || POP.selection !== selection || POP.segIndex !== segIndex) return;
@@ -1198,7 +1736,7 @@ function renderPopupLookup(r) {
   $("word-pop").classList.remove("loading");
   $("wp-ipa").textContent = (SETTINGS?.ipa_enabled ?? true) ? (r.ipa || "") : "";
   const lvl = zipfLevel(r.zipf);
-  $("wp-level").textContent = `${LEVEL_LABEL[lvl]} ★${lvl}`;
+  $("wp-level").innerHTML = `${esc(LEVEL_LABEL[lvl])} <svg class="ic ic-xs"><use href="#i-star"/></svg>${lvl}`;
   // forma de diccionario si la hay («der Handschuh», «anfangen»)
   $("wp-meta").textContent = `${r.headword || lemmaLabel(r.lemma)}${r.pos ? " · " + r.pos : ""}`;
   $("wp-sentence-es").textContent = r.sentence_es || "";
@@ -1264,7 +1802,8 @@ $("conj-view").onclick = (e) => { if (e.target === $("conj-view")) closeConj(); 
 async function renderExamples(r) {
   if (!r._examples) {
     const ex = await api(`/api/examples?lemma=${encodeURIComponent(r.lemma)}` +
-      `&session_id=${SESSION.id}&index=${POP ? POP.segIndex : -1}`);
+      `&session_id=${SESSION.id}&index=${POP ? POP.segIndex : -1}` +
+      (POP && SEGS[POP.segIndex] ? `&start=${SEGS[POP.segIndex].start}` : ""));
     r._examples = ex.examples || [];
   }
   if (!POP || POP.lookup !== r) return;
@@ -1278,9 +1817,29 @@ for (const b of $("wp-status").querySelectorAll("button"))
 // si el overlay se re-renderizó (cambio de estado, sync…), el span ancla
 // muere: se relocaliza el token equivalente en el DOM nuevo
 function refindAnchor() {
-  if (!POP || POP.segIndex !== CUR) return null;   // otra frase: no re-pegar
-  return [...document.querySelectorAll("#overlay-ca .t")]
+  if (!POP) return null;
+  // se busca solo en el sitio de origen: la misma palabra de la misma frase
+  // aparece también en otros (subtítulo, transcripción) y no debe saltar
+  const where = POP.from === "reader" ? `#reader-page .rd-s[data-i="${POP.segIndex}"] .t`
+    : POP.from === "segs" ? `#seg-${POP.segIndex} .t`
+    : POP.segIndex === CUR ? "#overlay-ca .t"
+    : null;                                        // otra frase: no re-pegar
+  if (!where) return null;
+  return [...document.querySelectorAll(where)]
     .find((e) => e.textContent === POP.selection) || null;
+}
+
+// tras repintar (cambio de estado, sync…) el popup abierto sigue a su palabra
+function reanchorPopup() {
+  if (!POP || !POP.anchor || POP.anchor.isConnected) return;
+  if (WP.hidden) return;                 // cerrada por el usuario: no reabrir
+  positionPopup(POP.anchor);
+}
+
+// recuadro de la palabra cuya ventana está abierta (una sola a la vez)
+function markPopWord(el) {
+  for (const o of document.querySelectorAll(".t.wp-cur")) o.classList.remove("wp-cur");
+  if (el) el.classList.add("wp-cur");
 }
 
 function positionPopup(anchorEl) {
@@ -1289,18 +1848,39 @@ function positionPopup(anchorEl) {
     if (!anchorEl) return;               // sin ancla: conservar posición actual
     POP.anchor = anchorEl;
   }
+  markPopWord(anchorEl);                 // único sitio donde el ancla se asienta
   const pop = $("word-pop");
   const rect = anchorEl.getBoundingClientRect();
   pop.hidden = false;
-  const w = pop.offsetWidth || 324, gap = 12;
-  const x = Math.min(Math.max(8, rect.left + rect.width / 2 - w / 2),
-                     window.innerWidth - w - 8);
+  // con la palabra dentro del vídeo, la ventana no sale de él; fuera (columna,
+  // lista de palabras, lector) los límites son los de la ventana del navegador
+  const wrap = $("video-wrap");
+  const inVideo = !!wrap && wrap.contains(anchorEl);
+  const box = inVideo ? wrap.getBoundingClientRect()
+    : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+  pop.style.maxWidth = inVideo && box.right - box.left < 345 + 16
+    ? (box.right - box.left - 16) + "px" : "";
+  const w = pop.offsetWidth || 345, gap = 12;
+  const x = Math.min(Math.max(box.left + 8, rect.left + rect.width / 2 - w / 2),
+                     box.right - w - 8);
   pop.style.left = x + "px";
+  // R30: la ventana no sale de la pantalla ni tapa la barra de título; si el
+  // contenido no cabe, se desplaza por dentro. Con la barra a la vista el
+  // límite de arriba es su borde inferior; sin ella (Netflix incrustado,
+  // pantalla completa falsa o real) son 8 px. Dentro del vídeo, además, los
+  // límites son los del vídeo.
+  const tb = $("titlebar");
+  const tbShown = !EMBED && !document.fullscreenElement &&
+    !document.querySelector("#video-col.fake-fs") && tb && tb.offsetParent !== null;
+  let topLimit = tbShown ? tb.getBoundingClientRect().bottom + 8 : 8;
+  if (inVideo) topLimit = Math.max(topLimit, box.top + 8);
+  const bottomLimit = inVideo ? box.bottom - 8 : window.innerHeight - 8;
   // estilo Migaku: nunca tapa la palabra. Con sitio arriba, se ancla por el
   // borde INFERIOR (crece hacia arriba al llegar el contenido async); si no,
   // va debajo anclado por arriba. Así el popup jamás se expande sobre la palabra.
-  const roomAbove = rect.top, roomBelow = window.innerHeight - rect.bottom;
-  const above = roomAbove >= roomBelow;
+  // Dentro del vídeo se elige el lado con más sitio dentro del vídeo.
+  const roomAbove = rect.top - gap - topLimit, roomBelow = bottomLimit - rect.bottom - gap;
+  const above = inVideo ? roomAbove >= roomBelow : rect.top >= window.innerHeight - rect.bottom;
   if (above) {
     pop.style.top = "auto";
     pop.style.bottom = Math.max(8, window.innerHeight - rect.top + gap) + "px";
@@ -1308,6 +1888,8 @@ function positionPopup(anchorEl) {
     pop.style.bottom = "auto";
     pop.style.top = Math.max(8, rect.bottom + gap) + "px";
   }
+  const room = above ? roomAbove : roomBelow;
+  pop.style.maxHeight = Math.max(120, room) + "px";
   // flecha estilo Migaku apuntando a la palabra: horizontal en el centro de la
   // palabra (recortada al ancho del popup), arriba o abajo según el lado.
   const arrow = $("wp-arrow");
@@ -1327,6 +1909,10 @@ function closePopup() {
 }
 $("wp-close").onclick = closePopup;
 const WP = $("word-pop");
+// seis sitios esconden la ventana sin pasar por closePopup(): al esconderse,
+// quitar el recuadro siempre
+new MutationObserver(() => { if (WP.hidden) markPopWord(null); })
+  .observe(WP, { attributes: true, attributeFilter: ["hidden"] });
 WP.onmouseenter = () => clearTimeout(CLOSE_TIMER);
 WP.onmouseleave = () => { if (!PINNED) scheduleClose(); };
 document.addEventListener("click", (e) => {
@@ -1368,44 +1954,55 @@ function editFromPopup() {
 
 // minado en segundo plano: crea + envía a Anki sin panel ni pausa
 async function mineQuick(segIndex, selection, paraula_es = "") {
+  const segStart = SEGS[segIndex]?.start;    // antes de cualquier espera
   // sobre Netflix, asbplayer graba la línea antes: la tarjeta sale con su audio
   if (EMBED && !SEGS[segIndex]?.audio_file) await nfCapture(segIndex);
-  toast(t("ts.card_making"));
-  const r = await api("/api/cards/mine", {
-    method: "POST",
-    body: JSON.stringify({ session_id: SESSION.id, segment_index: segIndex,
-      selection, paraula_es, offset: OFFSET }),
-  });
+  lineToast(t("ts.card_making"));
+  MINING++;
+  let r;
+  try {
+    r = await api("/api/cards/mine", {
+      method: "POST",
+      body: JSON.stringify({ session_id: SESSION.id, segment_index: segIndex,
+        seg_start: segStart, selection, paraula_es, offset: OFFSET }),
+    });
+  } finally { MINING--; }
   if (r.error) { toast(errMsg(r), "err"); return; }
   if (r.word_status) STATUS[r.lema] = r.word_status;
   renderSegs(); renderOverlay(); updateComp(); refreshAnki();
-  if (r.duplicate) toast(t("ts.card_dup", r.paraula), "err");
-  else toast(r.sent_now ? t("ts.card_sent", r.paraula) : t("ts.card_queued", r.paraula),
+  if (r.duplicate) lineToast(t("ts.card_dup", r.paraula), "err");
+  else lineToast(r.sent_now ? t("ts.card_sent", r.paraula) : t("ts.card_queued", r.paraula),
              r.sent_now ? "ok" : "err");
   nfCardToast(r);
 }
 
 // ---------- minado ----------
 async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
+  const segStart = SEGS[segIndex]?.start;    // antes de cualquier espera
   // sobre Netflix, asbplayer graba antes la línea (la reproduce una vez, con
   // la capa escondida): el editor se abre ya con su audio y su imagen
   if (EMBED && !SEGS[segIndex]?.audio_file) await nfCapture(segIndex);
   V.pause();
   PAD = { b: padB, a: padA };
-  toast(t("ts.card_making"));
-  const p = await api("/api/cards/preview", {
-    method: "POST",
-    body: JSON.stringify({ session_id: SESSION.id, segment_index: segIndex,
-      selection, pad_before: padB, pad_after: padA, offset: OFFSET }),
-  });
-  CARD = { ...p, session_id: SESSION.id, segment_index: segIndex };
+  lineToast(t("ts.card_making"));
+  MINING++;
+  let p;
+  try {
+    p = await api("/api/cards/preview", {
+      method: "POST",
+      body: JSON.stringify({ session_id: SESSION.id, segment_index: segIndex,
+        seg_start: segStart, selection, pad_before: padB, pad_after: padA, offset: OFFSET }),
+    });
+  } finally { MINING--; }
+  if (p.error) { toast(errMsg(p), "err"); return; }   // p. ej. la línea ya no está: sin editor vacío
+  CARD = { ...p, session_id: SESSION.id, segment_index: segIndex, seg_start: segStart };
   // el clip animado (WebP) sustituye a la captura estática cuando existe
   CARD.image_file = p.clip_file || p.image_file;
   $("c-paraula").value = p.paraula;
   $("c-paraula-es").value = extra.chosen || p.paraula_es;
   $("c-frase").value = p.frase;
   $("c-frase-es").value = p.frase_es;
-  // ⏪+ / +⏩ rehacen la vista previa: lo que ya escribiste se queda
+  // «‹+» / «+›» rehacen la vista previa: lo que ya escribiste se queda
   if (!padB && !padA) {
     $("c-definicio").value = p.definicio || "";
     $("c-exemples").value = p.exemples || "";
@@ -1426,18 +2023,27 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   else $("c-audio").removeAttribute("src");
   if (conImagen) $("c-image").src = "/media/" + CARD.image_file;
   else $("c-image").removeAttribute("src");
-  $("card-panel").hidden = false;
+  openCard();
   if (p.audio_file) $("c-audio").play().catch(() => {});
 }
 
-$("pad-before").onclick = () => CARD && mine(CARD.segment_index, $("c-paraula").value, PAD.b + 1, PAD.a);
-$("pad-after").onclick = () => CARD && mine(CARD.segment_index, $("c-paraula").value, PAD.b, PAD.a + 1);
-$("c-cancel").onclick = () => { $("card-panel").hidden = true; };
+// la línea de la tarjeta se busca por su inicio, no por su número
+const cardLine = () => SEGS.findIndex((s) => s.start === CARD.seg_start);
+function padCard(db, da) {
+  if (!CARD) return;
+  const i = cardLine();
+  if (i < 0) { toast(t("ts.card_gone"), "err"); return; }
+  mine(i, $("c-paraula").value, PAD.b + db, PAD.a + da);
+}
+$("pad-before").onclick = () => padCard(1, 0);
+$("pad-after").onclick = () => padCard(0, 1);
+$("c-cancel").onclick = () => closeCard();
 
 async function sendCard() {
   if (!CARD) return;
   const body = {
     session_id: CARD.session_id, segment_index: CARD.segment_index,
+    seg_start: CARD.seg_start,
     paraula: $("c-paraula").value, lema: CARD.lema, pos: CARD.pos,
     paraula_es: $("c-paraula-es").value,
     frase: $("c-frase").value, frase_es: $("c-frase-es").value,
@@ -1447,14 +2053,15 @@ async function sendCard() {
     image_file: CARD.image_file, font: CARD.font,
   };
   const r = await api("/api/cards", { method: "POST", body: JSON.stringify(body) });
-  $("card-panel").hidden = true;
+  closeCard();
   if (r.word_status) STATUS[CARD.lema] = r.word_status;
   renderSegs();
+  if (PANEL_MODE === "subs") scrollBrowserTo(CUR);
   renderOverlay();
   updateComp();
   refreshAnki();
-  if (r.duplicate) toast(t("ts.card_dup", body.paraula), "err");
-  else toast(r.sent_now ? t("ts.card_added") : t("ts.card_queue"), r.sent_now ? "ok" : "err");
+  if (r.duplicate) lineToast(t("ts.card_dup", body.paraula), "err");
+  else lineToast(r.sent_now ? t("ts.card_added") : t("ts.card_queue"), r.sent_now ? "ok" : "err");
   nfCardToast(r);
 }
 $("c-send").onclick = sendCard;
@@ -1463,34 +2070,52 @@ $("c-send").onclick = sendCard;
 // A/← anterior · D/→ siguiente · S/↓ repetir · W/↑ ocultar subs · shift+W ocultar ES ·
 // G navegador · C copiar · Q minar · 1-4 estado · E dual · P auto-pausa · F pantalla completa
 document.addEventListener("keydown", (e) => {
-  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT" || e.target.isContentEditable) {
-    if (e.key === "Enter" && !e.shiftKey && !$("card-panel").hidden) { e.preventDefault(); sendCard(); }
+  // la barra lateral (⌃⌘S, o Ctrl+Mayús+S fuera del Mac), también con el foco
+  // en un campo. Incrustada no hay barra: la tecla sigue siendo del reproductor.
+  if (!EMBED && LMNav.isSidebarShortcut(e, IS_MAC)) {
+    e.preventDefault(); sbStep("toggle"); return;
+  }
+  // el de archivos no es un campo de escribir: solo Espacio y Enter son suyos
+  const typing = e.target.tagName === "INPUT" && (e.target.type !== "file" || e.key === " " || e.key === "Enter");
+  if (typing || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT" || e.target.isContentEditable) {
+    // la tarjeta a medio hacer se queda en Biblioteca: Enter en un campo de
+    // otra página no la manda
+    if (e.key === "Enter" && !e.shiftKey && PAGE === "biblioteca" && !$("card-panel").hidden) { e.preventDefault(); sendCard(); }
+    return;
+  }
+  if (e.key === "Escape" && !$("more-menu").hidden) {
+    closeMoreMenu(); $("more-btn").focus();   // el menú es lo de más arriba
     return;
   }
   if (e.key === "Escape") {
-    closePopup(); $("card-panel").hidden = true;
-    $("stats-view").hidden = true; $("settings-view").hidden = true; $("help-view").hidden = true; $("conj-view").hidden = true;
-    if ($("video-col").classList.contains("fake-fs")) { $("video-col").classList.remove("fake-fs"); $("fs-btn").classList.remove("alt"); }
+    // las páginas no se cierran con Esc: solo lo que va encima
+    closePopup(); closeCard();
+    $("help-view").hidden = true; $("conj-view").hidden = true;
+    if ($("video-col").classList.contains("fake-fs")) setFakeFs(false);
+    sbStep("escape");                   // y la barra, si va encima
     return;
   }
   if (e.key === "?") { e.preventDefault(); toggleHelp(); return; }
-  if (!$("reader").hidden && $("settings-view").hidden && !CAPTURING) {
-    readerKey(e); return;
-  }
-  if ($("player").hidden || !$("settings-view").hidden || CAPTURING) return;
+  // con el foco en un elemento del menú, Espacio e Intro lo activan (no pausan el vídeo)
+  if ((e.key === " " || e.key === "Enter") && e.target.closest?.("#more-menu")) return;
+  // las teclas del reproductor y del lector, solo con él a la vista
+  const target = LMNav.keysTarget({ page: PAGE, view: VIEW,
+    blocked: CAPTURING || !!document.querySelector("dialog[open]") || !$("conj-view").hidden });
+  if (target === "reader") { readerKey(e); return; }
+  if (target !== "player") return;
   const k = e.key.toLowerCase();
   const statusKeys = { "1": "unknown", "2": "learning", "3": "known", "4": "ignored", "5": "tracking" };
   if (e.key === " ") { e.preventDefault(); V.paused ? V.play() : V.pause(); return; }
   if (statusKeys[e.key]) {
     const lemma = (POP && !$("word-pop").hidden) ? POP.lemma : HOVER?.lemma;
     if (lemma) setStatus(lemma, statusKeys[e.key]);
-    else toast(t("ts.hover", e.key), "err");
+    else lineToast(t("ts.hover", e.key), "err");
     return;
   }
   if (e.key === "[") { e.preventDefault(); bumpOffset(-0.1); return; }
   if (e.key === "]") { e.preventDefault(); bumpOffset(0.1); return; }
   if (k === "k") { setCondensed(!CONDENSED); return; }
-  // teclas de letra remapeables (⚙️) + flechas fijas
+  // teclas de letra remapeables (configuración) + flechas fijas
   const act = KEY2ACTION[k] ||
     ({ ArrowLeft: "prev", ArrowRight: "next", ArrowDown: "replay", ArrowUp: "subs" })[e.key];
   if (act === "prev") { e.preventDefault(); prevSeg(); }
@@ -1506,14 +2131,14 @@ document.addEventListener("keydown", (e) => {
     // incrustada y con el foco en Netflix, el portapapeles lo escribe esa página
     if (EMBED && !document.hasFocus()) {
       embedPost({ type: "cmd", op: "copy", text: SEGS[CUR].text });
-      toast(t("ts.copied"), "ok");
-    } else navigator.clipboard.writeText(SEGS[CUR].text).then(() => toast(t("ts.copied"), "ok"));
+      lineToast(t("ts.copied"), "ok");
+    } else navigator.clipboard.writeText(SEGS[CUR].text).then(() => lineToast(t("ts.copied"), "ok"));
   }
   else if (act === "mine") {
     const inPop = POP && !$("word-pop").hidden;
     const seg = inPop ? POP.segIndex : HOVER?.segIndex;
     const sel = inPop ? POP.selection : HOVER?.text;
-    if (sel === undefined) { toast(t("ts.hover", (SETTINGS?.keymap?.mine || "Q").toUpperCase()), "err"); return; }
+    if (sel === undefined) { lineToast(t("ts.hover", (SETTINGS?.keymap?.mine || "Q").toUpperCase()), "err"); return; }
     const chosen = inPop ? (POP.chosen || "") : "";
     if (inPop) closePopup();
     if (e.shiftKey) mine(seg, sel);
@@ -1523,54 +2148,14 @@ document.addEventListener("keydown", (e) => {
   else if (act === "autopause") setAutopause(!AUTOPAUSE);
   else if (act === "fullscreen") toggleFullscreen();
   else if (act === "recommended") nextRec();
-  else if (e.key === "Enter" && !$("card-panel").hidden) sendCard();
+  // Cancelar y Crear tarjeta ya responden solos a Enter
+  else if (e.key === "Enter" && !$("card-panel").hidden && !e.target.closest?.("#c-cancel, #c-send")) sendCard();
 });
 
 // ---------- estadísticas ----------
-const ST_COLORS = { learning: "#e5a04c", known: "#4fc383", ignored: "#6b6b7c", tracking: "#8b7cf8" };
-
-function svgBars(data, color = "#8b7cf8") {  // data: [[label, value], ...]
-  const max = Math.max(1, ...data.map((d) => d[1]));
-  const bw = 34, gap = 12, h = 120;
-  const w = data.length * (bw + gap) + gap;
-  const bars = data.map(([lab, v], i) => {
-    const bh = Math.round((v / max) * (h - 34));
-    const x = gap + i * (bw + gap), y = h - 18 - bh;
-    return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="4" fill="${color}"><title>${lab}: ${v}</title></rect>
-      <text x="${x + bw / 2}" y="${y - 4}" text-anchor="middle" class="sv">${v}</text>
-      <text x="${x + bw / 2}" y="${h - 4}" text-anchor="middle" class="sl">${lab}</text>`;
-  }).join("");
-  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:${w * 1.4}px">${bars}</svg>`;
-}
-
-function svgDonut(counts) {  // {status: n}
-  const entries = Object.entries(counts).filter(([, v]) => v > 0);
-  const total = entries.reduce((a, [, v]) => a + v, 0);
-  if (!total) return '<p class="dim">Sin palabras marcadas aún.</p>';
-  // hueco angular entre segmentos: codificación secundaria además del color
-  // (ámbar↔verde quedan a ΔE 7 en visión protán; el gap + etiquetas resuelven)
-  const GAP = entries.length > 1 ? 0.06 : 0;
-  let a0 = -Math.PI / 2, paths = "";
-  for (const [st, v] of entries) {
-    const a1 = a0 + (v / total) * Math.PI * 2;
-    const g = Math.min(GAP, (a1 - a0) / 3);
-    const large = (a1 - g) - (a0 + g) > Math.PI ? 1 : 0;
-    const p = (a) => `${60 + 46 * Math.cos(a)},${60 + 46 * Math.sin(a)}`;
-    const pct = Math.round((v / total) * 100);
-    paths += `<path d="M ${p(a0 + g)} A 46 46 0 ${large} 1 ${p(a1 - g)}" stroke="${ST_COLORS[st] || "#888"}"
-      stroke-width="16" fill="none" stroke-linecap="round"><title>${esc(stLabel(st))}: ${v} (${pct}%)</title></path>`;
-    a0 = a1;
-  }
-  const legend = entries.map(([st, v]) =>
-    `<span class="leg"><i style="background:${ST_COLORS[st] || "#888"}"></i>${esc(stLabel(st))}: ${v} · ${Math.round((v / total) * 100)}%</span>`).join("");
-  return `<div class="donut-row"><svg viewBox="0 0 120 120" width="120" role="img">${paths}
-    <text x="60" y="66" text-anchor="middle" class="sv">${total}</text></svg>
-    <div class="legend">${legend}</div></div>`;
-}
-
 // gráfico de área: crecimiento de conocidas en el tiempo
-function svgArea(points, color = "#4fc383") {  // [{date,total}]
-  if (points.length < 2) return '<p class="dim">Marca más palabras como conocidas para ver tu progreso.</p>';
+function svgArea(points, color = "var(--acc)", aria = "") {  // [{date,total}]
+  if (points.length < 2) return `<p class="dim">${esc(t("stats.empty_known"))}</p>`;
   const w = 520, h = 150, pad = 8;
   const max = Math.max(...points.map((p) => p.total));
   const x = (i) => pad + (i / (points.length - 1)) * (w - 2 * pad);
@@ -1581,81 +2166,85 @@ function svgArea(points, color = "#4fc383") {  // [{date,total}]
   const hover = points.map((p, i) =>
     `<circle cx="${x(i).toFixed(1)}" cy="${y(p.total).toFixed(1)}" r="9" fill="transparent">
       <title>${p.date}: ${p.total}</title></circle>`).join("");
-  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%" role="img">
+  return `<svg role="img" aria-label="${esc(aria)}" viewBox="0 0 ${w} ${h}" style="width:100%">
     <defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1">
-      <stop offset="0" stop-color="${color}" stop-opacity=".35"/>
-      <stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
-    <line x1="${pad}" y1="${h - 18}" x2="${w - pad}" y2="${h - 18}" stroke="#262b42" stroke-width="1"/>
+      <stop offset="0" style="stop-color:${color}" stop-opacity=".35"/>
+      <stop offset="1" style="stop-color:${color}" stop-opacity="0"/></linearGradient></defs>
+    <line x1="${pad}" y1="${h - 18}" x2="${w - pad}" y2="${h - 18}" style="stroke:var(--line)" stroke-width="1"/>
     <polygon points="${area}" fill="url(#ga)"/>
-    <polyline points="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>
-    <circle cx="${x(points.length - 1)}" cy="${y(points[points.length - 1].total)}" r="4" fill="${color}" stroke="#151827" stroke-width="2"/>
+    <polyline points="${line}" fill="none" style="stroke:${color}" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="${x(points.length - 1)}" cy="${y(points[points.length - 1].total)}" r="4" style="fill:${color};stroke:var(--surf)" stroke-width="2"/>
     <text x="${w - pad}" y="14" text-anchor="end" class="sv">${max}</text>
     ${hover}
   </svg>`;
 }
 
 // tira de actividad de minado (últimos días)
-function svgActivity(days, color = "#8b7cf8") {  // [{date,n}]
-  if (!days.length) return "";
-  const max = Math.max(1, ...days.map((d) => d.n));
-  const bw = 100 / days.length;
-  const bars = days.map((d, i) => {
+function svgActivity(days, color = "var(--acc)", aria = "") {  // [{date,n}]
+  // ventana fija de 30 días naturales, rellena con ceros: un solo día es una barra fina
+  const N = 30;
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const byDate = new Map(days.map((d) => [d.date, d.n]));
+  let end = new Date();
+  const last = days.length ? days[days.length - 1].date : "";
+  if (last > ymd(end)) { const [y, m, dd] = last.split("-").map(Number); end = new Date(y, m - 1, dd); }
+  const win = [];
+  for (let i = N - 1; i >= 0; i--) {
+    const d = new Date(end.getFullYear(), end.getMonth(), end.getDate() - i);
+    const key = ymd(d);
+    win.push({ date: key, n: byDate.get(key) || 0 });
+  }
+  if (!win.some((d) => d.n > 0)) return `<p class="dim">${esc(t("stats.empty_daily"))}</p>`;
+  const max = Math.max(1, ...win.map((d) => d.n));
+  const bw = 100 / N;
+  const bars = win.map((d, i) => {
     const bh = (d.n / max) * 100;
     return `<rect x="${(i * bw + bw * 0.12).toFixed(2)}" y="${(100 - bh).toFixed(2)}"
-      width="${(bw * 0.76).toFixed(2)}" height="${bh.toFixed(2)}" rx="1.2" fill="${color}">
+      width="${(bw * 0.76).toFixed(2)}" height="${bh.toFixed(2)}" rx="1.2" style="fill:${color}">
       <title>${d.date}: ${d.n}</title></rect>`;
   }).join("");
-  return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:56px">${bars}</svg>`;
+  return `<svg role="img" aria-label="${esc(aria)}" viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:56px">${bars}</svg>`;
 }
 
-function kpiTile(value, label, color) {
-  // el valor viste tinta de texto; la identidad la lleva la marca de color
-  return `<div class="kpi" style="--kpi-c:${color}"><div class="kpi-v">${value}</div>
-    <div class="kpi-l"><i class="kpi-dot"></i>${label}</div></div>`;
-}
+const fig = (v, label) => `<div class="fig"><div class="fig-v">${v}</div><div class="fig-l">${esc(label)}</div></div>`;
 
 async function openStats() {
-  $("stats-view").hidden = false;
-  $("stats-body").innerHTML = '<p class="dim">Cargando…</p>';
-  const s = await api("/api/stats");
-  const sc = s.status_counts || {};
+  $("stats-body").innerHTML = `<p class="dim">${esc(t("stats.loading"))}</p>`;
+  let s;
+  try { s = await api("/api/stats"); } catch (e) { s = null; }
+  if (!s || s.error || s.total_cards == null) {
+    $("stats-body").innerHTML = `<p class="dim">${esc(t("stats.error"))}</p>`;
+    return;
+  }
   const growth = s.known_over_time || [];
-  const kpis = `<div class="kpi-row">
-    ${kpiTile(sc.known || 0, t("stats.known"), "#4fc383")}
-    ${kpiTile(sc.learning || 0, t("stats.learning"), "#e5a04c")}
-    ${kpiTile(s.total_cards, t("stats.mined"), "#8b7cf8")}
-    ${kpiTile(s.streak_days || 0, t("stats.streak"), "#c678dd")}
-    ${kpiTile(s.anki && s.anki.retention !== null ? s.anki.retention + "%" : "—", t("stats.retention"), "#6fb3ff")}
-  </div>`;
-  let html = kpis + `
-    <section><h3>Palabras conocidas · progreso</h3>
-      ${svgArea(growth)}
-    </section>
-    <section><h3>Actividad de minado</h3>
-      ${svgActivity(s.mined_by_day || [])}
-      <p class="dim" style="margin-top:4px">${s.total_cards} tarjetas en ${s.sessions} sesiones</p>
-    </section>
-    <section><h3>Palabras por estado</h3>
-      ${svgDonut(sc)}
-    </section>`;
+  // retención nula: Anki conectado pero el mazo aún sin repasos; igual que sin Anki, «—»
+  const ret = s.anki && s.anki.retention != null ? s.anki.retention + " %" : "—";
+  let html = `<div class="figs">
+    ${fig(s.total_cards, t("stats.cards"))}
+    ${fig(s.streak_days || 0, t("stats.days"))}
+    ${fig(ret, t("stats.retention_anki"))}
+  </div>
+  <section><h3>${esc(t("stats.h_known"))}</h3>
+    ${svgArea(growth, "var(--acc)", t("stats.aria_known"))}
+  </section>
+  <section><h3>${esc(t("stats.h_daily"))}</h3>
+    ${svgActivity(s.mined_by_day || [], "var(--acc)", t("stats.aria_daily"))}
+  </section>`;
   if (s.anki) {
-    html += `
-    <section><h3>Repasos en Anki (mazo de minado)</h3>
-      <p class="dim" title="retención = 1 − fallos/repasos, sobre todas las tarjetas del mazo">${s.anki.total} tarjetas · ${s.anki.mature} maduras (≥ 21 días)</p>
-      ${svgBars([["hoy", s.anki.due_today], ["7 días", s.anki.due_7d], ["30 días", s.anki.due_30d]], "#e5a04c")}
-      <p class="dim">Carga futura de repasos.</p>
-    </section>`;
+    html += `<section><h3>${esc(t("stats.h_reviews"))}</h3>
+      <div class="figs inline">
+        ${fig(s.anki.due_today, t("stats.today"))}
+        ${fig(s.anki.due_7d, t("stats.next7"))}
+        ${fig(s.anki.due_30d, t("stats.next30"))}
+      </div></section>`;
   } else {
-    html += '<section><h3>En Anki</h3><p class="dim">Abre Anki para ver retención y pronóstico de repasos.</p></section>';
+    html += `<p class="dim">${esc(t("stats.no_anki"))}</p>`;
   }
   $("stats-body").innerHTML = html;
 }
-$("stats-btn").onclick = openStats;
-$("stats-close").onclick = () => { $("stats-view").hidden = true; };
-$("stats-view").onclick = (e) => { if (e.target === $("stats-view")) $("stats-view").hidden = true; };
 
-// ---------- configuración ⚙️ ----------
-// el orden fija cómo se listan en ⚙️ y en la ayuda; la etiqueta se resuelve
+// ---------- configuración ----------
+// el orden fija cómo se listan en la configuración y en la ayuda; la etiqueta se resuelve
 // al pintar (con un objeto fijo se quedaría en el idioma de carga)
 const ACTIONS = ["prev", "next", "replay", "mine", "subs", "browser",
                  "copy", "dual", "autopause", "fullscreen", "recommended"];
@@ -1667,18 +2256,17 @@ function rebuildKeymap() {
   for (const [act, key] of Object.entries(km)) KEY2ACTION[key] = act;
 }
 
-function renderHelpLine() {
-  // la línea de ayuda refleja el keymap real (tras remapear en ⚙️ no miente)
+// las teclas que enseña el menú «Más» son las que tiene puestas el usuario
+function syncMenuKeys() {
   const km = SETTINGS?.keymap || DEFAULT_KEYMAP;
-  const U = (a) => (km[a] || "?").toUpperCase();
-  $("help-line").textContent = t("help.line",
-    U("prev"), U("next"), U("replay"), U("mine"), U("recommended"),
-    U("subs"), U("dual"), U("browser"), U("fullscreen"));
+  for (const a of ["dual", "autopause", "browser"])
+    $(a + "-btn").querySelector("kbd").textContent = (km[a] || "").toUpperCase();
 }
 
 function applySettings() {
   document.documentElement.style.setProperty("--sub-scale", SETTINGS.sub_scale);
   setUILang(SETTINGS.ui_lang || "auto");         // "auto" → idioma del navegador
+  renderTitlebar();                              // el nombre de la página, en el idioma nuevo
   $("set-ui-lang").value = SETTINGS.ui_lang || "auto";
   $("set-card-layout").value = SETTINGS.card_layout || "reading";
   $("set-card-sentences").value = String(SETTINGS.card_sentences || 1);
@@ -1690,8 +2278,8 @@ function applySettings() {
     saveSettings({ base_language: detectUILang() === "es" ? "es" : "en" });
   }
   rebuildKeymap();
+  syncMenuKeys();
   renderKeyEditor();
-  renderHelpLine();
   $("set-sub-scale").value = Math.round(SETTINGS.sub_scale * 100);
   $("set-sub-val").textContent = Math.round(SETTINGS.sub_scale * 100);
   $("set-dual").checked = SETTINGS.dual_default;
@@ -1714,7 +2302,9 @@ function applySettings() {
   // idioma base (traducir a): solo si el idioma de estudio ofrece alternativas
   const bases = SETTINGS.bases || [{ code: "es", name: "Español" }];
   const activeBase = SETTINGS.base_language_effective || "es";
-  $("set-base-section").hidden = bases.length <= 1;
+  const baseHidden = bases.length <= 1;
+  $("set-base-section").hidden = baseHidden;
+  $("set-base-note").hidden = baseHidden;   // la nota va debajo de las filas, no dentro
   $("set-base").innerHTML = bases.map((b) =>
     `<option value="${esc(b.code)}"${b.code === activeBase ? " selected" : ""}>${esc(b.name)}</option>`).join("");
   // nivel de recomendación (zipf mínimo): el valor guardado marca la opción
@@ -1740,13 +2330,8 @@ function applySettings() {
     $("model-select").innerHTML = wm.map((k) =>
       `<option value="${esc(k)}"${k === SETTINGS.default_whisper ? " selected" : ""}>${esc(WLBL[k] || k)}</option>`).join("");
   }
-  // el hero refleja el idioma de estudio activo («Mina inglés desde tus videos…»)
-  const lc = SETTINGS.language || "ca";
-  let ln = t("lang." + lc);
-  if (ln === "lang." + lc)                       // sin clave i18n → nombre del perfil
-    ln = (SETTINGS.languages || []).find((l) => l.code === lc)?.name || lc;
-  $("hero-sub").textContent = t("hero.sub", ln);
   renderSources();                    // fuentes públicas del idioma activo
+  if (PAGE === "tutoriales") loadTutorials();
 }
 
 async function loadSettings() {
@@ -1807,13 +2392,13 @@ const helpFixed = () => [
   ["⏎", t("hf.send")],
   ["? ", t("hf.help")],
 ];
-function renderHelp() {
+function renderHelp(target = $("help-body")) {
   const km = SETTINGS?.keymap || DEFAULT_KEYMAP;
   const row = (k, d) => `<div class="help-row"><kbd>${k}</kbd><span>${d}</span></div>`;
   const remap = ACTIONS
     .map((a) => row((km[a] || "?").toUpperCase(), actionLabel(a))).join("");
   const fixed = helpFixed().map(([k, d]) => row(k, d)).join("");
-  $("help-body").innerHTML =
+  target.innerHTML =
     `<div class="help-cols">
        <div><h3>${t("help.playback")}</h3>${remap}</div>
        <div><h3>${t("help.fixed")}</h3>${fixed}</div>
@@ -1826,6 +2411,11 @@ function renderHelp() {
      <p class="dim">${t("help.rec_note")}</p>
      <p class="dim">${t("help.remap_note")}</p>
      <p class="dim">${t("help.reader_note")}</p>`;
+}
+function loadTutorials() {
+  renderHelp($("tut-keys"));
+  $("tut-first").hidden = !SETTINGS?.has_sample;
+  $("tut-first-p").textContent = t("tut.first_p", activeLangName());
 }
 function toggleHelp() {
   const v = $("help-view");
@@ -1893,7 +2483,6 @@ $("set-userdict-file").onchange = async () => {
 };
 
 async function openSettings() {
-  $("settings-view").hidden = false;
   refreshShare();
   refreshUserdicts();
   const st = await api("/api/anki/status");
@@ -1902,7 +2491,6 @@ async function openSettings() {
   const names = [...new Set([...(st.decks || []), st.deck || SETTINGS?.deck].filter(Boolean))];
   $("set-deck").innerHTML = names.map((d) =>
     `<option${d === st.deck ? " selected" : ""}>${esc(d)}</option>`).join("");
-  loadSeedDecks();               // mazos para sembrar vocabulario ya conocido
 }
 
 function renderShare(s) {
@@ -1944,8 +2532,6 @@ $("set-share").onchange = async () => {
   } catch { toast(t("ts.share_err"), "err"); refreshShare(); }
   $("set-share").disabled = false;
 };
-$("settings-btn").onclick = openSettings;
-$("settings-close").onclick = () => { $("settings-view").hidden = true; };
 
 // ---------- actualizaciones (solo el equipo anfitrión; invitados: 403) ----------
 if (["localhost", "127.0.0.1"].includes(location.hostname))
@@ -1978,7 +2564,6 @@ $("update-apply").onclick = async () => {
   } catch { $("update-status").textContent = t("set.upd_err"); }
   finally { $("update-apply").disabled = false; }
 };
-$("settings-view").onclick = (e) => { if (e.target === $("settings-view")) $("settings-view").hidden = true; };
 
 $("set-deck").onchange = async () => {
   await api("/api/anki/deck", { method: "POST", body: JSON.stringify({ deck: $("set-deck").value }) });
@@ -2024,7 +2609,7 @@ $("set-base").onchange = async () => {
   await saveSettings({ base_language: $("set-base").value });
   toast(t("set.base_changed"));
   // re-traducir lo visible al nuevo idioma base
-  if (SESSION) openSession(SESSION.id);
+  if (SESSION) openSession(SESSION.id, { reload: true });
 };
 $("set-rec-level").onchange = async () => {
   await saveSettings({ rec_min_zipf: parseFloat($("set-rec-level").value) });
@@ -2042,26 +2627,47 @@ $("set-import").onchange = async (e) => {
     });
     if (r.error) { toast(errMsg(r), "err"); return; }
     toast(t("ts.imported", r.imported, r.skipped), "ok");
-    if (SESSION) openSession(SESSION.id);
+    if (SESSION) openSession(SESSION.id, { reload: true });
   } catch { toast(t("ts.bad_json"), "err"); }
   e.target.value = "";
 };
 
 // ---------- panel de palabras (Language Reactor) ----------
-let RANKS = null, PANEL_TAB = "subs";
+let RANKS = null, PANEL_TAB = "subs", PANEL_MODE = "subs", REDO = false;
 
 async function loadRanks() {
   if (!RANKS) RANKS = (await api("/api/vocab/ranks")).ranks || {};
   return RANKS;
 }
 
+// la columna muestra una sola cosa: las líneas, las palabras, el editor o la oferta de transcribir
+function setPanelMode(mode) {
+  // con el editor en la columna solo lo cierra closeCard(): un cambio de vista
+  // (renderSegs: «empty» sin líneas, PANEL_TAB al llegar) solo corrige a dónde vuelve
+  if (mode !== "card" && cardInColumn() && CARD_SAVE) {
+    CARD_SAVE.mode = mode;
+    if (mode === "subs" || mode === "words") PANEL_TAB = mode;
+    return;
+  }
+  PANEL_MODE = mode;
+  if (mode !== "empty") REDO = false;      // la oferta de «Volver a transcribir» se acaba al irte
+  if (mode === "subs" || mode === "words") PANEL_TAB = mode;
+  $("tab-subs").classList.toggle("on", mode === "subs");
+  $("tab-words").classList.toggle("on", mode === "words");
+  $("subs").hidden = mode !== "subs";
+  $("words-view").hidden = mode !== "words";
+  if (cardHome()) $("card-panel").hidden = mode !== "card";   // flotando, no es de la columna
+  $("panel-tabs").hidden = mode === "card";                      // el editor se cierra con Cancelar, Esc o creando
+  $("subs-empty").hidden = mode !== "empty";
+  $("subs-input").tabIndex = mode === "empty" ? 0 : -1;          // sin la oferta, Tab no pasa por un control que no se ve
+  if (mode === "words") renderWords();
+}
 function setPanelTab(t) {
-  PANEL_TAB = t;
-  $("tab-subs").classList.toggle("on", t === "subs");
-  $("tab-words").classList.toggle("on", t === "words");
-  $("subs").hidden = t !== "subs";
-  $("words-view").hidden = t !== "words";
-  if (t === "words") renderWords();
+  if (t === "subs" && !SEGS.length) {   // sin líneas no hay qué listar: la oferta (o la espera)
+    setPanelMode("empty"); PANEL_TAB = "subs"; renderEmpty();
+    return;
+  }
+  setPanelMode(t);
 }
 $("tab-subs").onclick = () => setPanelTab("subs");
 $("tab-words").onclick = () => setPanelTab("words");
@@ -2110,7 +2716,9 @@ async function renderWords() {
   }
 }
 
+// el mismo diálogo desde el panel Palabras y desde Ajustes
 $("vocab-level-btn").onclick = () => $("level-dlg").showModal();
+$("set-level-btn").onclick = () => $("level-dlg").showModal();
 $("level-n").oninput = () => { $("level-val").textContent = $("level-n").value; };
 $("level-dlg").addEventListener("close", async () => {
   if ($("level-dlg").returnValue !== "ok") return;
@@ -2120,11 +2728,9 @@ $("level-dlg").addEventListener("close", async () => {
     body: JSON.stringify({ top_n: parseInt($("level-n").value, 10) }),
   });
   toast(t("ts.marked", r.marked), "ok");
-  if (SESSION) {
-    const s = await api("/api/sessions/" + SESSION.id);
-    STATUS = s.word_statuses || {};
-    renderSegs(); renderOverlay(); updateComp();
-  }
+  $("set-level-status").textContent = t("ts.marked", r.marked);
+  await refreshStatuses();
+  refreshLevel();
 });
 
 // ---------- lector (sesiones de texto) ----------
@@ -2278,7 +2884,7 @@ function readerKey(e) {
   if (estados[e.key]) {
     const lemma = (POP && !$("word-pop").hidden) ? POP.lemma : HOVER?.lemma;
     if (lemma) setStatus(lemma, estados[e.key]);
-    else toast(t("ts.hover", e.key), "err");
+    else lineToast(t("ts.hover", e.key), "err");
     return;
   }
   const k = e.key.toLowerCase();
@@ -2291,14 +2897,14 @@ function readerKey(e) {
     const txt = readerOne() ? (SEGS[READ_ONE]?.text || "")
                             : $("reader-page").textContent.trim();
     if (txt) navigator.clipboard.writeText(txt)
-        .then(() => toast(t("ts.copied"), "ok"));
+        .then(() => lineToast(t("ts.copied"), "ok"));
   }
   else if (act === "mine") {
     const inPop = POP && !$("word-pop").hidden;
     const seg = inPop ? POP.segIndex : HOVER?.segIndex;
     const sel = inPop ? POP.selection : HOVER?.text;
     if (sel === undefined) {
-      toast(t("ts.hover", (SETTINGS?.keymap?.mine || "Q").toUpperCase()), "err");
+      lineToast(t("ts.hover", (SETTINGS?.keymap?.mine || "Q").toUpperCase()), "err");
       return;
     }
     const chosen = inPop ? (POP.chosen || "") : "";
@@ -2347,12 +2953,6 @@ $("reader-mode").onclick = () => setReaderMode(!readerOne());
 $("reader-say").onclick = saySentence;
 $("reader-auto-cb").onchange = (e) =>
   saveSettings({ reader_mark_known: e.target.checked });
-$("reader-back").onclick = () => {
-  $("reader").hidden = true; $("home").hidden = false;
-  if (RD_AUDIO) { RD_AUDIO.pause(); RD_AUDIO = null; }
-  SESSION = null; loadSessions();
-};
-
 
 // ---------- recomendadas i+1 ----------
 // frase óptima para minar = exactamente 1 lema desconocido (estilo Migaku)
@@ -2391,7 +2991,14 @@ function updateRecs() {
   SEGS.forEach((seg, i) => { if (segRecTier(seg) === 1) RECS.push(i); });
   const chip = $("rec-chip");
   if (!SEGS.length || !RECS.length) chip.hidden = true;
-  else { chip.innerHTML = `<svg class="ic ic-xs"><use href="#i-star"/></svg>${t("chip.recs", RECS.length)}`; chip.hidden = false; }
+  else {
+    // el número va aparte de las palabras: con la barra muy estrecha solo queda el número
+    const [pre, post] = t("chip.recs", "\u0001").split("\u0001");
+    chip.innerHTML = `<svg class="ic ic-xs"><use href="#i-star"/></svg>`
+      + `<span class="rec-words">${esc(pre)}</span><span class="rec-num">${RECS.length}</span><span class="rec-words">${esc(post)}</span>`;
+    chip.setAttribute("aria-label", t("chip.recs", RECS.length));
+    chip.hidden = false;
+  }
   // filas del navegador de subtítulos: verde (i+1) / azul (i+2)
   document.querySelectorAll(".seg.rec-1, .seg.rec-2")
     .forEach((d) => d.classList.remove("rec-1", "rec-2"));
@@ -2402,12 +3009,160 @@ function updateRecs() {
 }
 
 function nextRec() {
-  if (!RECS.length) { toast(t("ts.no_recs"), "err"); return; }
+  if (!RECS.length) { lineToast(t("ts.no_recs"), "err"); return; }
   const now = V.currentTime;
   const nxt = RECS.find((i) => SEGS[i].start > now + 0.05) ?? RECS[0];
   gotoSeg(nxt);
 }
 $("rec-chip").onclick = () => nextRec();
+
+// ---------- navegación: páginas, historial y barra lateral ----------
+// Las reglas están en nav.js (LMNav, sin DOM); aquí se aplican. Incrustada
+// sobre Netflix nada de esto toca el historial: initNav() no corre, y
+// pushEntry() y replaceEntry() no escriben. Si no, cada línea abierta dejaría
+// entradas en la pestaña de Netflix y su Atrás ya no saldría del episodio.
+const PAGE_TITLE = { biblioteca: "nav.library", netflix: "nav.netflix",
+  estadisticas: "nav.stats", nivel: "nav.level", tutoriales: "nav.tutorials",
+  ajustes: "nav.settings" };
+// lo que carga cada página al entrar y lo que para al salir
+const PAGE_LOADERS = { netflix: openNfGuide, estadisticas: openStats, nivel: loadLevel, tutoriales: loadTutorials, ajustes: openSettings };
+const PAGE_LEAVERS = { netflix: closeNfGuide };
+
+// La barra de título: con un vídeo o un libro abierto en Biblioteca,
+// «‹ Biblioteca» y su título; si no, el nombre de la página.
+function renderTitlebar() {
+  const inSession = PAGE === "biblioteca" && VIEW !== "list";
+  $("crumb").hidden = !inSession;
+  $("page-title").textContent = inSession ? (SESSION?.title || "") : t(PAGE_TITLE[PAGE]);
+}
+
+// Lo que se esconde no se queda con el foco: Espacio tocaría el vídeo de
+// atrás y una letra haría typeahead en un desplegable. Solo se suelta; no se
+// manda el foco a otro sitio (saldría un aro en cada cambio de página).
+function releaseFocus(hiding) {
+  if (EMBED) return;
+  const el = document.activeElement;
+  if (el && el !== document.body && (el.id === "crumb" || hiding.some((n) => n?.contains(el)))) el.blur();
+}
+
+function showPage(page, { push = false, section = null } = {}) {
+  if (!LMNav.PAGES.includes(page)) page = "biblioteca";
+  const old = PAGE;
+  // Salir de Biblioteca no cierra la sesión: el vídeo y la frase del lector
+  // esperan en pausa. Sin RESUME, cerrar la ventana de la palabra (el clic en
+  // la barra lateral la cierra) no vuelve a darle al play a escondidas.
+  if (old === "biblioteca" && page !== "biblioteca") {
+    try { V.pause(); } catch (e) {}
+    if (RD_AUDIO) RD_AUDIO.pause();
+    RESUME = false;
+  }
+  if (old !== page) { PAGE_LEAVERS[old]?.(); releaseFocus([$("page-" + old)]); }
+  PAGE = page;
+  $("app").dataset.page = page;
+  for (const p of LMNav.PAGES) $("page-" + p).hidden = p !== page;
+  for (const a of document.querySelectorAll("#sidebar a[data-page]")) {
+    if (a.dataset.page === page) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
+  renderTitlebar();
+  // después de enseñarla: refreshNfGuide() no pinta la página escondida
+  if (old !== page) PAGE_LOADERS[page]?.();
+  // la ventana es la que se desplaza: una página nueva empieza arriba, o en
+  // su sección. Atrás y Adelante (sin push) dejan al navegador recolocarla.
+  const target = section && document.getElementById(`sec-${page}-${section}`);
+  if (target) target.scrollIntoView({ block: "start" });
+  else if (push && old !== page) window.scrollTo(0, 0);
+  // la misma dirección no se apila dos veces (el estado verde de Anki, otra vez)
+  if (push && LMNav.hashFor(page, section) !== location.hash) pushEntry(page, section);
+}
+
+function setView(view) {
+  VIEW = view;
+  $("app").dataset.view = view;
+  renderTitlebar();
+}
+
+// Cada entrada del historial guarda la página y la sesión abierta; Atrás y
+// Adelante las comparan con las de ahora (LMNav.reconcile).
+function pushEntry(page, section = null) {
+  if (EMBED) return;
+  history.pushState({ page, session: SESSION?.id ?? null }, "", LMNav.hashFor(page, section));
+}
+
+function replaceEntry(page, section = null) {
+  if (EMBED) return;
+  history.replaceState({ page, session: SESSION?.id ?? null }, "", LMNav.hashFor(page, section));
+}
+
+// La sesión ya está en pantalla: su vista y, si no es volver a pintarla,
+// Biblioteca, la barra (se pliega sola en ventanas estrechas) y su entrada.
+function enterSession(view, opts) {
+  setView(view);
+  if (opts.reload) return;
+  const from = PAGE;
+  showPage("biblioteca");
+  if (from !== "biblioteca") window.scrollTo(0, 0);   // como una navegación con push
+  sbStep("openSession");
+  if (!opts.fromHistory) pushEntry("biblioteca");
+}
+
+function sbStep(type) {
+  if (EMBED) return;                    // la capa de Netflix no tiene barra
+  SB = LMNav.sidebarStep(SB, { type }, LMNav.layoutFor(innerWidth));
+  applySidebar();
+}
+
+function applySidebar() {
+  const layout = LMNav.layoutFor(innerWidth);
+  const shown = LMNav.sidebarShown(SB, layout);
+  const over = layout === "narrow" && shown;     // encima, con el fondo oscurecido
+  $("app").classList.toggle("sb-hidden", !shown);
+  $("app").classList.toggle("sb-open", over);
+  $("sb-scrim").hidden = !over;
+  $("sb-toggle").setAttribute("aria-expanded", String(shown));
+  try { localStorage.setItem("lm.sidebar", SB.pref); } catch (e) {}
+}
+
+$("crumb").onclick = () => closeSession();
+$("sb-toggle").onclick = () => sbStep("toggle");
+$("sb-scrim").onclick = () => sbStep("escape");
+
+// Una sola vez, fuera de la capa de Netflix (al final del archivo: las
+// páginas usan cosas que se definen más abajo, como NFG_TIMER).
+function initNav() {
+  try { if (localStorage.getItem("lm.sidebar") === "hidden") SB.pref = "hidden"; } catch (e) {}
+  applySidebar();
+  const { page, section } = LMNav.parseHash(location.hash);
+  showPage(page, { section });
+  // al recargar con un vídeo abierto sale la lista: que history.state no
+  // siga apuntando a aquella sesión
+  replaceEntry(page, section);
+  addEventListener("popstate", (e) => {
+    const here = LMNav.parseHash(location.hash);
+    const r = LMNav.reconcile(e.state ?? { page: here.page, session: null },
+      { page: PAGE, session: SESSION?.id ?? null });
+    showPage(r.page, { section: here.section });
+    if (r.open) openSession(r.open, { fromHistory: true });
+    else if (r.close) closeSession({ fromHistory: true });
+  });
+  // La dirección editada a mano. Atrás y Adelante también cambian el hash,
+  // pero sus entradas ya tienen estado y las atiende popstate: reescribirlas
+  // aquí, con openSession() aún cargando, les pondría la sesión de antes.
+  addEventListener("hashchange", () => {
+    if (history.state) return;
+    const { page, section } = LMNav.parseHash(location.hash);
+    showPage(page, { section });
+    replaceEntry(page, section);
+  });
+  addEventListener("resize", applySidebar);
+  $("sidebar").addEventListener("click", (e) => {
+    const a = e.target.closest("a[data-page]");
+    if (!a) return;
+    e.preventDefault();
+    if (a.dataset.page !== PAGE) showPage(a.dataset.page, { push: true });
+    sbStep("choose");
+  });
+}
 
 // ---------- init ----------
 loadSettings();
@@ -2426,7 +3181,7 @@ let NF_AFTER = -1, NF_CONNECTED = false;
 function nfStamp(seg, i) {
   const cap = seg.audio_file ? " cap" : "";
   return `<button class="rd-ts${cap}" data-i="${i}" title="${esc(t("rd.nf_seek"))}">`
-    + `${seg.audio_file ? "🎬 " : ""}${fmtTime(seg.start)}</button>`;
+    + `${seg.audio_file ? `<svg class="ic ic-xs"><use href="#i-wave"/></svg> ` : ""}${fmtTime(seg.start)}</button>`;
 }
 
 function bindNfStamps() {
@@ -2450,7 +3205,7 @@ function nfState(on) {
 
 function nfCardToast(r) {
   const k = { requested: "ts.nf_recording", offline: "ts.nf_offline",
-              pending: "ts.nf_pending" }[r?.netflix];
+              pending: "ts.nf_pending", gone: "ts.nf_gone" }[r?.netflix];
   if (k) setTimeout(() => toast(t(k), k === "ts.nf_recording" ? "ok" : "err"), 1400);
 }
 
@@ -2462,7 +3217,88 @@ async function openNetflix(name = null) {
   if (!r || r.error) { toast(errMsg(r, t("err.asb_offline")), "err"); return; }
   openSession(r.session_id);
 }
-$("nf-btn").onclick = () => openNetflix();
+// ---------- la guía de Netflix ----------
+// Para que alguien que no es el usuario llegue solo a su primera tarjeta: los pasos
+// se marcan solos con lo que ve el servidor (/api/netflix/guide).
+// El selector de pistas de asbplayer es MacCtrl+Shift+F: en Mac, Control, no Cmd.
+const ASB_PICK = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "")
+  ? "⌃ Control+Shift+F" : "Ctrl+Shift+F";
+let NFG_TIMER = null;
+
+function downloadAsbSettings() {
+  const a = document.createElement("a");
+  a.href = "/api/asbplayer/settings-file";
+  a.download = "linguaminer-asbplayer.json";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+function copyText(text) {
+  navigator.clipboard?.writeText(text).then(() => lineToast(t("ts.copied"), "ok")).catch(() => {});
+}
+
+// La estructura está en index.html (data-i18n); cada 2 s solo cambian las
+// marcas y los datos, así no se cierra «Configurarlo a mano» mientras lees.
+function renderNfGuide(st) {
+  const mark = (li, state) => {           // "done" marca · "warn" aviso · "" pendiente · null sin marca
+    li.classList.toggle("done", state === "done");
+    li.classList.toggle("warn", state === "warn");
+    li.querySelector(".nfg-mark").innerHTML =
+      state === "done" ? `<svg class="ic ic-xs"><use href="#i-check"/></svg>`
+        : state === "warn" ? `<svg class="ic ic-xs"><use href="#i-alert"/></svg>`
+        : state === null ? "·" : "";
+  };
+  mark($("nfg-st-asb"), st.asb ? "done" : "");
+  mark($("nfg-st-settings"), st.big_image ? "warn" : st.asb && st.notes ? "done" : "");
+  mark($("nfg-st-ext"), st.ext ? "done" : "");
+  mark($("nfg-st-lang"), null);
+  mark($("nfg-st-subs"), st.subs ? "done" : "");
+  mark($("nfg-st-mine"), null);
+  $("nfg-big").hidden = !st.big_image;
+  if (st.big_image) $("nfg-big").textContent = t("nfg.big_image", st.image.width);
+  $("nfg-ws").textContent = st.ws_url;
+  $("nfg-anki").textContent = st.anki_url;
+  $("nfg-model").textContent = st.note_type;
+  $("nfg-lang").textContent = t("nfg.s4", st.language.name);
+  $("nfg-subs").textContent = t("nfg.s5", ASB_PICK);
+  const lines = t("nfg.manual_list").split("\n");
+  if ($("nfg-manual-list").dataset.lang !== UILANG) {
+    $("nfg-manual-list").innerHTML = lines.map((l) => `<li>${esc(l)}</li>`).join("");
+    $("nfg-manual-list").dataset.lang = UILANG;
+  }
+}
+
+$("nfg-settings").onclick = downloadAsbSettings;
+$("nfg-copy-ext").onclick = () => copyText("chrome://extensions");
+$("nfg-ws-copy").onclick = () => copyText($("nfg-ws").textContent);
+$("nfg-anki-copy").onclick = () => copyText($("nfg-anki").textContent);
+$("nfg-model-copy").onclick = () => copyText($("nfg-model").textContent);
+$("nfg-reveal").onclick = async () => {
+  const r = await api("/api/netflix/reveal-extension", { method: "POST" }).catch(() => null);
+  if (!r || r.error) toast(errMsg(r, t("err.no_extension")), "err");
+};
+
+// La guía es la página Netflix: abrir y cerrar solo arranca y para el sondeo.
+async function refreshNfGuide() {
+  if (PAGE !== "netflix") { closeNfGuide(); return; }
+  const st = await api("/api/netflix/guide").catch(() => null);
+  if (st && !st.error) renderNfGuide(st);
+}
+
+function openNfGuide() {
+  refreshNfGuide();
+  clearInterval(NFG_TIMER);
+  NFG_TIMER = setInterval(refreshNfGuide, 2000);
+}
+
+function closeNfGuide() {
+  clearInterval(NFG_TIMER);
+  NFG_TIMER = null;
+}
+
+// Sin cerrar el sondeo: si Netflix no está conectado, openNetflix solo avisa y la
+// página sigue aquí; si abre, openSession sale de la página y PAGE_LEAVERS lo para.
+$("nfg-two-windows").onclick = () => openNetflix();
+$("asb-settings-file").onclick = downloadAsbSettings;
 $("reader-nf").onclick = () => {
   const mp = SESSION?.media_path || "";
   openNetflix(mp.includes(":") ? mp.slice(mp.indexOf(":") + 1) : null);
@@ -2498,6 +3334,13 @@ async function pollNetflix() {
   const r = await api("/api/asbplayer/events?after=" + NF_AFTER).catch(() => null);
   if (!r) return;
   if (r.connected !== NF_CONNECTED) nfState(!!r.connected);
+  // una imagen enorme de asbplayer (diálogo, Ctrl+Shift+Z): la tarjeta irá a
+  // pocos fps. El servidor la da una vez por ejecución. Después del aviso de
+  // la línea capturada («elige la palabra»), que si no lo taparía enseguida.
+  if (r.image_warning) {
+    const w = r.image_warning;
+    setTimeout(() => toast(t("ts.big_image", w), "err", null, 10000), 3000);
+  }
   const first = NF_AFTER < 0;
   NF_AFTER = r.last;
   // las líneas que graba el overlay sobre Netflix no hacen saltar esta ventana
@@ -2508,3 +3351,7 @@ if (!EMBED) {                           // incrustada, el overlay ya sigue al v�
   setInterval(pollNetflix, 1500);
   pollNetflix();
 }
+
+// la navegación, lo último: una página abierta al cargar (#netflix, #ajustes…)
+// ya encuentra definido todo lo que usa
+if (!EMBED) initNav();

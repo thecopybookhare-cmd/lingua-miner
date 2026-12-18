@@ -99,8 +99,6 @@ def test_i18n_js_is_valid_json_shaped():
 # Texto en español que SÍ puede quedarse en el HTML, con el motivo. Todo lo
 # demás que suene a español y no lleve data-i18n hace fallar el test.
 _ALLOWED = {
-    # lo reescribe applySettings() con t("hero.sub", idioma)
-    "Mina idiomas desde tus videos — tarjetas con audio, imagen y traducción directas a Anki.",
     # el <select> de modelos lo rellena JS con t("wh.*"); esto es solo el fallback
     "Whisper large-v3 catalán (AINA) — máxima calidad",
     "Whisper large-v3 genérico",
@@ -159,7 +157,7 @@ def test_no_untranslated_strings_reaching_the_dom_from_js():
             continue
         if _SPANISH.search(t) and len(t.strip()) > 4:
             bad.append(t.strip()[:70])
-    for m in re.finditer(r"\btoast\(\s*([`\"'])((?:[^\\]|\\.)*?)\1", js):
+    for m in re.finditer(r"\b(?:toast|lineToast)\(\s*([`\"'])((?:[^\\]|\\.)*?)\1", js):
         t = m.group(2)
         if "${t(" not in t and _SPANISH.search(t):
             bad.append("toast: " + t[:60])
@@ -206,7 +204,7 @@ def test_no_bare_literal_is_passed_to_a_function_that_paints():
     «err»), no texto.
     """
     js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
-    pinta = re.compile(r"\b(pollJob|showProgress|toast|setLabel)\s*\(")
+    pinta = re.compile(r"\b(pollJob|showProgress|toast|lineToast|setLabel)\s*\(")
     malas = []
     for n, linea in enumerate(js.split("\n"), 1):
         if linea.strip().startswith("//") or not pinta.search(linea):
@@ -244,3 +242,11 @@ def test_every_error_key_the_backend_sends_has_a_translation():
             if isinstance(clave, ast.Constant) and clave.value not in traducidas:
                 faltan.append(f"{py.name}:{n.lineno} -> {clave.value}")
     assert not faltan, "claves de error sin traducir:\n  " + "\n  ".join(faltan)
+
+
+def test_live_texts():
+    """Los textos de la transcripción mientras se mira, en los tres idiomas."""
+    d = _dicts()
+    for lang in ("es", "ca", "en"):
+        for key in ("job.live_first", "job.live", "pl.live_wait"):
+            assert key in d[lang], f"{lang} no tiene {key}"
