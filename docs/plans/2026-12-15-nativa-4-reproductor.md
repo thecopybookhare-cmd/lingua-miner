@@ -67,9 +67,10 @@
   - en es, ca y en (`static/i18n.js`), y `tests/test_i18n.py` los vigila;
   - «Añadir a Anki (⏎)» pasa a «Crear tarjeta (⏎)» en el editor, para que el botón diga lo mismo que en la ventana de la palabra.
 - **Pruebas:**
-  - Base: 7a4b1c1, con 783 verdes y 1 saltada. Siguen en verde.
+  - Base: 013e5f3 (`feat/nativa-2-barra` + `fix/okru-stream` + `feat/whisper-progresivo`, vía `integ/nativa-2-whisper`), con 905 verdes y 1 saltada. Siguen en verde.
+  - Toda ejecución de pytest lleva `LINGUAMINER_DIR=/private/tmp/claude-501/s/611388588879/scratchpad/test-data` delante: al importar `app.main` se abre la base de datos de esa carpeta, y sin la variable es la real del usuario.
   - Entorno: `PY=../anki-seed/.venv/bin/python`, desde `.worktrees/nativa-4`.
-  - Suite: `$PY -m pytest tests/ -q -p no:cacheprovider`. Estilo: `$PY -m ruff check app/ tests/`. JS: `node --check static/app.js static/i18n.js static/embed.js static/nav.js extension/content.js`.
+  - Suite: `LINGUAMINER_DIR=… $PY -m pytest tests/ -q -p no:cacheprovider -o addopts=""` (con `-o addopts=""` sale la línea de resumen). Estilo: `$PY -m ruff check app/ tests/`. JS: `node --check static/app.js static/i18n.js static/embed.js static/nav.js extension/content.js`.
   - Las pruebas nuevas van en `tests/test_player_layout.py`, que reutiliza `_tree` y `_by_id` de `tests/test_shell.py` y `_decl` y `_rules` de `tests/test_style_tokens.py`.
 - **Con el usuario:**
   - Playwright solo contra una copia aislada:
@@ -83,7 +84,7 @@
 1. **El PR 4 va antes que el PR 3.**
    - La spec decía lo contrario (decisión 21). Pero el 14-dic el usuario preguntó cuándo cambiaría el reproductor.
    - Además, la transcripción mientras se ve la película vive en la columna derecha. Así esa columna se construye una sola vez.
-   - Este PR se apila sobre `feat/nativa-2-barra` (#36). El PR 3 irá encima de este.
+   - Este PR se construye sobre `feat/nativa-2-barra` (#36) **más** la transcripción mientras ves (#37 + #38), juntas en `integ/nativa-2-whisper` (decisión del usuario del 18-dic: las dos tocan el botón Transcribir y la columna). Su PR en GitHub se abre limpio cuando las dos líneas estén en main. El PR 3 irá encima de este.
 2. **La versión no sube aquí.** Sube en el último PR que se publique, que ahora es el 3, salvo que el usuario quiera publicar después de este. Cuando suba, la app y la extensión suben juntas (§9).
 3. **Transcribir y adjuntar subtítulos pasan a la columna.** Sin transcripción, `#subs-empty` ofrece:
    - el modelo;
@@ -108,13 +109,23 @@
    Lo demás (Anki, red, trabajos, errores de la app) va arriba a la izquierda con `toast()`, con su botón si lo tiene.
 7. **El medidor de comprensión es un solo componente** (`.comp`), en la barra de título del reproductor y en `#nf-bar`.
 
+## La transcripción mientras ves (ya está en la base)
+
+La base trae la transcripción por ventanas de #38. Lo que este PR no puede romper:
+
+- **El botón Transcribir** (`#transcribe-btn`) conserva su manejador tal cual: manda `start = V.currentTime` (reloj del vídeo, sin `OFFSET`) y sigue el trabajo con `followLive()`. Cambia de sitio, no de lógica. «Volver a transcribir…» del menú «Más» llama al mismo manejador (p. ej. `$("transcribe-btn").click()`), no a otro camino.
+- **Al terminar Whisper no se recarga la sesión.** Las líneas llegan solas: `refreshTranscript()` las cambia en su sitio sin tocar el vídeo, y llama a `renderSegs()`. `openSession(…, { reload: true })` solo queda para un `.srt` propio y para Ajustes.
+- **Mientras llegan líneas, la lista se recoloca por su inicio** (`SegMap.remap`, `SEG_GEN`, `popupsOpen()`, `MINING`). Lo que este PR mueva de sitio (ventana de la palabra, editor de tarjeta en la columna) sigue contando en `popupsOpen()`: con el editor abierto en la columna no se recoloca nada.
+- **Las peticiones con índice de línea llevan su inicio** (`seg_start`, `?start=`): si el editor nuevo arma la tarjeta, usa `cardLine()` / `CARD.seg_start` como hoy.
+- **Al cerrar la sesión** (`closeSession`) se deja de seguir la transcripción (`LIVE = null`); al volver, `openSession` se engancha por `live_job`.
+
 ## Qué mirar al revisar
 
 Cinco casos que ninguna prueba de las tareas cubre del todo. Cada uno tiene su prueba en la tarea que lo toca.
 
 1. Una palabra en el borde del vídeo (primera o última de una línea larga, a 980×640 y en pantalla completa): la ventana queda dentro del vídeo, con la flecha apuntando a la palabra. (Tarea 5)
 2. El editor abierto en una ventana de 900 px: la columna aparece; al cancelar, vuelve a esconderse. (Tarea 6)
-3. Una sesión recién abierta sin transcripción: la columna explica qué hacer, y al acabar Whisper muestra las líneas sin recargar. (Tarea 2)
+3. Una sesión recién abierta sin transcripción: la columna explica qué hacer; al pulsar Transcribir dice que las primeras líneas llegan en un minuto, y cuando llega la primera ventana pasa a las líneas sin recargar ni parar el vídeo. Si el usuario está en «Palabras» o con el editor abierto, no se le saca de ahí. (Tarea 2)
 4. El menú «Más» abierto: Esc lo cierra y devuelve el foco a «Más», Tab recorre sus elementos, y las teclas del reproductor siguen funcionando con el menú cerrado. (Tarea 3)
 5. Sobre Netflix, con el sistema en claro: la capa sale oscura, la barra baja y se esconde como hoy, y no se ve nada mientras se graba. (Tarea 8)
 
@@ -153,17 +164,23 @@ Cinco casos que ninguna prueba de las tareas cubre del todo. Cada uno tiene su p
 
 **Interfaces:**
 - Consume `setPanelMode()` (tarea 1).
-- Cuando la sesión no tiene líneas, `loadSession` llama a `setPanelMode("empty")`. Cuando termina Whisper o se adjunta un `.srt`, recarga la sesión, y eso vuelve a `"subs"` sin recargar la página.
+- `renderSegs()` decide la columna cuando no hay líneas:
+  - sin líneas y sin transcripción en marcha de esta sesión → `setPanelMode("empty")` con la oferta (modelo, Transcribir, Adjuntar .srt);
+  - sin líneas y con transcripción en marcha por ventanas (`LIVE.sid === SESSION.id` y `duration_secs > 0`) → `#subs-empty` en modo espera: el texto `pl.live_wait` y sin el botón Transcribir (está ocupado); el progreso sigue en su sitio de hoy;
+  - con líneas → si la columna estaba en `"empty"`, pasa a `"subs"`; si estaba en `"words"` o `"card"`, se queda donde está.
+- Las líneas llegan por `refreshTranscript()` → `renderSegs()` (ver «La transcripción mientras ves»). Un `.srt` propio pasa por `openSession(…, { reload: true })`, que también acaba en `renderSegs()`.
 
 - [ ] **Paso 1: las pruebas que fallan:**
   - `test_player_top_is_gone`: no existe `#player-top`;
   - `test_empty_column_offers_transcription`: `#subs-empty` contiene `#model-select`, `#transcribe-btn` (con clase `primary`) y la etiqueta de `#subs-input`;
-  - `test_empty_column_texts`: las claves `pl.empty_title` («Este vídeo aún no tiene subtítulos») y `pl.empty_hint` («Transcríbelo con Whisper o adjunta un .srt») existen en los tres idiomas.
+  - `test_empty_column_texts`: las claves `pl.empty_title` («Este vídeo aún no tiene subtítulos») y `pl.empty_hint` («Transcríbelo con Whisper o adjunta un .srt») existen en los tres idiomas;
+  - `test_live_wait_lives_in_the_empty_column`: en `app.js`, `renderSegs` ya no escribe `pl.live_wait` dentro de `#subs` (lo pone `#subs-empty`), y el manejador de `#transcribe-btn` sigue mandando `start` y llamando a `followLive(` (lectura del texto de `app.js`, como `tests/test_shell.py`).
 - [ ] **Paso 2:** verlas fallar.
-- [ ] **Paso 3:** mover los controles, y en `app.js` el cambio de modo al cargar la sesión y al acabar el trabajo.
+- [ ] **Paso 3:** mover los controles, y en `app.js` el cambio de modo en `renderSegs()` según las tres reglas de arriba. El manejador de `#transcribe-btn` y el de `#subs-input` no cambian de lógica.
 - [ ] **Paso 4:** la suite. Además, en Playwright, sobre la copia aislada:
   - se abre una sesión sin transcripción y se ve `#subs-empty`;
-  - al adjuntar un `.srt` de prueba (`tests/data/` o uno escrito en el momento), salen las líneas sin recargar.
+  - al adjuntar un `.srt` de prueba (`tests/data/` o uno escrito en el momento), salen las líneas sin recargar;
+  - con un vídeo con voz (p. ej. generado con `say -v "Eddy (Francés (Francia))"` + ffmpeg) y el modelo `small` copiado a `HF_HOME` del scratchpad: Transcribir desde la columna vacía → la columna pasa a «las primeras líneas llegan en un minuto» → llegan líneas y pasa a «Subtítulos» sin eventos `emptied`/`loadstart` en el vídeo.
 - [ ] **Paso 5: commit** `feat(player): transcribe or attach subtitles from the empty column`.
 
 ### Task 3: los controles y el menú «Más»
