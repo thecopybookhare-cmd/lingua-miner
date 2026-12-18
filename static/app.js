@@ -764,7 +764,7 @@ function closeSession({ fromHistory = false } = {}) {
     LIVE = null;                        // deja de seguir la transcripción (sigue en el servidor)
     stopPlayback();
     if (document.fullscreenElement) document.exitFullscreen();
-    $("quality-menu").hidden = true;
+    $("quality-menu").hidden = true; closeMoreMenu();
     $("video-col").classList.remove("fake-fs");
     $("player").hidden = true;
     $("card-panel").hidden = true; $("word-pop").hidden = true;
@@ -804,6 +804,56 @@ $("transcribe-btn").onclick = async () => {
     await followLive(SESSION.id, r.job_id, t("job.tr_start"));
   } finally { btn.disabled = false; }
 };
+
+// ---------- el menú «Más» ----------
+const menuItems = () => [...$("more-menu").querySelectorAll("button:not([hidden]):not(:disabled)")]
+  .filter((b) => !b.closest("[hidden]"));
+function openMoreMenu() {
+  $("retranscribe-btn").disabled = !!(LIVE && LIVE.sid === SESSION?.id);   // ya se está transcribiendo
+  $("more-menu").hidden = false;
+  $("more-btn").setAttribute("aria-expanded", "true");
+  menuItems()[0]?.focus();
+}
+function closeMoreMenu() {
+  if ($("more-menu").hidden) return;
+  const hadFocus = $("more-menu").contains(document.activeElement);
+  $("more-menu").hidden = true;
+  $("more-btn").setAttribute("aria-expanded", "false");
+  if (hadFocus) $("more-btn").focus();
+  wakeControls();                         // en pantalla completa vuelve a contar el tiempo para esconderlos
+}
+$("more-btn").onclick = () => ($("more-menu").hidden ? openMoreMenu() : closeMoreMenu());
+// un clic fuera lo cierra; elegir una acción también (los interruptores y los ajustes no)
+document.addEventListener("click", (e) => {
+  if ($("more-menu").hidden || e.target.closest("#more-wrap")) return;
+  closeMoreMenu();
+});
+$("more-menu").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b || b.getAttribute("role") === "menuitemcheckbox" || b.hasAttribute("data-keep")) return;
+  if (b.closest("#quality-menu") || b.getAttribute("role") === "menuitem") closeMoreMenu();
+});
+// flechas dentro del menú: mueven el foco y no llegan a las teclas del reproductor
+$("more-menu").addEventListener("keydown", (e) => {
+  if (!e.key.startsWith("Arrow") && e.key !== "Home" && e.key !== "End") return;
+  e.preventDefault(); e.stopPropagation();
+  const items = menuItems(), i = items.indexOf(document.activeElement);
+  if (!items.length) return;
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+  const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1
+    : (i + step + items.length) % items.length;
+  items[next].focus();
+});
+$("shortcuts-btn").onclick = () => toggleHelp();
+$("attach-btn").onclick = () => $("subs-input").click();   // el selector de archivos pide un gesto: aquí mismo
+$("retranscribe-btn").onclick = () => {
+  if (LIVE && LIVE.sid === SESSION?.id) return;            // ya hay una en marcha: no se ofrece otra
+  REDO = true;
+  showColumn();
+  setPanelMode("empty"); renderEmpty();
+  $("model-select").focus();
+};
+$("redo-cancel").onclick = () => setPanelMode(PANEL_TAB);
 
 $("subs-input").onchange = async (e) => {
   const f = e.target.files[0];
@@ -1032,16 +1082,19 @@ $("speed-btn").onclick = () => {
 function setDual(v) {
   DUAL = v;
   $("dual-btn").classList.toggle("on", v);
+  $("dual-btn").setAttribute("aria-checked", v);
   $("overlay-es").hidden = !v || HIDE_ES;
   if (v) fillDual(CUR);
 }
 function setAutopause(v) {
   AUTOPAUSE = v;
   $("autopause-btn").classList.toggle("on", v);
+  $("autopause-btn").setAttribute("aria-checked", v);
 }
 function setCondensed(v) {
   CONDENSED = v;
   $("condensed-btn").classList.toggle("on", v);
+  $("condensed-btn").setAttribute("aria-checked", v);
   if (v) toast(t("ts.condensed_on"));
 }
 function setOffset(v) {
@@ -1058,7 +1111,15 @@ function columnShown() {
   if (EMBED || WIDE.matches) return !p.hidden;
   return $("stage").classList.contains("col-open");
 }
-function syncBrowserBtn() { $("browser-btn").classList.toggle("on", columnShown()); }
+function syncBrowserBtn() {
+  $("browser-btn").classList.toggle("on", columnShown());
+  $("browser-btn").setAttribute("aria-checked", columnShown());
+}
+function showColumn() {
+  if (EMBED || WIDE.matches) $("side-panel").hidden = false;
+  else $("stage").classList.add("col-open");
+  syncBrowserBtn();
+}
 function toggleBrowser() {
   if (EMBED || WIDE.matches) $("side-panel").hidden = !$("side-panel").hidden;
   else $("stage").classList.toggle("col-open");
@@ -1184,7 +1245,10 @@ function renderEmpty() {
   const live = !!(LIVE && LIVE.sid === SESSION?.id);
   // sin duración Whisper no va por ventanas: no llega nada hasta el final
   const wait = live ? ((SESSION?.duration_secs || 0) > 0 ? "pl.live_wait" : "job.tr_start") : "";
-  $("empty-title").hidden = $("empty-hint").hidden = live;
+  // «Volver a transcribir…»: con líneas ya hechas, la misma oferta avisa de que las nuevas las sustituyen
+  const redo = REDO && !live && SEGS.length > 0;
+  $("empty-title").hidden = $("empty-hint").hidden = live || redo;
+  $("redo-title").hidden = $("redo-hint").hidden = $("redo-cancel").hidden = !redo;
   $("model-select").hidden = $("transcribe-btn").hidden = live;
   $("empty-wait").hidden = !live;
   $("empty-wait").textContent = live ? t(wait) : "";
@@ -1287,19 +1351,29 @@ function wakeControls() {
   $("video-wrap").classList.remove("hide-ctl");
   clearTimeout(CTL_TIMER);
   if (!V.paused)
-    CTL_TIMER = setTimeout(() => $("video-wrap").classList.add("hide-ctl"), 2600);
+    CTL_TIMER = setTimeout(() => {
+      if (!$("more-menu").hidden) return;        // con el menú abierto no se esconden
+      $("video-wrap").classList.add("hide-ctl");
+    }, 2600);
 }
-$("video-wrap").addEventListener("mousemove", wakeControls);
-$("video-wrap").addEventListener("touchstart", wakeControls, { passive: true });
+// en pantalla completa los controles flotan encima pero ya no están dentro de #video-wrap
+for (const id of ["video-wrap", "controls"]) {
+  $(id).addEventListener("mousemove", wakeControls);
+  $(id).addEventListener("touchstart", wakeControls, { passive: true });
+}
 window.addEventListener("resize", syncCtlH);
 // al abrir el popup se pausa el video → aparecen los controles → el subtítulo
 // sube (lift): re-pegar el popup a la palabra cuando la transición termina
 $("overlay-sub").addEventListener("transitionend", (e) => {
   if (e.propertyName === "bottom" && POP && POP.anchor) positionPopup(POP.anchor);
 });
-$("video-wrap").addEventListener("mouseleave", () => {
-  if (!V.paused) { clearTimeout(CTL_TIMER); $("video-wrap").classList.add("hide-ctl"); }
-});
+for (const id of ["video-wrap", "controls"]) {
+  $(id).addEventListener("mouseleave", (e) => {
+    // pasar del vídeo a los controles (o al revés) no los esconde
+    if (e.relatedTarget?.closest?.("#video-wrap, #controls")) return;
+    if (!V.paused && $("more-menu").hidden) { clearTimeout(CTL_TIMER); $("video-wrap").classList.add("hide-ctl"); }
+  });
+}
 V.addEventListener("play", wakeControls);
 V.addEventListener("pause", wakeControls);
 V.addEventListener("seeked", wakeControls);   // saltos con A/D también los muestran
@@ -1839,6 +1913,10 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && PAGE === "biblioteca" && !$("card-panel").hidden) { e.preventDefault(); sendCard(); }
     return;
   }
+  if (e.key === "Escape" && !$("more-menu").hidden) {
+    closeMoreMenu(); $("more-btn").focus();   // el menú es lo de más arriba
+    return;
+  }
   if (e.key === "Escape") {
     // las páginas no se cierran con Esc: solo lo que va encima
     closePopup(); $("card-panel").hidden = true;
@@ -1848,6 +1926,8 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "?") { e.preventDefault(); toggleHelp(); return; }
+  // con el foco en un elemento del menú, Espacio e Intro lo activan (no pausan el vídeo)
+  if ((e.key === " " || e.key === "Enter") && e.target.closest?.("#more-menu")) return;
   // las teclas del reproductor y del lector, solo con él a la vista
   const target = LMNav.keysTarget({ page: PAGE, view: VIEW,
     blocked: CAPTURING || !!document.querySelector("dialog[open]") || !$("conj-view").hidden });
@@ -2374,7 +2454,7 @@ $("set-import").onchange = async (e) => {
 };
 
 // ---------- panel de palabras (Language Reactor) ----------
-let RANKS = null, PANEL_TAB = "subs", PANEL_MODE = "subs";
+let RANKS = null, PANEL_TAB = "subs", PANEL_MODE = "subs", REDO = false;
 
 async function loadRanks() {
   if (!RANKS) RANKS = (await api("/api/vocab/ranks")).ranks || {};
@@ -2384,6 +2464,7 @@ async function loadRanks() {
 // la columna muestra una sola cosa: las líneas, las palabras, el editor o la oferta de transcribir
 function setPanelMode(mode) {
   PANEL_MODE = mode;
+  if (mode !== "empty") REDO = false;      // la oferta de «Volver a transcribir» se acaba al irte
   if (mode === "subs" || mode === "words") PANEL_TAB = mode;
   $("tab-subs").classList.toggle("on", mode === "subs");
   $("tab-words").classList.toggle("on", mode === "words");

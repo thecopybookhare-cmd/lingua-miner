@@ -52,6 +52,7 @@
   <symbol id="i-tv" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
   <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
   <symbol id="i-library" viewBox="0 0 24 24"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
   <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
@@ -174,10 +175,6 @@
 </main>
 
 <main id="player" hidden>
-  <div id="player-top">
-    <button id="condensed-dl" class="small" title="Audio condensado: solo el diálogo, para escuchar en el móvil" data-i18n-title="tip.condensed_dl"><svg class="ic"><use href="#i-wave"/></svg><span data-i18n="pl.condensed_dl">Audio condensado</span></button>
-  </div>
-
   <div id="stage">
     <div id="video-col">
       <div id="video-wrap">
@@ -186,19 +183,20 @@
           <div id="overlay-ca"></div>
           <div id="overlay-es" hidden></div>
         </div>
+      </div>
       <div id="controls">
         <button class="icon" id="play-btn" title="Reproducir/Pausar (espacio)" data-i18n-title="tip.play">
           <svg class="ic-a" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20"/></svg>
           <svg class="ic-b" viewBox="0 0 24 24" fill="currentColor"><rect x="5.5" y="4" width="4.6" height="16" rx="1.2"/><rect x="13.9" y="4" width="4.6" height="16" rx="1.2"/></svg>
         </button>
         <button class="icon" id="prev-btn" title="Frase anterior (A / ←)" data-i18n-title="tip.prev">
-          <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4"/><rect x="4" y="4" width="2.6" height="16" rx="1"/></svg>
+          <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4"/><rect x="4" y="4" width="2.6" height="16" rx="1"/></svg><span class="ctl-txt" data-i18n="pl.prev">Anterior</span>
         </button>
         <button class="icon" id="replay-btn" title="Repetir frase (S / ↓)" data-i18n-title="tip.replay">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5 4.5 1.5 10.5 7.5 10.5"/><path d="M4 15a9 9 0 1 0 2.13-9.36L1.5 10.5"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5 4.5 1.5 10.5 7.5 10.5"/><path d="M4 15a9 9 0 1 0 2.13-9.36L1.5 10.5"/></svg><span class="ctl-txt" data-i18n="pl.replay">Repetir</span>
         </button>
         <button class="icon" id="next-btn" title="Frase siguiente (D / →)" data-i18n-title="tip.next">
-          <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20"/><rect x="17.4" y="4" width="2.6" height="16" rx="1"/></svg>
+          <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20"/><rect x="17.4" y="4" width="2.6" height="16" rx="1"/></svg><span class="ctl-txt" data-i18n="pl.next">Siguiente</span>
         </button>
         <div id="seek-row">
           <span id="time-cur" class="tlabel">0:00</span>
@@ -208,31 +206,36 @@
           </div>
           <span id="time-dur" class="tlabel">0:00</span>
         </div>
-        <div id="quality-wrap">
-          <button class="icon" id="quality-btn" title="Calidad de streaming" data-i18n-title="tip.quality" hidden>Auto</button>
-          <div id="quality-menu" hidden></div>
-        </div>
         <button class="icon" id="speed-btn" title="Velocidad de reproducción" data-i18n-title="tip.speed">1×</button>
-        <button class="icon toggle" id="dual-btn" title="Subtítulo dual en español (E)"><svg class="ic"><use href="#i-captions"/></svg></button>
-        <button class="icon toggle" id="autopause-btn" title="Auto-pausa al final de cada frase (P)" data-i18n-title="tip.autopause">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><line x1="10" y1="9" x2="10" y2="15"/><line x1="14" y1="9" x2="14" y2="15"/></svg>
-        </button>
-        <button class="icon toggle" id="condensed-btn" title="Reproducción condensada: salta los silencios entre frases (K)" data-i18n-title="tip.condensed">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-        </button>
-        <div id="offset-ctl" title="Desfase de subtítulos — teclas [ y ]" data-i18n-title="tip.offset">
-          <button class="icon" id="offset-minus" title="Subtítulos antes ([)" data-i18n-title="tip.offset_minus">−</button>
-          <span id="offset-val" class="tlabel">0.0s</span>
-          <button class="icon" id="offset-plus" title="Subtítulos después (])" data-i18n-title="tip.offset_plus">+</button>
-        </div>
-        <button class="icon toggle" id="browser-btn" title="Navegador de subtítulos (G)" data-i18n-title="tip.browser">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="9" y1="18" x2="21" y2="18"/><line x1="4" y1="6" x2="4.01" y2="6"/><line x1="4" y1="12" x2="4.01" y2="12"/><line x1="4" y1="18" x2="4.01" y2="18"/></svg>
-        </button>
         <button class="icon" id="fs-btn" title="Pantalla completa (F)" data-i18n-title="tip.fullscreen">
           <svg class="ic-a" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
           <svg class="ic-b" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h3a2 2 0 0 0 2-2V3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/></svg>
         </button>
-      </div>
+        <div id="more-wrap">
+          <button class="icon" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu" title="Más" data-i18n-title="pl.more"><svg class="ic"><use href="#i-more"/></svg></button>
+          <div id="more-menu" role="menu" hidden>
+            <div id="quality-wrap">
+              <span class="mi-lbl" data-i18n="tip.quality">Calidad de streaming</span>
+              <button class="icon" id="quality-btn" role="menuitem" data-keep title="Calidad de streaming" data-i18n-title="tip.quality" hidden>Auto</button>
+              <div id="quality-menu" hidden></div>
+            </div>
+            <button class="mi toggle" id="dual-btn" role="menuitemcheckbox" aria-checked="false" title="Subtítulo dual en español (E)"><span data-i18n="act.dual">Subtítulo dual</span><kbd>E</kbd></button>
+            <button class="mi toggle" id="autopause-btn" role="menuitemcheckbox" aria-checked="false" title="Auto-pausa al final de cada frase (P)" data-i18n-title="tip.autopause"><span data-i18n="act.autopause">Auto-pausa</span><kbd>P</kbd></button>
+            <button class="mi toggle" id="condensed-btn" role="menuitemcheckbox" aria-checked="false" title="Reproducción condensada: salta los silencios entre frases (K)" data-i18n-title="tip.condensed"><span data-i18n="hf.condensed">Reproducción condensada (saltar silencios)</span><kbd>K</kbd></button>
+            <div id="offset-ctl" role="group" title="Desfase de subtítulos — teclas [ y ]" data-i18n-title="tip.offset" aria-labelledby="offset-lbl">
+              <span class="mi-lbl" id="offset-lbl" data-i18n="pl.sync">Sincronía</span>
+              <button class="icon" id="offset-minus" role="menuitem" data-keep title="Subtítulos antes ([)" data-i18n-title="tip.offset_minus">−</button>
+              <span id="offset-val" class="tlabel">0.0s</span>
+              <button class="icon" id="offset-plus" role="menuitem" data-keep title="Subtítulos después (])" data-i18n-title="tip.offset_plus">+</button>
+            </div>
+            <button class="mi toggle" id="browser-btn" role="menuitemcheckbox" aria-checked="false" title="Navegador de subtítulos (G)" data-i18n-title="tip.browser"><span data-i18n="act.browser">Navegador de subtítulos</span><kbd>G</kbd></button>
+            <hr>
+            <button class="mi" id="retranscribe-btn" role="menuitem"><span data-i18n="pl.retranscribe">Volver a transcribir…</span></button>
+            <button class="mi" id="attach-btn" role="menuitem"><span data-i18n="pl.attach_menu">Adjuntar subtítulos…</span></button>
+            <button class="mi" id="condensed-dl" role="menuitem" title="Audio condensado: solo el diálogo, para escuchar en el móvil" data-i18n-title="tip.condensed_dl"><span data-i18n="pl.condensed_dl">Audio condensado</span></button>
+            <button class="mi" id="shortcuts-btn" role="menuitem"><span data-i18n="help.title">Atajos de teclado</span><kbd>?</kbd></button>
+          </div>
+        </div>
       </div>
 
       <aside id="card-panel" hidden>
@@ -307,6 +310,8 @@
       <div id="subs-empty" hidden>
         <p id="empty-title" class="empty-title" data-i18n="pl.empty_title">Este vídeo aún no tiene subtítulos</p>
         <p id="empty-hint" class="dim" data-i18n="pl.empty_hint">Transcríbelo con Whisper o adjunta un .srt</p>
+        <p id="redo-title" class="empty-title" data-i18n="pl.redo_title" hidden>Volver a transcribir</p>
+        <p id="redo-hint" class="dim" data-i18n="pl.redo_hint" hidden>Las líneas nuevas sustituyen a las de ahora</p>
         <p id="empty-wait" class="dim" hidden></p>
         <select id="model-select">
           <option value="catala-large">Whisper large-v3 catalán (AINA) — máxima calidad</option>
@@ -315,6 +320,7 @@
         </select>
         <button id="transcribe-btn" class="primary"><svg class="ic"><use href="#i-mic"/></svg><span data-i18n="pl.transcribe">Transcribir</span></button>
         <label for="subs-input" class="filebtn small"><svg class="ic"><use href="#i-paperclip"/></svg><span data-i18n="pl.attach_srt">Adjuntar .srt</span></label>
+        <button id="redo-cancel" class="small" data-i18n="btn.cancel" hidden>Cancelar</button>
       </div>
       <input type="file" id="subs-input" class="sr-only" accept=".srt,.vtt">
       <div id="words-view" hidden>

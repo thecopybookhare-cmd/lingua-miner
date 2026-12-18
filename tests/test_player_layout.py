@@ -148,3 +148,134 @@ def test_subtitles_tab_without_lines_keeps_the_offer():
     assert guard < body.index("setPanelMode(t)")
     head = body[guard:body.index("setPanelMode(t)")]
     assert 'setPanelMode("empty")' in head and "renderEmpty()" in head and 'PANEL_TAB = "subs"' in head
+
+
+# ---------- tarea 3: los controles y el menú «Más» ----------
+def _inside(outer_id, ids):
+    outer = _by_id(outer_id)
+    return [i for i in ids if not _contains(outer, _by_id(i))]
+
+
+def test_controls_outside_the_menu():
+    ctl, menu = _by_id("controls"), _by_id("more-menu")
+    for i in ("play-btn", "time-cur", "seek", "prev-btn", "replay-btn", "next-btn",
+              "speed-btn", "fs-btn", "more-btn"):
+        n = _by_id(i)
+        assert _contains(ctl, n), i
+        assert not _contains(menu, n), i
+
+
+def test_more_menu_holds_the_rest():
+    menu = _by_id("more-menu")
+    assert menu.attrs.get("role") == "menu"
+    assert _contains(_by_id("controls"), menu)
+    assert not _inside("more-menu", (
+        "quality-wrap", "dual-btn", "autopause-btn", "condensed-btn", "offset-ctl",
+        "browser-btn", "retranscribe-btn", "attach-btn", "condensed-dl", "shortcuts-btn"))
+    assert not [n for n in ROOT_NODE.walk() if n.attrs.get("id") == "player-top"]
+    assert "player-top" not in _css()
+
+
+def test_menu_items_are_menu_roles():
+    toggles = ("dual-btn", "autopause-btn", "condensed-btn", "browser-btn")
+    actions = ("retranscribe-btn", "attach-btn", "condensed-dl", "shortcuts-btn",
+               "offset-minus", "offset-plus", "quality-btn")
+    for i in toggles:
+        n = _by_id(i)
+        assert n.tag == "button" and n.attrs.get("role") == "menuitemcheckbox", i
+        assert n.attrs.get("aria-checked") in ("true", "false"), i
+    for i in actions:
+        n = _by_id(i)
+        assert n.tag == "button" and n.attrs.get("role") == "menuitem", i
+    more = _by_id("more-btn")
+    assert more.attrs.get("aria-haspopup") == "menu"
+    assert more.attrs.get("aria-controls") == "more-menu"
+    assert more.attrs.get("aria-expanded") == "false"
+    assert "hidden" in _by_id("more-menu").attrs
+
+
+def test_menu_texts_are_translated():
+    for i in ("dual-btn", "autopause-btn", "condensed-btn", "browser-btn", "retranscribe-btn",
+              "attach-btn", "condensed-dl", "shortcuts-btn"):
+        keys = [n.attrs["data-i18n"] for n in _by_id(i).walk() if n.attrs.get("data-i18n")]
+        assert keys, i
+    for key in ("pl.more", "pl.retranscribe", "pl.attach_menu", "pl.redo_title", "pl.redo_hint",
+                "pl.prev", "pl.replay", "pl.next", "pl.sync"):
+        assert I18N_JS.count(f'"{key}":') == 3, key
+    html = (Path(__file__).resolve().parent.parent / "static" / "index.html").read_text(encoding="utf-8")
+    assert 'id="i-more"' in html
+
+
+def test_prev_replay_next_have_words():
+    for i, key in (("prev-btn", "pl.prev"), ("replay-btn", "pl.replay"), ("next-btn", "pl.next")):
+        n = _by_id(i)
+        assert any(c.attrs.get("data-i18n") == key for c in n.walk()), i
+        assert any(c.tag == "svg" for c in n.walk()), i
+
+
+def test_seek_in_accent():
+    assert _base("#seek", "accent-color") == "var(--acc)"
+
+
+def test_controls_below_the_video():
+    ctl = _by_id("controls")
+    assert _contains(_by_id("video-col"), ctl)
+    assert not _contains(_by_id("video-wrap"), ctl)
+    assert _base("#controls", "position") in (None, "static", "relative")
+
+
+def test_controls_float_in_fullscreen():
+    rules = _rules(_css())
+    fs = [(s, d) for sels, d in rules for s in sels
+          if "#controls" in s and ("#video-col:fullscreen" in s or "#video-col.fake-fs" in s)]
+    assert any(d.get("position") == "absolute" for s, d in fs)
+    for scope in ("#video-col:fullscreen", "#video-col.fake-fs"):
+        hide = [d for s, d in fs if s.startswith(scope) and "hide-ctl" in s]
+        assert hide and hide[0].get("opacity") == "0", scope
+    # fuera de pantalla completa, nada esconde los controles
+    for sels, _d in rules:
+        for s in sels:
+            if "hide-ctl" in s and "#controls" in s:
+                assert "fullscreen" in s or "fake-fs" in s, s
+    # y la línea solo sube por encima de ellos en pantalla completa
+    for sels, _d in rules:
+        for s in sels:
+            if ":not(.hide-ctl) #overlay-sub" in s:
+                assert any(k in s for k in ("fullscreen", "fake-fs", "body.embed")), s
+
+
+def test_more_menu_floats():
+    assert _base("#more-menu", "background") == "var(--pop)"
+    assert "1px solid" in _base("#more-menu", "border")
+    assert _base("#more-menu", "border-radius") == "10px"
+    assert _base("#more-menu", "box-shadow") == "var(--shadow-pop)"
+    assert "150ms" in (_base("#more-menu:not([hidden])", "animation") or "")
+    assert "prefers-reduced-motion" in _css()
+
+
+def test_more_menu_js():
+    assert "function openMoreMenu(" in APP_JS and "function closeMoreMenu(" in APP_JS
+    main = APP_JS.index("// la barra lateral (⌃⌘S")
+    esc = APP_JS.index('e.key === "Escape"', main)
+    block = APP_JS[esc:esc + 400]
+    assert "closeMoreMenu()" in block and '$("more-btn").focus()' in block
+    assert block.index("closeMoreMenu()") < block.index("closePopup()")
+    assert '$("shortcuts-btn").onclick' in APP_JS and "toggleHelp()" in APP_JS[APP_JS.index('$("shortcuts-btn").onclick'):][:120]
+    assert '$("subs-input").click()' in APP_JS
+    assert "popupsOpen" not in _fn("openMoreMenu") + _fn("closeMoreMenu")
+
+
+def test_redo_offer():
+    body = _fn("renderEmpty")
+    assert "redo" in body.lower() and "SEGS.length" in body
+    i = APP_JS.index('$("retranscribe-btn").onclick')
+    handler = APP_JS[i:APP_JS.index("\n};", i)]
+    assert 'setPanelMode("empty")' in handler and "model-select" in handler and "focus" in handler
+    assert "transcribe-btn" not in handler.replace('"retranscribe-btn"', "")   # no transcribe a la vez
+    j = APP_JS.index('$("redo-cancel").onclick')
+    assert "setPanelMode(PANEL_TAB)" in APP_JS[j:j + 120]
+    empty = _by_id("subs-empty")
+    for i2 in ("redo-title", "redo-hint", "redo-cancel"):
+        assert _contains(empty, _by_id(i2)), i2
+    assert _by_id("redo-cancel").attrs.get("data-i18n") == "btn.cancel"
+    assert "primary" not in _by_id("redo-cancel").attrs.get("class", "").split()

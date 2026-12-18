@@ -363,7 +363,7 @@ def test_word_states_have_no_border_and_rec_wins():
 OVER_VIDEO = ["#video-col", "#word-pop", "#toast", "#nf-bar", "#embed-note"]
 FLOATING = [
     "dialog", ".modal-box", "#word-pop", "#toast", "#progress-pill",
-    "#quality-menu", "#card-panel", "#embed-note", "#nf-bar",
+    "#more-menu", "#card-panel", "#embed-note", "#nf-bar",
 ]
 
 
@@ -608,7 +608,7 @@ def test_corner_radii():
                 "#onboarding .onb-card", "#reader-page"):
         assert _exact(sel, "border-radius") == "10px", sel
     for sel in ("#word-pop", "dialog", ".modal-box", "#toast",
-                "#progress-pill", "#quality-menu", "#embed-note"):
+                "#progress-pill", "#embed-note"):
         assert _exact(sel, "border-radius") == "12px", sel
     for sel in ("#reader-bar", "#reader-fill", "#nf-bar .nfb-track"):
         assert _exact(sel, "border-radius") == "2px", sel

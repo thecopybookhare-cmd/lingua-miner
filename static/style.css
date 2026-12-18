@@ -257,7 +257,6 @@ button.primary:hover { background: var(--acc-fill); filter: brightness(.92); }
 }
 
 /* ---------- player ---------- */
-#player-top { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .sr-only { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
 #subs-empty { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 16px 14px; }
 #subs-empty[hidden], #subs-empty [hidden] { display: none; }
@@ -293,10 +292,6 @@ video { width: 100%; max-height: 56vh; background: var(--video-bg); display: blo
   align-items: center; overflow: hidden;
   transition: bottom .25s ease;
 }
-/* estilo YouTube: con los controles visibles el subtítulo sube y no queda tapado */
-#video-wrap:not(.hide-ctl) #overlay-sub {
-  bottom: max(12%, calc(var(--ctl-h, 92px) + 18px));
-}
 #overlay-ca, #overlay-es {
   pointer-events: auto; display: inline-block;
   background: var(--video-shade); border-radius: 12px; padding: 7px 16px;
@@ -326,28 +321,20 @@ video { width: 100%; max-height: 56vh; background: var(--video-bg); display: blo
    sigue al sistema. En la capa de Netflix hereda «dark» de html.embed body. */
 html:not(.embed) #card-panel { color-scheme: light dark; }
 
-/* control bar — overlay flotante sobre el video (estilo reproductor):
-   visible con el ratón o en pausa, se desvanece reproduciendo */
+/* barra de controles: debajo del vídeo. En pantalla completa flota encima
+   (más abajo) y se esconde con .hide-ctl, que sigue en #video-wrap. */
 #controls {
-  position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 6;
-  display: flex; align-items: center; gap: 5px;
-  background: var(--video-shade); backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--pop-line);
-  border-radius: 10px; padding: 7px 12px; flex-wrap: wrap;
-  transition: opacity .25s ease, transform .25s ease;
+  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  padding: 8px 0 0; color: var(--ink); color-scheme: light dark;
+  border-radius: 10px;
 }
-#video-wrap.hide-ctl #controls {
-  opacity: 0; pointer-events: none; transform: translateY(6px);
-}
-#video-col:fullscreen #video-wrap.hide-ctl,
-#video-col.fake-fs #video-wrap.hide-ctl { cursor: none; }
 #controls .icon {
-  font-size: 15.5px; padding: 8px 12px; line-height: 1;
-  background: transparent; border-color: transparent; border-radius: 11px;
+  font-size: 13px; padding: 8px 12px; line-height: 1;
+  background: transparent; border-color: transparent; border-radius: 6px;
 }
+#controls .ctl-txt { margin-left: 7px; font-size: 13px; }
+#speed-btn { margin-left: auto; }
 #controls .icon:hover { background: var(--sel); border-color: transparent; }
-#controls .icon.toggle.on { background: var(--acc-fill); color: var(--on-acc); }
 #controls .tlabel {
   font-size: 12px; font-weight: 600;
   color: var(--dim); min-width: 40px; text-align: center;
@@ -370,7 +357,16 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
   max-height: none; height: 100%; width: 100%; object-fit: contain;
 }
 #video-col:fullscreen #controls, #video-col.fake-fs #controls {
-  left: 14px; right: 14px; bottom: 12px;
+  position: absolute; left: 14px; right: 14px; bottom: 12px; z-index: 6;
+  color-scheme: dark; padding: 7px 12px;
+  background: var(--video-shade); backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--pop-line); border-radius: 10px;
+  transition: opacity .25s ease, transform .25s ease;
+}
+#video-col:fullscreen #video-wrap.hide-ctl + #controls,
+#video-col.fake-fs #video-wrap.hide-ctl + #controls {
+  opacity: 0; pointer-events: none; transform: translateY(6px);
 }
 #video-col:fullscreen #overlay-sub, #video-col.fake-fs #overlay-sub { bottom: 11%; }
 #video-col:fullscreen #video-wrap:not(.hide-ctl) #overlay-sub,
@@ -648,18 +644,46 @@ button.small { font-size: 12px; padding: 6px 10px; }
 /* ---------- glosas Wikcionario ---------- */
 .wp-gl { font-size: 12.5px; color: var(--dim); margin: 4px 0; line-height: 1.4; }
 
-/* ---------- selector de calidad (streaming) ---------- */
-#quality-wrap { position: relative; display: inline-flex; }
-#quality-btn { min-width: 46px; font-size: 12px; }
-#quality-menu {
-  position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%);
-  background: var(--pop); border: 1px solid var(--pop-line); border-radius: 12px;
-  padding: 5px; display: flex; flex-direction: column; gap: 3px; z-index: 40;
-  box-shadow: var(--shadow-pop);
+/* ---------- el menú «Más» (dentro de #controls) ---------- */
+#more-wrap { position: relative; display: inline-flex; }
+#more-menu {
+  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 40;
+  min-width: 270px; display: flex; flex-direction: column; gap: 1px; padding: 5px;
+  background: var(--pop); border: 1px solid var(--pop-line); border-radius: 10px;
+  box-shadow: var(--shadow-pop); color: var(--ink);
 }
+#more-menu[hidden] { display: none; }
+#more-menu:not([hidden]) { animation: menu-in 150ms ease; }
+@keyframes menu-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #more-menu:not([hidden]) { animation: none; } }
+#more-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+#more-menu .mi {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  background: transparent; border: 1px solid transparent; border-radius: 6px;
+  padding: 7px 10px; font-size: 13px; color: var(--ink); cursor: pointer;
+}
+#more-menu .mi > span:first-child { flex: 1; }
+#more-menu .mi:hover { background: var(--sel); border-color: transparent; }
+#more-menu :is(.mi, .icon):focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+#more-menu .mi:disabled { opacity: .45; cursor: default; background: transparent; }
+#more-menu kbd { font-family: inherit; font-size: 12px; color: var(--dim); }
+/* interruptor: cuadro con un punto cuando está activo (no es un botón relleno) */
+#more-menu .mi.toggle::before {
+  content: ""; flex: none; width: 14px; height: 14px; box-sizing: border-box;
+  border: 1.5px solid var(--btn-line); border-radius: 4px;
+}
+#more-menu .mi.toggle[aria-checked="true"]::before {
+  background: var(--acc-fill); border-color: var(--acc-fill); box-shadow: inset 0 0 0 2.5px var(--pop);
+}
+#more-menu .mi-lbl { flex: 1; font-size: 13px; }
+#more-menu #quality-wrap, #more-menu #offset-ctl { padding: 3px 10px; }
+#more-menu #quality-wrap { display: flex; align-items: center; flex-wrap: wrap; }
+#more-menu #quality-wrap:has(#quality-btn[hidden]) { display: none; }
+#quality-btn { min-width: 46px; font-size: 12px; }
+#quality-menu { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 3px; padding-top: 4px; }
 #quality-menu[hidden] { display: none; }
-#quality-menu button { font-size: 12.5px; padding: 6px 14px; border-radius: 8px; }
-#quality-menu button.on { background: var(--acc-fill); color: var(--on-acc); border-color: transparent; }
+#quality-menu button { font-size: 12.5px; padding: 5px 12px; border-radius: 6px; }
+#quality-menu button.on { border-color: var(--acc); }
 
 /* ---------- estadísticas: tres cifras y tres secciones, sin cajas ---------- */
 .figs { display: flex; flex-wrap: wrap; gap: 8px 40px; margin: 6px 0 20px; }
@@ -782,10 +806,10 @@ button.small { font-size: 12px; padding: 6px 10px; }
   box-shadow: 0 0 0 6px var(--acc-soft); transition: background .6s; }
 
 /* Control de desfase de subtítulos (sincronía) */
-#offset-ctl { display: inline-flex; align-items: center; gap: 2px; }
+#offset-ctl { display: flex; align-items: center; gap: 2px; }
 #offset-ctl #offset-minus, #offset-ctl #offset-plus { min-width: 26px; padding: 4px 6px; }
 #offset-val { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
-#offset-ctl.on #offset-val { color: var(--acc); font-weight: 600; }
+#offset-ctl.on #offset-val { font-weight: 700; }
 
 /* Overlay de ayuda de atajos (?) */
 #help-body .help-cols, #tut-keys .help-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
@@ -1120,7 +1144,7 @@ html.embed { color-scheme: normal; }
 html.embed body { color-scheme: dark; }
 html.embed body { min-height: 0; overflow: hidden; }
 body.embed #home, body.embed #reader, body.embed #onboarding,
-body.embed #player-top, body.embed #controls,
+body.embed #controls,
 body.embed #video { display: none !important; }
 /* sin armazón: ni barra lateral ni barra de título encima del episodio */
 body.embed #sidebar, body.embed #titlebar, body.embed #sb-scrim { display: none !important; }
