@@ -526,12 +526,18 @@ function placeCard() {
   const host = cardHost();
   if (card.parentNode !== host) host.append(card);
   if (host === $("side-panel")) {
-    if (!CARD_SAVE) CARD_SAVE = { mode: PANEL_MODE === "card" ? PANEL_TAB : PANEL_MODE, shown: columnShown() };
+    const entering = !CARD_SAVE;        // entra en la columna ahora (abrir, o volver de pantalla completa)
+    if (entering) CARD_SAVE = { mode: PANEL_MODE === "card" ? PANEL_TAB : PANEL_MODE, shown: columnShown() };
     showColumn();
     setPanelMode("card");
+    if (entering) cardToTop();          // solo al entrar: repetido, no mueve a quien escribe más abajo
   } else if (CARD_SAVE) {
     restoreColumn();                    // flota: la columna vuelve a como estaba
   }
+}
+// #side-panel tiene scroll-behavior: smooth; el editor debe salir ya arriba, no deslizándose
+function cardToTop() {
+  $("side-panel").scrollTo({ top: 0, behavior: "instant" });
 }
 function restoreColumn() {
   const s = CARD_SAVE;
@@ -549,10 +555,10 @@ function openCard() {
   card.hidden = false;
   placeCard();
   if (was) return;
-  if (cardInColumn()) $("side-panel").scrollTop = 0;
-  // bajo 760 px la columna va debajo del vídeo: traer el editor a la vista
-  if (!EMBED && window.matchMedia("(max-width: 759.98px)").matches)
-    card.scrollIntoView({ block: "nearest" });
+  // bajo 760 px la columna va debajo del vídeo: traer la columna a la vista (no la
+  // tarjeta, más alta que ella: desplazaría la columna hasta el final del editor)
+  if (cardInColumn() && !EMBED && window.matchMedia("(max-width: 759.98px)").matches)
+    $("side-panel").scrollIntoView({ block: "nearest" });
 }
 function closeCard() {
   const card = $("card-panel");

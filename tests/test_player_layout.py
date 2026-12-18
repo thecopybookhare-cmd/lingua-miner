@@ -625,7 +625,7 @@ def test_toggle_browser_does_nothing_with_the_editor_in_the_column():
 def test_card_open_saves_once_and_close_restores():
     """R17: el modo y la columna se guardan una vez; cerrar los restaura."""
     placed = _fn("placeCard")
-    assert re.search(r"if \(!CARD_SAVE\) CARD_SAVE = \{ mode: .*shown: columnShown\(\)", placed)
+    assert re.search(r"entering = !CARD_SAVE;.*\n\s*if \(entering\) CARD_SAVE = \{ mode: .*shown: columnShown\(\)", placed)
     assert "CARD_SAVE =" not in _fn("openCard")
     closed = _fn("restoreColumn")
     for part in ("CARD_SAVE", "hideColumn()", "showColumn()", "PANEL_TAB", "SEGS.length",
@@ -643,10 +643,11 @@ def test_card_open_saves_once_and_close_restores():
 
 
 def test_card_opening_scrolls_to_the_editor():
-    """R18: abrir lleva la columna al principio del editor; bajo 760 px, lo trae a la vista."""
+    """R18: abrir lleva la columna al principio del editor; bajo 760 px, trae la columna a la vista."""
     body = _fn("openCard")
-    assert "scrollTop = 0" in body
     assert "scrollIntoView" in body and "759.98px" in body
+    assert "cardToTop()" in _fn("placeCard")
+    assert 'behavior: "instant"' in _fn("cardToTop")   # #side-panel tiene scroll-behavior: smooth
 
 
 def test_card_actions_stay_at_the_foot():
@@ -682,17 +683,17 @@ def _run_card(script):
     """Ejecuta el estado del editor (funciones reales de app.js) con un DOM mínimo; devuelve el JSON."""
     code = "\n".join([
         "const els = {};",
-        "class El { constructor(id){ this.id=id; this.hidden=false; this.parentNode=null; this.scrollTop=0;"
+        "class El { constructor(id){ this.id=id; this.hidden=false; this.parentNode=null; this.scrollTop=0; this.log=[];"
         " this._c=new Set(); this.classList={contains:(c)=>this._c.has(c), add:(c)=>this._c.add(c),"
         " remove:(c)=>this._c.delete(c), toggle:(c,on)=>{ (on===undefined?!this._c.has(c):on)?this._c.add(c):this._c.delete(c); }}; }"
-        " append(e){ e.parentNode=this; } scrollIntoView(){} }",
+        " append(e){ e.parentNode=this; } scrollIntoView(o){ this.log.push(['into',o]); } scrollTo(o){ this.log.push(['to',o]); } }",
         "const $ = (id) => els[id] || (els[id] = new El(id));",
         "for (const id of ['side-panel','video-col','reader','card-panel','panel-tabs','tab-subs','tab-words',"
         "'subs','words-view','subs-empty','stage','browser-btn']) $(id);",
         "$('card-panel').parentNode = $('side-panel'); $('card-panel').hidden = true;",
         "$('side-panel').classList.add('x');",
         "let EMBED = false, SEGS = [{start:1}], CUR = 0, PANEL_TAB = 'subs', PANEL_MODE = 'subs', REDO = false;",
-        "const window = {matchMedia: () => ({matches: false})};",
+        "let NARROW = false; const window = {matchMedia: () => ({matches: NARROW})};",
         "const WIDE = {matches: true}; const document = {fullscreenElement: null};",
         "const calls = {empty: 0}; function renderEmpty(){ calls.empty++; } function renderWords(){}",
         "function scrollBrowserTo(){} function syncBrowserBtn(){}",
@@ -700,7 +701,7 @@ def _run_card(script):
         _line("let CARD_SAVE"),
         _line("const cardHome"), _line("const cardInColumn"),
         *[_src(n) for n in ("cardHost", "placeCard", "restoreColumn", "openCard", "closeCard", "columnShown",
-                            "showColumn", "hideColumn", "setPanelMode")],
+                            "showColumn", "hideColumn", "setPanelMode", "cardToTop")],
         script,
     ])
     out = subprocess.run(["node", "-e", code], capture_output=True, text=True)
@@ -759,3 +760,52 @@ def test_opening_another_session_closes_the_editor():
     guard = "if (s.id !== SESSION?.id) closeCard();"
     assert guard in body
     assert body.index("s.error") < body.index(guard) < body.index("SESSION = s;")
+
+
+@needs_node
+def test_narrow_open_brings_the_column_not_the_card_into_view():
+    """F2: scrollIntoView sobre una tarjeta más alta que la columna la desplazaba hasta el final."""
+    r = _run_card("""
+      NARROW = true; openCard();
+      console.log(JSON.stringify({card: $('card-panel').log, panel: $('side-panel').log}));
+    """)
+    assert r["card"] == []
+    assert ["to", {"top": 0, "behavior": "instant"}] in r["panel"]
+    assert ["into", {"block": "nearest"}] in r["panel"]
+
+
+@needs_node
+def test_card_entering_the_column_shows_its_top_but_replacing_does_not_move_it():
+    """F5: volver de pantalla completa deja el editor arriba; un placeCard() repetido no toca el scroll."""
+    r = _run_card("""
+      openCard();                                   // en la columna
+      const first = $('side-panel').log.length;
+      placeCard(); openCard();                      // idempotente (‹+ / +›): sin scroll nuevo
+      const same = $('side-panel').log.length;
+      document.fullscreenElement = $('video-col'); fullscreen = true; placeCard();   // flota
+      $('side-panel').log.length = 0;
+      document.fullscreenElement = null; placeCard();                                // vuelve
+      console.log(JSON.stringify({first, same, back: $('side-panel').log}));
+    """.replace("fullscreen = true; ", ""))
+    assert r["first"] == 1 and r["same"] == 1
+    assert r["back"] == [["to", {"top": 0, "behavior": "instant"}]]
+
+
+def test_card_actions_flush_and_on_one_row():
+    """F3/R28: sin franja bajo los botones; Cancelar y Crear en una sola fila."""
+    assert _base("#card-panel .actions", "flex-wrap") == "nowrap"
+    assert _base("#card-panel .actions", "gap") == "6px"
+    assert _base("#card-panel .actions button", "font-size") == "13px"
+    assert _base("#card-panel .actions button", "padding") == "10px 6px"
+    assert _base("#card-panel .actions #c-cancel", "flex") == "0 1 auto"
+    assert _base("#card-panel .actions #c-send", "flex") == "1 1 auto"
+    # el contenedor que se desplaza no deja relleno debajo del pie
+    assert _base("#side-panel:has(> #card-panel:not([hidden]))", "padding-bottom") == "0"
+    assert _base("#reader > #card-panel", "padding") == "18px 18px 0"
+
+
+def test_card_sentences_show_three_lines():
+    """F4: la frase de 70 caracteres necesita tres líneas en 245 px."""
+    assert _by_id("c-frase").attrs["rows"] == "3" and _by_id("c-frase-es").attrs["rows"] == "3"
+    for i in ("c-definicio", "c-exemples", "c-notes"):
+        assert _by_id(i).attrs["rows"] == "2", i

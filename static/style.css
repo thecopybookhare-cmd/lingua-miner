@@ -417,15 +417,20 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 #card-panel { background: var(--surf); padding: 2px 4px; min-width: 0; }
 #reader > #card-panel, #video-col > #card-panel {
   position: fixed; top: 0; right: 0; width: 350px; height: 100vh;
-  overflow-y: auto; background: var(--pop); padding: 18px;
+  overflow-y: auto; background: var(--pop); padding: 18px 18px 0;
   border-left: 1px solid var(--pop-line); box-shadow: var(--shadow-pop);
   z-index: 40;
 }
+/* sin relleno debajo del pie: los botones quedan al ras del borde de lo que se desplaza */
+#side-panel:has(> #card-panel:not([hidden])) { padding-bottom: 0; }
 /* Cancelar y Crear siguen a la vista mientras los campos se desplazan; el fondo es el del anfitrión */
 #card-panel .actions {
-  position: sticky; bottom: 0; background: inherit; padding: 8px 0; flex-wrap: wrap;
+  position: sticky; bottom: 0; background: inherit; padding: 8px 0; flex-wrap: nowrap; gap: 6px;
 }
-#card-panel .actions button { flex: 1 1 auto; }
+/* una sola fila en 245 px: Crear (la morada) se lleva lo que sobra; ca es lo más largo */
+#card-panel .actions button { font-size: 13px; padding: 10px 6px; white-space: nowrap; }
+#card-panel .actions #c-cancel { flex: 0 1 auto; }
+#card-panel .actions #c-send { flex: 1 1 auto; }
 #card-panel .audio-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #panel-tabs[hidden] { display: none; }
 #card-panel h3 {
