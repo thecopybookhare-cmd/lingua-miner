@@ -6,6 +6,7 @@ import re
 
 import pytest
 
+from app.imgsize import dimensions
 from tests.test_build_extension import ROOT, be
 
 EXT_MIN = re.search(r'const EXT_MIN = "([\d.]+)"',
@@ -51,3 +52,25 @@ def test_zip_workflow():
     assert "--latest=false" in y and "extension-v" in y
     assert "build_extension.py --changed" in y
     assert "Extensión" in y and "Chrome Web Store" in y
+
+
+# ---------- las imágenes de la ficha ----------
+
+def _size(path):
+    return dimensions((ROOT / path).read_bytes())
+
+
+def test_store_images_have_the_right_size():
+    """La tienda rechaza las que no miden justo esto."""
+    assert _size("extension/icons/128.png") == _size("docs/store/icon-128.png") == (128, 128)
+    assert _size("docs/store/promo-440x280.png") == (440, 280)
+    shots = sorted((ROOT / "docs/store").glob("screenshot-*.png"))
+    by_lang = {lang: [s.name.split("-")[1] for s in shots if s.name.endswith(f"-{lang}.png")]
+               for lang in ("es", "en")}
+    assert by_lang["es"] == by_lang["en"] and 3 <= len(by_lang["es"]) <= 5
+    assert len(shots) == 2 * len(by_lang["es"])
+    assert all(_size(s.relative_to(ROOT)) == (1280, 800) for s in shots)
+
+
+def test_store_folder_stays_off_the_website():
+    assert "- store/" in (ROOT / "docs/_config.yml").read_text(encoding="utf-8")
