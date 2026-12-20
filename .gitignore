@@ -8,3 +8,4 @@ __pycache__/
 .playwright-mcp/
 .DS_Store
 .coverage
+dist/

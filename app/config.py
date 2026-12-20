@@ -58,6 +58,11 @@ APP_DIR = Path(os.environ.get("LINGUAMINER_DIR")
 # la extensión de LinguaMiner, en la carpeta de la instalación: la
 # guía de Netflix la abre para cargarla en chrome://extensions
 EXTENSION_DIR = Path(__file__).resolve().parent.parent / "extension"
+# La extensión en la Chrome Web Store. Las tres se rellenan juntas cuando Google
+# publica una versión; hasta la primera, vacías.
+EXTENSION_STORE_URL = ""            # https://chromewebstore.google.com/detail/<id>
+EXTENSION_STORE_VERSION = ""        # la última versión que la tienda publicó
+EXTENSION_STORE_FINGERPRINT = ""    # su huella (scripts/build_extension.py)
 MEDIA_DIR = APP_DIR / "media"
 SETTINGS_PATH = APP_DIR / "settings.json"    # única fuente: main y languages la comparten
 DL_DIR = APP_DIR / "downloads"
