@@ -38,6 +38,7 @@ from . import (
     nlp,
     nouns,
     piper_tts,
+    progress,
     progressive,
     sample,
     share,
@@ -3386,65 +3387,54 @@ def set_anki_port(req: PortReq):
     return {"ok": True, "port": port, "diag": diag}
 
 
+@app.get("/api/words")
+def words_list(status: str = "", q: str = "", sort: str = "recent",
+               offset: int = 0, limit: int = 100):
+    """La página Palabras: todas las que tienen estado, del idioma que estudias."""
+    return progress.words(CON, _lang(), status=status, q=q, sort=sort,
+                          offset=max(0, offset), limit=max(1, min(500, limit)))
+
+
+@app.get("/api/cards/day")
+def cards_day(date: str):
+    """Las tarjetas de un día: lo que abre una barra de «Tarjetas por día»."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        return JSONResponse({"error": "bad date"}, status_code=400)
+    return {"cards": progress.cards_of_day(CON, _lang(), date)}
+
+
+def _anki_stats() -> dict | None:
+    """Lo que dice Anki del mazo. None si está cerrado o no contesta."""
+    if not anki.is_up(_settings().get("anki_port")):
+        return None
+    try:
+        deck = f'deck:"{_settings()["deck"]}"'
+        ids = anki.find_cards(deck)
+        info = anki.cards_info(ids[:5000])
+        reps = sum(c.get("reps", 0) for c in info)
+        lapses = sum(c.get("lapses", 0) for c in info)
+        # hoy y los seis días siguientes: las barras y «Próximos 7 días» salen
+        # de los mismos números
+        forecast = [len(anki.find_cards(f"{deck} is:due"))] + [
+            len(anki.find_cards(f"{deck} prop:due={d}")) for d in range(1, 7)]
+        return {
+            "total": len(ids),
+            "mature": sum(1 for c in info if (c.get("interval") or 0) >= 21),
+            "retention": round((1 - lapses / reps) * 100, 1) if reps else None,
+            "forecast": forecast,
+            "due_today": forecast[0], "due_7d": sum(forecast),
+            "due_30d": len(anki.find_cards(f"{deck} prop:due<30")),
+        }
+    except Exception:
+        return None
+
+
 @app.get("/api/stats")
 def stats():
     """Métricas transparentes: minado local + estado real en Anki."""
-    rows = CON.execute(
-        "SELECT created_at FROM cards ORDER BY created_at").fetchall()
-    by_month: dict[str, int] = {}
-    for r in rows:
-        k = r["created_at"][:7]
-        by_month[k] = by_month.get(k, 0) + 1
-    status_counts: dict[str, int] = {}
-    for v in db.word_statuses(CON, _lang()).values():
-        status_counts[v] = status_counts.get(v, 0) + 1
-    # crecimiento de palabras conocidas (acumulado por fecha, aprox. por updated_at)
-    kdays = CON.execute(
-        "SELECT substr(updated_at,1,10) d, COUNT(*) n FROM word_status "
-        "WHERE language=? AND status='known' GROUP BY d ORDER BY d", (_lang(),)
-    ).fetchall()
-    known_over_time, acc = [], 0
-    for r in kdays:
-        acc += r["n"]
-        known_over_time.append({"date": r["d"], "total": acc})
-    # actividad de minado por día (últimos 30)
-    mday = CON.execute(
-        "SELECT substr(created_at,1,10) d, COUNT(*) n FROM cards "
-        "GROUP BY d ORDER BY d DESC LIMIT 30").fetchall()
-    mined_by_day = [{"date": r["d"], "n": r["n"]} for r in reversed(mday)]
-    # racha: días seguidos minando (hoy cuenta; si hoy aún no, desde ayer)
-    from datetime import date, timedelta
-    days = {r["created_at"][:10] for r in rows}
-    d = date.today()
-    if d.isoformat() not in days:
-        d -= timedelta(days=1)
-    streak = 0
-    while d.isoformat() in days:
-        streak += 1
-        d -= timedelta(days=1)
-    out = {"total_cards": len(rows), "by_month": by_month,
-           "status_counts": status_counts, "streak_days": streak,
-           "known_over_time": known_over_time, "mined_by_day": mined_by_day,
-           "sessions": len(db.list_sessions(CON)), "anki": None}
-    if anki.is_up(_settings().get("anki_port")):
-        try:
-            deck = _settings()["deck"]
-            ids = anki.find_cards(f'deck:"{deck}"')
-            info = anki.cards_info(ids[:5000])
-            reps = sum(c.get("reps", 0) for c in info)
-            lapses = sum(c.get("lapses", 0) for c in info)
-            out["anki"] = {
-                "total": len(ids),
-                "mature": sum(1 for c in info
-                              if (c.get("interval") or 0) >= 21),
-                "retention": round((1 - lapses / reps) * 100, 1) if reps else None,
-                "due_today": len(anki.find_cards(f'deck:"{deck}" is:due')),
-                "due_7d": len(anki.find_cards(f'deck:"{deck}" prop:due<8')),
-                "due_30d": len(anki.find_cards(f'deck:"{deck}" prop:due<31')),
-            }
-        except Exception:
-            pass
-    return out
+    return {**progress.local_stats(CON, _lang()),
+            "language": languages.profile()["name"],
+            "anki": _anki_stats()}
 
 
 # media (card audio previews) + frontend

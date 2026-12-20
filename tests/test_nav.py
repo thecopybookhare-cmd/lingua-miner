@@ -14,7 +14,8 @@ NAV = ROOT / "static" / "nav.js"
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node no está instalado")
 
-PAGES = ["biblioteca", "netflix", "estadisticas", "nivel", "tutoriales", "ajustes"]
+PAGES = ["biblioteca", "netflix", "lector", "palabras", "estadisticas", "nivel",
+         "tutoriales", "ajustes"]
 
 
 def nav(expr):
@@ -65,6 +66,29 @@ def test_switching_videos_in_history():
     r = nav('N.reconcile({page:"biblioteca",session:"b"},{page:"biblioteca",session:"a"})')
     assert r["open"] == "b"
     assert r["close"] is False
+
+
+def test_books_live_in_the_reader_page():
+    """Un libro abierto vive en Lector; un vídeo, en Biblioteca."""
+    assert nav('["player","reader","list"].map(N.homeOf)') == ["biblioteca", "lector", "biblioteca"]
+    # Adelante hacia un libro cerrado lo vuelve a abrir
+    r = nav('N.reconcile({page:"lector",session:"a",view:"reader"},{page:"lector",session:null})')
+    assert r == {"page": "lector", "open": "a", "close": False}
+    # Atrás desde el libro a la lista (la de Lector o la de Biblioteca) lo cierra
+    for page in ("lector", "biblioteca"):
+        r = nav(f'N.reconcile({{page:"{page}",session:null}},'
+                '{page:"lector",session:"a",view:"reader"})')
+        assert r == {"page": page, "open": None, "close": True}, page
+
+
+def test_the_other_list_keeps_the_session():
+    """Con un libro abierto, Biblioteca enseña su lista y el libro espera: esa
+    entrada guarda la sesión, pero no es la suya y no la abre."""
+    r = nav('N.reconcile({page:"biblioteca",session:"a",view:"reader"},'
+            '{page:"lector",session:"a",view:"reader"})')
+    assert r == {"page": "biblioteca", "open": None, "close": False}
+    r = nav('N.reconcile({page:"biblioteca",session:"a",view:"reader"},{page:"ajustes",session:null})')
+    assert r == {"page": "biblioteca", "open": None, "close": False}
 
 
 def test_layouts():
@@ -168,7 +192,9 @@ def test_keys_go_to_what_is_on_screen():
         )
 
     assert kt("biblioteca", "player") == "player"
-    assert kt("biblioteca", "reader") == "reader"
+    assert kt("lector", "reader") == "reader"
+    assert kt("biblioteca", "reader") is None       # la lista, con el libro detrás
+    assert kt("lector", "player") is None
     assert kt("ajustes", "player") is None
     assert kt("biblioteca", "list") is None
     assert kt("biblioteca", "player", True) is None

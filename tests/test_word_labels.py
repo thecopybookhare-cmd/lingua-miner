@@ -32,11 +32,11 @@ PREVIEW = {  # /api/cards/preview de la misma palabra
     "image_file": "", "clip_file": "", "font": "vídeo @ 0:01",
 }
 
-# idioma: (sustantivo, verbo, nivel de zipf 5,2, «common», franja 1–100)
+# idioma: (sustantivo, verbo, «common», franja 1–100)
 WORDS = {
-    "es": ("sustantivo", "verbo", "frecuente 4", "frecuente", "Frecuencia 1 – 100"),
-    "ca": ("substantiu", "verb", "freqüent 4", "freqüent", "Freqüència 1 – 100"),
-    "en": ("noun", "verb", "common 4", "common", "Frequency 1 – 100"),
+    "es": ("sustantivo", "verbo", "frecuente", "Frecuencia 1 – 100"),
+    "ca": ("substantiu", "verb", "freqüent", "Freqüència 1 – 100"),
+    "en": ("noun", "verb", "common", "Frequency 1 – 100"),
 }
 
 SMALL = re.compile(r"<small>(.*?)</small>")
@@ -50,12 +50,10 @@ def _page(tmp_path, lang: str, code: str, responses=None):
 
 
 def _popup(tmp_path, lang: str, lookup: dict):
-    meta, level, senses = _page(tmp_path, lang, (
+    meta, senses = _page(tmp_path, lang, (
         f"POP = {{segIndex: 0}}; renderPopupLookup({json.dumps(lookup)});"
-        ' return [$("wp-meta").textContent, $("wp-level").innerHTML,'
-        ' $("wp-senses").innerHTML];'))
-    # la estrella es un icono: entre la palabra y el número no hay texto
-    return meta, re.sub(r"<svg.*?</svg>", "", level), SMALL.findall(senses)
+        ' return [$("wp-meta").textContent, $("wp-senses").innerHTML];'))
+    return meta, SMALL.findall(senses)
 
 
 # ---------- la ventana de palabra ----------
@@ -63,20 +61,19 @@ def _popup(tmp_path, lang: str, lookup: dict):
 @needs_node
 @pytest.mark.parametrize("lang", WORDS)
 def test_word_popup_says_category_and_frequency_in_words(tmp_path, lang):
-    noun, verb, level, _, _ = WORDS[lang]
-    meta, lvl, senses = _popup(tmp_path, lang, LOOKUP)
-    assert meta == f"casa · {noun}"
-    assert lvl == level
-    assert senses == [noun, noun, verb]
+    noun, verb, common, _ = WORDS[lang]
+    meta, senses = _popup(tmp_path, lang, LOOKUP)
+    assert meta == f"casa, {noun}, {common}"
+    assert senses == [verb]              # solo la que es otra cosa que la palabra
 
 
 @needs_node
 def test_punctuation_and_unknown_tags_are_not_shown(tmp_path):
     lookup = dict(LOOKUP, pos="PUNCT",
                   senses=[{"es": "casa", "pos": ""}, {"es": "hogar", "pos": "zzz"}])
-    meta, _, senses = _popup(tmp_path, "es", lookup)
-    assert meta == "casa"
-    assert senses == ["", ""]
+    meta, senses = _popup(tmp_path, "es", lookup)
+    assert meta == f"casa, {WORDS['es'][2]}"
+    assert senses == []
 
 
 SPACY = ["NOUN", "PROPN", "VERB", "AUX", "ADJ", "ADV", "PRON", "DET", "ADP",
@@ -118,7 +115,7 @@ def _card(tmp_path, lang: str, preview: dict):
 @needs_node
 @pytest.mark.parametrize("lang", WORDS)
 def test_card_panel_says_category_and_frequency_in_words(tmp_path, lang):
-    noun, verb, _, common, _ = WORDS[lang]
+    noun, verb, common, _ = WORDS[lang]
     meta, senses = _card(tmp_path, lang, PREVIEW)
     assert meta == f"casa · {noun} · {common} (zipf 5.2) · vídeo @ 0:01"
     assert senses == [noun, noun, verb]
@@ -144,4 +141,4 @@ def test_words_tab_names_its_bands_by_frequency(tmp_path, lang):
         f"SEGS = [{json.dumps(seg)}]; await renderWords();"
         ' return $("words-list").innerHTML;'),
         responses={"/api/vocab/ranks": ranks})
-    assert re.findall(r'<div class="wband-h">(.*?) · 1</div>', html) == [WORDS[lang][4]]
+    assert re.findall(r'<div class="wband-h">(.*?) · 1</div>', html) == [WORDS[lang][3]]

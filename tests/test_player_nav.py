@@ -94,7 +94,8 @@ def test_next_recommended_uses_the_subtitle_clock():
 def test_every_jump_to_a_line_goes_through_goto():
     # con la auto-pausa, un salto sin avisar de la línea nueva rebotaba a la vieja
     assert re.search(r'querySelector\("\.time"\)\.onclick = \(\) => gotoSeg\(i\)', APP_JS)
-    assert re.search(r'\$\("wp-replay"\)\.onclick = \(\) => \{ if \(POP\) gotoSeg\(POP\.segIndex\); \}', APP_JS)
+    replay = APP_JS[APP_JS.index('$("wp-replay").onclick'):]
+    assert "else gotoSeg(POP.segIndex);" in replay[:replay.index("\n};")]
     assert not re.search(r"findIndex\(\(s\) => te >=", APP_JS)
 
 

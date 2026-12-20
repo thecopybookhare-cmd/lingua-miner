@@ -363,7 +363,7 @@ OVER_VIDEO = ["#video-col", "#word-pop", "#toast", "#line-toast", "#nf-bar", "#e
 FLOATING = [
     "dialog", ".modal-box", "#word-pop", "#toast", "#line-toast", "#progress-pill",
     "#more-menu", "#reader > #card-panel", "#video-col > #card-panel",
-    "#embed-note", "#nf-bar",
+    "#embed-note", "#nf-bar", ".tip",
 ]
 
 
@@ -531,13 +531,13 @@ def test_no_written_colors_in_js(name):
 
 
 def test_svg_colors_go_through_style():
-    src = (STATIC / "app.js").read_text(encoding="utf-8")
+    src = "".join((STATIC / f).read_text(encoding="utf-8") for f in ("app.js", "pages.js"))
     # var() y ${} dentro de un atributo de presentación SVG no es fiable
     assert not re.search(r'(fill|stroke|stop-color)="\$\{', src)
     assert not re.search(r'(fill|stroke|stop-color)="var\(', src)
-    # el color va en style=
-    for prop in ("fill", "stroke", "stop-color"):
-        assert re.search(rf'style="{prop}:', src), prop
+    # el color de los gráficos va en la hoja de estilos, con las variables del tema
+    for sel, prop in ((".chart .bar.on", "fill"), (".chart .line", "stroke"), (".chart .grid", "stroke")):
+        assert "var(--" in (_decl(sel, prop) or ""), sel
 
 
 # ---------- letra y forma (§3) ----------
@@ -600,7 +600,7 @@ def _exact(selector: str, prop: str) -> str | None:
 
 
 def test_corner_radii():
-    for sel in (".sense", ".wp-chip", "#wp-status button", ".toast-do", "#gp-close",
+    for sel in (".sense", "#wp-status button", ".toast-do", "#gp-close",
                 ".share-url", ".filebtn", ".yt input", ".badge"):
         assert _exact(sel, "border-radius") == "6px", sel
     assert [d["border-radius"] for sl, d in _all_decls() if sl == ["button"] and "border-radius" in d] == ["6px"]
@@ -652,7 +652,7 @@ def test_rec_chip_is_a_quiet_text_button():
 def test_secondary_hover_is_visible_on_floating_surfaces(mode):
     pick = _light if mode == "light" else _dark
     t = {k: pick(v) for k, v in _color_tokens().items()}
-    for selector in ("button:hover", ".filebtn:hover", ".sense:hover", ".wp-conj-btn:hover"):
+    for selector in ("button:hover", ".filebtn:hover", ".sense:hover", "#wp-edit:hover"):
         bg = _decl(selector, "background")
         assert bg == "var(--sel)", (selector, bg)
     for base in ("--pop", "--bg", "--surf"):

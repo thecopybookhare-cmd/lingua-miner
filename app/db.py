@@ -78,6 +78,10 @@ def connect(path: Path) -> "sqlshare.Locked":
     if "resume_pos" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN resume_pos REAL "
                     "NOT NULL DEFAULT 0")
+    # cuándo se siguió por última vez (para «Seguir leyendo»): no es updated_at,
+    # que también cambia al cargar subtítulos
+    if "resumed_at" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN resumed_at TEXT")
     # migración Whisper por ventanas: tramos [[desde, hasta], …] ya transcritos
     if "whisper_done" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN whisper_done TEXT NOT NULL "
@@ -184,14 +188,15 @@ def set_stream_height(con, sid, height):
 def set_resume_pos(con, sid, pos: float):
     # no toca updated_at: reanudar no debe reordenar la biblioteca
     with LOCK:
-        con.execute("UPDATE sessions SET resume_pos=? WHERE id=?",
-                    (max(0.0, float(pos)), sid))
+        con.execute("UPDATE sessions SET resume_pos=?, resumed_at=? WHERE id=?",
+                    (max(0.0, float(pos)), _now(), sid))
         con.commit()
 
 
 def list_sessions(con, lang: str | None = None):
     q = ("SELECT id,title,source_type,srt_source,model_size,duration_secs,"
-         "created_at,updated_at,page_url,language,resume_pos FROM sessions")
+         "created_at,updated_at,page_url,language,resume_pos,resumed_at "
+         "FROM sessions")
     args: tuple = ()
     if lang:
         q += " WHERE language=?"

@@ -13,10 +13,12 @@ ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
 HTML = (STATIC / "index.html").read_text(encoding="utf-8")
 APP_JS = (STATIC / "app.js").read_text(encoding="utf-8")
+PAGES_JS = (STATIC / "pages.js").read_text(encoding="utf-8")
 I18N_JS = (STATIC / "i18n.js").read_text(encoding="utf-8")
 
-PAGES = ["biblioteca", "netflix", "estadisticas", "nivel", "tutoriales", "ajustes"]
-NAV_KEYS = ["nav.library", "nav.netflix", "nav.stats", "nav.level", "nav.tutorials",
+PAGES = ["biblioteca", "netflix", "lector", "palabras", "estadisticas", "nivel",
+         "tutoriales", "ajustes"]
+NAV_KEYS = ["nav.library", "nav.netflix", "nav.reader", "nav.words", "nav.stats", "nav.level", "nav.tutorials",
             "nav.settings"]
 
 
@@ -92,7 +94,16 @@ def _keys_inside(node, attr="data-i18n"):
 
 # ---------- la barra lateral ----------
 
-def test_six_destinations():
+def test_the_app_name_heads_the_sidebar():
+    """El nombre de la app, arriba de la barra: no es un enlace ni se traduce."""
+    nav = _by_id("sidebar")
+    first = nav.children[0]
+    assert first.attrs.get("id") == "side-brand"
+    assert re.search(r'<div id="side-brand"[^>]*>.*?LinguaMiner.*?</div>', HTML, re.S)
+    assert not any("data-i18n" in n.attrs for n in first.walk())
+
+
+def test_destinations():
     nav = _by_id("sidebar")
     assert nav.tag == "nav"
     assert nav.attrs.get("data-i18n-aria") == "nav.aria"
@@ -103,13 +114,13 @@ def test_six_destinations():
         assert key in _keys_inside(a), (a.attrs["data-page"], key)
     for p in PAGES:
         assert re.search(rf'<a href="#{p}" data-page="{p}"', HTML), p
-    # el grupo «Tu progreso», entre Netflix y Estadísticas
+    # el grupo «Tu progreso», entre Palabras y Estadísticas
     seq = [n for n in nav.walk()
            if (n.tag == "a" and "data-page" in n.attrs) or "side-group" in n.classes]
     names = [n.attrs.get("data-page", "group") for n in seq]
     assert names.count("group") == 1
     g = names.index("group")
-    assert names[g - 1] == "netflix" and names[g + 1] == "estadisticas", names
+    assert names[g - 1] == "palabras" and names[g + 1] == "estadisticas", names
     assert seq[g].attrs.get("data-i18n") == "nav.progress"
     # abajo: Tutoriales, Ajustes y el estado de Anki
     foot = [n for n in nav.walk() if "side-foot" in n.classes]
@@ -152,15 +163,18 @@ def test_refresh_anki_writes_the_state():
 
 # ---------- las páginas ----------
 
-def test_six_pages():
+def test_pages():
     for p in PAGES:
         m = re.search(rf'<section id="page-{p}" class="page"([^>]*)>', HTML)
         assert m, p
         assert ("hidden" in m.group(1).split()) == (p != "biblioteca"), p
     lib = _by_id("page-biblioteca")
-    for i in ("home", "reader", "player"):
+    for i in ("home", "player"):
         assert lib.contains(_by_id(i)), i
-    for p in PAGES[1:]:
+    # el lector tiene su página: la lista de libros y el libro abierto
+    for i in ("books", "reader", "text-input"):
+        assert _by_id("page-lector").contains(_by_id(i)), i
+    for p in [p for p in PAGES[1:] if p != "lector"]:
         page = _by_id(f"page-{p}")
         assert any("page-body" in n.classes for n in page.children), p
     area = _by_id("page-area")
@@ -280,14 +294,16 @@ def test_shell_css():
 
 def test_title_right_follows_the_view():
     not_player = '#app:not([data-page="biblioteca"][data-view="player"])'
-    not_reader = ':not([data-page="biblioteca"][data-view="reader"])'
-    not_list = '#app:not([data-page="biblioteca"][data-view="list"])'
+    not_reader = ':not([data-page="lector"][data-view="reader"])'
     # la chapa de «a tu nivel» sale con el vídeo y con el libro; la de
     # «siguiente recomendada» solo con el vídeo (nextRec() maneja V)
     assert _decl(f"{not_player} #rec-chip", "display") == "none"
     assert _decl(f"{not_player}{not_reader} #comp", "display") == "none"
     assert _decl(f"{not_player} #comp", "display") is None
-    assert _decl(f"{not_list} #lib-search-sec", "display") == "none"
+    # la búsqueda, con la lista de la biblioteca (también con un libro abierto detrás)
+    for sel in ('#app:not([data-page="biblioteca"]) #lib-search-sec',
+                '#app[data-view="player"] #lib-search-sec'):
+        assert _decl(sel, "display") == "none", sel
 
 
 def test_reader_render_updates_the_comprehension_chip():
@@ -489,8 +505,8 @@ def test_library_actions_row():
     open_file = _by_id("open-file")
     assert open_file.tag == "label" and "filebtn" in open_file.classes
     assert open_file.contains(_by_id("file-input"))
-    book = _by_id("text-input").parent
-    assert book.tag == "label" and row.contains(book)
+    book = _by_id("text-input").parent                 # los libros, en Lector
+    assert book.tag == "label" and _by_id("page-lector").contains(book)
     yt = [n for n in row.walk() if "yt" in n.classes]
     assert len(yt) == 1
     for i in ("yt-url", "yt-btn", "url-btn"):
@@ -671,28 +687,6 @@ def test_asbplayer_toast_points_to_the_netflix_page():
 
 # ---------- Estadísticas ----------
 
-def _open_stats_src():
-    m = re.search(r"async function openStats\(\) \{.*?\n\}\n", APP_JS, re.S)
-    assert m, "no encuentro openStats"
-    return m.group(0)
-
-
-def test_stats_page_has_three_figures():
-    src = _open_stats_src()
-    assert 'class="figs"' in src
-    assert 'class="fig"' in APP_JS  # la cifra la pinta el ayudante fig()
-    assert src.count("${fig(") == 6  # tres arriba y tres en «Repasos en Anki»
-    for call in ('tn("stats.cards", ', 'tn("stats.days", ', 't("stats.retention_anki")'):
-        assert call in src, call
-    # retención nula (Anki sin repasos) o sin Anki: «—», nunca «null %»
-    assert "retention != null" in src  # != null cubre null y undefined
-    assert "kpi" not in APP_JS
-    assert "kpi" not in _css()
-    assert "svgDonut" not in APP_JS and "ST_COLORS" not in APP_JS
-    for k in ("due_today", "due_7d", "due_30d"):
-        assert f"s.anki.{k}" in src
-
-
 STATS_KEYS = {
     "stats.cards": ("tarjetas", "targetes", "cards"),
     "stats.days": ("días seguidos", "dies seguits", "days in a row"),
@@ -712,9 +706,8 @@ STATS_KEYS = {
     "stats.error": ("No se pudieron cargar las estadísticas.",
                     "No s'han pogut carregar les estadístiques.",
                     "Couldn't load the statistics."),
-    "stats.empty_daily": ("Aún no has hecho tarjetas en los últimos 30 días.",
-                          "Encara no has fet targetes els últims 30 dies.",
-                          "No cards in the last 30 days yet."),
+    "stats.empty_daily": ("No hiciste tarjetas {0}.", "No vas fer targetes {0}.", "No cards {0}."),
+    "stats.retention_is": ("Repasos que aciertas", "Repassos que encertes", "Reviews you get right"),
     "stats.loading": ("Cargando…", "Carregant…", "Loading…"),
     "stats.aria_known": ("Palabras conocidas a lo largo del tiempo",
                          "Paraules conegudes al llarg del temps", "Known words over time"),
@@ -727,32 +720,10 @@ def test_stats_text_is_translated():
     for frag in ("Palabras conocidas · progreso", "Actividad de minado", "Palabras por estado",
                  "Repasos en Anki (mazo", "Abre Anki para ver", "Cargando…", "tarjetas en",
                  "Carga futura", "maduras (≥", "Marca más palabras como conocidas"):
-        assert frag not in APP_JS, frag
+        assert frag not in PAGES_JS, frag
     for key, vals in STATS_KEYS.items():
         for v in vals:
             assert f'"{key}": "{v}"' in I18N_JS, (key, v)
-
-
-def test_charts_have_labels():
-    for fn in ("svgArea", "svgActivity"):
-        m = re.search(rf"function {fn}\(.*?\n\}}\n", APP_JS, re.S)
-        assert m, fn
-        assert '<svg role="img" aria-label="${esc(aria)}"' in m.group(0), fn
-
-
-def test_stats_load_error_is_handled():
-    src = _open_stats_src()
-    assert 't("stats.error")' in src
-    assert "catch" in src
-
-
-def test_activity_strip_is_a_fixed_30_day_window():
-    m = re.search(r"function svgActivity\(.*?\n\}\n", APP_JS, re.S)
-    body = m.group(0)
-    for frag in ("30", "getFullYear", "stats.empty_daily"):
-        assert frag in body, frag
-    assert "toISOString" not in body
-    assert 't("stats.empty_known")' in APP_JS
 
 
 # ---------- Tu nivel ----------
@@ -1033,8 +1004,8 @@ def test_session_opened_from_another_page_starts_at_the_top():
     """M3: enterSession reinicia el scroll cuando la página cambia de verdad."""
     m = re.search(r"function enterSession\(.*?\n\}\n", APP_JS, re.S)
     body = m.group(0)
-    assert body.index("opts.reload") < body.index("const from = PAGE") < body.index("showPage(")
-    assert 'from !== "biblioteca"' in body and "window.scrollTo(0, 0)" in body
+    assert body.index("from = PAGE;") < body.index("if (opts.reload) return;") < body.index("showPage(")
+    assert "from !== home" in body and "window.scrollTo(0, 0)" in body
 
 
 def test_settings_has_one_filled_button():

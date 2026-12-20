@@ -74,9 +74,10 @@ const DEFAULT_KEYMAP = { prev: "a", next: "d", replay: "s", mine: "q",
   fullscreen: "f", recommended: "r" };
 const SPEEDS = [1, 1.25, 1.5, 0.75];
 let SPEED_IX = 0;
-// PAGE: la página a la vista. VIEW: lo que enseña Biblioteca (list, player o
-// reader). SB: la barra lateral, con las reglas de nav.js (LMNav.sidebarStep).
-let PAGE = "biblioteca", VIEW = "list";
+// PAGE: la página a la vista. VIEW: la sesión abierta (list si no hay, player en
+// Biblioteca, reader en Lector). ORIGIN: la página desde la que se abrió, a la
+// que vuelve la flecha. SB: la barra lateral, con las reglas de nav.js (LMNav.sidebarStep).
+let PAGE = "biblioteca", VIEW = "list", ORIGIN = "biblioteca";
 let SB = { pref: "shown", auto: false, overlay: false };
 // en el Mac cambian el atajo de la barra (⌃⌘S) y el de asbplayer (⌃⇧F)
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
@@ -235,7 +236,9 @@ function fmtTime(t) {
 }
 
 async function loadSessions() {
-  const list = await api("/api/sessions");
+  const all = await api("/api/sessions");
+  renderBooks(all.filter((s) => s.source_type === "text"));      // en Lector
+  const list = all.filter((s) => s.source_type !== "text");
   $("session-list").innerHTML = list.map((s) => `
     <article class="scard" data-id="${s.id}">
       <div class="thumb" style="${s.thumb ? `background-image:url('${s.thumb}')` : ""}">
@@ -266,7 +269,7 @@ async function loadSessions() {
   }
   $("library-empty").hidden = list.length > 0;
   syncSampleCta();
-  $("lib-search-sec").hidden = list.length === 0;
+  $("lib-search-sec").hidden = all.length === 0;        // busca también en los libros
   refreshOnboarding();
 }
 
@@ -703,7 +706,9 @@ async function openSession(sid, opts = {}) {
   placeFloaters(lector);
   if (lector) {
     stopPlayback();                     // veníamos de un vídeo: apagarlo
-    $("home").hidden = true; $("player").hidden = true; $("reader").hidden = false;
+    // cada página enseña lo suyo: Lector, el libro; Biblioteca, su lista
+    $("home").hidden = false; $("player").hidden = true;
+    $("books").hidden = true; $("reader").hidden = false;
     READ_ONE = -1;                      // cada libro empieza en modo página
     $("reader-mode").classList.remove("on");
     $("reader-say").hidden = true;
@@ -716,7 +721,8 @@ async function openSession(sid, opts = {}) {
     enterSession("reader", opts);
     return;
   }
-  $("home").hidden = true; $("player").hidden = false; $("reader").hidden = true;
+  $("home").hidden = true; $("player").hidden = false;
+  $("books").hidden = false; $("reader").hidden = true;
   // antes de pedir el vídeo, como hasta ahora: el reproductor sale enseguida,
   // y si se cambia de página mientras carga, la entrada ya está en su sitio
   enterSession("player", opts);
@@ -855,7 +861,7 @@ $("video").addEventListener("waiting", () => {
   }
 });
 
-// Cerrar el vídeo o el libro y volver a la lista: «‹ Biblioteca» y Atrás.
+// Cerrar el vídeo o el libro y volver a la página de la que se abrió: «‹» y Atrás.
 // Cada vista apaga lo suyo, como hacían sus dos botones de volver.
 function closeSession({ fromHistory = false } = {}) {
   closeCard();                          // también en el lector: ya no se pintaría
@@ -877,14 +883,14 @@ function closeSession({ fromHistory = false } = {}) {
     $("reader").hidden = true;
     if (RD_AUDIO) { RD_AUDIO.pause(); RD_AUDIO = null; }
   }
-  $("home").hidden = false;
+  $("home").hidden = false; $("books").hidden = false;
   // sin sesión: el historial y lo que repinta (Ajustes, Anki) ya no la ven.
   // El hover pendiente (180 ms) abriría la ventana de una sesión cerrada.
   clearTimeout(HOVER_TIMER);
   SESSION = null;
   setView("list");
   sbStep("closeSession");
-  if (!fromHistory) pushEntry("biblioteca");
+  if (!fromHistory) { showPage(ORIGIN); pushEntry(ORIGIN); }
   loadSessions();
 }
 
@@ -1719,17 +1725,17 @@ async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
   $("wp-word").textContent = selection;
   $("wp-ipa").textContent = "";
   $("wp-meta").textContent = "…";
-  $("wp-level").textContent = "";
+  $("wp-say").hidden = true;
   $("wp-senses").innerHTML = "";
+  $("wp-userdefs").hidden = true;
+  $("wp-more").hidden = true;
   $("wp-examples").innerHTML = "";
   $("wp-gloss").hidden = true; $("wp-gloss").innerHTML = "";
   $("wp-def").hidden = true; $("wp-def").textContent = "";
-  $("wp-word-es").textContent = "";
   $("wp-sentence-es").textContent = "";
-  $("wp-sentence-ca").textContent = SEGS[segIndex].text;
   markStatusButtons(stOf(POP.lemma));
   positionPopup(anchorEl);
-  $("word-pop").classList.add("loading");   // oculta el pie hasta tener datos
+  $("word-pop").classList.add("loading");
   $("word-pop").hidden = false;
 
   const gen = SEG_GEN;
@@ -1775,37 +1781,50 @@ const freqLabel = (f) => (["common", "medium", "rare"].includes(f) ? t("freq." +
 function renderPopupLookup(r) {
   $("word-pop").classList.remove("loading");
   $("wp-ipa").textContent = (SETTINGS?.ipa_enabled ?? true) ? (r.ipa || "") : "";
-  const lvl = zipfLevel(r.zipf);
-  $("wp-level").innerHTML = `${esc(t("freq.l" + lvl))} <svg class="ic ic-xs"><use href="#i-star"/></svg>${lvl}`;
-  // forma de diccionario si la hay («der Handschuh», «anfangen»)
-  const pos = posLabel(r.pos);
-  $("wp-meta").textContent = `${r.headword || lemmaLabel(r.lemma)}${pos ? " · " + pos : ""}`;
+  // qué es: su forma de diccionario si es otra («der Handschuh», «anfangen»),
+  // la categoría y si sale mucho
+  const pos = posLabel(r.pos), head = r.headword || lemmaLabel(r.lemma);
+  $("wp-meta").textContent = [head === r.selection ? "" : head, pos,
+    t("freq.l" + zipfLevel(r.zipf))].filter(Boolean).join(", ");
   $("wp-sentence-es").textContent = r.sentence_es || "";
-  // con base ≠ español no hay acepciones (fuentes en español); no es un fallo.
-  // Tampoco si hay glosas debajo: el alemán no tiene acepciones de Apertium y
-  // el aviso salía siempre encima de «colmena», como si no hubiera nada.
-  const noSenseMsg = (SETTINGS?.base_language_effective || "es") === "es" && !(r.glosses || []).length
-    ? `<span class="dim" style="font-size:13px">${esc(t("wp.no_senses"))}</span>` : "";
-  $("wp-senses").innerHTML = (r.senses.length ? r.senses : [])
-    .map((s, i) => `<span class="sense${i === r.active ? " active" : ""}" data-es="${esc(s.es)}">${esc(s.es)} <small>${esc(posLabel(s.pos))}</small></span>`).join("")
-    || noSenseMsg;
-  for (const sp of $("wp-senses").querySelectorAll(".sense"))
+  // Las acepciones, numeradas: pulsar una crea la tarjeta con esa traducción.
+  // Sin acepciones valen las glosas (el alemán no tiene otra cosa) o la
+  // traducción suelta, que es todo lo que hay con una base que no es español.
+  const gl = (r.glosses || []).slice(0, 4).map((g) => ({ es: g.es, pos: "" }));
+  const senses = r.senses.length ? r.senses
+    : r.word_es ? [{ es: r.word_es, pos: "" }, ...gl.filter((g) => g.es !== r.word_es)] : gl;
+  $("wp-senses").innerHTML = senses.slice(0, 5).map((s, i) => {
+    const p = posLabel(s.pos);
+    return `<button type="button" class="sense${i === r.active ? " active" : ""}" data-es="${esc(s.es)}"><i>${i + 1}.</i><span>${esc(s.es)}${
+      p && p !== pos ? ` <small>${esc(p)}</small>` : ""}</span></button>`;
+  }).join("") || `<p class="dim">${esc(t("wp.no_senses"))}</p>`;
+  for (const sp of $("wp-senses").querySelectorAll(".sense")) {
+    sp.title = t("wp.sense_tip");
     sp.onclick = () => { POP.chosen = sp.dataset.es; mineFromPopup(); };
+  }
   if (r.senses.length && r.active >= 0) POP.active_es = r.senses[r.active].es;
-  const gl = (r.glosses || []).slice(0, 3);
-  $("wp-gloss").hidden = !gl.length;
-  $("wp-gloss").innerHTML = gl.map((g) => `<div class="wp-gl"><svg class="ic ic-xs"><use href="#i-book"/></svg>${esc(g.es)}</div>`).join("");
   const uds = (r.userdefs || []).slice(0, 4);
   $("wp-userdefs").hidden = !uds.length;
   $("wp-userdefs").innerHTML = uds.map((u) =>
-    `<div class="wp-gl"><svg class="ic ic-xs"><use href="#i-book"/></svg>${esc(u.text)} <small class="dim">${esc(u.source)}</small></div>`).join("");
-  $("wp-word-es").textContent = r.word_es || "";
+    `<div class="wp-gl">${esc(u.text)} <small class="dim">${esc(u.source)}</small></div>`).join("");
   $("wp-say").hidden = !(r.ipa || r.tts);            // voz Piper o espeak
+  // lo demás va plegado
+  $("wp-gloss").hidden = !(r.senses.length && gl.length);
+  $("wp-gloss").innerHTML = gl.map((g) => `<div class="wp-gl">${esc(g.es)}</div>`).join("");
   $("wp-dict").hidden = !(SETTINGS?.online_enabled);
   // conjugación: solo verbos y solo con diccionario de formas (catalán)
   $("wp-conj-btn").hidden = !(r.pos === "VERB" && (SETTINGS?.language ?? "ca") === "ca");
+  syncWpMore();
   renderExamples(r);
 }
+
+// «Más sobre esta palabra» solo sale si dentro hay algo
+function syncWpMore() {
+  $("wp-more").hidden = ["wp-gloss", "wp-dict", "wp-conj-btn"].every((i) => $(i).hidden)
+    && !$("wp-examples").innerHTML;
+}
+// al desplegarlo la ventana crece: hacia el lado contrario de la palabra
+$("wp-more").addEventListener("toggle", () => { if (POP?.anchor) positionPopup(POP.anchor); });
 
 async function openConj(lemma) {
   if (!lemma) return;
@@ -1850,6 +1869,7 @@ async function renderExamples(r) {
   if (!POP || POP.lookup !== r) return;
   $("wp-examples").innerHTML = r._examples.slice(0, 3).map((e) =>
     `<div class="wp-ex" title="${esc(e.session_title)}">${esc(e.text)}</div>`).join("");
+  syncWpMore();
 }
 
 for (const b of $("wp-status").querySelectorAll("button"))
@@ -1948,7 +1968,6 @@ function closePopup() {
   clearTimeout(HOVER_TIMER); clearTimeout(CLOSE_TIMER);
   if (RESUME) { RESUME = false; V.play(); }
 }
-$("wp-close").onclick = closePopup;
 const WP = $("word-pop");
 // seis sitios esconden la ventana sin pasar por closePopup(): al esconderse,
 // quitar el recuadro siempre
@@ -1960,7 +1979,11 @@ document.addEventListener("click", (e) => {
   if (!$("word-pop").hidden && !$("word-pop").contains(e.target) && !e.target.classList?.contains("t"))
     closePopup();
 });
-$("wp-replay").onclick = () => { if (POP) gotoSeg(POP.segIndex); };
+// la frase otra vez: la del vídeo o, leyendo un libro, la palabra con la voz de la app
+$("wp-replay").onclick = () => {
+  if (!POP) return;
+  if (VIEW === "reader") $("wp-say").click(); else gotoSeg(POP.segIndex);
+};
 $("wp-card").onclick = () => mineFromPopup();
 $("wp-edit").onclick = () => editFromPopup();
 $("wp-say").onclick = async () => {
@@ -1974,11 +1997,6 @@ $("wp-dict").onclick = async () => {
   const r = await api("/api/define?word=" + encodeURIComponent(POP.lemma || POP.selection));
   $("wp-def").textContent = r.text || t("wp.no_dict");
 };
-// traducción editable: lo escrito pasa a ser el paraula_es de la tarjeta
-$("wp-word-es").addEventListener("input", () => {
-  if (POP) POP.chosen = $("wp-word-es").textContent.trim();
-});
-
 function mineFromPopup() {
   if (!POP) return;
   const { segIndex, selection, chosen } = POP;
@@ -2122,7 +2140,7 @@ document.addEventListener("keydown", (e) => {
   if (typing || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT" || e.target.isContentEditable) {
     // la tarjeta a medio hacer se queda en Biblioteca: Enter en un campo de
     // otra página no la manda
-    if (e.key === "Enter" && !e.shiftKey && PAGE === "biblioteca" && !$("card-panel").hidden) { e.preventDefault(); sendCard(); }
+    if (e.key === "Enter" && !e.shiftKey && PAGE === LMNav.homeOf(VIEW) && !$("card-panel").hidden) { e.preventDefault(); sendCard(); }
     return;
   }
   if (e.key === "Escape" && !$("more-menu").hidden) {
@@ -2194,97 +2212,6 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Enter" && !$("card-panel").hidden && !e.target.closest?.("#c-cancel, #c-send")) sendCard();
 });
 
-// ---------- estadísticas ----------
-// gráfico de área: crecimiento de conocidas en el tiempo
-function svgArea(points, color = "var(--acc)", aria = "") {  // [{date,total}]
-  if (points.length < 2) return `<p class="dim">${esc(t("stats.empty_known"))}</p>`;
-  const w = 520, h = 150, pad = 8;
-  const max = Math.max(...points.map((p) => p.total));
-  const x = (i) => pad + (i / (points.length - 1)) * (w - 2 * pad);
-  const y = (v) => h - 18 - (v / max) * (h - 30);
-  const line = points.map((p, i) => `${x(i).toFixed(1)},${y(p.total).toFixed(1)}`).join(" ");
-  const area = `${pad},${h - 18} ${line} ${w - pad},${h - 18}`;
-  // capa hover: un punto invisible con tooltip nativo por cada dato
-  const hover = points.map((p, i) =>
-    `<circle cx="${x(i).toFixed(1)}" cy="${y(p.total).toFixed(1)}" r="9" fill="transparent">
-      <title>${p.date}: ${p.total}</title></circle>`).join("");
-  return `<svg role="img" aria-label="${esc(aria)}" viewBox="0 0 ${w} ${h}" style="width:100%">
-    <defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1">
-      <stop offset="0" style="stop-color:${color}" stop-opacity=".35"/>
-      <stop offset="1" style="stop-color:${color}" stop-opacity="0"/></linearGradient></defs>
-    <line x1="${pad}" y1="${h - 18}" x2="${w - pad}" y2="${h - 18}" style="stroke:var(--line)" stroke-width="1"/>
-    <polygon points="${area}" fill="url(#ga)"/>
-    <polyline points="${line}" fill="none" style="stroke:${color}" stroke-width="2" stroke-linejoin="round"/>
-    <circle cx="${x(points.length - 1)}" cy="${y(points[points.length - 1].total)}" r="4" style="fill:${color};stroke:var(--surf)" stroke-width="2"/>
-    <text x="${w - pad}" y="14" text-anchor="end" class="sv">${max}</text>
-    ${hover}
-  </svg>`;
-}
-
-// tira de actividad de minado (últimos días)
-function svgActivity(days, color = "var(--acc)", aria = "") {  // [{date,n}]
-  // ventana fija de 30 días naturales, rellena con ceros: un solo día es una barra fina
-  const N = 30;
-  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const byDate = new Map(days.map((d) => [d.date, d.n]));
-  let end = new Date();
-  const last = days.length ? days[days.length - 1].date : "";
-  if (last > ymd(end)) { const [y, m, dd] = last.split("-").map(Number); end = new Date(y, m - 1, dd); }
-  const win = [];
-  for (let i = N - 1; i >= 0; i--) {
-    const d = new Date(end.getFullYear(), end.getMonth(), end.getDate() - i);
-    const key = ymd(d);
-    win.push({ date: key, n: byDate.get(key) || 0 });
-  }
-  if (!win.some((d) => d.n > 0)) return `<p class="dim">${esc(t("stats.empty_daily"))}</p>`;
-  const max = Math.max(1, ...win.map((d) => d.n));
-  const bw = 100 / N;
-  const bars = win.map((d, i) => {
-    const bh = (d.n / max) * 100;
-    return `<rect x="${(i * bw + bw * 0.12).toFixed(2)}" y="${(100 - bh).toFixed(2)}"
-      width="${(bw * 0.76).toFixed(2)}" height="${bh.toFixed(2)}" rx="1.2" style="fill:${color}">
-      <title>${d.date}: ${d.n}</title></rect>`;
-  }).join("");
-  return `<svg role="img" aria-label="${esc(aria)}" viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:56px">${bars}</svg>`;
-}
-
-const fig = (v, label) => `<div class="fig"><div class="fig-v">${v}</div><div class="fig-l">${esc(label)}</div></div>`;
-
-async function openStats() {
-  $("stats-body").innerHTML = `<p class="dim">${esc(t("stats.loading"))}</p>`;
-  let s;
-  try { s = await api("/api/stats"); } catch (e) { s = null; }
-  if (!s || s.error || s.total_cards == null) {
-    $("stats-body").innerHTML = `<p class="dim">${esc(t("stats.error"))}</p>`;
-    return;
-  }
-  const growth = s.known_over_time || [];
-  // retención nula: Anki conectado pero el mazo aún sin repasos; igual que sin Anki, «—»
-  const ret = s.anki && s.anki.retention != null ? s.anki.retention + " %" : "—";
-  let html = `<div class="figs">
-    ${fig(s.total_cards, tn("stats.cards", s.total_cards))}
-    ${fig(s.streak_days || 0, tn("stats.days", s.streak_days || 0))}
-    ${fig(ret, t("stats.retention_anki"))}
-  </div>
-  <section><h3>${esc(t("stats.h_known"))}</h3>
-    ${svgArea(growth, "var(--acc)", t("stats.aria_known"))}
-  </section>
-  <section><h3>${esc(t("stats.h_daily"))}</h3>
-    ${svgActivity(s.mined_by_day || [], "var(--acc)", t("stats.aria_daily"))}
-  </section>`;
-  if (s.anki) {
-    html += `<section><h3>${esc(t("stats.h_reviews"))}</h3>
-      <div class="figs inline">
-        ${fig(s.anki.due_today, t("stats.today"))}
-        ${fig(s.anki.due_7d, t("stats.next7"))}
-        ${fig(s.anki.due_30d, t("stats.next30"))}
-      </div></section>`;
-  } else {
-    html += `<p class="dim">${esc(t("stats.no_anki"))}</p>`;
-  }
-  $("stats-body").innerHTML = html;
-}
-
 // ---------- configuración ----------
 // el orden fija cómo se listan en la configuración y en la ayuda; la etiqueta se resuelve
 // al pintar (con un objeto fijo se quedaría en el idioma de carga)
@@ -2303,6 +2230,9 @@ function syncMenuKeys() {
   const km = SETTINGS?.keymap || DEFAULT_KEYMAP;
   for (const a of ["dual", "autopause", "browser"])
     $(a + "-btn").querySelector("kbd").textContent = (km[a] || "").toUpperCase();
+  const mine = (km.mine || "").toUpperCase();
+  $("wp-card").querySelector("kbd").textContent = mine;
+  $("wp-edit").querySelector("kbd").textContent = mine && "⇧" + mine;
 }
 
 function applySettings() {
@@ -3065,18 +2995,31 @@ $("rec-chip").onclick = () => nextRec();
 // pushEntry() y replaceEntry() no escriben. Si no, cada línea abierta dejaría
 // entradas en la pestaña de Netflix y su Atrás ya no saldría del episodio.
 const PAGE_TITLE = { biblioteca: "nav.library", netflix: "nav.netflix",
+  lector: "nav.reader", palabras: "nav.words",
   estadisticas: "nav.stats", nivel: "nav.level", tutoriales: "nav.tutorials",
   ajustes: "nav.settings" };
 // lo que carga cada página al entrar y lo que para al salir
-const PAGE_LOADERS = { netflix: openNfGuide, estadisticas: openStats, nivel: loadLevel, tutoriales: loadTutorials, ajustes: openSettings };
+// la búsqueda espera a que se pare de escribir
+let WL_TIMER = 0;
+$("wl-search").oninput = (e) => {
+  WL.q = e.target.value.trim();
+  clearTimeout(WL_TIMER);
+  WL_TIMER = setTimeout(loadWords, 180);
+};
+$("wl-sort").onchange = (e) => { WL.sort = e.target.value; loadWords(); };
+$("wl-more").onclick = () => loadWords({ more: true });
+new ResizeObserver(redrawCharts).observe($("stats-body"));
+
+const PAGE_LOADERS = { netflix: openNfGuide, palabras: openWords, estadisticas: openStats, nivel: loadLevel, tutoriales: loadTutorials, ajustes: openSettings };
 const PAGE_LEAVERS = { netflix: closeNfGuide };
 
-// La barra de título: con un vídeo o un libro abierto en Biblioteca,
-// «‹ Biblioteca» y su título; si no, el nombre de la página.
+// La barra de título: con un vídeo o un libro abierto, la flecha a la página de
+// la que se abrió y su título; si no, el nombre de la página.
+const inSession = () => VIEW !== "list" && PAGE === LMNav.homeOf(VIEW);
 function renderTitlebar() {
-  const inSession = PAGE === "biblioteca" && VIEW !== "list";
-  $("crumb").hidden = !inSession;
-  $("page-title").textContent = inSession ? (SESSION?.title || "") : t(PAGE_TITLE[PAGE]);
+  $("crumb").hidden = !inSession();
+  $("crumb-label").textContent = t(PAGE_TITLE[ORIGIN]);
+  $("page-title").textContent = inSession() ? (SESSION?.title || "") : t(PAGE_TITLE[PAGE]);
 }
 
 // Lo que se esconde no se queda con el foco: Espacio tocaría el vídeo de
@@ -3091,10 +3034,10 @@ function releaseFocus(hiding) {
 function showPage(page, { push = false, section = null } = {}) {
   if (!LMNav.PAGES.includes(page)) page = "biblioteca";
   const old = PAGE;
-  // Salir de Biblioteca no cierra la sesión: el vídeo y la frase del lector
+  // Cambiar de página no cierra la sesión: el vídeo y la frase del lector
   // esperan en pausa. Sin RESUME, cerrar la ventana de la palabra (el clic en
   // la barra lateral la cierra) no vuelve a darle al play a escondidas.
-  if (old === "biblioteca" && page !== "biblioteca") {
+  if (old !== page && old === LMNav.homeOf(VIEW)) {
     try { V.pause(); } catch (e) {}
     if (RD_AUDIO) RD_AUDIO.pause();
     RESUME = false;
@@ -3125,28 +3068,34 @@ function setView(view) {
   renderTitlebar();
 }
 
-// Cada entrada del historial guarda la página y la sesión abierta; Atrás y
-// Adelante las comparan con las de ahora (LMNav.reconcile).
+// Cada entrada del historial guarda la página y la sesión abierta (con su vista
+// y de dónde vino); Atrás y Adelante las comparan con las de ahora (LMNav.reconcile).
+const entryState = (page) =>
+  ({ page, session: SESSION?.id ?? null, view: VIEW, from: ORIGIN });
+
 function pushEntry(page, section = null) {
   if (EMBED) return;
-  history.pushState({ page, session: SESSION?.id ?? null }, "", LMNav.hashFor(page, section));
+  history.pushState(entryState(page), "", LMNav.hashFor(page, section));
 }
 
 function replaceEntry(page, section = null) {
   if (EMBED) return;
-  history.replaceState({ page, session: SESSION?.id ?? null }, "", LMNav.hashFor(page, section));
+  history.replaceState(entryState(page), "", LMNav.hashFor(page, section));
 }
 
-// La sesión ya está en pantalla: su vista y, si no es volver a pintarla,
-// Biblioteca, la barra (se pliega sola en ventanas estrechas) y su entrada.
+// La sesión ya está en pantalla: su vista y, si no es volver a pintarla, su
+// página, la barra (se pliega sola en ventanas estrechas) y su entrada.
 function enterSession(view, opts) {
+  const home = LMNav.homeOf(view), from = PAGE;
+  // de un vídeo a otro se vuelve a la misma lista que antes
+  if (!opts.reload && !inSession())
+    ORIGIN = opts.from || (["biblioteca", "netflix", "lector"].includes(from) ? from : home);
   setView(view);
   if (opts.reload) return;
-  const from = PAGE;
-  showPage("biblioteca");
-  if (from !== "biblioteca") window.scrollTo(0, 0);   // como una navegación con push
+  showPage(home);
+  if (from !== home) window.scrollTo(0, 0);           // como una navegación con push
   sbStep("openSession");
-  if (!opts.fromHistory) pushEntry("biblioteca");
+  if (!opts.fromHistory) pushEntry(home);
 }
 
 function sbStep(type) {
@@ -3185,7 +3134,7 @@ function initNav() {
     const r = LMNav.reconcile(e.state ?? { page: here.page, session: null },
       { page: PAGE, session: SESSION?.id ?? null });
     showPage(r.page, { section: here.section });
-    if (r.open) openSession(r.open, { fromHistory: true });
+    if (r.open) openSession(r.open, { fromHistory: true, from: e.state?.from });
     else if (r.close) closeSession({ fromHistory: true });
   });
   // La dirección editada a mano. Atrás y Adelante también cambian el hash,

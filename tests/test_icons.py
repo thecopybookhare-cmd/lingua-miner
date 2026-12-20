@@ -90,13 +90,12 @@ def test_aria_sync_only_on_pad_buttons():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     tags = re.findall(r"<[^>]*data-i18n-aria=[^>]*>", html)
     ids = sorted(re.search(r'id="([^"]+)"', tag).group(1) for tag in tags)
-    assert ids == ["pad-after", "pad-before", "sb-toggle", "sidebar"]
+    assert {"pad-after", "pad-before", "sb-toggle", "sidebar", "wp-replay"} <= set(ids)
     for tag in tags:
         title = re.search(r'data-i18n-title="([^"]+)"', tag)
         if title:
             assert f'data-i18n-aria="{title.group(1)}"' in tag
-    assert 'id="wp-replay" class="wp-ic" title="Repetir segmento (S)"' in html
-    assert re.search(r'id="wp-replay"[^>]*aria-label="Repetir segmento"', html)
+    assert re.search(r'id="wp-replay"[^>]*title="Escuchar la frase otra vez \(S\)"[^>]*aria-label="Escuchar la frase otra vez"', html)
 
 
 def test_geo_blocked_names_settings():

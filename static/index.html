@@ -55,17 +55,22 @@
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
   <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
   <symbol id="i-library" viewBox="0 0 24 24"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
+  <symbol id="i-words" viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h14"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 1 1 3.6 2.4c-.7.4-1.1.9-1.1 1.8"/><path d="M12 16.8h.01"/></symbol>
   <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
 </svg>
 <div id="app" data-page="biblioteca" data-view="list">
 <nav id="sidebar" aria-label="Secciones" data-i18n-aria="nav.aria">
+  <div id="side-brand"><img src="/icons/icon-192.png" alt="" width="22" height="22"><span>LinguaMiner</span></div>
   <a href="#biblioteca" data-page="biblioteca" aria-current="page"><svg class="ic"><use href="#i-library"/></svg><span data-i18n="nav.library">Biblioteca</span></a>
   <a href="#netflix" data-page="netflix"><svg class="ic"><use href="#i-tv"/></svg><span data-i18n="nav.netflix">Netflix</span></a>
+  <a href="#lector" data-page="lector"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="nav.reader">Lector</span></a>
+  <a href="#palabras" data-page="palabras"><svg class="ic"><use href="#i-words"/></svg><span data-i18n="nav.words">Palabras</span></a>
   <div class="side-group" data-i18n="nav.progress">Tu progreso</div>
   <a href="#estadisticas" data-page="estadisticas"><svg class="ic"><use href="#i-chart"/></svg><span data-i18n="nav.stats">Estadísticas</span></a>
   <a href="#nivel" data-page="nivel"><svg class="ic"><use href="#i-gauge"/></svg><span data-i18n="nav.level">Tu nivel</span></a>
   <div class="side-foot">
-    <a href="#tutoriales" data-page="tutoriales"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="nav.tutorials">Tutoriales</span></a>
+    <a href="#tutoriales" data-page="tutoriales"><svg class="ic"><use href="#i-help"/></svg><span data-i18n="nav.tutorials">Tutoriales</span></a>
     <a href="#ajustes" data-page="ajustes"><svg class="ic"><use href="#i-gear"/></svg><span data-i18n="nav.settings">Ajustes</span></a>
     <button id="anki-badge" type="button" data-state="down"><i class="dot"></i><span class="anki-label">Anki…</span><small class="anki-sub" hidden></small></button>
   </div>
@@ -76,7 +81,7 @@
 <div id="page-area">
 <header id="titlebar">
   <button id="sb-toggle" type="button" aria-controls="sidebar" title="Mostrar u ocultar la barra lateral" data-i18n-title="nav.toggle" aria-label="Mostrar u ocultar la barra lateral" data-i18n-aria="nav.toggle"><svg class="ic"><use href="#i-sidebar"/></svg></button>
-  <button id="crumb" type="button" hidden><svg class="ic"><use href="#i-chevron-l"/></svg><span data-i18n="nav.library">Biblioteca</span></button>
+  <button id="crumb" type="button" hidden><svg class="ic"><use href="#i-chevron-l"/></svg><span id="crumb-label" data-i18n="nav.library">Biblioteca</span></button>
   <h1 id="page-title"></h1>
   <div id="title-right">
     <div id="lib-search-sec" class="search-wrap" hidden>
@@ -105,9 +110,6 @@
   <div class="new-session">
     <label class="filebtn primary" id="open-file"><svg class="ic"><use href="#i-folder"/></svg><span data-i18n="hero.open">Abrir archivo</span>
       <input type="file" id="file-input" accept="video/*,audio/*,.mkv,.srt,.vtt">
-    </label>
-    <label class="filebtn"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="hero.text">Abrir libro</span>
-      <input type="file" id="text-input" accept=".txt,.epub,text/plain,application/epub+zip">
     </label>
     <div class="yt">
       <input type="url" id="yt-url" placeholder="URL de YouTube o enlace directo (.mp4, .m3u8)…" data-i18n-ph="hero.url_ph">
@@ -156,25 +158,6 @@
     <p class="dim" data-i18n="src.note">Fuentes públicas de tu idioma de estudio. Abre una, copia el enlace del episodio y pégalo arriba en «Ver online».</p>
     <div id="sources-list" class="src-grid"></div>
   </section>
-</main>
-
-<main id="reader" hidden>
-  <div id="reader-top">
-    <span class="spacer"></span>
-    <button id="reader-nf" class="small" hidden data-i18n-title="rd.nf_full" title="Traer el episodio completo de asbplayer"><svg class="ic"><use href="#i-refresh"/></svg></button>
-    <button id="reader-say" class="small" hidden data-i18n-title="rd.say" title="Escuchar la frase (S / ↓)"><svg class="ic"><use href="#i-volume"/></svg></button>
-    <button id="reader-mode" class="small" data-i18n-title="rd.mode" title="Frase a frase"><svg class="ic"><use href="#i-speech"/></svg></button>
-    <button id="reader-prev" class="small" data-i18n-title="rd.prev" title="Página anterior (A / ←)"><svg class="ic"><use href="#i-chevron-l"/></svg></button>
-    <span id="reader-pos" class="dim"></span>
-    <button id="reader-next" class="small" data-i18n-title="rd.next" title="Página siguiente (D / →)"><svg class="ic"><use href="#i-chevron-r"/></svg></button>
-  </div>
-  <article id="reader-page"></article>
-  <div id="reader-foot">
-    <div id="reader-bar"><i id="reader-fill"></i></div>
-    <label id="reader-auto" data-i18n-title="rd.auto_tip" title="Al pasar de página, lo que no marcaste pasa a conocido. Siempre te dice cuántas y puedes deshacerlo.">
-      <input type="checkbox" id="reader-auto-cb"><span data-i18n="rd.auto">Al pasar de página, marcar el resto como conocido</span>
-    </label>
-  </div>
 </main>
 
 <main id="player" hidden>
@@ -247,42 +230,32 @@
         <span id="wp-arrow"></span>
         <div id="wp-body">
           <div class="wp-head">
-            <div class="wp-id"><span id="wp-word"></span><span id="wp-ipa"></span></div>
-            <div class="wp-ics">
-            <button id="wp-replay" class="wp-ic" title="Repetir segmento (S)" data-i18n-title="tip.wp_replay" aria-label="Repetir segmento"><svg class="ic"><use href="#i-volume"/></svg></button>
-            <button id="wp-say" class="wp-ic" title="Pronunciar palabra" data-i18n-title="tip.wp_say" aria-label="Pronunciar palabra" hidden><svg class="ic"><use href="#i-speech"/></svg></button>
-            <button id="wp-dict" class="wp-ic" title="Definición del Viccionari (online)" data-i18n-title="tip.wp_dict" aria-label="Definición online" hidden><svg class="ic"><use href="#i-globe"/></svg></button>
-            </div>
-            <button id="wp-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button>
+            <span id="wp-word"></span>
+            <button type="button" id="wp-replay" class="wp-ic" title="Escuchar la frase otra vez (S)" data-i18n-title="tip.wp_replay" aria-label="Escuchar la frase otra vez" data-i18n-aria="tip.wp_replay"><svg class="ic"><use href="#i-volume"/></svg></button>
+            <button type="button" id="wp-say" title="Pronunciar la palabra" data-i18n-title="tip.wp_say" hidden><svg class="ic"><use href="#i-speech"/></svg><span id="wp-ipa"></span></button>
           </div>
-          <div class="wp-chips">
-            <span id="wp-level" class="wp-chip"></span>
-            <span id="wp-meta"></span>
-          </div>
-          <div class="wp-icons">
-            <button id="wp-card" class="primary" title="Crear tarjeta (Q)" data-i18n-title="tip.wp_card" data-i18n="wp.create">Crear tarjeta</button>
-            <button id="wp-edit" title="Editar y crear (⇧Q)" data-i18n-title="tip.wp_edit" data-i18n="wp.edit_first">Editar antes</button>
-          </div>
-          <div id="wp-ctx">
-            <div id="wp-sentence-es"></div>
-            <div id="wp-sentence-ca"></div>
-          </div>
+          <div id="wp-meta"></div>
+          <div id="wp-sentence-es"></div>
           <div id="wp-senses"></div>
-          <div id="wp-gloss" hidden></div>
           <div id="wp-userdefs" hidden></div>
-          <button id="wp-conj-btn" class="wp-conj-btn" hidden><svg class="ic"><use href="#i-book"/></svg><span data-i18n="conj.btn">Conjugació</span></button>
-          <div id="wp-examples"></div>
-          <div id="wp-def" class="dim" hidden></div>
-          <div id="wp-foot"><span class="dim">→</span>
-            <span id="wp-word-es" contenteditable="true" spellcheck="false"
-                  data-i18n-dph="wp.trans_ph"
-                  title="Haz clic para editar la traducción de la tarjeta" data-i18n-title="tip.wp_word_es"></span></div>
-          <div id="wp-status">
-            <button data-st="unknown" title="Atajo: 1" data-i18n-title="tip.sc1" data-i18n="st.unknown">Nueva</button>
-            <button data-st="learning" title="Atajo: 2" data-i18n-title="tip.sc2" data-i18n="st.learning">Aprendiendo</button>
-            <button data-st="known" title="Atajo: 3" data-i18n-title="tip.sc3" data-i18n="st.known">Conocida</button>
-            <button data-st="ignored" title="Atajo: 4" data-i18n-title="tip.sc4" data-i18n="st.ignored">Ignorar</button>
+          <div class="wp-icons">
+            <button type="button" id="wp-card" class="primary"><span data-i18n="wp.create">Crear tarjeta</span><kbd></kbd></button>
+            <button type="button" id="wp-edit"><span data-i18n="wp.edit_first">Editar antes</span><kbd></kbd></button>
           </div>
+          <div id="wp-status">
+            <button type="button" data-st="unknown" title="Atajo: 1" data-i18n-title="tip.sc1" data-i18n="st.unknown">Nueva</button>
+            <button type="button" data-st="learning" title="Atajo: 2" data-i18n-title="tip.sc2" data-i18n="st.learning">Aprendiendo</button>
+            <button type="button" data-st="known" title="Atajo: 3" data-i18n-title="tip.sc3" data-i18n="st.known">Conocida</button>
+            <button type="button" data-st="ignored" title="Atajo: 4" data-i18n-title="tip.sc4" data-i18n="st.ignored">Ignorar</button>
+          </div>
+          <details id="wp-more" hidden>
+            <summary data-i18n="wp.more">Más sobre esta palabra</summary>
+            <div id="wp-gloss" hidden></div>
+            <div id="wp-examples"></div>
+            <button type="button" id="wp-conj-btn" class="wp-link" hidden data-i18n="conj.btn">Conjugació</button>
+            <button type="button" id="wp-dict" class="wp-link" hidden data-i18n="tip.wp_dict">Definición del Viccionari (online)</button>
+            <div id="wp-def" class="dim" hidden></div>
+          </details>
         </div>
       </div>
 
@@ -404,6 +377,63 @@
         <button id="asb-settings-file" class="small" data-i18n="nfg.settings_btn">Ajustes para asbplayer</button>
       </div>
     </section>
+  </div>
+</section>
+
+<section id="page-lector" class="page" hidden>
+<main id="books">
+  <div class="page-top">
+    <p class="dim" data-i18n="books.intro">Libros y textos para leer con las palabras de colores, igual que en los vídeos.</p>
+    <label class="filebtn primary" id="book-open"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="hero.text">Abrir libro</span>
+      <input type="file" id="text-input" accept=".txt,.epub,text/plain,application/epub+zip">
+    </label>
+  </div>
+  <section id="book-now" hidden></section>
+  <div id="book-list" class="rows"></div>
+  <div id="books-empty" class="empty" hidden>
+    <h3 data-i18n="books.empty_t">Aún no tienes libros</h3>
+    <p class="dim" data-i18n="books.empty">Abre un .epub o un .txt. Cada palabra se puede tocar para ver qué significa, y la app recuerda por dónde vas.</p>
+  </div>
+</main>
+
+<main id="reader" hidden>
+  <div id="reader-top">
+    <span class="spacer"></span>
+    <button id="reader-nf" class="small" hidden data-i18n-title="rd.nf_full" title="Traer el episodio completo de asbplayer"><svg class="ic"><use href="#i-refresh"/></svg></button>
+    <button id="reader-say" class="small" hidden data-i18n-title="rd.say" title="Escuchar la frase (S / ↓)"><svg class="ic"><use href="#i-volume"/></svg></button>
+    <button id="reader-mode" class="small" data-i18n-title="rd.mode" title="Frase a frase"><svg class="ic"><use href="#i-speech"/></svg></button>
+    <button id="reader-prev" class="small" data-i18n-title="rd.prev" title="Página anterior (A / ←)"><svg class="ic"><use href="#i-chevron-l"/></svg></button>
+    <span id="reader-pos" class="dim"></span>
+    <button id="reader-next" class="small" data-i18n-title="rd.next" title="Página siguiente (D / →)"><svg class="ic"><use href="#i-chevron-r"/></svg></button>
+  </div>
+  <article id="reader-page"></article>
+  <div id="reader-foot">
+    <div id="reader-bar"><i id="reader-fill"></i></div>
+    <label id="reader-auto" data-i18n-title="rd.auto_tip" title="Al pasar de página, lo que no marcaste pasa a conocido. Siempre te dice cuántas y puedes deshacerlo.">
+      <input type="checkbox" id="reader-auto-cb"><span data-i18n="rd.auto">Al pasar de página, marcar el resto como conocido</span>
+    </label>
+  </div>
+</main>
+</section>
+
+<section id="page-palabras" class="page" hidden>
+  <div class="page-body" id="words-page">
+    <div class="words-bar">
+      <div class="search-wrap">
+        <svg class="ic search-ic"><use href="#i-search"/></svg>
+        <input type="search" id="wl-search" autocomplete="off" placeholder="Buscar una palabra o su traducción…" data-i18n-ph="wl.search_ph" aria-label="Buscar una palabra o su traducción…" data-i18n-aria="wl.search_ph">
+      </div>
+      <label class="wl-sort"><span data-i18n="wl.sort">Orden</span>
+        <select id="wl-sort">
+          <option value="recent" data-i18n="wl.sort_recent">Últimas primero</option>
+          <option value="freq" data-i18n="wl.sort_freq">Más frecuentes</option>
+          <option value="az" data-i18n="wl.sort_az">De la A a la Z</option>
+        </select></label>
+    </div>
+    <div id="wl-filter" class="segmented" role="group" aria-label="Estado" data-i18n-aria="wl.filter"></div>
+    <p id="wl-count" class="dim" aria-live="polite"></p>
+    <div id="wl-list" class="rows"></div>
+    <button id="wl-more" type="button" hidden data-i18n="wl.more">Ver más</button>
   </div>
 </section>
 
@@ -709,6 +739,8 @@
 <script src="/embed.js?v=1.44.1"></script>
 <script src="/nav.js?v=1.44.1"></script>
 <script src="/segmap.js?v=1.44.1"></script>
+<script src="/charts.js?v=1.44.1"></script>
+<script src="/pages.js?v=1.44.1"></script>
 <script src="/app.js?v=1.44.1"></script>
 </body>
 </html>

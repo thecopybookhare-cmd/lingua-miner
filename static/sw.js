@@ -10,6 +10,8 @@ const SHELL = [
   "/embed.js",
   "/i18n.js",
   "/segmap.js",
+  "/charts.js",
+  "/pages.js",
   "/style.css",
   "/favicon.png",
   "/manifest.webmanifest",
