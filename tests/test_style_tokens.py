@@ -614,6 +614,7 @@ def test_corner_radii():
         assert _exact(sel, "border-radius") == "2px", sel
     assert _exact(".comp-track", "border-radius") == "3px"
     assert _exact("body.embed #nf-bar", "border-radius") == "10px"
+    assert _exact("body.embed #side-panel", "border-radius") == "12px"
     assert _exact("#embed-note", "border-radius") == "10px"
 
 
@@ -695,3 +696,14 @@ def test_reanchor_popup_respects_a_dismissed_popup():
 def test_chosen_status_keeps_an_accent_border():
     assert _decl("#wp-status button.on", "background") == "var(--sel)"
     assert _decl("#wp-status button.on", "border-color") == "var(--acc)"
+
+
+def test_the_hidden_netflix_bar_takes_its_shadow_with_it():
+    """Escondida arriba, su sombra asomaba por el borde: una mancha oscura
+    sobre Netflix todo el rato."""
+    top = float(_exact("body.embed #nf-bar", "top").removesuffix("px"))
+    up = float(re.search(r"calc\(-100% - ([\d.]+)px\)",
+                         _exact("body.embed #nf-bar", "transform")).group(1))
+    y, blur = (float(n) for n in re.match(
+        r"0 ([\d.]+)px ([\d.]+)px", _tokens()["--shadow-pop"]).groups())
+    assert top - up + y + blur <= 0

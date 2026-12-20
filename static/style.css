@@ -1412,6 +1412,7 @@ body.embed #video-wrap:not(.hide-ctl) #overlay-sub { bottom: var(--embed-sub-bot
 body.embed #side-panel {
   position: fixed; top: 16px; right: 16px; bottom: 16%; width: 340px;
   max-height: none; z-index: 30;
+  border: 1px solid var(--pop-line); border-radius: 12px;
 }
 /* con la lista abierta, el subtítulo se corre para no quedar debajo */
 body.embed #stage:has(#side-panel:not([hidden])) #overlay-sub { right: 372px; }
@@ -1447,7 +1448,7 @@ body.embed #nf-bar {
   position: fixed; top: 56px; left: 50%;
   z-index: 25;             /* bajo la lista (30), el editor (40), el popup y la ayuda */
   width: max-content; max-width: min(560px, calc(100vw - 32px));
-  transform: translate(-50%, calc(-100% - 72px));
+  transform: translate(-50%, calc(-100% - 92px));   /* 56 de arriba + 32 de sombra */
   transition: transform .25s ease;
   background: var(--pop); border: 1px solid var(--pop-line); color: var(--ink);
   color-scheme: dark;
