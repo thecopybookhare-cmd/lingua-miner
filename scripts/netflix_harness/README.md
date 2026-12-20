@@ -71,6 +71,15 @@ fullscreen. Check it on real Netflix.
   than 1.44.0, and a note asks to reload it. (`serve.py` gives `overlay.html`
   the manifest's version through a stand-in `chrome.runtime.getManifest`;
   outside the real extension there is no `chrome.runtime`.)
+- `&oldext=1&store=1` does the same for an extension installed from the store:
+  the note says Chrome will update it, instead of asking for a reload. With
+  `store=err`, Chrome can't tell how it was installed, and the note is the
+  folder's one.
+- `&dup=1` loads `content.js` and `page.js` twice, as if the store's copy and the
+  folder's were both installed. There must be a single LinguaMiner line, and each
+  jump must show up once in `__seeks`.
+- `&clean=1` hides the test bar and the fake Netflix subtitle. It's for the
+  store's screenshots ([store_assets](../store_assets/README.md)).
 - The **Netflix** page in the sidebar of the isolated app (`http://127.0.0.1:8978/`) opens
   the guide. With `fake_asb.py` connected, the asbplayer step ticks; after a
   Q in the overlay, so do the settings and extension steps. Don't click

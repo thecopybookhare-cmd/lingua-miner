@@ -36,10 +36,15 @@ one ticks itself off once LinguaMiner sees it done.
    subtitles on every site. **If you already use asbplayer with Anki, save
    your settings first** with **Settings → Misc → Export Settings**.
    The **Netflix** page then says *● asbplayer connected*.
-4. Load **LinguaMiner: Interactive Subtitles**:
+4. Install **LinguaMiner: Interactive Subtitles**. It's on its way to the Chrome
+   Web Store; once Google publishes it, the guide shows a button to add it from
+   there. Until then, load it from its folder:
    1. Open `chrome://extensions` and turn on **Developer mode** (top right).
    2. Click **Load unpacked** and pick the `extension` folder inside your
       LinguaMiner folder. The guide's **Open the folder** button shows it.
+
+   When you move to the store's copy, remove the one from the folder in
+   `chrome://extensions`. With both installed, only one of them works.
 5. In LinguaMiner, the study language must be the show's language. If the
    subtitles are in another one, LinguaMiner warns you.
 
@@ -146,9 +151,10 @@ icon. Typing in Netflix's search box works as usual.
   without it has no audio or image, and LinguaMiner says so.
 - **Netflix changes its page from time to time.** asbplayer usually needs an
   update; check its releases if the subtitles stop showing up. When
-  LinguaMiner updates, reload the extension in `chrome://extensions` (the
-  circular arrow on its card). If the extension is older than the app needs,
-  a note over Netflix says so.
+  LinguaMiner updates, an extension loaded from the folder needs a reload in
+  `chrome://extensions` (the circular arrow on its card); Chrome updates the
+  store's copy by itself. If the extension is older than the app needs, a note
+  over Netflix says so.
 - **Only this computer can use any of this.** Other devices in share mode
   can't, and neither can web pages. Only browser extensions, asbplayer's own
   site and localhost get through.

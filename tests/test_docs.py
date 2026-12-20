@@ -126,3 +126,16 @@ def test_privacy_policy_says_what_the_code_does():
         assert txt.count(must) >= 2, f"{must}: en los dos idiomas"
     assert re.search(r"20\d\d-\d\d-\d\d", txt), "lleva fecha"
     assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", txt), "sin correos"
+
+
+def test_contributing_explains_the_store_rule():
+    txt = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    for must in ("build_extension.py --changed", "EXT_MIN", "EXTENSION_STORE_VERSION",
+                 "extension-zip.yml", "docs/store/README.md"):
+        assert must in txt, must
+
+
+def test_harness_readme_lists_its_switches():
+    txt = (ROOT / "scripts/netflix_harness/README.md").read_text(encoding="utf-8")
+    for must in ("clean=1", "store=1", "store=err", "dup=1"):
+        assert must in txt, must

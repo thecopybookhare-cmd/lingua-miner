@@ -9,7 +9,13 @@ Nothing here downloads or decrypts Netflix. The extension reads the
 `<video>` element's time, plays, pauses and seeks it, and shows LinguaMiner
 in a transparent layer over it.
 
-## Install (once)
+## Install
+
+**From the Chrome Web Store:** it's on its way. The link goes here and in
+[docs/netflix.md](../docs/netflix.md) once Google publishes it. Chrome keeps that
+copy up to date.
+
+**From this folder** (until then, or to work on it):
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and pick this `extension` folder.
@@ -17,7 +23,18 @@ in a transparent layer over it.
    [docs/netflix.md](../docs/netflix.md).
 
 When LinguaMiner updates, click the reload arrow on the extension's card in
-`chrome://extensions` (or restart Chrome).
+`chrome://extensions` (or restart Chrome). Don't keep both copies: only one of
+them works.
+
+## Development
+
+- Test it without Netflix with the [harness](../scripts/netflix_harness/README.md).
+- `python scripts/build_extension.py` checks the folder and makes the store's .zip
+  in `dist/`. Only the files in its `FILES` list go in: add yours there.
+- If the store already has this version, changing anything here means raising the
+  version number. [CONTRIBUTING.md](../CONTRIBUTING.md) has the rule.
+- Publishing, step by step: [docs/store/README.md](../docs/store/README.md)
+  (in Spanish).
 
 ## Files
 
