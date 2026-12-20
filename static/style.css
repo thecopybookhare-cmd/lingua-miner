@@ -1505,3 +1505,16 @@ body.embed #nf-bar[hidden] { display: none; }
 #page-tutoriales h3 { font-size: 14px; margin: 18px 0 8px; }
 #page-tutoriales .page-body > a { display: inline-block; margin-top: 16px; color: var(--ink);
   text-decoration: underline; text-underline-offset: .2em; }
+
+/* Los capítulos de Tutoriales: una lista agrupada que se despliega */
+#tut-chapters { background: var(--surf); border: 1px solid var(--line); border-radius: 10px; }
+.tut-ch + .tut-ch { border-top: 1px solid var(--line); }
+.tut-ch summary { display: flex; align-items: center; gap: 12px; padding: 11px 14px; cursor: pointer; list-style: none; }
+.tut-ch summary::-webkit-details-marker { display: none; }
+.tut-ch summary::after { content: "›"; margin-left: auto; font-size: 18px; color: var(--dim); }
+.tut-ch[open] summary::after { transform: rotate(90deg); }
+.tut-ch summary .ic { color: var(--acc); flex: none; }
+.tut-ch summary span { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 14px; }
+.tut-text { padding: 0 14px 14px 46px; max-width: 68ch; font-size: 14px; line-height: 1.5; }
+.tut-text p { margin: 0 0 8px; }
+.tut-text a { color: var(--acc); }

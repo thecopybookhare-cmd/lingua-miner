@@ -376,3 +376,27 @@ async function showDay(day) {
     b.onclick = () => openSession(c.session_id, { seg: c.segment_index });
   }
 }
+
+// ---------- Tutoriales ----------
+// Cada capítulo: su icono y la página a la que lleva, si lleva a alguna.
+const CHAPTERS = [
+  ["anki", "i-link", "ajustes/anki", "set.sec_anki"], ["video", "i-folder", "biblioteca", "nav.library"],
+  ["subs", "i-captions"], ["colors", "i-words"], ["card", "i-star"],
+  ["books", "i-book", "lector", "nav.reader"], ["netflix", "i-tv", "netflix", "nav.netflix"],
+  ["known", "i-gauge", "nivel", "nav.level"],
+];
+
+// Solo se rehace si cambian el idioma o las teclas: repintar cerraría el
+// capítulo que se está leyendo.
+function renderChapters() {
+  const box = $("tut-chapters"), K = SETTINGS?.keymap || {};
+  const keys = [K.mine || "q", K.recommended || "r"].map((k) => k.toUpperCase());
+  const sig = [UILANG, ...keys].join();
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.innerHTML = CHAPTERS.map(([id, icon, page, name], i) => `
+    <details class="tut-ch"><summary><svg class="ic"><use href="#${icon}"/></svg>
+      <span><b>${i + 1}. ${esc(t(`tut.${id}_t`))}</b><span class="dim">${esc(t(`tut.${id}_d`))}</span></span></summary>
+      <div class="tut-text">${t(`tut.${id}_p`, ...keys).split("\n").map((p) => `<p>${esc(p)}</p>`).join("")}
+      ${page ? `<a href="#${page}">${esc(t("tut.go", t(name)))}</a>` : ""}</div></details>`).join("");
+}

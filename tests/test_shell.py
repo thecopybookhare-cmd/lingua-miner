@@ -904,8 +904,9 @@ def test_tutorials_page():
     page = _by_id("page-tutoriales")
     body = [n for n in page.walk() if "page-body" in n.classes][0]
     kids = body.children
-    assert [n.attrs.get("id") for n in kids[:2]] == ["tut-first", None]
-    first = kids[0]
+    assert [n.attrs.get("id") for n in kids[:3]] == ["tut-first", None, "tut-chapters"]
+    assert kids[1].tag == "h3" and kids[1].attrs.get("data-i18n") == "tut.guide"
+    kids = [first := kids[0], *kids[3:]]
     h2 = [n for n in first.walk() if n.tag == "h2"][0]
     assert "page-h" in h2.classes and h2.attrs.get("data-i18n") == "tut.first_h"
     p = _by_id("tut-first-p")

@@ -2401,6 +2401,7 @@ function renderHelp(target = $("help-body")) {
      <p class="dim">${t("help.reader_note")}</p>`;
 }
 function loadTutorials() {
+  renderChapters();
   renderHelp($("tut-keys"));
   $("tut-first").hidden = !SETTINGS?.has_sample;
   $("tut-first-p").textContent = t("tut.first_p", activeLangName());
