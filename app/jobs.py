@@ -21,7 +21,7 @@ def running_with_label(label: str) -> str | None:
     """Job en curso con esa etiqueta, si lo hay. Evita lanzar dos trabajos
     pesados sobre lo mismo (p. ej. dos Whisper a la vez sobre un video, que
     se pelean por la CPU y parecen colgados)."""
-    for jid, j in JOBS.items():
+    for jid, j in list(JOBS.items()):     # copia: otro hilo puede añadir/borrar
         if j["status"] == "running" and j["label"] == label:
             return jid
     return None
@@ -40,7 +40,8 @@ def start(target, *args, label="") -> str:
     # interfaz. Sin la clave, un usuario en inglés miraba una barra en español
     # durante los tres minutos que tarda una transcripción.
     JOBS[jid] = {"status": "running", "progress": 0.0, "label": label,
-                 "message": "", "key": "", "args": [], "result": None}
+                 "message": "", "key": "", "args": [], "result": None,
+                 "rev": 0}
 
     def _run():
         try:
@@ -68,6 +69,12 @@ def set_progress(jid: str, p: float, message: str = "", key: str = "",
             JOBS[jid]["message"] = message
             JOBS[jid]["key"] = key
             JOBS[jid]["args"] = list(args)
+
+
+def bump(jid: str):
+    """Sube la revisión del trabajo: avisa de que hay algo nuevo guardado."""
+    if jid in JOBS:
+        JOBS[jid]["rev"] += 1
 
 
 def set_message(jid: str, message: str, key: str = "",

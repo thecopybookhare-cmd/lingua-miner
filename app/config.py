@@ -55,6 +55,9 @@ def default_app_dir(platform: str | None = None) -> Path:
 APP_DIR = Path(os.environ.get("LINGUAMINER_DIR")
                or os.environ.get("CATALAMINER_DIR")    # compat instalaciones previas
                or default_app_dir())
+# la extensión «LinguaMiner for Netflix», en la carpeta de la instalación: la
+# guía de Netflix la abre para cargarla en chrome://extensions
+EXTENSION_DIR = Path(__file__).resolve().parent.parent / "extension"
 MEDIA_DIR = APP_DIR / "media"
 SETTINGS_PATH = APP_DIR / "settings.json"    # única fuente: main y languages la comparten
 DL_DIR = APP_DIR / "downloads"

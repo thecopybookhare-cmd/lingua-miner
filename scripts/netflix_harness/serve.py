@@ -10,12 +10,25 @@ Ver scripts/netflix_harness/README.md.
 """
 import argparse
 import http.server
+import io
+import json
 import re
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 EXT = HERE.parent.parent / "extension"
 ARGS = None
+
+
+def overlay_html(old_ext: bool) -> bytes:
+    """overlay.html con lo único de chrome.* que usa overlay.js: la versión del
+    manifiesto, que la app compara para pedir que se recargue la extensión.
+    Con ?oldext=1 no la trae, como una extensión anterior a la 1.44.0."""
+    version = "" if old_ext else json.loads((EXT / "manifest.json").read_text())["version"]
+    stub = ("<script>window.chrome = { runtime: { getManifest: () => ({ version: "
+            + json.dumps(version) + " }) } };</script>")
+    html = (EXT / "overlay.html").read_text(encoding="utf-8")
+    return html.replace("<head>", "<head>" + stub, 1).encode("utf-8")
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -32,6 +45,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return str(HERE / p.lstrip("/"))
 
     def send_head(self):
+        if self.path.split("?", 1)[0].split("#", 1)[0] == "/ext/overlay.html":
+            body = overlay_html("oldext=1" in self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return io.BytesIO(body)
         # Range: el <video> salta pidiendo trozos; sin esto, cada salto rehace la descarga
         rng = self.headers.get("Range", "")
         path = Path(self.translate_path(self.path))

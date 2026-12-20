@@ -36,7 +36,7 @@
   Object.defineProperty(window, "chrome", { configurable: true, writable: true, value: {
     runtime: {
       id: "harness",
-      getURL: (p) => "/ext/" + p,
+      getURL: (p) => "/ext/" + p + (p === "overlay.html" && q.get("oldext") ? "?oldext=1" : ""),
       onMessage: { addListener(fn) { window.__toggle = () => new Promise((res) => fn({ type: "toggle" }, {}, res)); } },
     },
     storage: { local: { get(defaults, cb) { cb({ ...defaults, port: Number(q.get("port")) || defaults.port }); } } },

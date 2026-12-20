@@ -7,6 +7,11 @@
 (() => {
   const port = (/[#&]port=(\d+)/.exec(location.hash) || [])[1] || "8977";
   const LM = `http://127.0.0.1:${port}`;
+  // la app avisa si la extensión es vieja: tras actualizar LinguaMiner hay que
+  // recargarla en chrome://extensions, o no llega lo nuevo de content.js
+  const EXT = (() => {
+    try { return chrome.runtime.getManifest().version || ""; } catch (e) { return ""; }
+  })();
 
   const frame = document.createElement("iframe");
   frame.allow = "clipboard-write; autoplay";
@@ -40,7 +45,7 @@
       alive = true;
       clearTimeout(timer);
       frame.style.visibility = "visible";
-      frame.contentWindow.postMessage({ type: "hello" }, LM);
+      frame.contentWindow.postMessage({ type: "hello", ext: EXT }, LM);
       toApp.splice(0).forEach((m) => frame.contentWindow.postMessage(m, LM));
       return;
     }

@@ -40,8 +40,8 @@ Marcado a medida que se implementa.
 - [x] **Overlay de ayuda de atajos** (tecla `?`) — modal con el keymap actual
       (remapeable) + teclas fijas, se cierra con Esc/clic fuera.
 - [x] **Estilos de subtítulo por estado** — ya existían: los tokens se subrayan/
-      colorean por estado (nueva=rojo, aprendiendo=ámbar, seguir=violeta,
-      ignorada=atenuada) en el overlay y el navegador.
+      marcan por estado (nueva=subrayado rojo, aprendiendo=marcador amarillo,
+      seguir=subrayado del acento, ignorada=atenuada) en el overlay y el navegador.
 
 ## 🟢 Nice-to-have
 
@@ -127,7 +127,7 @@ Los 18 hallazgos de la revisión de código profunda, corregidos:
   (Host 421); help-line dinámica según keymap; sync con Anki cada 10 min + focus;
   badge de streaming ya no dice «En vivo».
 
-Pendiente menor: roles ARIA en los badges del header (a11y).
+Pendiente menor: roles ARIA en los badges de la barra lateral y de la barra de título (a11y).
 
 ## 🚀 Ambición: más fuentes y más formas de estudiar
 

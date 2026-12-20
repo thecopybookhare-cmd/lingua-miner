@@ -4,15 +4,16 @@
 <meta charset="utf-8">
 <title>LinguaMiner</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="icon" href="/favicon.png?v=1.43.0">
+<link rel="icon" href="/favicon.png?v=1.44.0">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#0c0d13">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1E1E1E" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="LinguaMiner">
-<link rel="stylesheet" href="/style.css?v=1.43.0">
+<link rel="stylesheet" href="/style.css?v=1.44.0">
 <script>
   // Incrustada sobre Netflix (extensión «LinguaMiner for Netflix»): la clase
   // va antes de pintar, para que la biblioteca no aparezca encima del vídeo.
@@ -21,6 +22,7 @@
 </head>
 <body>
 <!-- sprite de iconos (estilo Lucide: 24×24, trazo 2, sin relleno) -->
+<!-- Iconos con trazos de Lucide (ISC) y Feather (MIT): ver THIRD_PARTY_NOTICES.md -->
 <svg hidden xmlns="http://www.w3.org/2000/svg">
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
@@ -47,15 +49,47 @@
   <symbol id="i-chevron-l" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></symbol>
   <symbol id="i-chevron-r" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></symbol>
   <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12h2l2-7 3 14 3-10 2 6 2-3h6"/></symbol>
+  <symbol id="i-tv" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+  <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
 </svg>
-<header>
-  <h1 id="brand"><span class="brand-dot"></span>LinguaMiner</h1>
-  <div class="header-right">
-    <div id="rec-chip" class="badge" hidden title="Frases i+1: la única palabra nueva se resalta en verde — las óptimas para hacer flashcard. Clic o tecla R para saltar entre ellas." data-i18n-title="tip.rec_chip"></div>
-    <div id="comp-chip" class="badge" hidden title="Porcentaje de palabras de este contenido que ya conoces" data-i18n-title="tip.comp_chip"></div>
-    <div id="stats-btn" class="badge icon-badge" role="button" tabindex="0" title="Estadísticas" data-i18n-title="hdr.stats" aria-label="Estadísticas"><svg class="ic"><use href="#i-chart"/></svg></div>
-    <div id="settings-btn" class="badge icon-badge" role="button" tabindex="0" title="Configuración" data-i18n-title="hdr.settings" aria-label="Configuración"><svg class="ic"><use href="#i-gear"/></svg></div>
-    <div id="anki-badge" class="badge" title="Haz clic para configurar el puerto de AnkiConnect" data-i18n-title="tip.anki_badge">Anki…</div>
+<div id="app" data-page="biblioteca" data-view="list">
+<nav id="sidebar" aria-label="Secciones" data-i18n-aria="nav.aria">
+  <a href="#biblioteca" data-page="biblioteca" aria-current="page"><svg class="ic"><use href="#i-library"/></svg><span data-i18n="nav.library">Biblioteca</span></a>
+  <a href="#netflix" data-page="netflix"><svg class="ic"><use href="#i-tv"/></svg><span data-i18n="nav.netflix">Netflix</span></a>
+  <div class="side-group" data-i18n="nav.progress">Tu progreso</div>
+  <a href="#estadisticas" data-page="estadisticas"><svg class="ic"><use href="#i-chart"/></svg><span data-i18n="nav.stats">Estadísticas</span></a>
+  <a href="#nivel" data-page="nivel"><svg class="ic"><use href="#i-gauge"/></svg><span data-i18n="nav.level">Tu nivel</span></a>
+  <div class="side-foot">
+    <a href="#tutoriales" data-page="tutoriales"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="nav.tutorials">Tutoriales</span></a>
+    <a href="#ajustes" data-page="ajustes"><svg class="ic"><use href="#i-gear"/></svg><span data-i18n="nav.settings">Ajustes</span></a>
+    <button id="anki-badge" type="button" data-state="down"><i class="dot"></i><span class="anki-label">Anki…</span><small class="anki-sub" hidden></small></button>
+  </div>
+</nav>
+<!-- con la ventana estrecha, la barra va encima y esto oscurece la página -->
+<div id="sb-scrim" hidden></div>
+
+<div id="page-area">
+<header id="titlebar">
+  <button id="sb-toggle" type="button" aria-controls="sidebar" title="Mostrar u ocultar la barra lateral" data-i18n-title="nav.toggle" aria-label="Mostrar u ocultar la barra lateral" data-i18n-aria="nav.toggle"><svg class="ic"><use href="#i-sidebar"/></svg></button>
+  <button id="crumb" type="button" hidden><svg class="ic"><use href="#i-chevron-l"/></svg><span data-i18n="nav.library">Biblioteca</span></button>
+  <h1 id="page-title"></h1>
+  <div id="title-right">
+    <div id="lib-search-sec" class="search-wrap" hidden>
+      <svg class="ic search-ic"><use href="#i-search"/></svg>
+      <input type="search" id="lib-search" autocomplete="off"
+             placeholder="Buscar en los subtítulos de tu biblioteca…"
+             data-i18n-ph="lib.search_ph">
+    </div>
+    <button id="rec-chip" type="button" hidden title="Frases i+1: la única palabra nueva se subraya en verde — las óptimas para hacer flashcard. Clic o tecla R para saltar entre ellas." data-i18n-title="tip.rec_chip"></button>
+    <div id="comp" class="comp" hidden title="Porcentaje de palabras de este contenido que ya conoces" data-i18n-title="tip.comp">
+      <div class="comp-track"><span class="comp-k"></span><span class="comp-l"></span><span class="comp-n"></span><i class="comp-mark" style="left:60%"></i><i class="comp-mark" style="left:75%"></i><i class="comp-mark" style="left:90%"></i></div>
+      <span class="comp-text"></span>
+    </div>
   </div>
 </header>
 
@@ -66,25 +100,21 @@
   <button id="degraded-hide" class="small close-btn" data-i18n-title="tip.hide" title="Ocultar"><svg class="ic"><use href="#i-x"/></svg></button>
 </div>
 
+<section id="page-biblioteca" class="page">
 <main id="home">
-  <section class="hero">
-    <h2 data-i18n="hero.title">Tu biblioteca</h2>
-    <p class="hero-sub" id="hero-sub">Mina idiomas desde tus videos — tarjetas con audio, imagen y traducción directas a Anki.</p>
-    <div class="new-session">
-      <label class="filebtn primary"><svg class="ic"><use href="#i-folder"/></svg><span data-i18n="hero.open">Abrir archivo</span>
-        <input type="file" id="file-input" accept="video/*,audio/*,.mkv,.srt,.vtt">
-      </label>
-      <label class="filebtn"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="hero.text">Abrir libro</span>
-        <input type="file" id="text-input" accept=".txt,.epub,text/plain,application/epub+zip">
-      </label>
-      <button id="nf-btn" class="filebtn" title="Abre aquí el episodio que suena en asbplayer" data-i18n-title="tip.netflix"><span data-i18n="hero.netflix">🍿 Netflix</span></button>
-      <div class="yt">
-        <input type="url" id="yt-url" placeholder="URL de YouTube o enlace directo (.mp4, .m3u8)…" data-i18n-ph="hero.url_ph">
-        <button id="yt-btn" title="Descargar con yt-dlp (YouTube)" data-i18n-title="tip.import"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="hero.import">Importar</span></button>
-        <button id="url-btn" title="Streaming sin descargar: YouTube, 3cat o enlace directo" data-i18n-title="tip.online"><svg class="ic"><use href="#i-link"/></svg><span data-i18n="hero.online">Ver online</span></button>
-      </div>
+  <div class="new-session">
+    <label class="filebtn primary" id="open-file"><svg class="ic"><use href="#i-folder"/></svg><span data-i18n="hero.open">Abrir archivo</span>
+      <input type="file" id="file-input" accept="video/*,audio/*,.mkv,.srt,.vtt">
+    </label>
+    <label class="filebtn"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="hero.text">Abrir libro</span>
+      <input type="file" id="text-input" accept=".txt,.epub,text/plain,application/epub+zip">
+    </label>
+    <div class="yt">
+      <input type="url" id="yt-url" placeholder="URL de YouTube o enlace directo (.mp4, .m3u8)…" data-i18n-ph="hero.url_ph">
+      <button id="yt-btn" title="Descargar con yt-dlp (YouTube)" data-i18n-title="tip.import"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="hero.import">Importar</span></button>
+      <button id="url-btn" title="Streaming sin descargar: YouTube, 3cat o enlace directo" data-i18n-title="tip.online"><svg class="ic"><use href="#i-link"/></svg><span data-i18n="hero.online">Ver online</span></button>
     </div>
-  </section>
+  </div>
   <section id="onboarding" hidden>
     <div class="onb-card">
       <div class="onb-head">
@@ -112,20 +142,7 @@
       </div>
     </div>
   </section>
-  <section id="sources-sec" hidden>
-    <h3 class="sec-h" data-i18n="src.title">Dónde encontrar contenido</h3>
-    <p class="dim" data-i18n="src.note">Fuentes públicas de tu idioma de estudio. Abre una, copia el enlace del episodio y pégalo arriba en «Ver online».</p>
-    <div id="sources-list" class="src-grid"></div>
-  </section>
-  <section id="lib-search-sec" hidden>
-    <div class="search-wrap">
-      <svg class="ic search-ic"><use href="#i-search"/></svg>
-      <input type="search" id="lib-search" autocomplete="off"
-             placeholder="Buscar en los subtítulos de tu biblioteca…"
-             data-i18n-ph="lib.search_ph">
-    </div>
-    <div id="search-results" hidden></div>
-  </section>
+  <div id="search-results" hidden></div>
   <section>
     <div id="session-list" class="scard-grid"></div>
     <p id="sample-cta" hidden>
@@ -134,12 +151,15 @@
   </p>
   <p id="library-empty" class="dim" hidden data-i18n="lib.empty">Tu biblioteca está vacía. Abre un archivo, o pega un enlace de <b>YouTube / 3cat</b> y pulsa <b>Ver online</b> para empezar.</p>
   </section>
+  <section id="sources-sec" hidden>
+    <h3 class="sec-h" data-i18n="src.title">Dónde encontrar contenido</h3>
+    <p class="dim" data-i18n="src.note">Fuentes públicas de tu idioma de estudio. Abre una, copia el enlace del episodio y pégalo arriba en «Ver online».</p>
+    <div id="sources-list" class="src-grid"></div>
+  </section>
 </main>
 
 <main id="reader" hidden>
   <div id="reader-top">
-    <button id="reader-back" data-i18n="pl.back">← Biblioteca</button>
-    <span id="reader-title" class="dim"></span>
     <span class="spacer"></span>
     <button id="reader-nf" class="small" hidden data-i18n-title="rd.nf_full" title="Traer el episodio completo de asbplayer"><svg class="ic"><use href="#i-refresh"/></svg></button>
     <button id="reader-say" class="small" hidden data-i18n-title="rd.say" title="Escuchar la frase (S / ↓)"><svg class="ic"><use href="#i-volume"/></svg></button>
@@ -158,43 +178,30 @@
 </main>
 
 <main id="player" hidden>
-  <div id="player-top">
-    <button id="back" data-i18n="pl.back">← Biblioteca</button>
-    <div id="transcribe-bar">
-      <select id="model-select">
-        <option value="catala-large">Whisper large-v3 catalán (AINA) — máxima calidad</option>
-        <option value="large-v3">Whisper large-v3 genérico</option>
-        <option value="small">Whisper small — rápido</option>
-      </select>
-      <button id="transcribe-btn"><svg class="ic"><use href="#i-mic"/></svg><span data-i18n="pl.transcribe">Transcribir</span></button>
-      <label class="filebtn small"><svg class="ic"><use href="#i-paperclip"/></svg>.srt
-        <input type="file" id="subs-input" accept=".srt,.vtt">
-      </label>
-      <button id="condensed-dl" class="small" title="Audio condensado: solo el diálogo, para escuchar en el móvil" data-i18n-title="tip.condensed_dl"><svg class="ic"><use href="#i-wave"/></svg><span data-i18n="pl.condensed_dl">Audio condensado</span></button>
-    </div>
-  </div>
-
   <div id="stage">
     <div id="video-col">
       <div id="video-wrap">
         <video id="video" playsinline></video>
         <div id="overlay-sub">
+          <!-- lo que contesta a una tecla o a un botón de la ventana de palabra: junto a la línea -->
+          <div id="line-toast" role="status" hidden></div>
           <div id="overlay-ca"></div>
           <div id="overlay-es" hidden></div>
         </div>
+      </div>
       <div id="controls">
         <button class="icon" id="play-btn" title="Reproducir/Pausar (espacio)" data-i18n-title="tip.play">
           <svg class="ic-a" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20"/></svg>
           <svg class="ic-b" viewBox="0 0 24 24" fill="currentColor"><rect x="5.5" y="4" width="4.6" height="16" rx="1.2"/><rect x="13.9" y="4" width="4.6" height="16" rx="1.2"/></svg>
         </button>
         <button class="icon" id="prev-btn" title="Frase anterior (A / ←)" data-i18n-title="tip.prev">
-          <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4"/><rect x="4" y="4" width="2.6" height="16" rx="1"/></svg>
+          <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4"/><rect x="4" y="4" width="2.6" height="16" rx="1"/></svg><span class="ctl-txt" data-i18n="pl.prev">Anterior</span>
         </button>
         <button class="icon" id="replay-btn" title="Repetir frase (S / ↓)" data-i18n-title="tip.replay">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5 4.5 1.5 10.5 7.5 10.5"/><path d="M4 15a9 9 0 1 0 2.13-9.36L1.5 10.5"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5 4.5 1.5 10.5 7.5 10.5"/><path d="M4 15a9 9 0 1 0 2.13-9.36L1.5 10.5"/></svg><span class="ctl-txt" data-i18n="pl.replay">Repetir</span>
         </button>
         <button class="icon" id="next-btn" title="Frase siguiente (D / →)" data-i18n-title="tip.next">
-          <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20"/><rect x="17.4" y="4" width="2.6" height="16" rx="1"/></svg>
+          <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20"/><rect x="17.4" y="4" width="2.6" height="16" rx="1"/></svg><span class="ctl-txt" data-i18n="pl.next">Siguiente</span>
         </button>
         <div id="seek-row">
           <span id="time-cur" class="tlabel">0:00</span>
@@ -204,122 +211,280 @@
           </div>
           <span id="time-dur" class="tlabel">0:00</span>
         </div>
-        <div id="quality-wrap">
-          <button class="icon" id="quality-btn" title="Calidad de streaming" data-i18n-title="tip.quality" hidden>Auto</button>
-          <div id="quality-menu" hidden></div>
-        </div>
         <button class="icon" id="speed-btn" title="Velocidad de reproducción" data-i18n-title="tip.speed">1×</button>
-        <button class="icon toggle" id="dual-btn" title="Subtítulo dual en español (E)"><svg class="ic"><use href="#i-captions"/></svg></button>
-        <button class="icon toggle" id="autopause-btn" title="Auto-pausa al final de cada frase (P)" data-i18n-title="tip.autopause">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><line x1="10" y1="9" x2="10" y2="15"/><line x1="14" y1="9" x2="14" y2="15"/></svg>
-        </button>
-        <button class="icon toggle" id="condensed-btn" title="Reproducción condensada: salta los silencios entre frases (K)" data-i18n-title="tip.condensed">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-        </button>
-        <div id="offset-ctl" title="Desfase de subtítulos — teclas [ y ]" data-i18n-title="tip.offset">
-          <button class="icon" id="offset-minus" title="Subtítulos antes ([)" data-i18n-title="tip.offset_minus">−</button>
-          <span id="offset-val" class="tlabel">0.0s</span>
-          <button class="icon" id="offset-plus" title="Subtítulos después (])" data-i18n-title="tip.offset_plus">+</button>
-        </div>
-        <button class="icon toggle" id="browser-btn" title="Navegador de subtítulos (G)" data-i18n-title="tip.browser">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="9" y1="18" x2="21" y2="18"/><line x1="4" y1="6" x2="4.01" y2="6"/><line x1="4" y1="12" x2="4.01" y2="12"/><line x1="4" y1="18" x2="4.01" y2="18"/></svg>
-        </button>
         <button class="icon" id="fs-btn" title="Pantalla completa (F)" data-i18n-title="tip.fullscreen">
           <svg class="ic-a" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
           <svg class="ic-b" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h3a2 2 0 0 0 2-2V3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/></svg>
         </button>
-      </div>
-      </div>
-      <div id="help-line">A/D frase · S repetir · Q tarjeta · ⇧Q editar · R recomendada · 1-4 estado · W subs · E dual · K condensado · [ ] sincronía · G transcripción · F pantalla completa · ? ayuda · atajos</div>
-
-      <aside id="card-panel" hidden>
-        <h3 data-i18n="card.new">Nueva tarjeta</h3>
-        <div class="row"><label data-i18n="card.word">Palabra</label><input id="c-paraula"></div>
-        <div class="row"><label id="lbl-word-es">Palabra ES</label><input id="c-paraula-es"></div>
-        <div id="senses"></div>
-        <div class="row"><label data-i18n="card.sentence">Frase</label><textarea id="c-frase" rows="2"></textarea></div>
-        <div class="row"><label id="lbl-sentence-es">Frase ES</label><textarea id="c-frase-es" rows="2"></textarea></div>
-        <div class="row"><label data-i18n="card.definition">Definición</label><textarea id="c-definicio" rows="2"></textarea></div>
-        <div class="row"><label data-i18n="card.examples">Ejemplos de tus vídeos</label><textarea id="c-exemples" rows="2" placeholder="Ninguno todavía: salen cuando la palabra aparece en otros vídeos" data-i18n-ph="card.examples_ph"></textarea></div>
-        <div class="row"><label data-i18n="card.notes">Notas</label><textarea id="c-notes" rows="2" placeholder="Lo que quieras recordar. ⇧Intro para otra línea" data-i18n-ph="card.notes_ph"></textarea></div>
-        <div class="row meta"><span id="c-meta"></span></div>
-        <div class="row">
-          <audio id="c-audio" controls></audio>
-          <button id="pad-before" title="Incluir el segmento anterior" data-i18n-title="tip.pad_before">⏪+</button>
-          <button id="pad-after" title="Incluir el segmento siguiente" data-i18n-title="tip.pad_after">+⏩</button>
+        <div id="more-wrap">
+          <button class="icon" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu" title="Más" data-i18n-title="pl.more"><svg class="ic"><use href="#i-more"/></svg></button>
+          <div id="more-menu" role="menu" hidden>
+            <div id="quality-wrap">
+              <span class="mi-lbl" data-i18n="tip.quality">Calidad de streaming</span>
+              <button class="icon" id="quality-btn" role="menuitem" data-keep title="Calidad de streaming" data-i18n-title="tip.quality" hidden>Auto</button>
+              <div id="quality-menu" hidden></div>
+            </div>
+            <button class="mi toggle" id="dual-btn" role="menuitemcheckbox" aria-checked="false" title="Subtítulo dual en español (E)"><span data-i18n="act.dual">Subtítulo dual</span><kbd>E</kbd></button>
+            <button class="mi toggle" id="autopause-btn" role="menuitemcheckbox" aria-checked="false" title="Auto-pausa al final de cada frase (P)" data-i18n-title="tip.autopause"><span data-i18n="act.autopause">Auto-pausa</span><kbd>P</kbd></button>
+            <button class="mi toggle" id="condensed-btn" role="menuitemcheckbox" aria-checked="false" title="Reproducción condensada: salta los silencios entre frases (K)" data-i18n-title="tip.condensed"><span data-i18n="hf.condensed">Reproducción condensada (saltar silencios)</span><kbd>K</kbd></button>
+            <div id="offset-ctl" role="group" title="Desfase de subtítulos — teclas [ y ]" data-i18n-title="tip.offset" aria-labelledby="offset-lbl">
+              <span class="mi-lbl" id="offset-lbl" data-i18n="pl.sync">Sincronía</span>
+              <button class="icon" id="offset-minus" role="menuitem" data-keep title="Subtítulos antes ([)" data-i18n-title="tip.offset_minus">−</button>
+              <span id="offset-val" class="tlabel">0.0s</span>
+              <button class="icon" id="offset-plus" role="menuitem" data-keep title="Subtítulos después (])" data-i18n-title="tip.offset_plus">+</button>
+            </div>
+            <button class="mi toggle" id="browser-btn" role="menuitemcheckbox" aria-checked="false" title="Navegador de subtítulos (G)" data-i18n-title="tip.browser"><span data-i18n="act.browser">Navegador de subtítulos</span><kbd>G</kbd></button>
+            <hr>
+            <button class="mi" id="retranscribe-btn" role="menuitem"><span data-i18n="pl.retranscribe">Volver a transcribir…</span></button>
+            <button class="mi" id="attach-btn" role="menuitem"><span data-i18n="pl.attach_menu">Adjuntar subtítulos…</span></button>
+            <button class="mi" id="condensed-dl" role="menuitem" title="Audio condensado: solo el diálogo, para escuchar en el móvil" data-i18n-title="tip.condensed_dl"><span data-i18n="pl.condensed_dl">Audio condensado</span></button>
+            <button class="mi" id="shortcuts-btn" role="menuitem"><span data-i18n="help.title">Atajos de teclado</span><kbd>?</kbd></button>
+          </div>
         </div>
-        <img id="c-image" alt="">
-        <div class="row actions">
-          <button id="c-cancel" data-i18n="card.cancel">Cancelar</button>
-          <button id="c-send" class="primary" data-i18n="card.add">Añadir a Anki (⏎)</button>
-        </div>
-      </aside>
+      </div>
 
       <div id="word-pop" hidden>
         <span id="wp-arrow"></span>
-        <div class="wp-head">
-          <span id="wp-word"></span><span id="wp-ipa"></span>
-          <button id="wp-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button>
-        </div>
-        <div class="wp-chips">
-          <span id="wp-level" class="wp-chip"></span>
-          <span id="wp-meta"></span>
-        </div>
-        <div class="wp-icons">
-          <button id="wp-replay" class="wp-ic" title="Repetir segmento (S)" data-i18n-title="tip.wp_replay" aria-label="Repetir segmento"><svg class="ic"><use href="#i-volume"/></svg></button>
-          <button id="wp-card" class="wp-ic wp-primary" title="Crear tarjeta (Q)" data-i18n-title="tip.wp_card" aria-label="Crear tarjeta"><svg class="ic"><use href="#i-plus"/></svg></button>
-          <button id="wp-edit" class="wp-ic" title="Editar y crear (⇧Q)" data-i18n-title="tip.wp_edit" aria-label="Editar y crear"><svg class="ic"><use href="#i-pencil"/></svg></button>
-          <button id="wp-say" class="wp-ic" title="Pronunciar palabra" data-i18n-title="tip.wp_say" aria-label="Pronunciar palabra" hidden><svg class="ic"><use href="#i-speech"/></svg></button>
-          <button id="wp-dict" class="wp-ic" title="Definición del Viccionari (online)" data-i18n-title="tip.wp_dict" aria-label="Definición online" hidden><svg class="ic"><use href="#i-globe"/></svg></button>
-        </div>
-        <div id="wp-ctx">
-          <div id="wp-sentence-es"></div>
-          <div id="wp-sentence-ca"></div>
-        </div>
-        <div id="wp-senses"></div>
-        <div id="wp-gloss" hidden></div>
-        <div id="wp-userdefs" hidden></div>
-        <button id="wp-conj-btn" class="wp-conj-btn" hidden><svg class="ic"><use href="#i-book"/></svg><span data-i18n="conj.btn">Conjugació</span></button>
-        <div id="wp-examples"></div>
-        <div id="wp-def" class="dim" hidden></div>
-        <div id="wp-foot"><span class="dim">→</span>
-          <span id="wp-word-es" contenteditable="true" spellcheck="false"
-                data-i18n-dph="wp.trans_ph"
-                title="Haz clic para editar la traducción de la tarjeta" data-i18n-title="tip.wp_word_es"></span></div>
-        <div id="wp-status">
-          <button data-st="unknown" title="Atajo: 1" data-i18n-title="tip.sc1" data-i18n="st.unknown">Nueva</button>
-          <button data-st="learning" title="Atajo: 2" data-i18n-title="tip.sc2" data-i18n="st.learning">Aprendiendo</button>
-          <button data-st="known" title="Atajo: 3" data-i18n-title="tip.sc3" data-i18n="st.known">Conocida</button>
-          <button data-st="ignored" title="Atajo: 4" data-i18n-title="tip.sc4" data-i18n="st.ignored">Ignorar</button>
+        <div id="wp-body">
+          <div class="wp-head">
+            <div class="wp-id"><span id="wp-word"></span><span id="wp-ipa"></span></div>
+            <div class="wp-ics">
+            <button id="wp-replay" class="wp-ic" title="Repetir segmento (S)" data-i18n-title="tip.wp_replay" aria-label="Repetir segmento"><svg class="ic"><use href="#i-volume"/></svg></button>
+            <button id="wp-say" class="wp-ic" title="Pronunciar palabra" data-i18n-title="tip.wp_say" aria-label="Pronunciar palabra" hidden><svg class="ic"><use href="#i-speech"/></svg></button>
+            <button id="wp-dict" class="wp-ic" title="Definición del Viccionari (online)" data-i18n-title="tip.wp_dict" aria-label="Definición online" hidden><svg class="ic"><use href="#i-globe"/></svg></button>
+            </div>
+            <button id="wp-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button>
+          </div>
+          <div class="wp-chips">
+            <span id="wp-level" class="wp-chip"></span>
+            <span id="wp-meta"></span>
+          </div>
+          <div class="wp-icons">
+            <button id="wp-card" class="primary" title="Crear tarjeta (Q)" data-i18n-title="tip.wp_card" data-i18n="wp.create">Crear tarjeta</button>
+            <button id="wp-edit" title="Editar y crear (⇧Q)" data-i18n-title="tip.wp_edit" data-i18n="wp.edit_first">Editar antes</button>
+          </div>
+          <div id="wp-ctx">
+            <div id="wp-sentence-es"></div>
+            <div id="wp-sentence-ca"></div>
+          </div>
+          <div id="wp-senses"></div>
+          <div id="wp-gloss" hidden></div>
+          <div id="wp-userdefs" hidden></div>
+          <button id="wp-conj-btn" class="wp-conj-btn" hidden><svg class="ic"><use href="#i-book"/></svg><span data-i18n="conj.btn">Conjugació</span></button>
+          <div id="wp-examples"></div>
+          <div id="wp-def" class="dim" hidden></div>
+          <div id="wp-foot"><span class="dim">→</span>
+            <span id="wp-word-es" contenteditable="true" spellcheck="false"
+                  data-i18n-dph="wp.trans_ph"
+                  title="Haz clic para editar la traducción de la tarjeta" data-i18n-title="tip.wp_word_es"></span></div>
+          <div id="wp-status">
+            <button data-st="unknown" title="Atajo: 1" data-i18n-title="tip.sc1" data-i18n="st.unknown">Nueva</button>
+            <button data-st="learning" title="Atajo: 2" data-i18n-title="tip.sc2" data-i18n="st.learning">Aprendiendo</button>
+            <button data-st="known" title="Atajo: 3" data-i18n-title="tip.sc3" data-i18n="st.known">Conocida</button>
+            <button data-st="ignored" title="Atajo: 4" data-i18n-title="tip.sc4" data-i18n="st.ignored">Ignorar</button>
+          </div>
         </div>
       </div>
 
     </div>
-    <aside id="side-panel" hidden>
-      <div id="panel-tabs">
+    <aside id="side-panel">
+      <div id="panel-tabs" role="group">
         <button id="tab-subs" class="ptab on" data-i18n="panel.subs">Subtítulos</button>
         <button id="tab-words" class="ptab" data-i18n="panel.words">Palabras</button>
       </div>
       <div id="subs"></div>
+      <div id="subs-empty" hidden>
+        <p id="empty-title" class="empty-title" data-i18n="pl.empty_title">Este vídeo aún no tiene subtítulos</p>
+        <p id="empty-hint" class="dim" data-i18n="pl.empty_hint">Transcríbelo con Whisper o adjunta un .srt</p>
+        <p id="redo-title" class="empty-title" data-i18n="pl.redo_title" hidden>Volver a transcribir</p>
+        <p id="redo-hint" class="dim" data-i18n="pl.redo_hint" hidden>Las líneas nuevas sustituyen a las de ahora</p>
+        <p id="empty-wait" class="dim" hidden></p>
+        <select id="model-select">
+          <option value="catala-large">Whisper large-v3 catalán (AINA) — máxima calidad</option>
+          <option value="large-v3">Whisper large-v3 genérico</option>
+          <option value="small">Whisper small — rápido</option>
+        </select>
+        <button id="transcribe-btn" class="primary"><svg class="ic"><use href="#i-mic"/></svg><span data-i18n="pl.transcribe">Transcribir</span></button>
+        <label for="subs-input" class="filebtn small"><svg class="ic"><use href="#i-paperclip"/></svg><span data-i18n="pl.attach_srt">Adjuntar .srt</span></label>
+        <button id="redo-cancel" class="small" data-i18n="btn.cancel" hidden>Cancelar</button>
+      </div>
       <div id="words-view" hidden>
         <button id="vocab-level-btn" data-i18n="words.level_btn">Establecer nivel de vocabulario</button>
         <p class="dim" id="words-hint" data-i18n="words.hint">clic = diccionario · clic derecho = conocida ↔ nueva</p>
         <div id="words-list"></div>
       </div>
+      <aside id="card-panel" hidden>
+        <h3 data-i18n="card.new">Nueva tarjeta</h3>
+        <div class="row"><label data-i18n="card.word">Palabra</label><input id="c-paraula"></div>
+        <div class="row"><label id="lbl-word-es">Palabra ES</label><input id="c-paraula-es"></div>
+        <div id="senses"></div>
+        <div class="row"><label data-i18n="card.sentence">Frase</label><textarea id="c-frase" rows="3"></textarea></div>
+        <div class="row"><label id="lbl-sentence-es">Frase ES</label><textarea id="c-frase-es" rows="3"></textarea></div>
+        <div class="row"><label data-i18n="card.definition">Definición</label><textarea id="c-definicio" rows="2"></textarea></div>
+        <div class="row"><label data-i18n="card.examples">Ejemplos de tus vídeos</label><textarea id="c-exemples" rows="2" placeholder="Ninguno todavía: salen cuando la palabra aparece en otros vídeos" data-i18n-ph="card.examples_ph"></textarea></div>
+        <div class="row"><label data-i18n="card.notes">Notas</label><textarea id="c-notes" rows="2" placeholder="Lo que quieras recordar. ⇧Intro para otra línea" data-i18n-ph="card.notes_ph"></textarea></div>
+        <div class="row meta"><span id="c-meta"></span></div>
+        <div class="row audio-row">
+          <audio id="c-audio" controls></audio>
+          <button id="pad-before" title="Incluir el segmento anterior" data-i18n-title="tip.pad_before" data-i18n-aria="tip.pad_before" aria-label="Incluir el segmento anterior"><svg class="ic"><use href="#i-chevron-l"/></svg>+</button>
+          <button id="pad-after" title="Incluir el segmento siguiente" data-i18n-title="tip.pad_after" data-i18n-aria="tip.pad_after" aria-label="Incluir el segmento siguiente">+<svg class="ic"><use href="#i-chevron-r"/></svg></button>
+        </div>
+        <img id="c-image" alt="">
+        <div class="row actions">
+          <button id="c-cancel" data-i18n="card.cancel">Cancelar</button>
+          <button id="c-send" class="primary" data-i18n="card.create">Crear tarjeta (⏎)</button>
+        </div>
+      </aside>
     </aside>
   </div>
+  <input type="file" id="subs-input" class="sr-only" tabindex="-1" accept=".srt,.vtt">
 </main>
+</section>
 
-<!-- fuera de <main>: los avisos tienen que verse igual en el reproductor,
-     en el lector y en la biblioteca -->
-<div id="toast" hidden></div>
-<!-- solo incrustada sobre Netflix: «esperando subtítulos», «conecta asbplayer»… -->
-<div id="embed-note" hidden></div>
+<!-- Netflix: la guía paso a paso. Cada paso se marca solo (/api/netflix/guide) -->
+<section id="page-netflix" class="page" hidden>
+  <div class="page-body">
+    <h2 class="page-h" data-i18n="nfg.title">Netflix: cómo empezar</h2>
+    <p class="dim" data-i18n="nfg.intro">Los subtítulos de LinguaMiner encima de Netflix, con sus palabras de colores y sus tarjetas. Hace falta Chrome (o Edge, Brave…) y dos extensiones. Cada paso se marca solo cuando está hecho.</p>
+    <ol id="nf-guide-body" class="nfg-steps">
+      <li class="nfg-step" id="nfg-st-asb"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s1_t">Instala asbplayer</h4>
+        <p data-i18n="nfg.s1">Es gratis y graba el audio y la imagen de cada línea para tus tarjetas. Hace falta la versión 1.23 o una más nueva (Chrome la actualiza sola).</p>
+        <div class="nfg-btns"><a href="https://chromewebstore.google.com/detail/asbplayer-language-learni/hkledmpjpaehamkiehglnbelcpdflcab" target="_blank" rel="noopener" data-i18n="nfg.store">Abrir en la Chrome Web Store</a></div>
+      </div></li>
+      <li class="nfg-step" id="nfg-st-settings"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s2_t">Configura asbplayer en un paso</h4>
+        <p data-i18n="nfg.s2">Descarga el archivo y, en asbplayer, ve a Ajustes → Otros → «Importar Ajustes» y elígelo. Cambia los ajustes de Anki de asbplayer (dirección, tipo de nota y campos), el tamaño de la imagen, y apaga los subtítulos de asbplayer en todas las webs. Si ya usas asbplayer con Anki, guarda antes los tuyos con «Exportar Ajustes».</p>
+        <div class="nfg-btns"><button class="small" id="nfg-settings" data-i18n="nfg.settings_btn">Ajustes para asbplayer</button></div>
+        <p class="nfg-warn" id="nfg-big" hidden></p>
+        <details class="nfg-manual"><summary data-i18n="nfg.manual">Configurarlo a mano</summary>
+          <div class="nfg-kv">
+            <span data-i18n="nfg.ws">WebSocket</span><code id="nfg-ws"></code><button class="small" id="nfg-ws-copy" data-i18n="set.asb_copy">Copiar</button>
+            <span data-i18n="nfg.anki">AnkiConnect</span><code id="nfg-anki"></code><button class="small" id="nfg-anki-copy" data-i18n="set.asb_copy">Copiar</button>
+            <span data-i18n="set.asb_model">Tipo de nota</span><code id="nfg-model"></code><button class="small" id="nfg-model-copy" data-i18n="set.asb_copy">Copiar</button>
+          </div>
+          <ul id="nfg-manual-list"></ul>
+        </details>
+      </div></li>
+      <li class="nfg-step" id="nfg-st-ext"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s3_t">Carga la extensión de LinguaMiner</h4>
+        <p data-i18n="nfg.s3">En Chrome, abre chrome://extensions, activa el «Modo de desarrollador» (arriba a la derecha), pulsa «Cargar descomprimida» y elige la carpeta extension de LinguaMiner.</p>
+        <div class="nfg-btns"><button class="small" id="nfg-reveal" data-i18n="nfg.reveal">Abrir la carpeta</button><button class="small" id="nfg-copy-ext" data-i18n="nfg.copy_ext">Copiar chrome://extensions</button></div>
+        <p class="dim" data-i18n="nfg.s3_update">Cuando LinguaMiner se actualice, pulsa la flecha circular de su tarjeta en chrome://extensions.</p>
+      </div></li>
+      <li class="nfg-step" id="nfg-st-lang"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s4_t">El idioma del episodio</h4>
+        <p id="nfg-lang"></p>
+      </div></li>
+      <li class="nfg-step" id="nfg-st-subs"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s5_t">Abre un episodio</h4>
+        <p id="nfg-subs"></p>
+      </div></li>
+      <li class="nfg-step" id="nfg-st-mine"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+        <h4 data-i18n="nfg.s6_t">Mina</h4>
+        <p data-i18n="nfg.s6">Pasa el ratón por una palabra para ver qué significa (el vídeo se pausa). Q: tarjeta directa a Anki · Shift+Q: abre el editor · lleva el ratón arriba para ver cuánto entiendes del episodio.</p>
+      </div></li>
+    </ol>
+    <div class="nfg-foot">
+      <button id="nfg-two-windows" class="small" data-i18n="nfg.two_windows">Sin la extensión: abrir aquí el episodio de asbplayer</button>
+      <a href="https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/netflix.md" target="_blank" rel="noopener" data-i18n="nfg.full_guide">Guía completa</a>
+    </div>
+    <section id="asb-section">
+      <h3 data-i18n="set.sec_asb">asbplayer</h3>
+      <p class="dim" data-i18n="set.asb_desc">Los subtítulos de LinguaMiner encima de Netflix: la extensión «LinguaMiner for Netflix» los pone sobre el vídeo y asbplayer graba el audio y la imagen de cada línea. En los ajustes de asbplayer, pega estas dos direcciones y elige este tipo de nota.</p>
+      <div class="share-url">
+        <div class="share-url-body"><div class="share-url-label">AnkiConnect URL</div><code id="asb-url"></code>
+          <button id="asb-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button>
+          <div class="share-url-label" data-i18n="set.asb_model">Tipo de nota</div><code id="asb-model">LinguaMiner</code>
+          <div class="share-url-label" data-i18n="set.asb_ws">WebSocket Server URL (Misc → Enable WebSocket client)</div><code id="asb-ws"></code>
+          <button id="asb-ws-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button></div>
+      </div>
+      <p id="asb-ws-state" class="dim"></p>
+      <div class="asb-actions">
+        <button id="asb-settings-file" class="small" data-i18n="nfg.settings_btn">Ajustes para asbplayer</button>
+      </div>
+    </section>
+  </div>
+</section>
 
-<div id="settings-view" class="modal-view" hidden>
-  <div id="settings-box" class="modal-box">
-    <div class="stats-head"><h2 data-i18n="set.title">Configuración</h2><button id="settings-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button></div>
-    <section>
+<section id="page-estadisticas" class="page" hidden>
+  <div class="page-body" id="stats-box"><div id="stats-body"></div></div>
+</section>
+
+<section id="page-nivel" class="page" hidden>
+  <div class="page-body">
+    <h2 class="page-h" id="lvl-known"></h2>
+    <p class="dim" id="lvl-learning"></p>
+    <div id="lvl-bar" role="img"><span class="k"></span><span class="l"></span></div>
+    <div class="lvl-legend">
+      <span class="lg-k" data-i18n="level.legend_known">Conocidas</span>
+      <span class="lg-l" data-i18n="level.legend_learning">Aprendiendo</span>
+    </div>
+    <h3 data-i18n="level.scale_h">Cuánto entiendes de un vídeo</h3>
+    <ol id="lvl-scale">
+      <li><span class="lvl-name" data-i18n="lvl.vhard">Difícil</span><span class="lvl-range" data-i18n="level.r_vhard">menos del 60 %</span></li>
+      <li><span class="lvl-name" data-i18n="lvl.hard">Exigente</span><span class="lvl-range" data-i18n="level.r_hard">60–74 %</span></li>
+      <li><span class="lvl-name" data-i18n="lvl.fit">A tu nivel</span><span class="lvl-range" data-i18n="level.r_fit">75–89 %</span></li>
+      <li><span class="lvl-name" data-i18n="lvl.easy">Cómodo</span><span class="lvl-range" data-i18n="level.r_easy">90 % o más</span></li>
+    </ol>
+    <section id="seed-section">
+      <h3 data-i18n="level.load_h">Carga lo que ya sabes</h3>
+      <div class="lvl-rows">
+        <div class="lvl-row" id="seed-anki" hidden>
+          <div class="lvl-txt">
+            <div class="lvl-t" data-i18n="level.from_anki">Desde tu mazo de Anki</div>
+            <div class="lvl-n" data-i18n="level.from_anki_note">Las tarjetas maduras pasan a conocidas</div>
+          </div>
+          <div class="lvl-ctl">
+            <select id="seed-deck"></select>
+            <button id="seed-btn" class="small" data-i18n="set.seed_btn">Importar del mazo</button>
+          </div>
+        </div>
+        <div class="lvl-row">
+          <div class="lvl-txt">
+            <div class="lvl-t" data-i18n="level.by_freq">Por frecuencia</div>
+            <div class="lvl-n" data-i18n="level.by_freq_note">Las más frecuentes, hasta donde elijas</div>
+          </div>
+          <div class="lvl-ctl">
+            <button id="set-level-btn" class="small" data-i18n="level.choose">Elegir…</button>
+          </div>
+        </div>
+        <div class="lvl-row">
+          <div class="lvl-txt">
+            <div class="lvl-t" data-i18n="level.from_app">Desde otra app</div>
+            <div class="lvl-n" data-i18n="level.from_app_note">Listas de Migaku, jpdb o LingQ</div>
+          </div>
+          <div class="lvl-ctl">
+            <label class="filebtn small"><span data-i18n="level.import">Importar…</span>
+              <input type="file" id="seed-file" accept=".txt,.csv,.tsv,.json,text/plain,text/csv,application/json">
+            </label>
+          </div>
+        </div>
+      </div>
+      <p class="dim lvl-small" id="seed-note" data-i18n="set.seed_note" hidden>¿Ya estudias este idioma en Anki? Elige un mazo tuyo: las tarjetas con intervalo de 21 días o más quedan como conocidas, y las demás que ya estudiaste, como aprendiendo. Las nuevas no cuentan. Lo que ya marcaste no se toca, con una excepción: al volver a importar, las palabras en aprendiendo que ya maduraron pasan a conocidas.</p>
+      <p class="dim" id="seed-status"></p>
+      <p class="dim" id="set-level-status"></p>
+      <p class="dim" id="seedfile-status"></p>
+    </section>
+  </div>
+</section>
+
+<section id="page-tutoriales" class="page" hidden>
+  <div class="page-body">
+    <div id="tut-first">
+      <h2 class="page-h" data-i18n="tut.first_h">Haz tu primera tarjeta en un minuto</h2>
+      <p class="dim" id="tut-first-p"></p>
+      <button id="tut-sample" class="primary"><svg class="ic"><use href="#i-star"/></svg><span data-i18n="tut.try">Probar el ejemplo</span></button>
+    </div>
+    <h3 data-i18n="help.title">Atajos de teclado</h3>
+    <div id="tut-keys"></div>
+    <a href="https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/tutorial.md" target="_blank" rel="noopener" data-i18n="tut.more">Más detalles en la guía (GitHub, en inglés)</a>
+  </div>
+</section>
+
+<section id="page-ajustes" class="page" hidden>
+  <div class="page-body" id="settings-box">
+    <section id="sec-ajustes-idioma">
       <h3 data-i18n="set.sec_lang">Idioma</h3>
       <div class="set-row"><label data-i18n="set.ui_lang">Idioma de la interfaz</label>
         <select id="set-ui-lang">
@@ -328,63 +493,13 @@
           <option value="ca">Català</option>
           <option value="en">English</option>
         </select></div>
-    </section>
-    <section id="set-lang-section" hidden>
-      <div class="set-row"><label data-i18n="set.study_lang">Idioma de estudio</label>
+      <div class="set-row" id="set-lang-section" hidden><label data-i18n="set.study_lang">Idioma de estudio</label>
         <select id="set-language"></select></div>
-    </section>
-    <section id="set-base-section" hidden>
-      <div class="set-row"><label data-i18n="set.base_lang">Traducir a</label>
+      <div class="set-row" id="set-base-section" hidden><label data-i18n="set.base_lang">Traducir a</label>
         <select id="set-base"></select></div>
       <p class="dim" id="set-base-note" data-i18n="set.base_note">Con un idioma base que no sea español, las acepciones del diccionario y las glosas del Wikcionario (en español) se ocultan; la traducción neural sigue disponible.</p>
     </section>
-    <section>
-      <h3 data-i18n="set.sec_rec">Recomendaciones</h3>
-      <div class="set-row"><label data-i18n="set.rec_level">Palabras recomendadas</label>
-        <select id="set-rec-level">
-          <option value="4.5" data-i18n="set.rec_high">Muy frecuentes</option>
-          <option value="3.5" data-i18n="set.rec_mid">Frecuentes</option>
-          <option value="2.5" data-i18n="set.rec_low">Frecuencia media</option>
-          <option value="0" data-i18n="set.rec_all">Todas (menos nombres)</option>
-        </select></div>
-      <p class="dim" data-i18n="set.rec_note">Solo se resaltan como recomendadas las palabras nuevas suficientemente frecuentes y que no sean nombres propios — según tu nivel de vocabulario.</p>
-    </section>
-    <section id="update-section" hidden>
-      <h3 data-i18n="set.sec_update">Actualizaciones</h3>
-      <div class="set-row">
-        <span id="update-status" class="dim" data-i18n="set.upd_idle">Comprueba si hay una versión nueva.</span>
-        <span>
-          <button id="update-check" class="small" data-i18n="set.upd_check">Buscar actualizaciones</button>
-          <button id="update-apply" class="small primary" hidden data-i18n="set.upd_apply">Actualizar ahora</button>
-        </span>
-      </div>
-    </section>
-    <section id="report-section">
-      <h3 data-i18n="set.sec_report">Reportar un problema</h3>
-      <p class="dim" data-i18n="set.report_desc">Prepara un informe con la versión, tu sistema y las últimas líneas del registro, y abre GitHub con todo escrito. Nada se envía solo: lo lees, lo editas si quieres y decides tú si lo mandas.</p>
-      <div class="set-row">
-        <input id="report-what" type="text" placeholder="¿Qué pasó? (opcional)" data-i18n-ph="set.report_ph">
-        <span>
-          <button id="report-copy" class="small" data-i18n="set.report_copy">Copiar informe</button>
-          <button id="report-open" class="small primary" data-i18n="set.report_open">Abrir en GitHub</button>
-        </span>
-      </div>
-      <details id="report-preview" hidden>
-        <summary data-i18n="set.report_preview">Ver lo que se va a enviar</summary>
-        <pre id="report-text"></pre>
-      </details>
-    </section>
-    <section id="share-section">
-      <h3 data-i18n="set.sec_share">Compartir con amigos</h3>
-      <p class="dim" data-i18n="set.share_desc">Sirve la app a tu red local o a tu <b>Tailscale</b> para que un amigo (o tu móvil) la use en el navegador. Solo mientras esté activo — nada se expone hasta que lo enciendes.</p>
-      <div class="set-row"><label data-i18n="set.share_row">Modo compartir</label>
-        <input id="set-share" type="checkbox"></div>
-      <div id="share-info" hidden>
-        <div id="share-urls"></div>
-      </div>
-      <p class="dim" id="share-note"></p>
-    </section>
-    <section>
+    <section id="sec-ajustes-anki">
       <h3 data-i18n="set.sec_anki">Anki</h3>
       <div class="set-row"><label data-i18n="set.deck">Mazo de minado</label><select id="set-deck"></select></div>
       <div class="set-row"><label data-i18n="set.card_layout">Anverso de la tarjeta</label>
@@ -413,20 +528,6 @@
       <div class="set-row"><label data-i18n="set.apkg">Tarjetas a .apkg</label>
         <button id="set-apkg" class="small" data-i18n="set.apkg_btn">Exportar</button></div>
       <p class="dim" data-i18n="set.apkg_hint">Sin AnkiConnect, o para AnkiDroid y el iPhone: abre el archivo y Anki lo importa.</p>
-    </section>
-    <section id="asb-section">
-      <h3 data-i18n="set.sec_asb">Netflix y otras webs (asbplayer)</h3>
-      <p class="dim" data-i18n="set.asb_desc">Los subtítulos de LinguaMiner encima de Netflix: la extensión «LinguaMiner for Netflix» los pone sobre el vídeo y asbplayer graba el audio y la imagen de cada línea. En los ajustes de asbplayer, pega estas dos direcciones y elige este tipo de nota.</p>
-      <div class="share-url">
-        <div class="share-url-body"><div class="share-url-label">AnkiConnect URL</div><code id="asb-url"></code>
-          <button id="asb-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button>
-          <div class="share-url-label" data-i18n="set.asb_model">Tipo de nota</div><code id="asb-model">LinguaMiner</code>
-          <div class="share-url-label" data-i18n="set.asb_ws">WebSocket Server URL (Misc → Enable WebSocket client)</div><code id="asb-ws"></code>
-          <button id="asb-ws-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button></div>
-      </div>
-      <p id="asb-ws-state" class="dim"></p>
-      <p class="dim" data-i18n="set.asb_how">Carga la extensión una vez: chrome://extensions → Modo desarrollador → «Cargar descomprimida» → la carpeta extension de LinguaMiner. En asbplayer, activa «Auto-load detected subtitles» y desactiva «Display subtitles». Después abre un episodio en Netflix: la línea de LinguaMiner sale sobre el vídeo, con tus teclas de siempre.</p>
-      <p class="dim"><a class="asb-guide" href="https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/netflix.md" target="_blank" rel="noopener" data-i18n="set.asb_guide">Guía paso a paso</a></p>
     </section>
     <section>
       <h3 data-i18n="set.sec_subs">Subtítulos</h3>
@@ -473,25 +574,20 @@
       <div id="set-userdict-list"></div>
     </section>
     <section>
+      <h3 data-i18n="set.sec_rec">Recomendaciones</h3>
+      <div class="set-row"><label data-i18n="set.rec_level">Palabras recomendadas</label>
+        <select id="set-rec-level">
+          <option value="4.5" data-i18n="set.rec_high">Muy frecuentes</option>
+          <option value="3.5" data-i18n="set.rec_mid">Frecuentes</option>
+          <option value="2.5" data-i18n="set.rec_low">Frecuencia media</option>
+          <option value="0" data-i18n="set.rec_all">Todas (menos nombres)</option>
+        </select></div>
+      <p class="dim" data-i18n="set.rec_note">Solo se resaltan como recomendadas las palabras nuevas suficientemente frecuentes y que no sean nombres propios — según tu nivel de vocabulario.</p>
+    </section>
+    <section>
       <h3 data-i18n="set.sec_keys">Atajos de teclado</h3>
       <div id="set-keys"></div>
       <button id="set-keys-reset" class="small" data-i18n="set.keys_reset">Restaurar predeterminados</button>
-    </section>
-    <section id="seed-section" hidden>
-      <h3 data-i18n="set.sec_seed">Vocabulario que ya sabes</h3>
-      <p class="dim" data-i18n="set.seed_note">¿Ya estudias este idioma en Anki? Marca como conocidas las palabras de un mazo tuyo — no toca lo que ya hayas marcado.</p>
-      <div class="set-row">
-        <select id="seed-deck"></select>
-        <button id="seed-btn" class="small" data-i18n="set.seed_btn">Marcar como conocidas</button>
-      </div>
-      <p class="dim" id="seed-status"></p>
-      <p class="dim" data-i18n="set.seedfile_note">¿Vienes de Migaku, jpdb o LingQ? Sube su exportación de vocabulario y se marcan como conocidas. Vale txt, csv, tsv o json.</p>
-      <div class="set-row">
-        <label class="filebtn small"><span data-i18n="set.seedfile_btn">Importar lista de palabras</span>
-          <input type="file" id="seed-file" accept=".txt,.csv,.tsv,.json,text/plain,text/csv,application/json">
-        </label>
-      </div>
-      <p class="dim" id="seedfile-status"></p>
     </section>
     <section>
       <h3 data-i18n="set.sec_data">Datos</h3>
@@ -502,14 +598,55 @@
         </label>
       </div>
     </section>
+    <section id="share-section">
+      <h3 data-i18n="set.sec_share">Compartir con amigos</h3>
+      <p class="dim" data-i18n="set.share_desc">Sirve la app a tu red local o a tu <b>Tailscale</b> para que un amigo (o tu móvil) la use en el navegador. Solo mientras esté activo — nada se expone hasta que lo enciendes.</p>
+      <div class="set-row"><label data-i18n="set.share_row">Modo compartir</label>
+        <input id="set-share" type="checkbox"></div>
+      <div id="share-info" hidden>
+        <div id="share-urls"></div>
+      </div>
+      <p class="dim" id="share-note"></p>
+    </section>
+    <section id="update-section" hidden>
+      <h3 data-i18n="set.sec_update">Actualizaciones</h3>
+      <div class="set-row">
+        <span id="update-status" class="dim" data-i18n="set.upd_idle">Comprueba si hay una versión nueva.</span>
+        <span>
+          <button id="update-check" class="small" data-i18n="set.upd_check">Buscar actualizaciones</button>
+          <button id="update-apply" class="small primary" hidden data-i18n="set.upd_apply">Actualizar ahora</button>
+        </span>
+      </div>
+    </section>
+    <section id="report-section">
+      <h3 data-i18n="set.sec_report">Reportar un problema</h3>
+      <p class="dim" data-i18n="set.report_desc">Prepara un informe con la versión, tu sistema y las últimas líneas del registro, y abre GitHub con todo escrito. Nada se envía solo: lo lees, lo editas si quieres y decides tú si lo mandas.</p>
+      <div class="set-row">
+        <input id="report-what" type="text" placeholder="¿Qué pasó? (opcional)" data-i18n-ph="set.report_ph">
+        <span>
+          <button id="report-copy" class="small" data-i18n="set.report_copy">Copiar informe</button>
+          <button id="report-open" class="small" data-i18n="set.report_open">Abrir en GitHub</button>
+        </span>
+      </div>
+      <details id="report-preview" hidden>
+        <summary data-i18n="set.report_preview">Ver lo que se va a enviar</summary>
+        <pre id="report-text"></pre>
+      </details>
+    </section>
   </div>
-</div>
+</section>
+</div><!-- #page-area -->
+</div><!-- #app -->
 
-<div id="stats-view" hidden>
-  <div id="stats-box">
-    <div class="stats-head"><h2 data-i18n="stats.title">Estadísticas</h2><button id="stats-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button></div>
-    <div id="stats-body"></div>
-  </div>
+<!-- fuera de #app: los avisos tienen que verse igual en cualquier página, en
+     el reproductor y en el lector -->
+<div id="toast" hidden></div>
+<!-- solo incrustada sobre Netflix: «esperando subtítulos», «conecta asbplayer»… -->
+<div id="embed-note" hidden></div>
+<!-- solo incrustada sobre Netflix: la comprensión del episodio, baja al llevar el ratón arriba -->
+<div id="nf-bar" class="comp" hidden title="Palabras de este episodio que ya conoces (morado), que estás aprendiendo (amarillo) y nuevas (rojo). Las ignoradas no cuentan." data-i18n-title="tip.nf_bar">
+  <div class="comp-track"><span class="comp-k"></span><span class="comp-l"></span><span class="comp-n"></span><i class="comp-mark" style="left:60%"></i><i class="comp-mark" style="left:75%"></i><i class="comp-mark" style="left:90%"></i></div>
+  <span id="nf-bar-text" class="comp-text"></span>
 </div>
 
 <div id="help-view" class="modal-view" hidden>
@@ -568,8 +705,10 @@
     });
   }
 </script>
-<script src="/i18n.js?v=1.43.0"></script>
-<script src="/embed.js?v=1.43.0"></script>
-<script src="/app.js?v=1.43.0"></script>
+<script src="/i18n.js?v=1.44.0"></script>
+<script src="/embed.js?v=1.44.0"></script>
+<script src="/nav.js?v=1.44.0"></script>
+<script src="/segmap.js?v=1.44.0"></script>
+<script src="/app.js?v=1.44.0"></script>
 </body>
 </html>
