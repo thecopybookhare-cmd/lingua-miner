@@ -317,7 +317,31 @@
 <!-- Netflix: la guía paso a paso. Cada paso se marca solo (/api/netflix/guide) -->
 <section id="page-netflix" class="page" hidden>
   <div class="page-body">
-    <h2 class="page-h" data-i18n="nfg.title">Netflix: cómo empezar</h2>
+    <h2 class="page-h" id="nfp-title" data-i18n="nfp.h">Netflix con LinguaMiner</h2>
+    <p class="dim" id="nfp-lead" data-i18n="nfp.p">Abre un episodio en Chrome: lo que falte se ve aquí. La primera vez, sigue la guía.</p>
+    <ul id="nfp-ready" class="nfp-ready">
+      <li id="nfp-row-ext"><span class="nfg-mark" aria-hidden="true"></span><b data-i18n="nfp.ext">Extensión de LinguaMiner</b><span id="nfp-ext" class="dim"></span></li>
+      <li id="nfp-row-asb"><span class="nfg-mark" aria-hidden="true"></span><b>asbplayer</b><span id="nfp-asb" class="dim"></span></li>
+      <li id="nfp-row-lang"><span class="nfg-mark" aria-hidden="true"></span><b data-i18n="nfp.lang">Idioma de los episodios</b><span class="dim"><span id="nfp-lang"></span> <a href="#ajustes/idioma" data-i18n="nfp.change">Cambiar</a></span></li>
+    </ul>
+    <div class="nfp-go">
+      <button id="nfp-open" class="primary" data-i18n="nfp.open">Abrir Netflix en Chrome</button>
+      <button id="nfp-guide" data-i18n="nfp.guide">Ver la guía</button>
+    </div>
+    <p id="nfp-nochrome" class="nfp-nochrome" hidden><span data-i18n="nfp.nochrome">No encuentro Chrome. Abre esta dirección en él:</span> <code id="nfp-url"></code> <button class="small" id="nfp-url-copy" data-i18n="set.asb_copy">Copiar</button></p>
+    <h3 data-i18n="nfp.how">Cómo funciona</h3>
+    <ol class="nfp-how">
+      <li><b data-i18n="nfp.how1_t">Abre un episodio</b><span class="dim" data-i18n="nfp.how1">Con el audio y los subtítulos en el idioma que estudias.</span></li>
+      <li><b data-i18n="nfp.how2_t">Pasa por una palabra</b><span class="dim" data-i18n="nfp.how2">El vídeo se pausa y ves qué significa.</span></li>
+      <li><b data-i18n="nfp.how3_t">Pulsa Q</b><span class="dim" data-i18n="nfp.how3">La tarjeta va a Anki con su audio y su imagen.</span></li>
+    </ol>
+    <p class="dim nfp-counts"><span data-i18n="nfp.counts">Lo que aprendes en Netflix también cuenta en</span> <a href="#nivel" data-i18n="nav.level">Tu nivel</a> <span data-i18n="nfp.and">y</span> <a href="#estadisticas" data-i18n="nav.stats">Estadísticas</a>.</p>
+    <section id="nf-episodes-sec" hidden>
+      <h3 data-i18n="nfp.episodes">Tus episodios</h3>
+      <div id="nf-episodes" class="scard-grid"></div>
+    </section>
+    <details id="nf-guide">
+    <summary data-i18n="nfg.title">Netflix: cómo empezar</summary>
     <p class="dim" data-i18n="nfg.intro">Los subtítulos de LinguaMiner encima de Netflix, con sus palabras de colores y sus tarjetas. Hace falta Chrome (o Edge, Brave…) y dos extensiones. Cada paso se marca solo cuando está hecho.</p>
     <ol id="nf-guide-body" class="nfg-steps">
       <li class="nfg-step" id="nfg-st-asb"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
@@ -362,6 +386,7 @@
       <button id="nfg-two-windows" class="small" data-i18n="nfg.two_windows">Sin la extensión: abrir aquí el episodio de asbplayer</button>
       <a href="https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/netflix.md" target="_blank" rel="noopener" data-i18n="nfg.full_guide">Guía completa</a>
     </div>
+    </details>
     <section id="asb-section">
       <h3 data-i18n="set.sec_asb">asbplayer</h3>
       <p class="dim" data-i18n="set.asb_desc">Los subtítulos de LinguaMiner encima de Netflix: la extensión «LinguaMiner for Netflix» los pone sobre el vídeo y asbplayer graba el audio y la imagen de cada línea. En los ajustes de asbplayer, pega estas dos direcciones y elige este tipo de nota.</p>

@@ -1,6 +1,7 @@
 """LinguaMiner — FastAPI backend + static frontend."""
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -166,7 +167,7 @@ _ADMIN_POSTS = {
     # crear sesiones y mover el Netflix del anfitrión
     "/api/asbplayer/open", "/api/asbplayer/seek", "/api/asbplayer/capture",
     # abre una ventana del Finder / Explorador en el anfitrión
-    "/api/netflix/reveal-extension",
+    "/api/netflix/reveal-extension", "/api/netflix/open",
 }
 
 
@@ -2837,6 +2838,7 @@ def netflix_guide(request: Request):
         "notes": notes,
         "image": image,
         "big_image": bool(image and image["width"] > BIG_IMAGE_WIDTH),
+        "episodes": db.count_sessions(CON, "asbplayer"),
         "language": {"code": code,
                      "name": languages.PROFILES.get(code, {}).get("name", code)},
         "ws_url": f"ws://127.0.0.1:{port}/ws",
@@ -2859,6 +2861,45 @@ def netflix_reveal_extension():
     except OSError as e:
         return _err("err.no_extension", f"no pude abrir la carpeta: {e}", 500)
     return {"ok": True, "path": str(folder)}
+
+
+NETFLIX_URL = "https://www.netflix.com/browse"
+
+
+def _chrome_commands() -> list[list[str]]:
+    """Cómo abrir una dirección en Chrome o, si no está, en otro navegador de
+    su familia: el predeterminado puede ser Safari, y ahí no hay extensiones."""
+    if sys.platform == "darwin":
+        return [["open", "-a", name] for name in
+                ("Google Chrome", "Brave Browser", "Microsoft Edge", "Chromium")]
+    if sys.platform == "win32":
+        roots = [Path(r) for k in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")
+                 if (r := os.environ.get(k))]
+        return [[str(root / exe)] for exe in
+                ("Google/Chrome/Application/chrome.exe",
+                 "BraveSoftware/Brave-Browser/Application/brave.exe",
+                 "Microsoft/Edge/Application/msedge.exe")
+                for root in roots if (root / exe).is_file()]
+    return [[found] for name in
+            ("google-chrome", "google-chrome-stable", "brave-browser", "chromium",
+             "chromium-browser", "microsoft-edge") if (found := shutil.which(name))]
+
+
+@app.post("/api/netflix/open")
+def netflix_open():
+    """«Abrir Netflix en Chrome». Solo desde el equipo (_ADMIN_POSTS) y solo
+    esta dirección: el cliente no manda ninguna."""
+    for cmd in _chrome_commands():
+        try:
+            if sys.platform == "darwin":       # `open` falla si la app no está
+                if subprocess.run([*cmd, NETFLIX_URL], capture_output=True, timeout=15).returncode:
+                    continue
+            else:
+                subprocess.Popen([*cmd, NETFLIX_URL])
+            return {"ok": True}
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return _err("err.no_chrome", f"no encuentro Chrome; abre {NETFLIX_URL} en él", 404, (NETFLIX_URL,))
 
 
 class AsbOpenReq(BaseModel):

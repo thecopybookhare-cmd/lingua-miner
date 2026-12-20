@@ -235,14 +235,11 @@ function fmtTime(t) {
            : `${m}:${String(s).padStart(2, "0")}`;
 }
 
-async function loadSessions() {
-  const all = await api("/api/sessions");
-  renderBooks(all.filter((s) => s.source_type === "text"));      // en Lector
-  const list = all.filter((s) => s.source_type !== "text");
-  $("session-list").innerHTML = list.map((s) => `
+function renderSessionCards(box, list) {
+  box.innerHTML = list.map((s) => `
     <article class="scard" data-id="${s.id}">
       <div class="thumb" style="${s.thumb ? `background-image:url('${s.thumb}')` : ""}">
-        ${s.thumb ? "" : `<svg class="ic thumb-ph"><use href="#i-folder"/></svg>`}
+        ${s.thumb ? "" : `<svg class="ic thumb-ph"><use href="#i-${s.source_type === "asbplayer" ? "tv" : "folder"}"/></svg>`}
         <span class="src-badge src-${sourceBadge(s).c}">${sourceBadge(s).t}</span>
         <button class="scard-del" title="${esc(t("lib.delete"))}" aria-label="${esc(t("lib.delete"))}"><svg class="ic"><use href="#i-trash"/></svg></button>
         ${s.duration_secs ? `<span class="dur">${s.source_type === "text"
@@ -259,7 +256,7 @@ async function loadSessions() {
         ].filter(Boolean).join(", ")}</div>
       </div>
     </article>`).join("");
-  for (const card of $("session-list").children) {
+  for (const card of box.children) {
     card.onclick = () => openSession(card.dataset.id);
     const del = card.querySelector(".scard-del");
     del.onclick = (e) => {
@@ -267,6 +264,16 @@ async function loadSessions() {
       deleteSession(card.dataset.id, card.querySelector(".scard-title").textContent);
     };
   }
+}
+
+async function loadSessions() {
+  const all = await api("/api/sessions");
+  renderBooks(all.filter((s) => s.source_type === "text"));      // en Lector
+  const list = all.filter((s) => s.source_type !== "text");
+  renderSessionCards($("session-list"), list);
+  const episodes = list.filter((s) => s.source_type === "asbplayer");   // también en Netflix
+  renderSessionCards($("nf-episodes"), episodes);
+  $("nf-episodes-sec").hidden = episodes.length === 0;
   $("library-empty").hidden = list.length > 0;
   syncSampleCta();
   $("lib-search-sec").hidden = all.length === 0;        // busca también en los libros
@@ -3224,6 +3231,7 @@ async function openNetflix(name = null) {
 const ASB_PICK = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "")
   ? "⌃ Control+Shift+F" : "Ctrl+Shift+F";
 let NFG_TIMER = null;
+let NFG_SEEN = false;       // la guía ya se abrió o cerró sola una vez
 
 function downloadAsbSettings() {
   const a = document.createElement("a");
@@ -3236,23 +3244,53 @@ function copyText(text) {
   navigator.clipboard?.writeText(text).then(() => lineToast(t("ts.copied"), "ok")).catch(() => {});
 }
 
+function nfMark(li, state) {      // "done" marca · "warn" aviso · "" pendiente · null sin marca
+  li.classList.toggle("done", state === "done");
+  li.classList.toggle("warn", state === "warn");
+  li.querySelector(".nfg-mark").innerHTML =
+    state === "done" ? `<svg class="ic ic-xs"><use href="#i-check"/></svg>`
+      : state === "warn" ? `<svg class="ic ic-xs"><use href="#i-alert"/></svg>`
+      : state === null ? "·" : "";
+}
+
+// Lo de arriba de la página. La extensión solo se ve cuando abre un episodio:
+// si ya los hay, es que está; si no, hay que cargarla.
+function renderNfReady(st) {
+  const ready = st.ext && st.asb;
+  $("nfp-title").textContent = t(ready ? "nfp.ready_h" : "nfp.h");
+  $("nfp-lead").textContent = t(ready ? "nfp.ready_p" : "nfp.p");
+  nfMark($("nfp-row-ext"), st.ext ? "done" : "");
+  nfMark($("nfp-row-asb"), st.asb ? "done" : "");
+  nfMark($("nfp-row-lang"), "done");
+  $("nfp-ext").textContent = t(st.ext ? "nfp.ext_on" : st.episodes ? "nfp.ext_wait" : "nfp.ext_off");
+  $("nfp-asb").textContent = t(st.asb ? "nfp.asb_on" : "nfp.asb_off");
+  $("nfp-lang").textContent = st.language.name;
+  if (!NFG_SEEN) $("nf-guide").open = !st.episodes && !ready;    // luego, como la dejes
+  NFG_SEEN = true;
+}
+
+$("nfp-open").onclick = async () => {
+  const r = await api("/api/netflix/open", { method: "POST" }).catch(() => null);
+  $("nfp-nochrome").hidden = r?.error_key !== "err.no_chrome";
+  if (r?.error_key === "err.no_chrome") $("nfp-url").textContent = r.error_args[0];
+  else if (!r || r.error) toast(errMsg(r), "err");
+};
+$("nfp-url-copy").onclick = () => copyText($("nfp-url").textContent);
+$("nfp-guide").onclick = () => {
+  $("nf-guide").open = true;
+  $("nf-guide").scrollIntoView({ block: "start" });
+};
+
 // La estructura está en index.html (data-i18n); cada 2 s solo cambian las
 // marcas y los datos, así no se cierra «Configurarlo a mano» mientras lees.
 function renderNfGuide(st) {
-  const mark = (li, state) => {           // "done" marca · "warn" aviso · "" pendiente · null sin marca
-    li.classList.toggle("done", state === "done");
-    li.classList.toggle("warn", state === "warn");
-    li.querySelector(".nfg-mark").innerHTML =
-      state === "done" ? `<svg class="ic ic-xs"><use href="#i-check"/></svg>`
-        : state === "warn" ? `<svg class="ic ic-xs"><use href="#i-alert"/></svg>`
-        : state === null ? "·" : "";
-  };
-  mark($("nfg-st-asb"), st.asb ? "done" : "");
-  mark($("nfg-st-settings"), st.big_image ? "warn" : st.asb && st.notes ? "done" : "");
-  mark($("nfg-st-ext"), st.ext ? "done" : "");
-  mark($("nfg-st-lang"), null);
-  mark($("nfg-st-subs"), st.subs ? "done" : "");
-  mark($("nfg-st-mine"), null);
+  renderNfReady(st);
+  nfMark($("nfg-st-asb"), st.asb ? "done" : "");
+  nfMark($("nfg-st-settings"), st.big_image ? "warn" : st.asb && st.notes ? "done" : "");
+  nfMark($("nfg-st-ext"), st.ext ? "done" : "");
+  nfMark($("nfg-st-lang"), null);
+  nfMark($("nfg-st-subs"), st.subs ? "done" : "");
+  nfMark($("nfg-st-mine"), null);
   $("nfg-big").hidden = !st.big_image;
   if (st.big_image) $("nfg-big").textContent = t("nfg.big_image", st.image.width);
   $("nfg-ws").textContent = st.ws_url;

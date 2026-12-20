@@ -997,6 +997,31 @@ button.kv:hover span { text-decoration: underline; text-underline-offset: .2em; 
 
 /* 🍿 la guía de Netflix: pasos que se marcan solos */
 /* lista agrupada: un solo contenedor y los pasos se separan con una línea fina */
+/* La página Netflix: qué está listo, el botón y cómo funciona */
+.nfp-ready { list-style: none; margin: 14px 0; padding: 0; background: var(--surf);
+  border: 1px solid var(--line); border-radius: 10px; }
+.nfp-ready li { display: grid; grid-template-columns: 22px minmax(0, 220px) 1fr; gap: 2px 12px;
+  align-items: center; padding: 11px 14px; font-size: 14px; }
+.nfp-ready li + li { border-top: 1px solid var(--line); }
+.nfp-ready b { font-weight: 600; }
+.nfp-go { display: flex; gap: 10px; flex-wrap: wrap; }
+.nfp-nochrome { font-size: 13.5px; }
+.nfp-how { list-style: none; counter-reset: nfp; margin: 0; padding: 0; display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.nfp-how li { counter-increment: nfp; display: flex; flex-direction: column; gap: 4px; padding: 14px;
+  background: var(--surf); border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+.nfp-how li::before { content: counter(nfp); font-weight: 700; color: var(--acc); }
+.nfp-counts { margin: 14px 0 0; }
+.nfp-counts a, .nfp-ready a { color: var(--acc); }
+#page-netflix .page-body > h3, #nf-episodes-sec h3 { font-size: 17px; margin: 28px 0 10px; }
+#nf-guide { margin-top: 28px; }
+#nf-guide > summary { font-size: 17px; font-weight: 700; cursor: pointer; }
+@media (max-width: 640px) {
+  .nfp-how { grid-template-columns: 1fr; }
+  .nfp-ready li { grid-template-columns: 22px 1fr; }
+  .nfp-ready li > span:last-child { grid-column: 2; }
+}
+
 .nfg-steps { list-style: none; margin: 12px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 0;
   background: var(--surf); border: 1px solid var(--line); border-radius: 10px; }
 .nfg-step { display: grid; grid-template-columns: 26px 1fr; gap: 4px 10px; align-items: start;
@@ -1005,7 +1030,7 @@ button.kv:hover span { text-decoration: underline; text-underline-offset: .2em; 
 .nfg-mark { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
   font-size: 13px; font-weight: 700; border: 2px solid var(--btn-line); color: var(--dim);
   background: transparent; }
-.nfg-step.done .nfg-mark { border-color: var(--ok); color: var(--ok); }
+.done > .nfg-mark { border-color: var(--ok); color: var(--ok); }
 .nfg-step.warn .nfg-mark { border-color: var(--w-learn); color: var(--w-learn); }
 .nfg-step h4 { margin: 1px 0 2px; font-size: 14px; }
 .nfg-step p { margin: 2px 0; font-size: 13.5px; line-height: 1.45; }

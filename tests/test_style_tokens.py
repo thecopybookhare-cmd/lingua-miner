@@ -475,7 +475,7 @@ def _bg_of(decls: dict[str, str]) -> str:
     )
 
 
-ICON_ONLY = {".badge.up .ic", ".nfg-step.done .nfg-mark", ".nfg-step.warn .nfg-mark"}
+ICON_ONLY = {".badge.up .ic", ".done > .nfg-mark", ".nfg-step.warn .nfg-mark"}
 
 
 def test_no_weak_text_pairs():

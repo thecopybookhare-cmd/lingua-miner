@@ -211,7 +211,11 @@ def test_pages_keep_their_ids():
         assert nf.contains(_by_id(i)), i
     h2 = [n for n in nf.walk() if n.tag == "h2"]
     assert len(h2) == 1 and "page-h" in h2[0].classes
-    assert h2[0].attrs.get("data-i18n") == "nfg.title"
+    assert h2[0].attrs.get("data-i18n") == "nfp.h"
+    # la guía, plegada debajo, conserva su título
+    guide = _by_id("nf-guide")
+    assert guide.tag == "details" and guide.contains(_by_id("nf-guide-body"))
+    assert [n.attrs.get("data-i18n") for n in guide.children if n.tag == "summary"] == ["nfg.title"]
 
 
 def test_the_header_and_the_modal_windows_are_gone():
@@ -524,7 +528,7 @@ def test_home_order():
 
 
 def test_card_has_one_secondary_line():
-    body = _fn("loadSessions")
+    body = _fn("renderSessionCards")
     assert 'class="scard-sub"' in body
     assert 'class="pills"' not in body and 'class="pill' not in body
     assert '.join(", ")' in body

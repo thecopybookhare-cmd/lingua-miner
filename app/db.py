@@ -205,6 +205,11 @@ def list_sessions(con, lang: str | None = None):
     return [dict(r) for r in rs]
 
 
+def count_sessions(con, source_type: str) -> int:
+    return con.execute("SELECT COUNT(*) FROM sessions WHERE source_type=?",
+                       (source_type,)).fetchone()[0]
+
+
 def create_card(con, *, session_id, segment_index, paraula, lema, pos,
                 paraula_es, frase, frase_es, freq_rank, audio_file,
                 image_file, font, language="ca", definicio="", exemples="",
