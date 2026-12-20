@@ -1649,6 +1649,7 @@ def lookup(req: LookupReq):
         "selection": req.selection,
         "lemma": lemma, "pos": pos, "headword": info["headword"],
         "zipf": z, "freq_rank": nlp.freq_badge(z),
+        "grammar": nlp.grammar(req.selection, req.sentence),
         "senses": [{"es": es, "pos": p} for es, p in senses[:8]],
         "active": _active_sense(senses[:8], sentence_es, word_es),
         "glosses": [{"es": g, "pos": p} for g, p in glosses[:4]],

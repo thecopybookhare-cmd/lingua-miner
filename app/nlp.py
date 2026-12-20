@@ -294,6 +294,21 @@ def selection_info(text: str, context: str = "") -> dict:
             "separable": ""}
 
 
+def grammar(word: str, context: str = "") -> dict:
+    """{plural, gender} de una palabra dentro de su frase: «claus» es plural y
+    femenino. Vacío si no hay modelo, si el modelo no lo dice o si se
+    seleccionó más de una palabra."""
+    model = _spacy()
+    if not model or not word.strip() or " " in word.strip():
+        return {}
+    doc = model(context if context else word)
+    tok = next((t for t in doc if t.text.lower() == word.strip().lower()), None)
+    if tok is None:
+        return {}
+    return {"plural": "Plur" in tok.morph.get("Number"),
+            "gender": next(iter(tok.morph.get("Gender")), "").lower()[:1]}
+
+
 def analyze_selection(text: str, context: str = "") -> tuple[str, str]:
     """Return (lemma, pos) for a selected word/expression."""
     i = selection_info(text, context)

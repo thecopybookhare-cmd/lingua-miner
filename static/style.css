@@ -509,13 +509,15 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 #wp-say[hidden] { display: none; }
 #wp-say:hover { background: var(--sel); color: var(--ink); }
 #wp-ipa:empty { display: none; }
+/* un solo icono arriba, el altavoz: este solo sale si no hay fonética que pulsar */
+#wp-say:has(#wp-ipa:not(:empty)) .ic { display: none; }
 #wp-meta { margin-top: 2px; font-size: 13px; color: var(--dim); }
 #wp-sentence-es { margin-top: 10px; font-size: 14px; line-height: 1.45; }
 #wp-sentence-es:empty { display: none; }
 /* acepciones numeradas, una por fila */
 #wp-senses { display: flex; flex-direction: column; gap: 2px; margin: 10px -8px 0; }
 #wp-senses .sense {
-  display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 5px 8px; text-align: left;
+  display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; width: 100%; padding: 5px 8px; text-align: left;
   font-size: 15px; font-weight: 400; line-height: 1.35;
   background: transparent; border: 0; border-radius: 6px; color: var(--ink);
 }

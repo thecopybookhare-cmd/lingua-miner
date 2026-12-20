@@ -1778,14 +1778,22 @@ const posLabel = (pos) => (POS_KEY.has(pos) ? t("pos." + POS_KEY.get(pos)) : "")
 // de una nota de asbplayer puede ser cualquier cosa: eso va tal cual.
 const freqLabel = (f) => (["common", "medium", "rare"].includes(f) ? t("freq." + f) : f);
 
+// «plural de clau, sustantivo femenino, frecuente»: de qué palabra es la forma
+// («der Handschuh», «anfangen»), su categoría y si sale mucho
+function whatIsIt(r, pos) {
+  const head = r.headword || lemmaLabel(r.lemma), g = r.grammar || {};
+  const name = ["NOUN", "ADJ"].includes(r.pos);
+  const form = head.toLowerCase() === r.selection.toLowerCase() ? ""
+    : t(name && g.plural ? "wp.plural_of" : "wp.form_of", head);
+  const gender = r.pos === "NOUN" && ["f", "m", "n"].includes(g.gender) ? " " + t("wp.gender_" + g.gender) : "";
+  return [form, pos + gender, t("freq.l" + zipfLevel(r.zipf))].filter(Boolean).join(", ");
+}
+
 function renderPopupLookup(r) {
   $("word-pop").classList.remove("loading");
   $("wp-ipa").textContent = (SETTINGS?.ipa_enabled ?? true) ? (r.ipa || "") : "";
-  // qué es: su forma de diccionario si es otra («der Handschuh», «anfangen»),
-  // la categoría y si sale mucho
-  const pos = posLabel(r.pos), head = r.headword || lemmaLabel(r.lemma);
-  $("wp-meta").textContent = [head === r.selection ? "" : head, pos,
-    t("freq.l" + zipfLevel(r.zipf))].filter(Boolean).join(", ");
+  const pos = posLabel(r.pos);
+  $("wp-meta").textContent = whatIsIt(r, pos);
   $("wp-sentence-es").textContent = r.sentence_es || "";
   // Las acepciones, numeradas: pulsar una crea la tarjeta con esa traducción.
   // Sin acepciones valen las glosas (el alemán no tiene otra cosa) o la

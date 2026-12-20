@@ -39,6 +39,8 @@ WORDS = {
     "en": ("noun", "verb", "common", "Frequency 1 – 100"),
 }
 
+FORM = {"es": "forma de casa", "ca": "forma de casa", "en": "form of casa"}
+
 SMALL = re.compile(r"<small>(.*?)</small>")
 
 
@@ -63,8 +65,40 @@ def _popup(tmp_path, lang: str, lookup: dict):
 def test_word_popup_says_category_and_frequency_in_words(tmp_path, lang):
     noun, verb, common, _ = WORDS[lang]
     meta, senses = _popup(tmp_path, lang, LOOKUP)
-    assert meta == f"casa, {noun}, {common}"
+    assert meta == f"{FORM[lang]}, {noun}, {common}"
     assert senses == [verb]              # solo la que es otra cosa que la palabra
+
+
+@needs_node
+def test_word_popup_says_what_form_it_is(tmp_path):
+    """Como en la maqueta: «claus» es plural de «clau», femenino. Si la palabra
+    ya es la del diccionario, no lo repite."""
+    def meta(**kw):
+        return _popup(tmp_path, "es", dict(LOOKUP, **kw))[0]
+    assert meta(grammar={"plural": True, "gender": "f"}) == "plural de casa, sustantivo femenino, frecuente"
+    assert meta(selection="Casa", grammar={"plural": False, "gender": "f"}) == "sustantivo femenino, frecuente"
+    assert meta(selection="vaig", lemma="anar", headword="anar", pos="VERB",
+                grammar={"plural": False, "gender": ""}) == "forma de anar, verbo, frecuente"
+
+
+def test_grammar_comes_from_the_sentence(monkeypatch):
+    from app import nlp
+
+    class Token:
+        def __init__(self, text, **morph):
+            self.text, self.morph = text, self
+            self._m = morph
+
+        def get(self, key):
+            return self._m.get(key, [])
+
+    words = [Token("les", Number=["Plur"]), Token("Claus", Number=["Plur"], Gender=["Fem"]), Token("aquí")]
+    monkeypatch.setattr(nlp, "_spacy", lambda: (lambda text: words))
+    assert nlp.grammar("claus", "Les Claus aquí") == {"plural": True, "gender": "f"}
+    assert nlp.grammar("aquí", "Les Claus aquí") == {"plural": False, "gender": ""}
+    assert nlp.grammar("les claus", "x") == nlp.grammar("porta", "x") == {}
+    monkeypatch.setattr(nlp, "_spacy", lambda: None)
+    assert nlp.grammar("claus", "Les claus") == {}
 
 
 @needs_node
@@ -72,7 +106,7 @@ def test_punctuation_and_unknown_tags_are_not_shown(tmp_path):
     lookup = dict(LOOKUP, pos="PUNCT",
                   senses=[{"es": "casa", "pos": ""}, {"es": "hogar", "pos": "zzz"}])
     meta, senses = _popup(tmp_path, "es", lookup)
-    assert meta == f"casa, {WORDS['es'][2]}"
+    assert meta == f"forma de casa, {WORDS['es'][2]}"
     assert senses == []
 
 
