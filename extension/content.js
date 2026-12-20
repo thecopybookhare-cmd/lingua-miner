@@ -7,6 +7,12 @@
 // audio y la imagen de las tarjetas los graba asbplayer.
 // Ver docs/specs/2026-11-29-netflix-overlay-design.md.
 (() => {
+  // con dos copias instaladas (la de la carpeta y la de la tienda) se queda la
+  // primera que llega: si no, saldrían dos capas y cada tecla contaría doble
+  const ROOT = document.documentElement;
+  if (ROOT.hasAttribute("data-linguaminer")) return;
+  ROOT.setAttribute("data-linguaminer", chrome.runtime.id);
+
   const OVERLAY = chrome.runtime.getURL("overlay.html");
   const EXT_ORIGIN = new URL(OVERLAY, location.href).origin;
   const STR = {

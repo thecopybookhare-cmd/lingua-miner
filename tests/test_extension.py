@@ -131,3 +131,11 @@ def test_overlay_says_how_it_was_installed():
     assert "chrome.management.getSelf" in js and "install" in js
     # hello sale antes que lo que esperaba en la cola
     assert js.index('type: "hello"') < js.index("toApp.splice(0)")
+
+
+def test_a_second_copy_stays_quiet():
+    for f, mark in (("content.js", '"data-linguaminer"'), ("page.js", '"data-linguaminer-page"')):
+        js = (EXT / f).read_text(encoding="utf-8")
+        body = js[js.index("(() => {"):]
+        assert f"hasAttribute({mark}" in body, f
+        assert body.index(mark) < body.index("addEventListener"), f"{f}: la marca va antes de escuchar nada"

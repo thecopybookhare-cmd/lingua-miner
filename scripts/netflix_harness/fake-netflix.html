@@ -76,5 +76,13 @@
 </script>
 <script src="/ext/page.js"></script>
 <script src="/ext/content.js"></script>
+<script>
+  // ?dup=1: como si hubiera dos copias de la extensión instaladas
+  if (new URLSearchParams(location.search).get("dup")) {
+    for (const f of ["page.js", "content.js"]) {
+      document.body.appendChild(Object.assign(document.createElement("script"), { src: `/ext/${f}?dup` }));
+    }
+  }
+</script>
 </body>
 </html>

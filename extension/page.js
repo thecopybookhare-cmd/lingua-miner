@@ -5,6 +5,11 @@
 // los saltos pasan por su propio reproductor: el de la sesión de
 // reproducción más reciente. content.js lo pide con un evento del DOM.
 (() => {
+  // con dos copias instaladas, cada salto se pediría dos veces (ver content.js)
+  const root = document.documentElement;
+  if (root.hasAttribute("data-linguaminer-page")) return;
+  root.setAttribute("data-linguaminer-page", "1");
+
   function player() {
     try {
       const vp = window.netflix.appContext.state.playerApp.getAPI().videoPlayer;
