@@ -78,6 +78,10 @@ def connect(path: Path) -> "sqlshare.Locked":
     if "resume_pos" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN resume_pos REAL "
                     "NOT NULL DEFAULT 0")
+    # migración Whisper por ventanas: tramos [[desde, hasta], …] ya transcritos
+    if "whisper_done" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN whisper_done TEXT NOT NULL "
+                    "DEFAULT '[]'")
     card_cols = {r["name"] for r in con.execute("PRAGMA table_info(cards)")}
     if "language" not in card_cols:
         con.execute("ALTER TABLE cards ADD COLUMN language TEXT NOT NULL "
@@ -132,6 +136,16 @@ def update_transcript(con, sid, transcript_json, model_size, srt_source,
             "UPDATE sessions SET transcript_json=?, model_size=?, srt_source=?, "
             "tok_version=?, updated_at=? WHERE id=?",
             (transcript_json, model_size, srt_source, tok_version, _now(), sid))
+        con.commit()
+
+
+def save_whisper(con, sid, transcript_json, model_size, done_json, tok_version=0):
+    """Guarda una transcripción de Whisper y los tramos del vídeo que cubre."""
+    with LOCK:
+        con.execute(
+            "UPDATE sessions SET transcript_json=?, model_size=?, srt_source='whisper', "
+            "whisper_done=?, tok_version=?, updated_at=? WHERE id=?",
+            (transcript_json, model_size, done_json, tok_version, _now(), sid))
         con.commit()
 
 

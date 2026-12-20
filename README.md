@@ -36,11 +36,11 @@ language, plus where it came from and how common the word is.
   expression) → editable Anki card with segment audio (ffmpeg-trimmed), video
   frame, sentence + translation, and the word's Wiktionary definition on the
   back. The card takes the whole sentence even when the subtitles split it
-  across lines, and under ⚙️ *Anki → Card context* you can add the sentence
+  across lines, and under **Settings → Anki → Card context** you can add the sentence
   before (and after) for more context.
 - 📝 **Room for more on the back**: the editor shows the definition (editable),
   up to 3 other sentences with the same word from your own videos and books
-  (⚙️ *Anki → Examples from your videos*), and a free **Notes** field for
+  (**Settings → Anki → Examples from your videos**), and a free **Notes** field for
   whatever you want to remember.
 - 🍿 **Netflix with LinguaMiner's subtitles**: Netflix can't be downloaded
   (DRM), so LinguaMiner works on top of it, like Language Reactor. The
@@ -49,15 +49,15 @@ language, plus where it came from and how common the word is.
   keys, and the free [asbplayer](https://github.com/asbplayer/asbplayer)
   extension records each line's audio and image for the cards.
   [How to set it up](docs/netflix.md).
-- 👂 **Listening cards**: under ⚙️ *Anki → Card front* you can put only the
+- 👂 **Listening cards**: under **Settings → Anki → Card front** you can put only the
   image and the audio on the front, so you answer by ear instead of by
   reading; the text waits on the back.
 - 🌍 **Thirteen languages**: Catalan, **Spanish**, French, English, German,
   European Portuguese, Italian, Dutch, Russian, Mandarin Chinese, Cantonese,
   **Japanese** and **Korean**. Neural
   translation runs offline via CTranslate2 (OPUS-MT, or NLLB-200 for pairs
-  OPUS doesn't cover) into **Spanish or English** — pick the base under ⚙️
-  *Settings → Translate to*. Catalan, French, German, Portuguese, Italian and
+  OPUS doesn't cover) into **Spanish or English** — pick the base under
+  **Settings → Language → Translate to**. Catalan, French, German, Portuguese, Italian and
   English translate into either; the rest are English-base only, since no →es
   model exists for them (or, for Spanish, because it would be translating
   Spanish into itself). German gets extra help: nouns come with article and
@@ -67,9 +67,9 @@ language, plus where it came from and how common the word is.
   glosses and Piper voice on first use.
   [Requesting a language?](docs/adding-a-language.md) — that page lists what
   has to exist and where each candidate currently stands.
-- 🎨 **Migaku-style word states**: red = new · orange = learning ·
-  no mark = known · grey = ignored — synced back from your Anki review
-  intervals. A header chip shows the % of the video you already know.
+- 🎨 **Migaku-style word states**: red underline = new · yellow
+  highlight = learning · no mark = known · faded = ignored — synced back from your Anki review
+  intervals. A chip in the title bar shows the % of the video you already know.
 - ⭐ **Smart recommendations (i+1)**: a word is highlighted only when it is
   unknown *and* frequent enough to be worth your time *and* not a proper noun —
   the frequency floor follows your vocabulary level, so you get the words that
@@ -148,9 +148,11 @@ curl -LsSf https://raw.githubusercontent.com/thecopybookhare-cmd/lingua-miner/ma
 **Windows** — no terminal: download
 [**LinguaMiner-Setup.cmd**](https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download/LinguaMiner-Setup.cmd)
 and double-click it. Windows will ask once whether to run it (*More info → Run
-anyway*). Prefer PowerShell? This does the same:
+anyway*). Prefer the terminal, or Windows blocks the file? This does the same:
 ```powershell
-irm https://raw.githubusercontent.com/thecopybookhare-cmd/lingua-miner/main/bootstrap.ps1 | iex
+winget install --id Git.Git -e   # skip it if you have Git; then open a new terminal
+git clone https://github.com/thecopybookhare-cmd/lingua-miner.git LinguaMiner
+.\LinguaMiner\LinguaMiner-Setup.cmd
 ```
 Clones the repo into `~/LinguaMiner` and installs everything. *(Prefer to
 clone yourself? Use the manual steps below.)*
@@ -220,7 +222,7 @@ If Anki is closed, cards queue up and send themselves when it opens.
 
 ## Updating
 
-Open ⚙️ **Settings → Check for updates**. It tells you what's new and updates in
+Open **Settings → Updates → Check for updates**. It tells you what's new and updates in
 place.
 
 > **If you installed before 5 September 2026, do this once.** Versions up to
@@ -245,7 +247,7 @@ place.
 
 On first launch a **Getting started** card walks you through these same three
 steps and shows what is still downloading. The interface follows your system
-language (English, Spanish or Catalan) — change it under ⚙️ any time.
+language (English, Spanish or Catalan) — change it under **Settings → Language** any time.
 
 1. Open a local file (mp4/mkv/mp3…), or paste a **YouTube / direct / HLS**
    URL and hit **Watch online**. For offline HD, **Import** downloads
@@ -263,7 +265,7 @@ steps 3 and 4 are identical — see
 `S`/`↓` replay · `Q` mine word under cursor · `⇧Q` open card editor ·
 `1-5` word status · `W` hide subs · `E` dual subtitles · `K` condensed
 playback · `G` subtitle browser · `P` auto-pause · `F` fullscreen ·
-`space` play/pause · `⏎` send card · `Esc` close. All remappable in ⚙️.
+`space` play/pause · `⏎` send card · `Esc` close. All remappable under **Settings → Keyboard shortcuts**.
 
 ## Troubleshooting
 
@@ -273,12 +275,12 @@ playback · `G` subtitle browser · `P` auto-pause · `F` fullscreen ·
 | "Anki closed" badge | Open Anki with AnkiConnect installed; the queue sends itself |
 | Video won't play | `.mkv` files are remuxed to mp4 automatically on import |
 | Empty translations | Run `./install.sh` again (downloads the translator) |
-| Slow transcription | Pick the `small` model in the selector. A 50-min episode takes a few minutes before the progress bar moves — press *Transcribe* once and let it run |
+| Slow transcription | Pick the `small` model in the selector. Lines start arriving about a minute after you press *Transcribe*, from where the video is, and keep coming while you watch — press it once; closing the video and pressing it again resumes |
 
 New to all this? The [step-by-step install guide](docs/install-guide.md) covers
 the same ground with no assumed terminal experience.
 
-**Hit a bug?** ⚙️ → *Report a problem* builds a report with your version, your
+**Hit a bug?** **Settings → Report a problem** builds a report with your version, your
 system and the last lines of the log, then opens GitHub with it already
 written. Nothing is sent on its own — you read it, edit it, and decide. If the
 app won't even open, its error screen has the same button.

@@ -34,9 +34,9 @@ PREVIEW = {  # /api/cards/preview de la misma palabra
 
 # idioma: (sustantivo, verbo, nivel de zipf 5,2, «common», franja 1–100)
 WORDS = {
-    "es": ("sustantivo", "verbo", "frecuente ★4", "frecuente", "Frecuencia 1 – 100"),
-    "ca": ("substantiu", "verb", "freqüent ★4", "freqüent", "Freqüència 1 – 100"),
-    "en": ("noun", "verb", "common ★4", "common", "Frequency 1 – 100"),
+    "es": ("sustantivo", "verbo", "frecuente 4", "frecuente", "Frecuencia 1 – 100"),
+    "ca": ("substantiu", "verb", "freqüent 4", "freqüent", "Freqüència 1 – 100"),
+    "en": ("noun", "verb", "common 4", "common", "Frequency 1 – 100"),
 }
 
 SMALL = re.compile(r"<small>(.*?)</small>")
@@ -52,9 +52,10 @@ def _page(tmp_path, lang: str, code: str, responses=None):
 def _popup(tmp_path, lang: str, lookup: dict):
     meta, level, senses = _page(tmp_path, lang, (
         f"POP = {{segIndex: 0}}; renderPopupLookup({json.dumps(lookup)});"
-        ' return [$("wp-meta").textContent, $("wp-level").textContent,'
+        ' return [$("wp-meta").textContent, $("wp-level").innerHTML,'
         ' $("wp-senses").innerHTML];'))
-    return meta, level, SMALL.findall(senses)
+    # la estrella es un icono: entre la palabra y el número no hay texto
+    return meta, re.sub(r"<svg.*?</svg>", "", level), SMALL.findall(senses)
 
 
 # ---------- la ventana de palabra ----------

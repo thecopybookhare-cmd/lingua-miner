@@ -42,10 +42,14 @@
   function note(text) {
     const el = document.createElement("div");
     el.textContent = text;
+    // Aspecto de lo que flota en la app (bloque oscuro de tokens de static/style.css:
+    // --pop, --ink, --pop-line, --shadow-pop). Aquí no existen los tokens: van escritos.
     el.style.cssText = "position:fixed;top:16px;left:50%;transform:translateX(-50%);"
-      + "z-index:2147483001;background:#16182a;color:#f2f3f8;border:1px solid #333a58;"
-      + "border-radius:999px;padding:9px 18px;font:600 14px system-ui,sans-serif;"
-      + "box-shadow:0 10px 34px #00000080;pointer-events:none";
+      + "z-index:2147483001;box-sizing:border-box;width:max-content;max-width:min(420px,calc(100vw - 32px));"
+      + "background:#2C2C2E;color:#F5F5F7;border:1px solid #48484A;"
+      + "border-radius:10px;padding:8px 14px;"
+      + "font:600 13px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;"
+      + "box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:none";
     (document.fullscreenElement || document.body || document.documentElement).appendChild(el);
     setTimeout(() => el.remove(), 4000);
   }

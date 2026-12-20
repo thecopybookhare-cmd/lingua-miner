@@ -151,6 +151,15 @@ def test_sources_follow_study_language(tmp_path):
             assert src["kind"] in ("tv", "pod", "archive"), src
 
 
+def test_french_sources_include_arte():
+    """Arte.tv se ve con «Ver online» (HLS con CORS y subtítulos; probado el
+    14-dic desde Chile). TV5MONDEplus no: usa DRM y yt-dlp no lo abre."""
+    from app import languages
+    fr = {s["name"]: s for s in languages.PROFILES["fr"]["sources"]}
+    assert fr["Arte.tv"]["url"] == "https://www.arte.tv/fr/"
+    assert fr["Arte.tv"]["kind"] == "tv"
+
+
 def test_rec_min_zipf_setting(tmp_path):
     c = client(tmp_path)
     assert c.get("/api/settings").json()["rec_min_zipf"] == 3.5
@@ -190,6 +199,15 @@ def test_examples_from_own_content_excludes_current(tmp_path):
     texts = [e["text"] for e in r["examples"]]
     assert "Un gos petit" in texts
     assert "El gos corre" not in texts          # frase actual excluida
+
+
+def test_examples_excludes_current_line_by_start(tmp_path):
+    """Con la transcripción en vivo el número de línea puede estar corrido:
+    la exclusión va por `start`."""
+    c = client(tmp_path)
+    sid_a = _mk_session("A", "El gos corre", "gos")
+    r = c.get(f"/api/examples?lemma=gos&session_id={sid_a}&index=7&start=1.0").json()
+    assert r["examples"] == []
 
 
 @patch("app.piper_tts.speak", return_value="")      # sin voz neural

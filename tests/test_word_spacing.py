@@ -156,6 +156,8 @@ def _specificity(sel: str, chain: list):
     que la prueba no sabe evaluar."""
     if STATE.search(sel):
         return None                      # :hover y compañía: no es el reposo
+    if "::" in sel:
+        return None                      # ::before y compañía: otra caja, no la palabra
     # ¿puede llegar al elemento? Se mira su último tramo sin pseudoclases
     last = re.split(r"\s*[>+~]\s*|\s+", sel)[-1]
     loose = _compound(re.sub(r"::?[\w-]+(\([^)]*\))?|\[[^\]]*\]", "", last))
