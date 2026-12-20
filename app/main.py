@@ -1518,14 +1518,18 @@ class WordStatusReq(BaseModel):
 def set_word_status(req: WordStatusReq):
     if req.status not in db.WORD_STATUSES:
         return JSONResponse({"error": "bad status"}, status_code=400)
-    db.set_word_status(CON, req.lemma, req.status, _lang())
+    db.set_word_status(CON, req.lemma, req.status, _lang(), by_hand=True)
     return {"ok": True, "lemma": req.lemma.strip().lower(),
             "status": req.status}
 
 
 @app.post("/api/anki/sync-statuses")
 def sync_statuses():
-    """Migaku-style: Anki interval >= 21 days -> known, else learning."""
+    """Migaku-style: Anki interval >= 21 days -> known, else learning.
+
+    Lo que marcas a mano se queda como lo dejaste. Vuelve a seguir a Anki si
+    haces otra tarjeta, o si marcaste «aprendiendo» y Anki dice lo mismo.
+    """
     if not anki.is_up(_settings().get("anki_port")):
         return {"synced": 0}
     try:
@@ -1543,11 +1547,16 @@ def sync_statuses():
         lema = (p["lema"] or "").strip().lower()      # como la guarda set_word_status
         if iv is not None and lema:
             best[lema] = max(iv, best.get(lema, 0))
+    by_hand = db.words_by_hand(CON, _lang())
     n = 0
     for lema, iv in best.items():
         target = "known" if iv >= 21 else "learning"
         current = statuses.get(lema)
         if current in ("ignored",):
+            continue
+        if lema in by_hand:
+            if current == target == "learning":
+                db.follow_anki(CON, lema, _lang())
             continue
         if current != target:
             db.set_word_status(CON, lema, target, _lang())
