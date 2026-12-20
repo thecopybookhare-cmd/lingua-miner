@@ -5,7 +5,8 @@
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.LMNav = api;
 })(typeof self !== "undefined" ? self : this, function () {
-  const PAGES = ["biblioteca", "netflix", "estadisticas", "nivel", "tutoriales", "ajustes"];
+  const PAGES = ["biblioteca", "netflix", "lector", "palabras", "estadisticas", "nivel",
+    "tutoriales", "ajustes"];
   const WIDE = 1100;
   const NARROW = 760;
 
@@ -21,16 +22,20 @@
     return "#" + page + (section ? "/" + section : "");
   }
 
+  // Dónde vive una sesión abierta: los libros, en Lector; los vídeos, en Biblioteca.
+  function homeOf(view) {
+    return view === "reader" ? "lector" : "biblioteca";
+  }
+
   // Qué hay que hacer para pasar de `current` a `target` (atrás/adelante del historial).
+  // Solo Biblioteca y Lector abren o cierran: en las demás páginas la sesión espera.
   function reconcile(target, current) {
-    if (target.page !== "biblioteca") return { page: target.page, open: null, close: false };
-    if (target.session && target.session !== current.session) {
-      return { page: target.page, open: target.session, close: false };
-    }
-    if (!target.session && current.session) {
-      return { page: target.page, open: null, close: true };
-    }
-    return { page: target.page, open: null, close: false };
+    const go = { page: target.page, open: null, close: false };
+    if (target.page !== "biblioteca" && target.page !== "lector") return go;
+    if (!target.session) return { ...go, close: !!current.session };
+    // la otra lista (Biblioteca con un libro abierto detrás) no es la suya
+    if (target.page !== homeOf(target.view) || target.session === current.session) return go;
+    return { ...go, open: target.session };
   }
 
   function layoutFor(width) {
@@ -82,12 +87,12 @@
 
   // A qué vista van las teclas del reproductor/lector: la que está a la vista.
   function keysTarget({ page, view, blocked }) {
-    if (blocked || page !== "biblioteca") return null;
-    return view === "player" || view === "reader" ? view : null;
+    if (blocked || (view !== "player" && view !== "reader")) return null;
+    return page === homeOf(view) ? view : null;
   }
 
   return {
-    PAGES, parseHash, hashFor, reconcile, layoutFor,
+    PAGES, parseHash, hashFor, homeOf, reconcile, layoutFor,
     sidebarStep, sidebarShown, isSidebarShortcut, keysTarget,
   };
 });

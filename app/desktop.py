@@ -72,6 +72,21 @@ def _port_taken(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
+def _name_the_app() -> None:
+    """El Mac pone en el menú el nombre del proceso, y el proceso es Python.
+    Antes de importar webview, que lee el nombre al cargarse."""
+    if sys.platform != "darwin":
+        return
+    try:
+        from Foundation import NSBundle, NSProcessInfo
+        bundle = NSBundle.mainBundle()
+        info = bundle.localizedInfoDictionary() or bundle.infoDictionary()
+        info["CFBundleName"] = "LinguaMiner"
+        NSProcessInfo.processInfo().setProcessName_("LinguaMiner")
+    except Exception:                                # noqa: BLE001
+        logging.getLogger("desktop").exception("could not set the app name")
+
+
 def _configure_webview(webview) -> None:
     """pywebview trae ALLOW_DOWNLOADS en False: en la ventana de escritorio
     los enlaces de descarga no descargaban nada. El audio condensado decía
@@ -179,6 +194,7 @@ def main():
     if busy:
         log.warning("port %s was already in use before starting",
                     config.PORT)
+    _name_the_app()
     try:
         import webview
     except Exception:

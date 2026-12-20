@@ -35,6 +35,11 @@ CREATE TABLE IF NOT EXISTS word_status (
   status TEXT NOT NULL,          -- learning | known | ignored | tracking
   updated_at TEXT NOT NULL,      -- absent row = unknown (Migaku default)
   PRIMARY KEY (lemma, language));
+-- palabras cuyo estado puso la persona: la sincronización con Anki no las toca.
+-- Aparte de word_status para que una versión anterior siga abriendo la base.
+CREATE TABLE IF NOT EXISTS word_by_hand (
+  lemma TEXT NOT NULL, language TEXT NOT NULL,
+  PRIMARY KEY (lemma, language));
 """
 
 # Índices creados tras las migraciones (word_status puede recrearse). Aceleran
@@ -78,6 +83,10 @@ def connect(path: Path) -> "sqlshare.Locked":
     if "resume_pos" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN resume_pos REAL "
                     "NOT NULL DEFAULT 0")
+    # cuándo se siguió por última vez (para «Seguir leyendo»): no es updated_at,
+    # que también cambia al cargar subtítulos
+    if "resumed_at" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN resumed_at TEXT")
     # migración Whisper por ventanas: tramos [[desde, hasta], …] ya transcritos
     if "whisper_done" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN whisper_done TEXT NOT NULL "
@@ -103,10 +112,13 @@ def connect(path: Path) -> "sqlshare.Locked":
         ALTER TABLE word_status_v2 RENAME TO word_status;
         """)
     # backfill: lemmas mined before word_status existed become 'learning'
-    con.execute(
-        "INSERT OR IGNORE INTO word_status "
-        "SELECT DISTINCT lema, 'ca', 'learning', ? FROM cards WHERE lema != ''",
-        (_now(),))
+    # (menos las que la persona dejó como nuevas)
+    hand = {tuple(r) for r in con.execute("SELECT lemma, language FROM word_by_hand")}
+    mined = {(r["lema"].strip().lower(), r["language"]) for r in con.execute(
+        "SELECT DISTINCT lema, language FROM cards")} - hand
+    con.executemany(
+        "INSERT OR IGNORE INTO word_status VALUES (?,?,'learning',?)",
+        [(lemma, lang, _now()) for lemma, lang in sorted(mined) if lemma])
     con.executescript(INDICES)             # tras migraciones (ver INDICES)
     con.commit()
     return con
@@ -184,20 +196,26 @@ def set_stream_height(con, sid, height):
 def set_resume_pos(con, sid, pos: float):
     # no toca updated_at: reanudar no debe reordenar la biblioteca
     with LOCK:
-        con.execute("UPDATE sessions SET resume_pos=? WHERE id=?",
-                    (max(0.0, float(pos)), sid))
+        con.execute("UPDATE sessions SET resume_pos=?, resumed_at=? WHERE id=?",
+                    (max(0.0, float(pos)), _now(), sid))
         con.commit()
 
 
 def list_sessions(con, lang: str | None = None):
     q = ("SELECT id,title,source_type,srt_source,model_size,duration_secs,"
-         "created_at,updated_at,page_url,language,resume_pos FROM sessions")
+         "created_at,updated_at,page_url,language,resume_pos,resumed_at "
+         "FROM sessions")
     args: tuple = ()
     if lang:
         q += " WHERE language=?"
         args = (lang,)
     rs = con.execute(q + " ORDER BY created_at DESC", args).fetchall()
     return [dict(r) for r in rs]
+
+
+def count_sessions(con, source_type: str) -> int:
+    return con.execute("SELECT COUNT(*) FROM sessions WHERE source_type=?",
+                       (source_type,)).fetchone()[0]
 
 
 def create_card(con, *, session_id, segment_index, paraula, lema, pos,
@@ -266,11 +284,15 @@ def known_lemmas(con) -> set[str]:
     return {r["lema"] for r in rs}
 
 
-def set_word_status(con, lemma: str, status: str, lang: str = "ca"):
+def set_word_status(con, lemma: str, status: str, lang: str = "ca",
+                    by_hand: bool = False):
     lemma = lemma.strip().lower()
     if not lemma:
         return
     with LOCK:
+        con.execute("INSERT OR IGNORE INTO word_by_hand VALUES (?,?)" if by_hand else
+                    "DELETE FROM word_by_hand WHERE lemma=? AND language=?",
+                    (lemma, lang))
         if status == "unknown":
             con.execute("DELETE FROM word_status WHERE lemma=? AND language=?",
                         (lemma, lang))
@@ -289,6 +311,19 @@ def word_statuses(con, lang: str = "ca") -> dict[str, str]:
     return {r["lemma"]: r["status"] for r in rs}
 
 
+def words_by_hand(con, lang: str = "ca") -> set[str]:
+    return {r["lemma"] for r in con.execute(
+        "SELECT lemma FROM word_by_hand WHERE language=?", (lang,)).fetchall()}
+
+
+def follow_anki(con, lemma: str, lang: str = "ca"):
+    """El estado vuelve a depender de Anki. No toca la fecha del estado."""
+    with LOCK:
+        con.execute("DELETE FROM word_by_hand WHERE lemma=? AND language=?",
+                    (lemma.strip().lower(), lang))
+        con.commit()
+
+
 def mark_learning_if_new(con, lemma: str, lang: str = "ca"):
     """Card created -> lemma becomes 'learning' unless already known/ignored."""
     with LOCK:
@@ -297,6 +332,8 @@ def mark_learning_if_new(con, lemma: str, lang: str = "ca"):
             (lemma.strip().lower(), lang)).fetchone()
         if cur is None or cur["status"] == "tracking":
             set_word_status(con, lemma, "learning", lang)
+        elif cur["status"] == "learning":
+            follow_anki(con, lemma, lang)
 
 
 def backup_daily(con, app_dir: Path, keep: int = 7):

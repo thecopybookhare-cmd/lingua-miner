@@ -1,6 +1,7 @@
 """LinguaMiner — FastAPI backend + static frontend."""
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -38,6 +39,7 @@ from . import (
     nlp,
     nouns,
     piper_tts,
+    progress,
     progressive,
     sample,
     share,
@@ -165,7 +167,7 @@ _ADMIN_POSTS = {
     # crear sesiones y mover el Netflix del anfitrión
     "/api/asbplayer/open", "/api/asbplayer/seek", "/api/asbplayer/capture",
     # abre una ventana del Finder / Explorador en el anfitrión
-    "/api/netflix/reveal-extension",
+    "/api/netflix/reveal-extension", "/api/netflix/open",
 }
 
 
@@ -1516,14 +1518,18 @@ class WordStatusReq(BaseModel):
 def set_word_status(req: WordStatusReq):
     if req.status not in db.WORD_STATUSES:
         return JSONResponse({"error": "bad status"}, status_code=400)
-    db.set_word_status(CON, req.lemma, req.status, _lang())
+    db.set_word_status(CON, req.lemma, req.status, _lang(), by_hand=True)
     return {"ok": True, "lemma": req.lemma.strip().lower(),
             "status": req.status}
 
 
 @app.post("/api/anki/sync-statuses")
 def sync_statuses():
-    """Migaku-style: Anki interval >= 21 days -> known, else learning."""
+    """Migaku-style: Anki interval >= 21 days -> known, else learning.
+
+    Lo que marcas a mano se queda como lo dejaste. Vuelve a seguir a Anki si
+    haces otra tarjeta, o si marcaste «aprendiendo» y Anki dice lo mismo.
+    """
     if not anki.is_up(_settings().get("anki_port")):
         return {"synced": 0}
     try:
@@ -1533,17 +1539,27 @@ def sync_statuses():
     pairs = db.cards_with_notes(CON, _lang())
     intervals = anki.note_intervals([p["anki_note_id"] for p in pairs])
     statuses = db.word_statuses(CON, _lang())
-    n = 0
+    # una palabra con varias tarjetas cuenta por la que mejor te sabes: mirarlas
+    # una a una la cambiaba de estado y vuelta en cada sincronización
+    best: dict[str, int] = {}
     for p in pairs:
         iv = intervals.get(p["anki_note_id"])
-        if iv is None:
-            continue
+        lema = (p["lema"] or "").strip().lower()      # como la guarda set_word_status
+        if iv is not None and lema:
+            best[lema] = max(iv, best.get(lema, 0))
+    by_hand = db.words_by_hand(CON, _lang())
+    n = 0
+    for lema, iv in best.items():
         target = "known" if iv >= 21 else "learning"
-        current = statuses.get(p["lema"])
+        current = statuses.get(lema)
         if current in ("ignored",):
             continue
+        if lema in by_hand:
+            if current == target == "learning":
+                db.follow_anki(CON, lema, _lang())
+            continue
         if current != target:
-            db.set_word_status(CON, p["lema"], target, _lang())
+            db.set_word_status(CON, lema, target, _lang())
             n += 1
     return {"synced": n}
 
@@ -1648,6 +1664,7 @@ def lookup(req: LookupReq):
         "selection": req.selection,
         "lemma": lemma, "pos": pos, "headword": info["headword"],
         "zipf": z, "freq_rank": nlp.freq_badge(z),
+        "grammar": nlp.grammar(req.selection, req.sentence),
         "senses": [{"es": es, "pos": p} for es, p in senses[:8]],
         "active": _active_sense(senses[:8], sentence_es, word_es),
         "glosses": [{"es": g, "pos": p} for g, p in glosses[:4]],
@@ -2835,6 +2852,7 @@ def netflix_guide(request: Request):
         "notes": notes,
         "image": image,
         "big_image": bool(image and image["width"] > BIG_IMAGE_WIDTH),
+        "episodes": db.count_sessions(CON, "asbplayer"),
         "language": {"code": code,
                      "name": languages.PROFILES.get(code, {}).get("name", code)},
         "ws_url": f"ws://127.0.0.1:{port}/ws",
@@ -2857,6 +2875,45 @@ def netflix_reveal_extension():
     except OSError as e:
         return _err("err.no_extension", f"no pude abrir la carpeta: {e}", 500)
     return {"ok": True, "path": str(folder)}
+
+
+NETFLIX_URL = "https://www.netflix.com/browse"
+
+
+def _chrome_commands() -> list[list[str]]:
+    """Cómo abrir una dirección en Chrome o, si no está, en otro navegador de
+    su familia: el predeterminado puede ser Safari, y ahí no hay extensiones."""
+    if sys.platform == "darwin":
+        return [["open", "-a", name] for name in
+                ("Google Chrome", "Brave Browser", "Microsoft Edge", "Chromium")]
+    if sys.platform == "win32":
+        roots = [Path(r) for k in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")
+                 if (r := os.environ.get(k))]
+        return [[str(root / exe)] for exe in
+                ("Google/Chrome/Application/chrome.exe",
+                 "BraveSoftware/Brave-Browser/Application/brave.exe",
+                 "Microsoft/Edge/Application/msedge.exe")
+                for root in roots if (root / exe).is_file()]
+    return [[found] for name in
+            ("google-chrome", "google-chrome-stable", "brave-browser", "chromium",
+             "chromium-browser", "microsoft-edge") if (found := shutil.which(name))]
+
+
+@app.post("/api/netflix/open")
+def netflix_open():
+    """«Abrir Netflix en Chrome». Solo desde el equipo (_ADMIN_POSTS) y solo
+    esta dirección: el cliente no manda ninguna."""
+    for cmd in _chrome_commands():
+        try:
+            if sys.platform == "darwin":       # `open` falla si la app no está
+                if subprocess.run([*cmd, NETFLIX_URL], capture_output=True, timeout=15).returncode:
+                    continue
+            else:
+                subprocess.Popen([*cmd, NETFLIX_URL])
+            return {"ok": True}
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return _err("err.no_chrome", f"no encuentro Chrome; abre {NETFLIX_URL} en él", 404, (NETFLIX_URL,))
 
 
 class AsbOpenReq(BaseModel):
@@ -3386,65 +3443,54 @@ def set_anki_port(req: PortReq):
     return {"ok": True, "port": port, "diag": diag}
 
 
+@app.get("/api/words")
+def words_list(status: str = "", q: str = "", sort: str = "recent",
+               offset: int = 0, limit: int = 100):
+    """La página Palabras: todas las que tienen estado, del idioma que estudias."""
+    return progress.words(CON, _lang(), status=status, q=q, sort=sort,
+                          offset=max(0, offset), limit=max(1, min(500, limit)))
+
+
+@app.get("/api/cards/day")
+def cards_day(date: str):
+    """Las tarjetas de un día: lo que abre una barra de «Tarjetas por día»."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        return JSONResponse({"error": "bad date"}, status_code=400)
+    return {"cards": progress.cards_of_day(CON, _lang(), date)}
+
+
+def _anki_stats() -> dict | None:
+    """Lo que dice Anki del mazo. None si está cerrado o no contesta."""
+    if not anki.is_up(_settings().get("anki_port")):
+        return None
+    try:
+        deck = f'deck:"{_settings()["deck"]}"'
+        ids = anki.find_cards(deck)
+        info = anki.cards_info(ids[:5000])
+        reps = sum(c.get("reps", 0) for c in info)
+        lapses = sum(c.get("lapses", 0) for c in info)
+        # hoy y los seis días siguientes: las barras y «Próximos 7 días» salen
+        # de los mismos números
+        forecast = [len(anki.find_cards(f"{deck} is:due"))] + [
+            len(anki.find_cards(f"{deck} prop:due={d}")) for d in range(1, 7)]
+        return {
+            "total": len(ids),
+            "mature": sum(1 for c in info if (c.get("interval") or 0) >= 21),
+            "retention": round((1 - lapses / reps) * 100, 1) if reps else None,
+            "forecast": forecast,
+            "due_today": forecast[0], "due_7d": sum(forecast),
+            "due_30d": len(anki.find_cards(f"{deck} prop:due<30")),
+        }
+    except Exception:
+        return None
+
+
 @app.get("/api/stats")
 def stats():
     """Métricas transparentes: minado local + estado real en Anki."""
-    rows = CON.execute(
-        "SELECT created_at FROM cards ORDER BY created_at").fetchall()
-    by_month: dict[str, int] = {}
-    for r in rows:
-        k = r["created_at"][:7]
-        by_month[k] = by_month.get(k, 0) + 1
-    status_counts: dict[str, int] = {}
-    for v in db.word_statuses(CON, _lang()).values():
-        status_counts[v] = status_counts.get(v, 0) + 1
-    # crecimiento de palabras conocidas (acumulado por fecha, aprox. por updated_at)
-    kdays = CON.execute(
-        "SELECT substr(updated_at,1,10) d, COUNT(*) n FROM word_status "
-        "WHERE language=? AND status='known' GROUP BY d ORDER BY d", (_lang(),)
-    ).fetchall()
-    known_over_time, acc = [], 0
-    for r in kdays:
-        acc += r["n"]
-        known_over_time.append({"date": r["d"], "total": acc})
-    # actividad de minado por día (últimos 30)
-    mday = CON.execute(
-        "SELECT substr(created_at,1,10) d, COUNT(*) n FROM cards "
-        "GROUP BY d ORDER BY d DESC LIMIT 30").fetchall()
-    mined_by_day = [{"date": r["d"], "n": r["n"]} for r in reversed(mday)]
-    # racha: días seguidos minando (hoy cuenta; si hoy aún no, desde ayer)
-    from datetime import date, timedelta
-    days = {r["created_at"][:10] for r in rows}
-    d = date.today()
-    if d.isoformat() not in days:
-        d -= timedelta(days=1)
-    streak = 0
-    while d.isoformat() in days:
-        streak += 1
-        d -= timedelta(days=1)
-    out = {"total_cards": len(rows), "by_month": by_month,
-           "status_counts": status_counts, "streak_days": streak,
-           "known_over_time": known_over_time, "mined_by_day": mined_by_day,
-           "sessions": len(db.list_sessions(CON)), "anki": None}
-    if anki.is_up(_settings().get("anki_port")):
-        try:
-            deck = _settings()["deck"]
-            ids = anki.find_cards(f'deck:"{deck}"')
-            info = anki.cards_info(ids[:5000])
-            reps = sum(c.get("reps", 0) for c in info)
-            lapses = sum(c.get("lapses", 0) for c in info)
-            out["anki"] = {
-                "total": len(ids),
-                "mature": sum(1 for c in info
-                              if (c.get("interval") or 0) >= 21),
-                "retention": round((1 - lapses / reps) * 100, 1) if reps else None,
-                "due_today": len(anki.find_cards(f'deck:"{deck}" is:due')),
-                "due_7d": len(anki.find_cards(f'deck:"{deck}" prop:due<8')),
-                "due_30d": len(anki.find_cards(f'deck:"{deck}" prop:due<31')),
-            }
-        except Exception:
-            pass
-    return out
+    return {**progress.local_stats(CON, _lang()),
+            "language": languages.profile()["name"],
+            "anki": _anki_stats()}
 
 
 # media (card audio previews) + frontend

@@ -32,12 +32,14 @@ PREVIEW = {  # /api/cards/preview de la misma palabra
     "image_file": "", "clip_file": "", "font": "vídeo @ 0:01",
 }
 
-# idioma: (sustantivo, verbo, nivel de zipf 5,2, «common», franja 1–100)
+# idioma: (sustantivo, verbo, «common», franja 1–100)
 WORDS = {
-    "es": ("sustantivo", "verbo", "frecuente 4", "frecuente", "Frecuencia 1 – 100"),
-    "ca": ("substantiu", "verb", "freqüent 4", "freqüent", "Freqüència 1 – 100"),
-    "en": ("noun", "verb", "common 4", "common", "Frequency 1 – 100"),
+    "es": ("sustantivo", "verbo", "frecuente", "Frecuencia 1 – 100"),
+    "ca": ("substantiu", "verb", "freqüent", "Freqüència 1 – 100"),
+    "en": ("noun", "verb", "common", "Frequency 1 – 100"),
 }
+
+FORM = {"es": "forma de casa", "ca": "forma de casa", "en": "form of casa"}
 
 SMALL = re.compile(r"<small>(.*?)</small>")
 
@@ -50,12 +52,10 @@ def _page(tmp_path, lang: str, code: str, responses=None):
 
 
 def _popup(tmp_path, lang: str, lookup: dict):
-    meta, level, senses = _page(tmp_path, lang, (
+    meta, senses = _page(tmp_path, lang, (
         f"POP = {{segIndex: 0}}; renderPopupLookup({json.dumps(lookup)});"
-        ' return [$("wp-meta").textContent, $("wp-level").innerHTML,'
-        ' $("wp-senses").innerHTML];'))
-    # la estrella es un icono: entre la palabra y el número no hay texto
-    return meta, re.sub(r"<svg.*?</svg>", "", level), SMALL.findall(senses)
+        ' return [$("wp-meta").textContent, $("wp-senses").innerHTML];'))
+    return meta, SMALL.findall(senses)
 
 
 # ---------- la ventana de palabra ----------
@@ -63,20 +63,51 @@ def _popup(tmp_path, lang: str, lookup: dict):
 @needs_node
 @pytest.mark.parametrize("lang", WORDS)
 def test_word_popup_says_category_and_frequency_in_words(tmp_path, lang):
-    noun, verb, level, _, _ = WORDS[lang]
-    meta, lvl, senses = _popup(tmp_path, lang, LOOKUP)
-    assert meta == f"casa · {noun}"
-    assert lvl == level
-    assert senses == [noun, noun, verb]
+    noun, verb, common, _ = WORDS[lang]
+    meta, senses = _popup(tmp_path, lang, LOOKUP)
+    assert meta == f"{FORM[lang]}, {noun}, {common}"
+    assert senses == [verb]              # solo la que es otra cosa que la palabra
+
+
+@needs_node
+def test_word_popup_says_what_form_it_is(tmp_path):
+    """Como en la maqueta: «claus» es plural de «clau», femenino. Si la palabra
+    ya es la del diccionario, no lo repite."""
+    def meta(**kw):
+        return _popup(tmp_path, "es", dict(LOOKUP, **kw))[0]
+    assert meta(grammar={"plural": True, "gender": "f"}) == "plural de casa, sustantivo femenino, frecuente"
+    assert meta(selection="Casa", grammar={"plural": False, "gender": "f"}) == "sustantivo femenino, frecuente"
+    assert meta(selection="vaig", lemma="anar", headword="anar", pos="VERB",
+                grammar={"plural": False, "gender": ""}) == "forma de anar, verbo, frecuente"
+
+
+def test_grammar_comes_from_the_sentence(monkeypatch):
+    from app import nlp
+
+    class Token:
+        def __init__(self, text, **morph):
+            self.text, self.morph = text, self
+            self._m = morph
+
+        def get(self, key):
+            return self._m.get(key, [])
+
+    words = [Token("les", Number=["Plur"]), Token("Claus", Number=["Plur"], Gender=["Fem"]), Token("aquí")]
+    monkeypatch.setattr(nlp, "_spacy", lambda: (lambda text: words))
+    assert nlp.grammar("claus", "Les Claus aquí") == {"plural": True, "gender": "f"}
+    assert nlp.grammar("aquí", "Les Claus aquí") == {"plural": False, "gender": ""}
+    assert nlp.grammar("les claus", "x") == nlp.grammar("porta", "x") == {}
+    monkeypatch.setattr(nlp, "_spacy", lambda: None)
+    assert nlp.grammar("claus", "Les claus") == {}
 
 
 @needs_node
 def test_punctuation_and_unknown_tags_are_not_shown(tmp_path):
     lookup = dict(LOOKUP, pos="PUNCT",
                   senses=[{"es": "casa", "pos": ""}, {"es": "hogar", "pos": "zzz"}])
-    meta, _, senses = _popup(tmp_path, "es", lookup)
-    assert meta == "casa"
-    assert senses == ["", ""]
+    meta, senses = _popup(tmp_path, "es", lookup)
+    assert meta == f"forma de casa, {WORDS['es'][2]}"
+    assert senses == []
 
 
 SPACY = ["NOUN", "PROPN", "VERB", "AUX", "ADJ", "ADV", "PRON", "DET", "ADP",
@@ -118,7 +149,7 @@ def _card(tmp_path, lang: str, preview: dict):
 @needs_node
 @pytest.mark.parametrize("lang", WORDS)
 def test_card_panel_says_category_and_frequency_in_words(tmp_path, lang):
-    noun, verb, _, common, _ = WORDS[lang]
+    noun, verb, common, _ = WORDS[lang]
     meta, senses = _card(tmp_path, lang, PREVIEW)
     assert meta == f"casa · {noun} · {common} (zipf 5.2) · vídeo @ 0:01"
     assert senses == [noun, noun, verb]
@@ -144,4 +175,19 @@ def test_words_tab_names_its_bands_by_frequency(tmp_path, lang):
         f"SEGS = [{json.dumps(seg)}]; await renderWords();"
         ' return $("words-list").innerHTML;'),
         responses={"/api/vocab/ranks": ranks})
-    assert re.findall(r'<div class="wband-h">(.*?) · 1</div>', html) == [WORDS[lang][4]]
+    assert re.findall(r'<div class="wband-h">(.*?) · 1</div>', html) == [WORDS[lang][3]]
+
+
+@needs_node
+def test_a_book_shows_one_speaker(tmp_path):
+    out = run_page(tmp_path, steps=[{"eval": (
+        'setUILang("es"); const see = (view, r) => { VIEW = view; voiceButtons(r);'
+        ' return [$("wp-replay").hidden, $("wp-say").hidden, $("wp-replay").title]; };'
+        ' return [see("reader", { tts: true }), see("reader", { ipa: "x" }), see("reader", {}),'
+        '         see("player", { tts: true }), see("player", {})];')}])
+    assert out["errors"] == [], out["errors"]
+    book, ipa, mute, video, video_mute = out["results"][0]
+    assert book == [False, True, "Pronunciar palabra"]
+    assert ipa[:2] == [False, False] and mute[:2] == [True, True]
+    assert video[:2] == [False, False] and video[2].startswith("Escuchar la frase")
+    assert video_mute[:2] == [False, True], "la frase del vídeo se oye aunque no haya voz"

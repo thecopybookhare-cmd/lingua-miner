@@ -258,7 +258,7 @@ It doesn't touch words that already have a status, with one exception: if you
 import the deck again later, words you were learning whose cards have matured
 become known. Words you mine in the app keep syncing from your Anki reviews on
 their own, but words from an imported deck only update when you import it
-again.
+again. If you set a word's status by hand, that sync leaves it as you put it.
 
 Rather start from frequency? The same section has **Set vocabulary level**: it
 marks the most frequent words of the language as known, up to where you choose
