@@ -30,6 +30,7 @@
   let enabled = true;
   let frame = null, port = null, video = null;
   let watchId = "", live = false, retryAt = 0;
+  let offlineShown = false;     // «Abre LinguaMiner…» ya salió y la app sigue cerrada
   let zones = [], modal = false, keys = new Set(), fsKey = "f";
 
   chrome.storage.local.get({ port: 8977 }, (v) => { lmPort = Number(v && v.port) || 8977; });
@@ -101,6 +102,7 @@
 
   function onApp(d) {
     if (!d || typeof d !== "object") return;
+    if (d.type !== "offline") offlineShown = false;     // la app está abierta
     switch (d.type) {
       case "zones":
         zones = Array.isArray(d.rects) ? d.rects : [];
@@ -123,7 +125,8 @@
       case "offline":
         unmount();
         retryAt = Date.now() + 15000;
-        note(S.offline);
+        // se reintenta cada 15 s, pero se dice una sola vez
+        if (!offlineShown) { offlineShown = true; note(S.offline); }
         break;
       case "cmd":
         command(d);

@@ -33,7 +33,7 @@ def _edit_locale(d: Path, lang: str, **messages) -> None:
 
 
 def _extra_script(d: Path) -> None:
-    (d / "extra.js").write_text("")
+    (d / "extra.js").write_text("", encoding="utf-8")
     p = d / "options.html"
     p.write_text(p.read_text(encoding="utf-8") + '<script src="extra.js"></script>',
                  encoding="utf-8")
@@ -49,7 +49,7 @@ CASES = [
     (lambda d: _edit_manifest(d, name="__MSG_nope__"), "nope"),
     (lambda d: _edit_locale(d, "es", description="x" * 133), "description"),
     (lambda d: (d / "page.js").unlink(), "page.js"),
-    (lambda d: (d / "manifest.json").write_text("{"), "JSON"),
+    (lambda d: (d / "manifest.json").write_text("{", encoding="utf-8"), "JSON"),
 ]
 
 
@@ -106,7 +106,7 @@ def test_needs_upload():
 def test_store_info_reads_config_without_importing(tmp_path):
     p = tmp_path / "config.py"
     p.write_text('import nope\nEXTENSION_STORE_URL = "u"\n'
-                 'EXTENSION_STORE_VERSION = "1.2.3"\nEXTENSION_STORE_FINGERPRINT = "f"\n')
+                 'EXTENSION_STORE_VERSION = "1.2.3"\nEXTENSION_STORE_FINGERPRINT = "f"\n', encoding="utf-8")
     assert be.store_info(p) == {"url": "u", "version": "1.2.3", "fingerprint": "f"}
 
 
@@ -122,7 +122,7 @@ def test_cli_changed_writes_github_output(tmp_path, monkeypatch):
     out = tmp_path / "gh"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
     assert be.main(["--changed"]) == 0
-    lines = dict(line.split("=", 1) for line in out.read_text().splitlines())
+    lines = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines())
     assert lines["version"] == be.app_version()
     assert lines["changed"] in ("true", "false") and len(lines["fingerprint"]) == 64
 
@@ -135,4 +135,4 @@ def test_cli_stops_on_a_problem(tmp_path, monkeypatch, capsys):
 
 
 def test_extension_files_keep_lf():
-    assert "extension/** text=auto eol=lf" in (ROOT / ".gitattributes").read_text()
+    assert "extension/** text=auto eol=lf" in (ROOT / ".gitattributes").read_text(encoding="utf-8")

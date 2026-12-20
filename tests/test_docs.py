@@ -104,3 +104,25 @@ def test_the_tutorial_tells_how_the_anki_import_works():
     assert "first field" not in txt
     for pieza in ("21 days", "import the deck again", "set vocabulary level"):
         assert pieza in txt, pieza
+
+
+# ---------- las páginas que enlaza la extensión ----------
+
+def test_extension_page_says_what_is_missing():
+    """Es lo primero que ve quien la instala desde la tienda sin tener la app."""
+    txt = (ROOT / "docs" / "extension.md").read_text(encoding="utf-8")
+    for must in ("## English", "## Español"):
+        assert must in txt, must
+    for must in ("install-guide.md", "privacy.md", "asbplayer"):
+        assert txt.count(must) >= 2, f"{must}: en los dos idiomas"
+
+
+def test_privacy_policy_says_what_the_code_does():
+    txt = (ROOT / "docs" / "privacy.md").read_text(encoding="utf-8")
+    for must in ("## English", "## Español"):
+        assert must in txt, must
+    for must in ("127.0.0.1", "8977", "Limited Use", "Chrome Web Store User Data Policy",
+                 "github.com/thecopybookhare-cmd/lingua-miner/issues"):
+        assert txt.count(must) >= 2, f"{must}: en los dos idiomas"
+    assert re.search(r"20\d\d-\d\d-\d\d", txt), "lleva fecha"
+    assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", txt), "sin correos"

@@ -1,0 +1,149 @@
+---
+title: Privacy policy
+---
+
+# Privacy policy
+
+Last updated: 2026-12-20. *En español, más abajo.*
+
+This covers the browser extension **LinguaMiner: Interactive Subtitles** and the
+free, open source desktop app it belongs to, **LinguaMiner**.
+
+In short: what you watch and the words you look up stay on your computer. There are
+no accounts, no ads and no tracking, and the developer receives nothing.
+
+## English
+
+### What the extension reads
+
+Only on Netflix's watch pages (`www.netflix.com/watch/…`), and only while it is
+turned on:
+
+- the video's time, length, speed, and whether it is playing;
+- the episode's number in the page address, and its title;
+- the keys LinguaMiner uses, and clicks on LinguaMiner's line and windows;
+- whether the mouse is near the top of the video, to show a bar there.
+
+It reads nothing else on the page, and nothing on other websites. It also adds its
+own version and how it was installed, so the app can tell you when it is out of date.
+
+### Where it goes
+
+Only to the LinguaMiner app on the same computer, at `http://127.0.0.1` (port 8977
+unless you change it). The extension never sends anything to the internet, to the
+developer or to anyone else.
+
+### What the extension stores
+
+One setting, the app's port, in Chrome's storage on your computer.
+
+### What it doesn't do
+
+- It has no accounts, analytics, ads, cookies or tracking.
+- It doesn't sell or share data.
+- It doesn't record, download or decrypt Netflix.
+
+### The clipboard
+
+It writes a line to the clipboard only when you ask it to copy one. It never reads
+the clipboard.
+
+### The LinguaMiner app
+
+The app keeps your words, your sessions (with the titles of the episodes you watched)
+and your cards on your computer. It talks to Anki and to asbplayer on the same
+computer. It uses the internet only to:
+
+- download language models and dictionaries, and check for and download updates;
+- open a web video when you paste its link, from the site that hosts it;
+- look a word up in the Catalan Wiktionary when you press that button. This is off
+  unless you turn it on in Settings, and it sends only that word.
+
+It doesn't send what you watch on Netflix, your words or your cards anywhere.
+
+Netflix, asbplayer and Anki are separate products, with their own privacy policies.
+
+### Limited Use
+
+The use of information received by this extension complies with the
+[Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq),
+including the
+[Limited Use requirements](https://developer.chrome.com/docs/webstore/program-policies/limited-use).
+
+### Contact
+
+Open an issue at
+[github.com/thecopybookhare-cmd/lingua-miner/issues](https://github.com/thecopybookhare-cmd/lingua-miner/issues).
+
+### Changes
+
+Changes are published on this page, with their date.
+
+## Español
+
+En resumen: lo que ves y las palabras que buscas se quedan en tu ordenador. No hay
+cuentas, anuncios ni rastreo, y el desarrollador no recibe nada.
+
+### Qué lee la extensión
+
+Solo en las páginas de reproducción de Netflix (`www.netflix.com/watch/…`) y solo
+mientras está encendida:
+
+- el tiempo del vídeo, su duración, su velocidad y si se está reproduciendo;
+- el número del episodio, que va en la dirección de la página, y su título;
+- las teclas que usa LinguaMiner y los clics en su línea y en sus ventanas;
+- si el ratón está cerca de la parte de arriba del vídeo, para enseñar ahí una barra.
+
+No lee nada más de la página, ni nada de otras webs. Añade también su propia versión y
+cómo se instaló, para que la app te avise si se ha quedado vieja.
+
+### Adónde va
+
+Solo a la app LinguaMiner, en el mismo ordenador, en `http://127.0.0.1` (puerto 8977,
+si no lo cambias). La extensión nunca envía nada a internet, ni al desarrollador, ni a
+nadie más.
+
+### Qué guarda la extensión
+
+Un solo ajuste, el puerto de la app, en el almacenamiento de Chrome de tu ordenador.
+
+### Lo que no hace
+
+- No tiene cuentas, analítica, anuncios, cookies ni rastreo.
+- No vende ni comparte datos.
+- No graba, descarga ni descifra Netflix.
+
+### El portapapeles
+
+Escribe una línea en el portapapeles solo cuando le pides que la copie. Nunca lo lee.
+
+### La app LinguaMiner
+
+La app guarda en tu ordenador tus palabras, tus sesiones (con los títulos de los
+episodios que viste) y tus tarjetas. Habla con Anki y con asbplayer en el mismo
+ordenador. Usa internet solo para:
+
+- descargar modelos de idioma y diccionarios, y buscar y descargar actualizaciones;
+- abrir un vídeo de la web cuando pegas su enlace, desde la página que lo aloja;
+- buscar una palabra en el Wikcionario catalán cuando pulsas ese botón. Está apagado si
+  no lo enciendes en Ajustes, y envía solo esa palabra.
+
+No envía a ningún sitio lo que ves en Netflix, tus palabras ni tus tarjetas.
+
+Netflix, asbplayer y Anki son productos aparte, con sus propias políticas.
+
+### Uso limitado
+
+El uso de la información que recibe esta extensión cumple la
+[Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq),
+incluidos los requisitos de
+[«Limited Use»](https://developer.chrome.com/docs/webstore/program-policies/limited-use).
+
+### Contacto
+
+Abre una incidencia en
+[github.com/thecopybookhare-cmd/lingua-miner/issues](https://github.com/thecopybookhare-cmd/lingua-miner/issues).
+
+### Cambios
+
+Los cambios se publican en esta misma página, con su fecha.

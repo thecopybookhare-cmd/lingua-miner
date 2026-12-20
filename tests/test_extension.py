@@ -139,3 +139,20 @@ def test_a_second_copy_stays_quiet():
         body = js[js.index("(() => {"):]
         assert f"hasAttribute({mark}" in body, f
         assert body.index(mark) < body.index("addEventListener"), f"{f}: la marca va antes de escuchar nada"
+
+
+# ---------- quien la instala sin la app ----------
+
+WELCOME = "https://thecopybookhare-cmd.github.io/lingua-miner/extension.html"
+
+
+def test_welcome_page_only_on_first_install():
+    js = (EXT / "background.js").read_text(encoding="utf-8")
+    assert "chrome.runtime.onInstalled.addListener" in js and 'reason === "install"' in js
+    assert WELCOME in js and (EXT.parent / "docs" / "extension.md").is_file()
+
+
+def test_offline_note_is_not_repeated():
+    js = (EXT / "content.js").read_text(encoding="utf-8")
+    case = js[js.index('case "offline":'):js.index('case "cmd":')]
+    assert "offlineShown" in case and "note(S.offline)" in case

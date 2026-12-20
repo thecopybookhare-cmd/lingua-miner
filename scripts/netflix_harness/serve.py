@@ -27,7 +27,7 @@ def overlay_html(old_ext: bool, store: str = "") -> bytes:
     cómo se instaló. Con ?oldext=1 no trae versión, como una extensión anterior
     a la 1.44.0. Con ?store=1 viene de la tienda, y con ?store=err Chrome no
     sabe decirlo."""
-    version = "" if old_ext else json.loads((EXT / "manifest.json").read_text())["version"]
+    version = "" if old_ext else json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))["version"]
     stub = ("<script>window.chrome = { runtime: { getManifest: () => ({ version: "
             + json.dumps(version) + " }) }, management: { getSelf: () => "
             + ("Promise.reject(new Error('no'))" if store == "err" else
