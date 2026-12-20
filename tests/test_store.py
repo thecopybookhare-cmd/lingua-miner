@@ -74,3 +74,29 @@ def test_store_images_have_the_right_size():
 
 def test_store_folder_stays_off_the_website():
     assert "- store/" in (ROOT / "docs/_config.yml").read_text(encoding="utf-8")
+
+
+# ---------- la guía para publicarla ----------
+
+def test_store_guide_has_what_the_dashboard_asks():
+    txt = (ROOT / "docs/store/README.md").read_text(encoding="utf-8")
+    for must in ("https://thecopybookhare-cmd.github.io/lingua-miner/privacy.html",
+                 "Extensión", "para la Chrome Web Store", "storage", "M7375", "127.0.0.1",
+                 "LinguaMiner no está afiliado a Netflix ni cuenta con su respaldo. "
+                 "Netflix es una marca de Netflix, Inc.",
+                 "LinguaMiner is not affiliated with or endorsed by Netflix. "
+                 "Netflix is a trademark of Netflix, Inc."):
+        assert must in txt, must
+    images = set(re.findall(r"\]\(([^)/]+\.png)\)", txt))
+    assert images == {p.name for p in (ROOT / "docs/store").glob("*.png")}
+    blocks = re.findall(r"```text\n(.*?)```", txt, re.S)
+    assert len(blocks) >= 10, "cada texto para pegar en su bloque"
+    # cortos, por si la casilla tiene límite: solo las dos descripciones son largas
+    assert sorted(len(b) > 1000 for b in blocks) == [False] * (len(blocks) - 2) + [True, True]
+
+
+def test_store_guide_describes_the_permissions_the_extension_has():
+    """Si la extensión pide otro permiso u otra web, la guía tiene que explicarlo."""
+    m = json.loads((ROOT / "extension/manifest.json").read_text(encoding="utf-8"))
+    assert m["permissions"] == ["storage"] and "host_permissions" not in m
+    assert {u for c in m["content_scripts"] for u in c["matches"]} == {"https://www.netflix.com/*"}
