@@ -1,6 +1,6 @@
 // LinguaMiner incrustado sobre Netflix (?embed=netflix).
 //
-// La extensión «LinguaMiner for Netflix» monta esta misma página en un iframe
+// La extensión de LinguaMiner monta esta misma página en un iframe
 // transparente encima del reproductor de Netflix. Aquí `V` no es un <video>:
 // es un RemoteVideo que refleja el vídeo de Netflix (la extensión manda su
 // estado cada 100 ms) y le devuelve las órdenes (reproducir, pausar, saltar).

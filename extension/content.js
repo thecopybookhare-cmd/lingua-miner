@@ -1,4 +1,4 @@
-// LinguaMiner for Netflix: content script (mundo aislado de netflix.com).
+// La extensión de LinguaMiner: content script (mundo aislado de netflix.com).
 //
 // Monta encima del reproductor un iframe transparente con LinguaMiner (a
 // través de overlay.html, una página de la extensión), le pasa el estado del

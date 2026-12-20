@@ -44,7 +44,7 @@ language, plus where it came from and how common the word is.
   whatever you want to remember.
 - 🍿 **Netflix with LinguaMiner's subtitles**: Netflix can't be downloaded
   (DRM), so LinguaMiner works on top of it, like Language Reactor. The
-  *LinguaMiner for Netflix* extension (in [`extension/`](extension)) shows
+  *LinguaMiner: Interactive Subtitles* extension (in [`extension/`](extension)) shows
   LinguaMiner's line over the video, with the usual popup, colours and player
   keys, and the free [asbplayer](https://github.com/asbplayer/asbplayer)
   extension records each line's audio and image for the cards.

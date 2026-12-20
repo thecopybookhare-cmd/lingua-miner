@@ -1,8 +1,8 @@
-"""La extensión «LinguaMiner for Netflix» (carpeta extension/): lo que Chrome
-lee del manifest y lo que la extensión nunca debe hacer.
+"""La extensión de LinguaMiner (carpeta extension/): lo que Chrome lee del
+manifest y lo que la extensión nunca debe hacer.
 
-Se carga a mano en chrome://extensions (modo desarrollador), así que nada de
-esto pasa por la revisión de la Chrome Web Store: estas pruebas son la revisión.
+La Chrome Web Store también la revisa antes de publicarla; estas pruebas van
+primero.
 """
 import json
 import re
@@ -68,3 +68,57 @@ def test_never_records_or_grabs_netflix_media():
                    "drawImage", "chrome.downloads"):
         assert banned not in code, banned
     assert not re.search(r"currentTime\s*=(?!=)", code)
+
+
+# ---------- el nombre y los idiomas de la ficha ----------
+
+LOCALES = ("en", "es")
+
+
+def _messages(lang: str) -> dict:
+    return json.loads((EXT / "_locales" / lang / "messages.json").read_text(encoding="utf-8"))
+
+
+def test_manifest_is_translated():
+    m = _manifest()
+    assert m["default_locale"] == "en"
+    assert m["name"] == "__MSG_name__" and m["description"] == "__MSG_description__"
+    assert m["short_name"] == "LinguaMiner"
+    assert m["action"]["default_title"] == "__MSG_action_title__"
+
+
+def test_locales_have_the_same_keys_and_fit():
+    keys = {lang: set(_messages(lang)) for lang in LOCALES}
+    assert keys["en"] == keys["es"] == {"name", "description", "action_title"}
+    for lang in LOCALES:
+        msg = {k: v["message"] for k, v in _messages(lang).items()}
+        assert len(msg["name"]) <= 75 and len(msg["description"]) <= 132
+
+
+def test_exact_names():
+    assert _messages("en")["name"]["message"] == "LinguaMiner: Interactive Subtitles"
+    assert _messages("es")["name"]["message"] == "LinguaMiner: subtítulos interactivos"
+
+
+def test_no_name_carries_netflix():
+    for lang in LOCALES:
+        for key in ("name", "action_title"):
+            assert "netflix" not in _messages(lang)[key]["message"].lower()
+
+
+def test_no_key_or_update_url():
+    m = _manifest()
+    assert "key" not in m and "update_url" not in m
+
+
+def test_old_name_is_gone():
+    old = "LinguaMiner " + "for Netflix"
+    skip = {ROOT / "docs" / "specs", ROOT / "docs" / "plans"}
+    hits = [str(p.relative_to(ROOT)) for d in ("app", "static", "extension", "docs", "scripts")
+            for p in (ROOT / d).rglob("*")
+            if p.is_file() and p.suffix in {".py", ".js", ".html", ".json", ".md"}
+            and not any(s in p.parents for s in skip)
+            and old in p.read_text(encoding="utf-8")]
+    hits += [n for n in ("README.md", "tests/test_extension.py")
+             if old in (ROOT / n).read_text(encoding="utf-8")]
+    assert not hits, hits

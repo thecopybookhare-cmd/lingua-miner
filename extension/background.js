@@ -1,4 +1,4 @@
-// LinguaMiner for Netflix: el icono de la extensión enciende y apaga los
+// La extensión de LinguaMiner: el icono de la extensión enciende y apaga los
 // subtítulos de LinguaMiner en esa pestaña. La insignia dice «off» cuando
 // están apagados.
 chrome.action.onClicked.addListener(async (tab) => {

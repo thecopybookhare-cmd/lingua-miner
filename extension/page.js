@@ -1,4 +1,4 @@
-// LinguaMiner for Netflix: la parte que corre dentro de la página (mundo MAIN).
+// La extensión de LinguaMiner: la parte que corre dentro de la página (mundo MAIN).
 //
 // Es el único sitio desde el que se llega al reproductor de Netflix. Netflix
 // se cuelga (error M7375) si una extensión cambia video.currentTime, así que

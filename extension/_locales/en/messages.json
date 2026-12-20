@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "LinguaMiner: Interactive Subtitles",
+    "description": "The name in the store and in chrome://extensions. No Netflix in it."
+  },
+  "description": {
+    "message": "Subtitles from the free LinguaMiner app on Netflix: hover a word for its meaning and make Anki cards.",
+    "description": "One line under the name. 132 characters at most."
+  },
+  "action_title": {
+    "message": "LinguaMiner: show or hide its subtitles",
+    "description": "Tooltip of the toolbar icon, which turns the subtitles on and off."
+  }
+}

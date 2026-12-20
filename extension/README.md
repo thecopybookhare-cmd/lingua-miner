@@ -1,4 +1,4 @@
-# LinguaMiner for Netflix
+# LinguaMiner: Interactive Subtitles (browser extension)
 
 LinguaMiner's subtitles on top of Netflix, in Chrome. Hover or click a word
 for its meaning, and mine cards with the same keys as LinguaMiner's player.

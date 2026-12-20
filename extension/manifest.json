@@ -1,12 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "LinguaMiner for Netflix",
+  "name": "__MSG_name__",
+  "short_name": "LinguaMiner",
   "version": "1.45.1",
-  "description": "LinguaMiner's subtitles on top of Netflix: hover a word for its meaning and mine cards with the app's keys.",
+  "description": "__MSG_description__",
+  "default_locale": "en",
   "minimum_chrome_version": "111",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": {
-    "default_title": "LinguaMiner: show or hide its subtitles",
+    "default_title": "__MSG_action_title__",
     "default_icon": { "16": "icons/16.png", "48": "icons/48.png" }
   },
   "background": { "service_worker": "background.js" },

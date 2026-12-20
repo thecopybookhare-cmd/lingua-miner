@@ -1,4 +1,4 @@
-// LinguaMiner for Netflix: la página de la extensión que va encima del vídeo.
+// La extensión de LinguaMiner: la página de la extensión que va encima del vídeo.
 //
 // Carga LinguaMiner (http://127.0.0.1:<puerto>/?embed=netflix) en un iframe y
 // pasa los mensajes entre la app y content.js. Existe por dos razones: la CSP

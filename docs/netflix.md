@@ -7,7 +7,7 @@ watch.
 
 LinguaMiner does the same with two extensions in Chrome:
 
-- **LinguaMiner for Netflix** (in this repo, in the `extension` folder) puts
+- **LinguaMiner: Interactive Subtitles** (in this repo, in the `extension` folder) puts
   LinguaMiner's subtitle line on top of the video. It has the word colours,
   the popup and the card editor you already use, and the same keys as
   LinguaMiner's player.
@@ -36,7 +36,7 @@ one ticks itself off once LinguaMiner sees it done.
    subtitles on every site. **If you already use asbplayer with Anki, save
    your settings first** with **Settings → Misc → Export Settings**.
    The **Netflix** page then says *● asbplayer connected*.
-4. Load **LinguaMiner for Netflix**:
+4. Load **LinguaMiner: Interactive Subtitles**:
    1. Open `chrome://extensions` and turn on **Developer mode** (top right).
    2. Click **Load unpacked** and pick the `extension` folder inside your
       LinguaMiner folder. The guide's **Open the folder** button shows it.
