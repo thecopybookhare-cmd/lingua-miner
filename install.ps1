@@ -22,14 +22,29 @@ function Assert-Ok([string]$What) {
 }
 
 # 1) uv (gestor de Python; se instala solo si falta)
+# Con winget, no bajando el script de uv para ejecutarlo: eso es lo que hace
+# saltar a Windows Defender (lo marca como troyano).
+function Update-Path {
+  # winget no refresca el PATH de esta ventana. Si no puede crear su enlace en
+  # WinGet\Links, añade la carpeta del paquete al PATH del usuario: por eso se
+  # relee. ~\.local\bin es donde lo dejaba este instalador antes.
+  $env:Path = "$env:USERPROFILE\.local\bin;" + $env:Path + ";" +
+              [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" +
+              [Environment]::GetEnvironmentVariable("Path", "User") + ";" +
+              "$env:LOCALAPPDATA\Microsoft\WinGet\Links"
+}
+Update-Path
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
   Write-Host "-- Installing uv --"
-  powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-  $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
+  if (Get-Command winget -ErrorAction SilentlyContinue) {
+    winget install --id astral-sh.uv -e --source winget --accept-source-agreements --accept-package-agreements
+    Update-Path
+  }
   if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     Write-Host ""
-    Write-Host "ERROR: uv was installed but isn't on the PATH." -ForegroundColor Red
-    Write-Host "Close this window, open a new PowerShell and run the installer again."
+    Write-Host "ERROR: uv could not be installed." -ForegroundColor Red
+    Write-Host "Install it from https://docs.astral.sh/uv/getting-started/installation/"
+    Write-Host "and then run this installer again."
     exit 1
   }
 }

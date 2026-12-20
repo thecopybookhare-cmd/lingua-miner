@@ -148,9 +148,11 @@ curl -LsSf https://raw.githubusercontent.com/thecopybookhare-cmd/lingua-miner/ma
 **Windows** — no terminal: download
 [**LinguaMiner-Setup.cmd**](https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download/LinguaMiner-Setup.cmd)
 and double-click it. Windows will ask once whether to run it (*More info → Run
-anyway*). Prefer PowerShell? This does the same:
+anyway*). Prefer the terminal, or Windows blocks the file? This does the same:
 ```powershell
-irm https://raw.githubusercontent.com/thecopybookhare-cmd/lingua-miner/main/bootstrap.ps1 | iex
+winget install --id Git.Git -e   # skip it if you have Git; then open a new terminal
+git clone https://github.com/thecopybookhare-cmd/lingua-miner.git LinguaMiner
+.\LinguaMiner\LinguaMiner-Setup.cmd
 ```
 Clones the repo into `~/LinguaMiner` and installs everything. *(Prefer to
 clone yourself? Use the manual steps below.)*
