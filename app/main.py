@@ -1535,17 +1535,22 @@ def sync_statuses():
     pairs = db.cards_with_notes(CON, _lang())
     intervals = anki.note_intervals([p["anki_note_id"] for p in pairs])
     statuses = db.word_statuses(CON, _lang())
-    n = 0
+    # una palabra con varias tarjetas cuenta por la que mejor te sabes: mirarlas
+    # una a una la cambiaba de estado y vuelta en cada sincronización
+    best: dict[str, int] = {}
     for p in pairs:
         iv = intervals.get(p["anki_note_id"])
-        if iv is None:
-            continue
+        lema = (p["lema"] or "").strip().lower()      # como la guarda set_word_status
+        if iv is not None and lema:
+            best[lema] = max(iv, best.get(lema, 0))
+    n = 0
+    for lema, iv in best.items():
         target = "known" if iv >= 21 else "learning"
-        current = statuses.get(p["lema"])
+        current = statuses.get(lema)
         if current in ("ignored",):
             continue
         if current != target:
-            db.set_word_status(CON, p["lema"], target, _lang())
+            db.set_word_status(CON, lema, target, _lang())
             n += 1
     return {"synced": n}
 

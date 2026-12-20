@@ -91,6 +91,27 @@ def test_sync_statuses_from_anki(_up, intervals, tmp_path):
     assert r["synced"] >= 1
 
 
+@patch("app.main.anki.note_intervals")
+@patch("app.main.anki.is_up", return_value=True)
+def test_a_word_with_two_cards_does_not_flip_on_every_sync(_up, intervals, tmp_path):
+    # una tarjeta aprendida y otra reciente: pasaba de conocida a aprendiendo
+    # y vuelta en cada sincronización. Manda la que mejor te sabes.
+    c = client(tmp_path)
+    sid = db.create_session(main.CON, title="V", source_type="local",
+                            media_path="/x", srt_source="srt",
+                            model_size="-", duration_secs=1,
+                            transcript_json="[]")
+    _card(main.CON, sid, "dues", note_id=1)
+    _card(main.CON, sid, "dues", note_id=2)
+    _card(main.CON, sid, "Majúscula", note_id=3)
+    intervals.return_value = {1: 40, 2: 3, 3: 30}
+    c.post("/api/anki/sync-statuses")
+    for _ in range(2):
+        r = c.post("/api/anki/sync-statuses").json()
+        assert db.word_statuses(main.CON)["dues"] == "known"
+        assert r["synced"] == 0, "sin cambios en Anki no hay nada que cambiar"
+
+
 @patch("app.anki.invoke")
 def test_ensure_note_type_updates_existing_model(invoke):
     invoke.side_effect = lambda action, **kw: (
