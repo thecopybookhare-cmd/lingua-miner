@@ -849,6 +849,12 @@ button.small { font-size: 12px; padding: 6px 10px; }
 .wl-d { width: 52px; text-align: right; }
 .wl-st { flex: none; width: 128px; }
 #wl-more { display: block; margin: 16px auto 0; }
+@media (max-width: 640px) {
+  /* la palabra y debajo su traducción; la frecuencia y la fecha no caben */
+  .wl-lv, .wl-d { display: none; }
+  #wl-list .row-main { flex-wrap: wrap; justify-content: flex-start; gap: 0 12px; }
+  #wl-list .row-s { flex-basis: 100%; }
+}
 .wm-senses { margin: 10px 0; font-size: 15px; }
 .wm-ex, .wm-ex:hover {
   display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%;

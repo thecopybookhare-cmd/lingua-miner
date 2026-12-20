@@ -1822,7 +1822,7 @@ function renderPopupLookup(r) {
   $("wp-userdefs").hidden = !uds.length;
   $("wp-userdefs").innerHTML = uds.map((u) =>
     `<div class="wp-gl">${esc(u.text)} <small class="dim">${esc(u.source)}</small></div>`).join("");
-  $("wp-say").hidden = !(r.ipa || r.tts);            // voz Piper o espeak
+  voiceButtons(r);
   // lo demás va plegado
   $("wp-gloss").hidden = !(r.senses.length && gl.length);
   $("wp-gloss").innerHTML = gl.map((g) => `<div class="wp-gl">${esc(g.es)}</div>`).join("");
@@ -1994,6 +1994,15 @@ document.addEventListener("click", (e) => {
   if (!$("word-pop").hidden && !$("word-pop").contains(e.target) && !e.target.classList?.contains("t"))
     closePopup();
 });
+// En un libro no hay frase grabada: el altavoz dice la palabra (voz Piper o
+// espeak), y un segundo icono que hace lo mismo sobra. La fonética sí se queda.
+function voiceButtons(r) {
+  const book = VIEW === "reader", voice = !!(r.ipa || r.tts), b = $("wp-replay");
+  $("wp-say").hidden = book ? !r.ipa : !voice;
+  b.hidden = book && !voice;
+  b.title = t(book ? "tip.wp_say" : "tip.wp_replay");
+  b.setAttribute("aria-label", b.title);
+}
 // la frase otra vez: la del vídeo o, leyendo un libro, la palabra con la voz de la app
 $("wp-replay").onclick = () => {
   if (!POP) return;

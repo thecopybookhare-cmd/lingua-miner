@@ -1042,3 +1042,11 @@ def test_catalan_points_at_the_page_the_sidebar_names():
     """M5: la barra lateral dice «Configuració», no «Ajustos»."""
     assert "canvia'l a Configuració" in I18N_JS
     assert "canvia'l als Ajustos" not in I18N_JS
+
+
+def test_word_rows_fit_a_narrow_window():
+    # a 420 px se cortaba el principio de la palabra y no salía la traducción
+    css = _raw()
+    narrow = css[css.index("#wl-more { display: block"):].split("@media (max-width: 640px) {", 1)[1][:420]
+    assert ".wl-lv, .wl-d { display: none; }" in narrow
+    assert "#wl-list .row-s { flex-basis: 100%; }" in narrow

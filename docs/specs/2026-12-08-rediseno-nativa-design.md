@@ -39,6 +39,27 @@ los idiomas que más se usan («quizá el español, el inglés y quizá alguno m
 y, «en el peor de los casos», en GitHub. Además decidió publicar la extensión
 en la Chrome Web Store, como tarea aparte en otra rama.
 
+## Cambios del 20-dic (mandan sobre lo de abajo)
+
+Con la 1.44.1 instalada, el usuario la comparó con las maquetas y pidió que se
+parecieran. Donde este documento diga otra cosa, vale esto:
+
+- **Lector y Palabras** tienen su entrada en la barra lateral, con Netflix y
+  Biblioteca. La decisión 5 queda anulada.
+- **La app se llama LinguaMiner** arriba de la barra y en el menú del Mac.
+- **La ventana de la palabra** no lleva X. El altavoz va junto a la palabra;
+  luego, qué forma es, la frase traducida, las acepciones numeradas, «Crear
+  tarjeta» y «Editar antes» con su tecla, y los cuatro estados. La traducción
+  se corrige en «Editar antes».
+- **Estadísticas** lleva las cifras con su cambio de la semana, tres periodos,
+  la línea de palabras conocidas y las tarjetas por día con su media, su mejor
+  día y, al pulsar una barra, las de ese día.
+- **Netflix** dice qué está listo, abre Chrome y enseña tus episodios. La guía
+  de siempre queda plegada.
+- **Tutoriales** son ocho capítulos que se despliegan y los atajos de teclado.
+- **Sin hacer:** la hoja guiada «Conectar Anki» (hoy lo explica el primer
+  capítulo) y las imágenes de los capítulos.
+
 ## Objetivos
 
 - La app sigue el modo claro u oscuro del sistema, en vivo y sin ajuste propio.

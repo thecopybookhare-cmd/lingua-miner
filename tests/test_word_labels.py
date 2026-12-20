@@ -176,3 +176,18 @@ def test_words_tab_names_its_bands_by_frequency(tmp_path, lang):
         ' return $("words-list").innerHTML;'),
         responses={"/api/vocab/ranks": ranks})
     assert re.findall(r'<div class="wband-h">(.*?) · 1</div>', html) == [WORDS[lang][3]]
+
+
+@needs_node
+def test_a_book_shows_one_speaker(tmp_path):
+    out = run_page(tmp_path, steps=[{"eval": (
+        'setUILang("es"); const see = (view, r) => { VIEW = view; voiceButtons(r);'
+        ' return [$("wp-replay").hidden, $("wp-say").hidden, $("wp-replay").title]; };'
+        ' return [see("reader", { tts: true }), see("reader", { ipa: "x" }), see("reader", {}),'
+        '         see("player", { tts: true }), see("player", {})];')}])
+    assert out["errors"] == [], out["errors"]
+    book, ipa, mute, video, video_mute = out["results"][0]
+    assert book == [False, True, "Pronunciar palabra"]
+    assert ipa[:2] == [False, False] and mute[:2] == [True, True]
+    assert video[:2] == [False, False] and video[2].startswith("Escuchar la frase")
+    assert video_mute[:2] == [False, True], "la frase del vídeo se oye aunque no haya voz"
