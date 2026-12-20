@@ -64,13 +64,24 @@ Your browser may say the file "isn't commonly downloaded". Choose *Keep*.
 Windows asks once whether to run something from the internet. Click
 *More info*, then *Run anyway*. That's the only question it asks.
 
-<details><summary>Prefer PowerShell?</summary>
+<details><summary>Prefer the terminal, or Windows doesn't let you open the file?</summary>
 
-Press the `Windows` key, type `powershell`, press `Enter`, paste this line
-(right-click pastes) and press `Enter`:
+Press the `Windows` key, type `powershell` and press `Enter`. Paste this line
+(right-click pastes) and press `Enter`. It installs Git, from Microsoft's own
+catalogue:
 
 ```powershell
-irm https://raw.githubusercontent.com/thecopybookhare-cmd/lingua-miner/main/bootstrap.ps1 | iex
+winget install --id Git.Git -e
+```
+
+Close that window, open PowerShell again the same way, and paste these two
+lines, one at a time:
+
+```powershell
+git clone https://github.com/thecopybookhare-cmd/lingua-miner.git LinguaMiner
+```
+```powershell
+.\LinguaMiner\LinguaMiner-Setup.cmd
 ```
 </details>
 
@@ -126,6 +137,7 @@ is lost.
 | What you see | What to do |
 |---|---|
 | `command not found: git` (macOS) | Run `xcode-select --install`, wait for it to finish, then paste the install line again |
+| Windows says the installer is a trojan, or deletes it | Versions up to 1.41.0 did this: Defender didn't like how they downloaded the app. Download [the current one](https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download/LinguaMiner-Setup.cmd) again. If it still happens, leave your antivirus on and [tell us](https://github.com/thecopybookhare-cmd/lingua-miner/issues) the name it gives, from *Windows Security → Protection history* |
 | The Anki badge is red or says "Anki…" | Open Anki, check AnkiConnect is installed, then click the badge to re-check |
 | Translations are empty | Open ⚙️ and use *Download translator and dictionaries*, or run `./install.sh` again |
 | Transcription seems stuck | It isn't — analysing a 50-minute episode takes a minute or two before the bar moves; then it shows how long is left. Press *Transcribe* **once** and let it work |

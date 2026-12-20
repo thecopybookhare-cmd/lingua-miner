@@ -61,4 +61,4 @@ if (-not (Test-Path (Join-Path $Dest "install.ps1"))) {
   return
 }
 Set-Location $Dest
-powershell -ExecutionPolicy Bypass -File .\install.ps1
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\install.ps1

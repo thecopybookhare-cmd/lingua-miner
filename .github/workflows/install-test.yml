@@ -63,16 +63,38 @@ jobs:
 
   windows-double-click:
     # Lo que hace alguien en Windows sin tocar PowerShell: doble clic en
-    # LinguaMiner-Setup.cmd. Baja bootstrap.ps1 de main y clona main, así que
-    # en un PR probaría main y no el PR: solo en main, el semanal y a mano.
-    if: github.event_name != 'pull_request'
+    # LinguaMiner-Setup.cmd. LINGUAMINER_REPO hace que clone este checkout: en
+    # un PR se prueba el PR, no lo que ya está en main.
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+      - name: Turn Microsoft Defender on, as on a normal PC
+        # GitHub lo trae apagado. Con él encendido, el instalador de la v1.41.0
+        # salía como Trojan:Win32/Commando.B!ml y no llegaba a ejecutarse.
+        shell: powershell
+        run: |
+          Remove-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Advanced Threat Protection' -Name ForceDefenderPassiveMode -ErrorAction SilentlyContinue
+          (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
+          Set-MpPreference -DisableRealtimeMonitoring $false -DisableScriptScanning $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableBlockAtFirstSeen $false -MAPSReporting Advanced -SubmitSamplesConsent NeverSend
+          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -SignatureUpdate
+          if (-not (Get-MpComputerStatus).RealTimeProtectionEnabled) { Write-Host "Defender is still off"; exit 1 }
+          exit 0
       - name: Double-click LinguaMiner-Setup.cmd
         shell: cmd
-        run: echo.| LinguaMiner-Setup.cmd
+        env:
+          LINGUAMINER_REPO: ${{ github.workspace }}
+        run: |
+          git config --global --add safe.directory *
+          echo.| LinguaMiner-Setup.cmd
+      - name: Defender found nothing
+        if: always()
+        shell: powershell
+        run: |
+          Start-Sleep 20
+          $found = Get-MpThreatDetection
+          if ($found) { Get-MpThreat | Format-List ThreatName,Resources; exit 1 }
+          Write-Host "No threats."
       - name: First minute, in the copy it installed
         shell: bash
         env:
