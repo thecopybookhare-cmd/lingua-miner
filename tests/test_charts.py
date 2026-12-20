@@ -1,5 +1,6 @@
 """Las cuentas de los gráficos de Estadísticas (static/charts.js), en node."""
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -15,9 +16,9 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node no es
 def charts(expr, tz="Europe/Madrid"):
     code = (f"const C = require({json.dumps(str(JS))}); "
             f"process.stdout.write(JSON.stringify({expr}))")
+    # el entorno entero: en Windows, node no arranca sin SYSTEMROOT
     out = subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True,
-                         timeout=30, env={"TZ": tz, "PATH": "/usr/bin:/bin:" + str(
-                             Path(shutil.which("node")).parent)})
+                         timeout=30, env={**os.environ, "TZ": tz})
     return json.loads(out.stdout)
 
 
