@@ -668,6 +668,7 @@ async function openSession(sid, opts = {}) {
   if (s.id !== SESSION?.id) closeCard();   // otra sesión: su tarjeta ya no vale (la misma, recargada, la conserva)
   SESSION = s; SEGS = s.transcript; STATUS = s.word_statuses || {};
   CUR = -1; POP = null; HOVER = null; PINNED = false; $("word-pop").hidden = true;
+  if (!opts.reload) HIDE_CA = false;       // otro vídeo empieza con la línea a la vista
   LIVE = null; SEG_GEN++;               // el seguimiento de otra sesión (o esta) se corta
   setOffset(0);                         // el desfase es por sesión
   // a dónde saltar al cargar: línea buscada > reanudar donde se dejó > inicio
@@ -1203,8 +1204,27 @@ $("speed-btn").onclick = () => {
   $("speed-btn").textContent = SPEEDS[SPEED_IX] + "×";
 };
 
+// W esconde la línea y ⇧W la traducción. Está pegada a A, S y D: sin decir
+// nada, pulsarla sin querer parecía que los subtítulos habían desaparecido.
+function toggleHidden(es) {
+  if (es && !DUAL) return;
+  if (es) { HIDE_ES = !HIDE_ES; $("overlay-es").hidden = HIDE_ES; }
+  else { HIDE_CA = !HIDE_CA; renderOverlay(); }
+  const key = (SETTINGS?.keymap?.subs || "w").toUpperCase();
+  if (es ? HIDE_ES : HIDE_CA) lineToast(t(es ? "ts.subs_es_hidden" : "ts.subs_hidden", key));
+  else hideLineToast();
+}
+// ↑ y ↓ con el ratón en la columna, o recién usada la lista de palabras, la
+// desplazan: subir por ella escondía los subtítulos
+function arrowsScrollList(e) {
+  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return false;
+  const p = $("side-panel");
+  return p.matches(":hover") || (PANEL_MODE === "words" && p.contains(document.activeElement));
+}
+
 function setDual(v) {
   DUAL = v;
+  if (v) HIDE_ES = false;                // pedirla es querer verla
   $("dual-btn").classList.toggle("on", v);
   $("dual-btn").setAttribute("aria-checked", v);
   $("overlay-es").hidden = !v || HIDE_ES;
@@ -1422,7 +1442,7 @@ function renderSegs() {
   }).join("");
   for (const div of el.querySelectorAll(".seg")) {
     const i = +div.dataset.i;
-    div.querySelector(".time").onclick = () => { V.currentTime = SEGS[i].start + OFFSET; V.play(); };
+    div.querySelector(".time").onclick = () => gotoSeg(i);
     bindTokenEvents(div, i);
   }
   reanchorPopup();
@@ -1551,8 +1571,7 @@ V.addEventListener("loadedmetadata", () => {
   if (PENDING_SEEK > 0) {
     const target = PENDING_SEEK; PENDING_SEEK = 0;
     V.currentTime = target;
-    const te = target - OFFSET;
-    setCur(SEGS.findIndex((s) => te >= s.start && te <= s.end));
+    setCur(SegMap.at(SEGS, target - OFFSET, -1));
     if (target > 5) toast(t("ts.resumed", fmtTime(target)));
   }
 });
@@ -1600,10 +1619,10 @@ function gotoSeg(i) {
 // En huecos entre subtítulos CUR = -1: navegar por tiempo, nunca al segmento 0.
 function nextSeg() {
   if (!SEGS.length) return;
-  if (CUR >= 0) { gotoSeg(CUR + 1); return; }
-  const t = V.currentTime - OFFSET;
-  for (let i = 0; i < SEGS.length; i++)
-    if (SEGS[i].start > t + 0.05) { gotoSeg(i); return; }
+  const i = SegMap.next(SEGS, V.currentTime - OFFSET, CUR);
+  if (i >= 0) { gotoSeg(i); return; }
+  // en la última, repetirla parecía que la tecla fallaba
+  lineToast(t(LIVE && LIVE.sid === SESSION?.id ? "ts.more_lines_soon" : "ts.last_line"));
 }
 function prevSeg() {
   if (!SEGS.length) return;
@@ -1626,8 +1645,7 @@ $("seek").onchange = () => {
   seeking = false;
   // actualizar CUR ya: si no, la auto-pausa cree que "escapamos" del segmento
   // antiguo y devuelve la reproducción al punto de partida.
-  const te = V.currentTime - OFFSET;
-  setCur(SEGS.findIndex((s) => te >= s.start && te <= s.end));
+  setCur(SegMap.at(SEGS, V.currentTime - OFFSET, -1));
 };
 
 // Auto-pausa sin rebote: al reanudar aparcados en el final del segmento (ahí
@@ -1643,7 +1661,7 @@ V.addEventListener("timeupdate", () => {
   if (!seeking && V.duration) $("seek").value = Math.round((t / V.duration) * 1000);
   $("time-cur").textContent = fmtTime(t);
   const te = t - OFFSET;                 // tiempo en el reloj de los subtítulos
-  let i = SEGS.findIndex((s) => te >= s.start && te <= s.end);
+  let i = SegMap.at(SEGS, te, CUR);
   // mientras asbplayer graba una línea (la reproduce), nada de auto-pausa
   if (AUTOPAUSE && !NF_CAPTURING && !V.paused && CUR >= 0 && i !== CUR) {
     V.pause();
@@ -1919,7 +1937,7 @@ document.addEventListener("click", (e) => {
   if (!$("word-pop").hidden && !$("word-pop").contains(e.target) && !e.target.classList?.contains("t"))
     closePopup();
 });
-$("wp-replay").onclick = () => { if (POP) { V.currentTime = SEGS[POP.segIndex].start + OFFSET; V.play(); } };
+$("wp-replay").onclick = () => { if (POP) gotoSeg(POP.segIndex); };
 $("wp-card").onclick = () => mineFromPopup();
 $("wp-edit").onclick = () => editFromPopup();
 $("wp-say").onclick = async () => {
@@ -2115,6 +2133,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "[") { e.preventDefault(); bumpOffset(-0.1); return; }
   if (e.key === "]") { e.preventDefault(); bumpOffset(0.1); return; }
   if (k === "k") { setCondensed(!CONDENSED); return; }
+  if (arrowsScrollList(e)) return;
   // teclas de letra remapeables (configuración) + flechas fijas
   const act = KEY2ACTION[k] ||
     ({ ArrowLeft: "prev", ArrowRight: "next", ArrowDown: "replay", ArrowUp: "subs" })[e.key];
@@ -2123,8 +2142,7 @@ document.addEventListener("keydown", (e) => {
   else if (act === "replay") { e.preventDefault(); replaySeg(); }
   else if (act === "subs") {
     e.preventDefault();
-    if (e.shiftKey) { HIDE_ES = !HIDE_ES; $("overlay-es").hidden = !DUAL || HIDE_ES; }
-    else { HIDE_CA = !HIDE_CA; renderOverlay(); }
+    toggleHidden(e.shiftKey);
   }
   else if (act === "browser") toggleBrowser();
   else if (act === "copy" && CUR >= 0) {
@@ -3010,7 +3028,7 @@ function updateRecs() {
 
 function nextRec() {
   if (!RECS.length) { lineToast(t("ts.no_recs"), "err"); return; }
-  const now = V.currentTime;
+  const now = V.currentTime - OFFSET;
   const nxt = RECS.find((i) => SEGS[i].start > now + 0.05) ?? RECS[0];
   gotoSeg(nxt);
 }

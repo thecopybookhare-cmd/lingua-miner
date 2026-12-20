@@ -125,3 +125,13 @@ def test_old_subtitle_sessions_are_cleaned_when_reopened(tmp_path):
     tr = TestClient(main.app).get(f"/api/sessions/{sid}").json()["transcript"]
     assert [s["text"] for s in tr] == ['"… mich gegrillt!"', "Hallo", "* Musik *"], \
         "ningún segmento desaparece: las tarjetas guardan su índice"
+
+
+def test_lines_out_of_order_are_sorted_by_time():
+    # archivos que traen primero los rótulos y luego el diálogo: «siguiente»
+    # saltaba hacia atrás
+    segs = parse_subtitles(
+        "1\n00:00:08,000 --> 00:00:09,000\nCartel\n\n"
+        "2\n00:00:01,000 --> 00:00:02,000\nHola\n\n"
+        "3\n00:00:08,000 --> 00:00:10,000\nAdiós\n")
+    assert [s["text"] for s in segs] == ["Hola", "Cartel", "Adiós"]

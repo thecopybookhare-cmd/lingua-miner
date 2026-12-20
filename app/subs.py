@@ -72,6 +72,9 @@ def parse_subtitles(text: str) -> list[dict]:
         x["text"] = strip_annotations(x["text"])
         if x["text"]:
             out.append(x)
+    # hay archivos con los rótulos primero y el diálogo después: «siguiente» y
+    # «anterior» van por orden de lista, así que la lista va por orden de tiempo
+    out.sort(key=lambda x: x["start"])
     return out
 
 
