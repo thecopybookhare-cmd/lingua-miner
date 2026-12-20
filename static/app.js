@@ -592,6 +592,7 @@ function openCard() {
   const card = $("card-panel");
   const was = !card.hidden;             // «‹+» / «+›» lo reabren con él ya abierto
   card.hidden = false;
+  HOVER_MUTE = { x: PTR.x, y: PTR.y };     // la línea se corre: la palabra que quede debajo no se abre sola
   placeCard();
   if (was) return;
   // bajo 760 px la columna va debajo del vídeo: traer la columna a la vista (no la

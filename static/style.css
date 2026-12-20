@@ -791,7 +791,7 @@ button.small { font-size: 12px; padding: 6px 10px; }
 
 /* ---------- listas con filas: Lector, Palabras y Estadísticas ---------- */
 .rows:not(:empty) { border: 1px solid var(--line); border-radius: 10px; background: var(--surf); }
-.row {
+.rows > .row {
   display: flex; align-items: center; gap: 14px; padding-right: 12px;
   border-bottom: 1px solid var(--line);
 }
@@ -801,10 +801,10 @@ button.small { font-size: 12px; padding: 6px 10px; }
   min-height: 44px; padding: 8px 0 8px 14px; border: 0; background: none;
   text-align: left; font-weight: 400; color: var(--ink);
 }
-.row:hover { background: var(--tile); }
-.row:first-child { border-radius: 9px 9px 0 0; }
-.row:last-child { border-radius: 0 0 9px 9px; }
-.row:only-child { border-radius: 9px; }
+.rows > .row:hover { background: var(--tile); }
+.rows > .row:first-child { border-radius: 9px 9px 0 0; }
+.rows > .row:last-child { border-radius: 0 0 9px 9px; }
+.rows > .row:only-child { border-radius: 9px; }
 .row-t { font-size: 15px; font-weight: 600; }
 .row-s { flex: 1 1 0; min-width: 0; font-size: 13px; color: var(--dim);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

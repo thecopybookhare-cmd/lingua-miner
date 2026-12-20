@@ -716,7 +716,8 @@ def _run_card(script):
         "'subs','words-view','subs-empty','stage','browser-btn']) $(id);",
         "$('card-panel').parentNode = $('side-panel'); $('card-panel').hidden = true;",
         "$('side-panel').classList.add('x');",
-        "let EMBED = false, SEGS = [{start:1}], CUR = 0, PANEL_TAB = 'subs', PANEL_MODE = 'subs', REDO = false;",
+        "let EMBED = false, SEGS = [{start:1}], CUR = 0, PANEL_TAB = 'subs', PANEL_MODE = 'subs', REDO = false, HOVER_MUTE = null;",
+        "const PTR = { x: 0, y: 0 };",
         "let NARROW = false; const window = {matchMedia: () => ({matches: NARROW})};",
         "const WIDE = {matches: true}; const document = {fullscreenElement: null};",
         "const calls = {empty: 0}; function renderEmpty(){ calls.empty++; } function renderWords(){}",
@@ -1187,3 +1188,17 @@ def test_menu_items_outside_the_video_leave_fullscreen():
 
 def test_toast_is_painted_in_real_fullscreen():
     assert "document.fullscreenElement || document.body" in APP_JS
+
+
+def test_list_rows_do_not_reach_the_card_editor():
+    """El editor y dos ventanas usan `.row` desde siempre: el aspecto de las filas de
+    las listas es solo de lo que va dentro de `.rows`."""
+    loose = [s for sels, _d in _rules(_css()) for s in sels
+             if re.match(r"\.row(?![\w-])", s)]
+    assert loose == []
+    assert _decl(".rows > .row", "display") == "flex"
+
+
+def test_opening_the_editor_mutes_word_hover():
+    """La línea se corre al abrirlo: la palabra que quede bajo el ratón no se abre sola."""
+    assert "HOVER_MUTE" in _fn("openCard")
