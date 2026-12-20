@@ -3,6 +3,7 @@
 - /watch/<id>        → fake-netflix.html (una página con un <video> y la API
                        mínima del reproductor de Netflix que usa page.js)
 - /ext/<archivo>     → la carpeta extension/ (content.js, overlay.html…)
+- /store/<archivo>   → scripts/store_assets/ (la escena y el mosaico de la ficha)
 - /video1.mp4, /video2.mp4 → los vídeos de prueba (con Range, para saltar)
 
 Uso: python scripts/netflix_harness/serve.py --videos DIR [--port 8990]
@@ -18,6 +19,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 EXT = HERE.parent.parent / "extension"
+STORE = HERE.parent / "store_assets"
 ARGS = None
 
 
@@ -47,6 +49,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return str(HERE / "fake-netflix.html")
         if p.startswith("/ext/"):
             return str(EXT / p[len("/ext/"):])
+        if p.startswith("/store/"):
+            return str(STORE / p[len("/store/"):])
         if p in ("/video1.mp4", "/video2.mp4"):
             return str(Path(ARGS.videos) / p[1:])
         return str(HERE / p.lstrip("/"))

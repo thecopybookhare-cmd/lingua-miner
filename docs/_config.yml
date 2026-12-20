@@ -12,6 +12,7 @@ exclude:
   - specs/
   - roadmap.md
   - reader.md
+  - store/
 
 defaults:
   - scope: { path: "" }

@@ -16,6 +16,8 @@
   .bar button, .bar input { font-size: 14px; }
   [data-uia="video-title"] { display: flex; gap: 6px; align-items: baseline; }
   [data-uia="video-title"] h4 { margin: 0; }
+  /* ?clean=1: para las capturas de la ficha, sin nada del arnés a la vista */
+  .clean .bar, .clean .player-timedtext { visibility: hidden; }
 </style>
 </head>
 <body>
@@ -32,6 +34,7 @@
 </div>
 <script>
   const q = new URLSearchParams(location.search);
+  document.body.classList.toggle("clean", !!q.get("clean"));
   // lo único de la API de extensiones que usa content.js
   Object.defineProperty(window, "chrome", { configurable: true, writable: true, value: {
     runtime: {
