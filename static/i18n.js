@@ -401,7 +401,9 @@ const I18N = {
     "src.yt": "Subs YouTube", "src.yt_auto": "Subs auto YouTube",
     "src.none": "sin transcribir",
     "stats.cards": "tarjetas",
+    "stats.cards.one": "tarjeta",
     "stats.days": "días seguidos",
+    "stats.days.one": "día seguido",
     "stats.retention_anki": "retención en Anki",
     "stats.h_known": "Palabras conocidas",
     "stats.h_daily": "Tarjetas por día",
@@ -439,6 +441,15 @@ const I18N = {
     "words.level_btn": "Establecer nivel de vocabulario",
     "words.hint": "clic = diccionario · clic derecho = conocida ↔ nueva",
     "words.rest": "Resto (raras / sin rango)",
+    "words.band": "Frecuencia {0} – {1}",
+    "freq.l5": "muy frecuente", "freq.l4": "frecuente", "freq.l3": "media",
+    "freq.l2": "poco común", "freq.l1": "rara",
+    "freq.common": "frecuente", "freq.medium": "media", "freq.rare": "rara",
+    "pos.noun": "sustantivo", "pos.propn": "nombre propio", "pos.verb": "verbo",
+    "pos.aux": "verbo auxiliar", "pos.adj": "adjetivo", "pos.adv": "adverbio",
+    "pos.pron": "pronombre", "pos.det": "determinante", "pos.adp": "preposición",
+    "pos.conj": "conjunción", "pos.num": "numeral", "pos.intj": "interjección",
+    "pos.part": "partícula", "pos.rel": "relativo",
     "words.empty": "Sin transcripción.",
     "ts.card_gone": "Esa línea ya no está en la transcripción.",
     "pl.live_wait": "Las primeras líneas llegan en un minuto. Ya puedes darle a reproducir.",
@@ -877,7 +888,9 @@ const I18N = {
     "src.yt": "Subs YouTube", "src.yt_auto": "Subs auto YouTube",
     "src.none": "sense transcriure",
     "stats.cards": "targetes",
+    "stats.cards.one": "targeta",
     "stats.days": "dies seguits",
+    "stats.days.one": "dia seguit",
     "stats.retention_anki": "retenció a l'Anki",
     "stats.h_known": "Paraules conegudes",
     "stats.h_daily": "Targetes per dia",
@@ -915,6 +928,15 @@ const I18N = {
     "words.level_btn": "Estableix el nivell de vocabulari",
     "words.hint": "clic = diccionari · clic dret = coneguda ↔ nova",
     "words.rest": "Resta (rares / sense rang)",
+    "words.band": "Freqüència {0} – {1}",
+    "freq.l5": "molt freqüent", "freq.l4": "freqüent", "freq.l3": "mitjana",
+    "freq.l2": "poc freqüent", "freq.l1": "rara",
+    "freq.common": "freqüent", "freq.medium": "mitjana", "freq.rare": "rara",
+    "pos.noun": "substantiu", "pos.propn": "nom propi", "pos.verb": "verb",
+    "pos.aux": "verb auxiliar", "pos.adj": "adjectiu", "pos.adv": "adverbi",
+    "pos.pron": "pronom", "pos.det": "determinant", "pos.adp": "preposició",
+    "pos.conj": "conjunció", "pos.num": "numeral", "pos.intj": "interjecció",
+    "pos.part": "partícula", "pos.rel": "relatiu",
     "words.empty": "Sense transcripció.",
     "ts.card_gone": "Aquesta línia ja no és a la transcripció.",
     "pl.live_wait": "Les primeres línies arriben en un minut. Ja pots donar-li a reproduir.",
@@ -1353,7 +1375,9 @@ const I18N = {
     "src.yt": "YouTube subs", "src.yt_auto": "Auto YouTube subs",
     "src.none": "not transcribed",
     "stats.cards": "cards",
+    "stats.cards.one": "card",
     "stats.days": "days in a row",
+    "stats.days.one": "day in a row",
     "stats.retention_anki": "retention in Anki",
     "stats.h_known": "Known words",
     "stats.h_daily": "Cards per day",
@@ -1391,6 +1415,15 @@ const I18N = {
     "words.level_btn": "Set vocabulary level",
     "words.hint": "click = dictionary · right-click = known ↔ new",
     "words.rest": "Rest (rare / unranked)",
+    "words.band": "Frequency {0} – {1}",
+    "freq.l5": "very common", "freq.l4": "common", "freq.l3": "medium",
+    "freq.l2": "uncommon", "freq.l1": "rare",
+    "freq.common": "common", "freq.medium": "medium", "freq.rare": "rare",
+    "pos.noun": "noun", "pos.propn": "proper noun", "pos.verb": "verb",
+    "pos.aux": "auxiliary verb", "pos.adj": "adjective", "pos.adv": "adverb",
+    "pos.pron": "pronoun", "pos.det": "determiner", "pos.adp": "preposition",
+    "pos.conj": "conjunction", "pos.num": "numeral", "pos.intj": "interjection",
+    "pos.part": "particle", "pos.rel": "relative",
     "words.empty": "No transcript.",
     "ts.card_gone": "That line is no longer in the transcript.",
     "pl.live_wait": "The first lines arrive in about a minute. You can press play now.",
@@ -1437,6 +1470,11 @@ function t(key, ...args) {
   let s = (I18N[UILANG] && I18N[UILANG][key]) || I18N.es[key] || key;
   args.forEach((a, i) => { s = s.replaceAll("{"+ i + "}", a); });
   return s;
+}
+// Con número: «1 tarjeta», «0 tarjetas». En es, ca y en solo el 1 va en
+// singular, con la clave terminada en .one; el plural es la clave a secas.
+function tn(key, n) {
+  return t(n === 1 ? key + ".one" : key, n);
 }
 function applyI18n(root = document) {
   root.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });

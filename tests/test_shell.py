@@ -533,9 +533,12 @@ def test_empty_library_has_one_highlighted_action():
         assert needle in body, needle
     assert '$("onb-download").classList.toggle("primary"' in body
     assert "sampleShown" in body and "dlShown" in body
-    load = _fn("loadSessions")
-    assert "syncLibraryPrimary()" in load
-    assert load.index("syncLibraryPrimary()") > load.index('$("sample-cta").hidden =')
+    # el botón del ejemplo se decide al llegar las sesiones y al llegar los
+    # ajustes; las dos veces, después, se decide cuál es el relleno
+    sample = _fn("syncSampleCta")
+    assert sample.index("syncLibraryPrimary()") > sample.index('$("sample-cta").hidden =')
+    assert "syncSampleCta()" in _fn("loadSessions")
+    assert "syncSampleCta()" in _fn("applySettings")
     onb = _fn("refreshOnboarding")
     assert onb.rindex("syncLibraryPrimary()") > onb.index('$("onb-download").hidden =')
     assert onb.count("syncLibraryPrimary()") == 3   # también en cada salida temprana
@@ -679,8 +682,8 @@ def test_stats_page_has_three_figures():
     assert 'class="figs"' in src
     assert 'class="fig"' in APP_JS  # la cifra la pinta el ayudante fig()
     assert src.count("${fig(") == 6  # tres arriba y tres en «Repasos en Anki»
-    for key in ("stats.cards", "stats.days", "stats.retention_anki"):
-        assert f't("{key}")' in src, key
+    for call in ('tn("stats.cards", ', 'tn("stats.days", ', 't("stats.retention_anki")'):
+        assert call in src, call
     # retención nula (Anki sin repasos) o sin Anki: «—», nunca «null %»
     assert "retention != null" in src  # != null cubre null y undefined
     assert "kpi" not in APP_JS

@@ -5,9 +5,12 @@ sino el TEXTO: que las palabras existan de verdad en las listas de frecuencia
 del idioma. Una frase con una palabra inventada o mal escrita rompería justo lo
 que el ejemplo va a enseñar — el resaltado por frecuencia.
 """
+import json
+
 import pytest
 
-from app import languages, sample
+from app import config, languages, sample
+from tests.fakebrowser import needs_node, run_page
 
 
 def test_only_languages_whose_sentences_can_be_vouched_for():
@@ -84,3 +87,50 @@ def test_the_sample_session_is_tagged_with_its_language(tmp_path):
 def test_unknown_language_is_rejected_not_crashed():
     with pytest.raises(ValueError):
         sample.build("xx")
+
+
+# ---------- el botón «Probar con un ejemplo», en la página ----------
+
+def _sample_button_hidden(tmp_path, first: str, *, language="ca",
+                          sessions=0) -> bool:
+    """¿Queda escondido el botón cuando llega primero `first` y luego la otra
+    respuesta? `sessions` sesiones en la biblioteca de `language`."""
+    import app.main as main
+    config.SETTINGS_PATH.write_text(json.dumps({"language": language}),
+                                    encoding="utf-8")
+    main.CON = main.db.connect(tmp_path / "t.db")
+    for i in range(sessions):
+        main.db.create_session(
+            main.CON, language=language, title=f"vídeo {i}", source_type="local",
+            media_path=f"/v{i}.mp4", srt_source="srt", model_size="-",
+            duration_secs=10.0, transcript_json="[]")
+    second = "/api/settings" if first == "/api/sessions" else "/api/sessions"
+    out = run_page(tmp_path, hold=[first, second], steps=[
+        {"reply": first}, {"reply": second},
+        {"eval": 'return $("sample-cta").hidden'},
+    ])
+    assert out["results"][0] is not None, out["errors"]
+    return out["results"][0]
+
+
+@needs_node
+@pytest.mark.parametrize("first", ["/api/sessions", "/api/settings"])
+def test_sample_button_shows_on_first_run_whatever_answers_first(tmp_path, first):
+    """Con la biblioteca vacía, el botón depende de dos peticiones que llegan
+    en cualquier orden: las sesiones (¿está vacía?) y los ajustes (¿hay
+    ejemplo para este idioma?). Si llegaban antes las sesiones, el botón se
+    quedaba escondido: justo en el primer arranque, cuando hace falta."""
+    assert _sample_button_hidden(tmp_path, first) is False
+
+
+@needs_node
+@pytest.mark.parametrize("first", ["/api/sessions", "/api/settings"])
+def test_sample_button_stays_hidden_with_something_in_the_library(tmp_path, first):
+    assert _sample_button_hidden(tmp_path, first, sessions=1) is True
+
+
+@needs_node
+@pytest.mark.parametrize("first", ["/api/sessions", "/api/settings"])
+def test_sample_button_stays_hidden_without_a_sample_for_the_language(tmp_path, first):
+    assert not sample.available("ja")
+    assert _sample_button_hidden(tmp_path, first, language="ja") is True
