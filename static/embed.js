@@ -318,7 +318,9 @@ function embedRelease() {
 // La extensión que necesita esta versión de la app. Tras actualizar
 // LinguaMiner, Chrome sigue con el content.js de antes hasta que se recarga la
 // extensión: sin esto, lo nuevo (la barra de comprensión) no aparecería y
-// nadie sabría por qué.
+// nadie sabría por qué. Solo sube a una versión que la Chrome Web Store ya
+// publicó (app/config.py; lo vigila tests/test_store.py). Los mensajes que la
+// app no conoce los ignora, así que una extensión más nueva no estorba.
 const EXT_MIN = "1.44.0";
 let EMBED_EXT_WARNED = false;
 

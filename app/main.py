@@ -2858,6 +2858,7 @@ def netflix_guide(request: Request):
         "ws_url": f"ws://127.0.0.1:{port}/ws",
         "anki_url": f"http://127.0.0.1:{port}/ankiconnect",
         "note_type": _asb_note_type(),
+        "ext_store_url": config.EXTENSION_STORE_URL,     # "" hasta que haya ficha
     }
 
 

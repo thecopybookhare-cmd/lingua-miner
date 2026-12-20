@@ -185,3 +185,12 @@ def test_the_guide_warns_before_overwriting_asbplayer_settings():
                             strict=True):
         assert export in text, text
         assert "Solo cambia lo que LinguaMiner necesita" not in text
+
+
+def test_guide_carries_the_store_url(monkeypatch):
+    _anki_closed(monkeypatch)
+    monkeypatch.setattr(config, "EXTENSION_STORE_URL", "")
+    assert _client().get("/api/netflix/guide").json()["ext_store_url"] == ""
+    monkeypatch.setattr(config, "EXTENSION_STORE_URL",
+                        "https://chromewebstore.google.com/detail/abc")
+    assert _client().get("/api/netflix/guide").json()["ext_store_url"].endswith("/abc")
