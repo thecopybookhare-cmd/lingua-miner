@@ -10,6 +10,7 @@
 import base64
 import json
 import threading
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -621,3 +622,15 @@ def test_a_big_dialog_note_warns_the_main_window_once(env, monkeypatch):
     assert r.json()["error"] is None
     assert env.get("/api/asbplayer/events?after=0").json()["image_warning"] == 3420
     assert env.get("/api/asbplayer/events?after=0").json()["image_warning"] is None
+
+
+def test_old_extension_notice_knows_store_from_folder():
+    root = Path(__file__).resolve().parent.parent
+    js = (root / "static/embed.js").read_text(encoding="utf-8")
+    assert "function embedCheckExt(ext, install)" in js
+    assert '"embed.ext_old_store"' in js and 'install === "development"' in js
+    assert 'String(d.install || "")' in js
+    i18n = (root / "static/i18n.js").read_text(encoding="utf-8")
+    olds = [line for line in i18n.splitlines() if '"embed.ext_old"' in line]
+    assert len(olds) == 3
+    assert not any("compren" in line.lower() for line in olds), "vale para cualquier versión"

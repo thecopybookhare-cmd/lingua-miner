@@ -333,10 +333,13 @@ function verLess(a, b) {
   return false;
 }
 
-function embedCheckExt(ext) {
+// install: cómo se instaló. Vacío en las extensiones de antes de la tienda,
+// que eran todas de la carpeta.
+function embedCheckExt(ext, install) {
   if (EMBED_EXT_WARNED || (ext && !verLess(ext, EXT_MIN))) return;
   EMBED_EXT_WARNED = true;
-  toast(t("embed.ext_old"), "err", { label: t("embed.copy_ext"), fn: () => {
+  const folder = !install || install === "development";
+  toast(t(folder ? "embed.ext_old" : "embed.ext_old_store"), "err", { label: t("embed.copy_ext"), fn: () => {
     const text = "chrome://extensions";
     if (!document.hasFocus()) embedPost({ type: "cmd", op: "copy", text });
     else navigator.clipboard?.writeText(text).catch(() => embedPost({ type: "cmd", op: "copy", text }));
@@ -352,7 +355,7 @@ function embedOnMessage(e) {
     EMBED_ORIGIN = e.origin;                 // desde aquí, solo a ese origen
     EMBED_LAST_ZONES = EMBED_LAST_KEYS = "";
     embedReport();
-    embedCheckExt(String(d.ext || ""));
+    embedCheckExt(String(d.ext || ""), String(d.install || ""));
     return;
   }
   if (!EMBED_ORIGIN || e.origin !== EMBED_ORIGIN) return;

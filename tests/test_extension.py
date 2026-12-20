@@ -122,3 +122,12 @@ def test_old_name_is_gone():
     hits += [n for n in ("README.md", "tests/test_extension.py")
              if old in (ROOT / n).read_text(encoding="utf-8")]
     assert not hits, hits
+
+
+# ---------- convivir con la copia de la tienda ----------
+
+def test_overlay_says_how_it_was_installed():
+    js = (EXT / "overlay.js").read_text(encoding="utf-8")
+    assert "chrome.management.getSelf" in js and "install" in js
+    # hello sale antes que lo que esperaba en la cola
+    assert js.index('type: "hello"') < js.index("toApp.splice(0)")

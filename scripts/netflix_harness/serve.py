@@ -13,6 +13,7 @@ import http.server
 import io
 import json
 import re
+import urllib.parse
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -20,13 +21,19 @@ EXT = HERE.parent.parent / "extension"
 ARGS = None
 
 
-def overlay_html(old_ext: bool) -> bytes:
+def overlay_html(old_ext: bool, store: str = "") -> bytes:
     """overlay.html con lo único de chrome.* que usa overlay.js: la versión del
-    manifiesto, que la app compara para pedir que se recargue la extensión.
-    Con ?oldext=1 no la trae, como una extensión anterior a la 1.44.0."""
+    manifiesto, que la app compara para pedir que se actualice la extensión, y
+    cómo se instaló. Con ?oldext=1 no trae versión, como una extensión anterior
+    a la 1.44.0. Con ?store=1 viene de la tienda, y con ?store=err Chrome no
+    sabe decirlo."""
     version = "" if old_ext else json.loads((EXT / "manifest.json").read_text())["version"]
     stub = ("<script>window.chrome = { runtime: { getManifest: () => ({ version: "
-            + json.dumps(version) + " }) } };</script>")
+            + json.dumps(version) + " }) }, management: { getSelf: () => "
+            + ("Promise.reject(new Error('no'))" if store == "err" else
+               "Promise.resolve({ installType: "
+               + json.dumps("normal" if store == "1" else "development") + " })")
+            + " } };</script>")
     html = (EXT / "overlay.html").read_text(encoding="utf-8")
     return html.replace("<head>", "<head>" + stub, 1).encode("utf-8")
 
@@ -46,7 +53,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def send_head(self):
         if self.path.split("?", 1)[0].split("#", 1)[0] == "/ext/overlay.html":
-            body = overlay_html("oldext=1" in self.path)
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            body = overlay_html("oldext" in q, q.get("store", [""])[0])
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))

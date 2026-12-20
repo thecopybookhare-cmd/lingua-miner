@@ -12,6 +12,11 @@
   const EXT = (() => {
     try { return chrome.runtime.getManifest().version || ""; } catch (e) { return ""; }
   })();
+  // «normal» si viene de la tienda, «development» si se cargó de la carpeta:
+  // se actualizan de forma distinta, y el aviso de la app lo tiene que saber
+  const INSTALL = (async () => {
+    try { return (await chrome.management.getSelf()).installType || ""; } catch (e) { return ""; }
+  })();
 
   const frame = document.createElement("iframe");
   frame.allow = "clipboard-write; autoplay";
@@ -42,11 +47,13 @@
     }
     if (e.source !== frame.contentWindow || e.origin !== LM || !d || typeof d !== "object") return;
     if (d.type === "alive") {
-      alive = true;
       clearTimeout(timer);
       frame.style.visibility = "visible";
-      frame.contentWindow.postMessage({ type: "hello", ext: EXT }, LM);
-      toApp.splice(0).forEach((m) => frame.contentWindow.postMessage(m, LM));
+      INSTALL.then((install) => {
+        frame.contentWindow.postMessage({ type: "hello", ext: EXT, install }, LM);
+        alive = true;        // ahora, y no antes: hello llega el primero
+        toApp.splice(0).forEach((m) => frame.contentWindow.postMessage(m, LM));
+      });
       return;
     }
     sendCs(d);
