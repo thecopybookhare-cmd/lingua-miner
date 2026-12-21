@@ -50,6 +50,15 @@ ENTRIES = [
        ("bluff", ["slang"], {})),
     _e("bouffer", "verb", ("to eat", ["colloquial"], {}),
        ("to eat, to worry", ["colloquial", "figuratively"], {})),
+    _e("sur", "prep", ("in, at", ["informal"], {})),
+    _e("sur", "adj", ("sour", ["informal"], {})),
+    _e("là", "adv", ("used to emphasize a statement or question", ["informal"], {})),
+    _e("t", "noun", ("tee", ["informal"], {})),
+    _e("merde", "intj", ("shit!", ["vulgar"], {})),
+    _e("barrer", "verb", ("to cross out", [], {}),
+       ("to go away, to leave, to fuck off", ["colloquial", "pronominal"], {}),
+       ("to lock", ["North-America", "slang"], {}),
+       forms=[{"form": "barre"}, {"form": "barré"}, {"form": "me suis barré"}]),
     _e("maison", "noun", ("house", ["feminine"], {})),
 ]
 
@@ -59,6 +68,9 @@ EN_ES = {
     "He is irritating, frustrating.": "Es irritante, frustrante.",
     "This is a woman.": "Esta es una mujer.",
     "This is a guy, fellow, bloke.": "Este es un tipo, amigo, tipo.",
+    "He is sour.": "Es agrio.",
+    "They want to lock.": "Quieren cerrar.",
+    "shit!": "¡Mierda!",
     "They want to kill.": "Quieren matar.",
     "This is a terrible task, problem.": "Esta es una tarea terrible, un problema.",
     "He is difficult, hellish.": "Él es difícil, infernal.",
@@ -96,7 +108,13 @@ def test_only_the_colloquial_senses_are_kept(index):
 
 
 def test_senses_nobody_uses_any_more_are_left_out(index):
-    assert _es("mec") == [("tipo, amigo", "noun", "slang")]       # sin «pimp»
+    assert _es("mec") == [("tío, tipo", "noun", "slang")]         # sin «pimp»
+
+
+def test_grammar_words_and_explanations_are_left_out(index):
+    # «sur» (en), «là» («used to emphasize…»), «t»: ruido, no argot
+    assert _es("sur") == [("agrio", "adj", "colloquial")]
+    assert _es("là") == [] and _es("t") == []
 
 
 def test_an_old_spelling_leads_to_the_word(index):
@@ -116,6 +134,41 @@ def test_the_english_definition_is_kept_too(index):
         "irritating, frustrating, especially to describe a person")
     assert _es("relou") == [("irritante, frustrante", "adj", "verlan")]
 
+
+def test_everyday_words_have_a_fixed_translation(index):
+    # el traductor: «cop» → «oficial de policía», «dough» → «masa»
+    assert slang._spanish("cop, police officer", "noun") == "poli"
+    assert slang._spanish("dough, cash", "noun") == "pasta, dinero"
+    assert slang._spanish("bloody, extremely", "adv") == "muy"
+    # con una sola conocida basta, y no se mezcla con las dudosas
+    assert slang._spanish("to go away, to lock", "verb") == "irse"
+
+
+@pytest.mark.parametrize("word, sentence, yes", [
+    ("barre", "Je me barre d'ici.", True),
+    ("barre", "J'me barre.", True),
+    ("barré", "Il s'est barré hier.", True),
+    ("barrer", "Je vais me barrer.", True),
+    ("fous", "Je m'en fous !", True),
+    ("plantes", "Tu te plantes.", True),
+    ("Casse", "Casse-toi !", True),
+    ("Barrez", "Barrez-vous !", True),
+    ("vénère", "Ça me vénère.", False),
+    ("casse", "Il me casse les pieds.", False),
+    ("cassé", "Il s'est cassé la jambe.", False),
+    ("voulez", "Voulez-vous danser ?", False),
+    ("casse", "Il casse un verre.", False),
+])
+def test_when_a_verb_is_reflexive(word, sentence, yes):
+    assert slang.reflexive(word, sentence) is yes
+
+
+def test_the_infinitive_comes_from_the_conjugation(index):
+    assert slang.infinitive("barre") == "barrer" and slang.infinitive("maison") == ""
+
+
+def test_the_spanish_of_je_m_en_fous_is_there(index):
+    assert _es("foutre")[0] == ("no importar, burlarse", "verb", "vulgar")
 
 def test_without_the_translator_the_definition_stays_in_english(index, monkeypatch):
     monkeypatch.setattr(slang.translate, "from_english", lambda t: "")
@@ -184,6 +237,13 @@ def test_verlan_wins_when_spacy_calls_it_a_noun(popup, monkeypatch):
     assert r["word_es"] == "cabreado" and r["headword"] == "" and r["own_form"]
 
 
+def test_a_plural_the_dictionary_does_not_list_counts_as_verlan(popup):
+    # el Wikcionario no trae «relous»; «vénères» solo como forma del verbo
+    r = popup("relous", "relouer", "VERB", "Ils sont relous.", "Son realquilados.",
+              book=[("realquilar", "verb")])
+    assert _rows(r)[0] == ("irritante, frustrante", "verlan") and r["pos"] == "ADJ"
+
+
 def test_a_plain_verb_is_not_taken_for_slang(popup):
     # «casse» es también «robo» en argot: ni la frase ni la categoría lo dicen
     r = popup("casse", "casser", "VERB", "Ça casse.", "Se rompe.",
@@ -196,15 +256,42 @@ def test_the_category_in_the_sentence_decides(popup):
     book = [("galera", "noun")]
     r = popup("galère", "galère", "ADJ", "C'est galère.", "Es una galera.", book=book)
     # la frase traducida dice «galera»: se respeta, y el argot queda a la vista
-    assert _rows(r)[0] == ("galera", "") and ("difícil, infernal", "colloquial") in _rows(r)
+    assert _rows(r)[0] == ("galera", "") and ("difícil", "colloquial") in _rows(r)
     r = popup("galère", "galère", "ADJ", "C'est galère.", "Es un lío.", book=book)
-    assert _rows(r)[0] == ("difícil, infernal", "colloquial") and r["active"] == 0
+    assert _rows(r)[0] == ("difícil", "colloquial") and r["active"] == 0
 
 
 def test_the_translated_sentence_can_choose_the_slang(popup):
     r = popup("buterais", "buter", "VERB", "Je le buterais.", "Lo iba a matar.",
               book=[("chocar", "verb"), ("tropezar", "verb")])
     assert _rows(r)[0] == ("matar", "colloquial") and r["word_es"] == "matar"
+
+
+def test_je_me_barre_is_leaving_and_not_a_bar(popup):
+    # spaCy: «barre», y el diccionario, «barra»
+    r = popup("barre", "barre", "NOUN", "Je me barre d'ici.", "Me voy de aquí.",
+              book=[("barra", "noun")])
+    assert _rows(r)[0] == ("irse, largarse", "colloquial")
+    assert r["word_es"] == "irse, largarse" and r["active"] == 0
+    assert r["headword"] == "barrer" and r["pos"] == "VERB"
+    assert r["lemma"] == "barre"        # la clave del estado no cambia
+    assert "barra" not in str(r["senses"])
+
+
+def test_the_reflexive_sense_goes_last_when_the_verb_is_not(popup):
+    r = popup("barre", "barrer", "VERB", "Il barre le mot.", "Tacha la palabra.",
+              book=[("tachar", "verb")])
+    assert _rows(r) == [("tachar", ""), ("cerrar", "slang"), ("irse, largarse", "colloquial")]
+
+
+def test_a_grammar_word_in_the_sentence_gets_no_slang(popup):
+    r = popup("sur", "sur", "ADP", "Sur la table.", "En la mesa.", book=[("sobre", "prep")])
+    assert _rows(r) == [("sobre", "")]
+
+
+def test_the_same_word_with_exclamation_marks_is_not_repeated(popup):
+    r = popup("merde", "merde", "NOUN", "La merde.", "La mierda.", book=[("mierda", "noun")])
+    assert _rows(r) == [("mierda", "")]
 
 
 def test_slang_is_the_answer_when_nothing_else_has_the_word(popup):

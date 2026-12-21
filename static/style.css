@@ -514,6 +514,7 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 #wp-meta { margin-top: 2px; font-size: 13px; color: var(--dim); }
 #wp-sentence-es { margin-top: 10px; font-size: 14px; line-height: 1.45; }
 #wp-sentence-es:empty { display: none; }
+#wp-sentence-es small { color: var(--dim); }
 /* acepciones numeradas, una por fila */
 #wp-senses { display: flex; flex-direction: column; gap: 2px; margin: 10px -8px 0; }
 #wp-senses .sense {
@@ -639,6 +640,7 @@ dialog input { width: 100%; margin: 10px 0; }
 .set-row label { font-size: 14px; }
 .set-row select, .set-row input[type=number] { max-width: 260px; }
 .set-row input[type=range] { flex: 1; max-width: 280px; }
+#set-deepl-key { flex: 1; min-width: 0; }
 .keybtn { min-width: 64px; background: none; border: 1px solid var(--btn-line);
   border-radius: 4px; font-size: 12px; padding: 6px 10px; }
 button.small { font-size: 12px; padding: 6px 10px; }
@@ -1217,7 +1219,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 /* controles de formulario del tema (los nativos blancos rompían el modo oscuro) */
 .modal-box select, .onb-lang select, .modal-box input[type="number"], .modal-box input[type="text"],
 .modal-box input[type="url"], .page-body select, .page-body input[type="number"],
-.page-body input[type="text"], .page-body input[type="url"] {
+.page-body input[type="text"], .page-body input[type="url"], .page-body input[type="password"] {
   background: var(--bg); color: var(--ink); border: 1px solid var(--btn-line);
   border-radius: 6px; padding: 7px 11px; font: inherit; font-size: 13.5px;
   transition: border-color .15s ease;

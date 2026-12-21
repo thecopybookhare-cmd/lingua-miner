@@ -4,13 +4,14 @@ title: Privacy policy
 
 # Privacy policy
 
-Last updated: 2026-12-20. *En español, más abajo.*
+Last updated: 2026-12-21. *En español, más abajo.*
 
 This covers the browser extension **LinguaMiner: Interactive Subtitles** and the
 free, open source desktop app it belongs to, **LinguaMiner**.
 
-In short: what you watch and the words you look up stay on your computer. There are
-no accounts, no ads and no tracking, and the developer receives nothing.
+In short: what you watch and the words you look up stay on your computer, unless you
+choose to translate with your own DeepL key. There are no accounts, no ads and no
+tracking, and the developer receives nothing.
 
 ## English
 
@@ -57,9 +58,13 @@ computer. It uses the internet only to:
 - download language models and dictionaries, and check for and download updates;
 - open a web video when you paste its link, from the site that hosts it;
 - look a word up in the Catalan Wiktionary when you press that button. This is off
-  unless you turn it on in Settings, and it sends only that word.
+  unless you turn it on in Settings, and it sends only that word;
+- translate with DeepL if you add your own DeepL key in Settings. It then sends DeepL the
+  line of each word you open and the sentence of each card, with the lines next to them.
+  Without a key it sends nothing. The key is stored only on your computer, and you can
+  remove it in Settings. DeepL has its own [privacy policy](https://www.deepl.com/en/privacy).
 
-It doesn't send what you watch on Netflix, your words or your cards anywhere.
+Apart from that, it doesn't send what you watch on Netflix, your words or your cards anywhere.
 
 Netflix, asbplayer and Anki are separate products, with their own privacy policies.
 
@@ -81,8 +86,9 @@ Changes are published on this page, with their date.
 
 ## Español
 
-En resumen: lo que ves y las palabras que buscas se quedan en tu ordenador. No hay
-cuentas, anuncios ni rastreo, y el desarrollador no recibe nada.
+En resumen: lo que ves y las palabras que buscas se quedan en tu ordenador, salvo que
+elijas traducir con tu propia clave de DeepL. No hay cuentas, anuncios ni rastreo, y el
+desarrollador no recibe nada.
 
 ### Qué lee la extensión
 
@@ -126,9 +132,13 @@ ordenador. Usa internet solo para:
 - descargar modelos de idioma y diccionarios, y buscar y descargar actualizaciones;
 - abrir un vídeo de la web cuando pegas su enlace, desde la página que lo aloja;
 - buscar una palabra en el Wikcionario catalán cuando pulsas ese botón. Está apagado si
-  no lo enciendes en Ajustes, y envía solo esa palabra.
+  no lo enciendes en Ajustes, y envía solo esa palabra;
+- traducir con DeepL, si pones tu propia clave de DeepL en Ajustes. Entonces envía a DeepL
+  la línea de cada palabra que abres y la frase de cada tarjeta, con las líneas de al lado.
+  Sin clave no envía nada. La clave se guarda solo en tu ordenador y puedes quitarla en
+  Ajustes. DeepL tiene su propia [política de privacidad](https://www.deepl.com/es/privacy).
 
-No envía a ningún sitio lo que ves en Netflix, tus palabras ni tus tarjetas.
+Fuera de eso, no envía a ningún sitio lo que ves en Netflix, tus palabras ni tus tarjetas.
 
 Netflix, asbplayer y Anki son productos aparte, con sus propias políticas.
 

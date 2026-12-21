@@ -109,6 +109,9 @@ language, plus where it came from and how common the word is.
   For French with a Spanish base there is also **slang**: *vénère*, *relou*,
   *galère*… come labelled (slang, verlan, informal) from the English Wiktionary,
   translated on your computer (one 59 MB download).
+- 🔑 **DeepL, if you want it**: paste your own API key in Settings and the lines you look up
+  and the sentences on your cards are translated by DeepL. Off by default; without a key
+  nothing leaves your computer.
 - 🔊 Neural TTS pronunciation (Piper), IPA, conjugation tables, remappable
   shortcuts, daily DB backups.
 - 📱 **Installable PWA + share mode**: serve the app on your LAN or

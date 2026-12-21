@@ -577,9 +577,18 @@ def test_onboarding_is_a_grouped_list():
 # ---------- Ajustes ----------
 
 SETTINGS_ORDER = ["set.sec_lang", "set.sec_anki", "set.sec_subs", "set.sec_play",
-                  "set.sec_cardaudio", "set.sec_dict", "set.sec_userdict", "set.sec_rec",
+                  "set.sec_cardaudio", "set.sec_dict", "set.sec_deepl", "set.sec_userdict", "set.sec_rec",
                   "set.sec_keys", "set.sec_data", "set.sec_share", "set.sec_update",
                   "set.sec_report"]
+
+
+def test_the_deepl_key_is_never_shown():
+    key = _by_id("set-deepl-key")
+    assert key.attrs["type"] == "password" and key.attrs["autocomplete"] == "off"
+    # antes de pegarla se dice qué se envía y a quién
+    note = next(n for n in _by_id("sec-ajustes-deepl").walk()
+                if n.attrs.get("data-i18n") == "set.deepl_desc")
+    assert note.tag == "p"
 
 
 def test_settings_order():

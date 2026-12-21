@@ -19,6 +19,7 @@ from pathlib import Path
 import requests
 
 from . import config, failures, sqlshare, translate
+from .slang_es import FIXED
 
 _CONS: dict = {}          # (code, base) -> conexión sqlite (o None: no hay o falló)
 _THREADS: dict = {}       # (code, base) -> hilo que lo está bajando
@@ -34,6 +35,19 @@ _GONE = {"obsolete", "archaic", "dated", "historical"}
 # De fuera de Francia: detrás de lo demás, que lo normal es ver cine francés
 _ABROAD = {"quebec", "canada", "north-america", "louisiana", "acadian", "belgium",
            "switzerland", "africa", "new-england", "missouri"}
+# Lo gramatical y las explicaciones («used to emphasize a statement») no son
+# traducciones: en «sur» o «dans» solo estorbaban
+_WORDS = {"noun", "verb", "adj", "adv", "intj", "phrase", "name", "proverb", "num"}
+_EXPLAINS = re.compile(r"^(?:used |indicat|introduc|express(?:es|ing) |marks |abbreviation |"
+                       r"contraction |initialism |clipping )", re.I)
+# «se barrer»: la acepción solo vale con «me», «te», «se»…
+_REFLEXIVE = {"reflexive", "pronominal"}
+# De las que más se oyen, y que el Wikcionario no marca como coloquiales
+_EXTRA = (("foutre", "to not give a damn, to make fun", "vulgar"),
+          ("ficher", "to not give a damn, to make fun", "colloquial"),
+          ("planter", "to get it wrong", "colloquial"),
+          ("taper", "to get stuck with", "colloquial"),
+          ("tirer", "to leave, to clear off", "colloquial"))
 _RESPELLED = re.compile(r"(?:spelling|form) of ([^\W\d_][\w'’-]*)", re.UNICODE)
 
 
@@ -53,12 +67,16 @@ def _label(names: set[str]) -> str:
 
 
 def build(lines, db_path: Path):
-    """Índice slang(word, pos, gloss, label, abroad) de un JSONL de kaikki."""
+    """Índice slang(word, pos, gloss, label, abroad, refl) de un JSONL de
+    kaikki, y verbs(form, verb): las formas de los verbos que salen en él."""
     tmp = db_path.with_suffix(".part")
     tmp.unlink(missing_ok=True)
     con = sqlite3.connect(str(tmp))
     con.execute("CREATE TABLE slang (word TEXT, pos TEXT, gloss TEXT,"
-                " label TEXT, abroad INTEGER)")
+                " label TEXT, abroad INTEGER, refl INTEGER)")
+    con.executemany("INSERT INTO slang VALUES (?,'verb',?,?,0,1)", _EXTRA)
+    con.execute("CREATE TABLE verbs (form TEXT, verb TEXT, PRIMARY KEY (form, verb))"
+                " WITHOUT ROWID")
     con.execute("CREATE TABLE respelled (word TEXT, target TEXT, pos TEXT)")
     seen: set = set()
     for line in lines:
@@ -67,8 +85,12 @@ def build(lines, db_path: Path):
         except ValueError:
             continue
         word, pos = (d.get("word") or "").strip().lower(), d.get("pos") or ""
-        if not word:
+        if len(word) < 2 or pos not in _WORDS:
             continue
+        if pos == "verb":
+            forms = {(f.get("form") or "").lower() for f in d.get("forms") or []}
+            con.executemany("INSERT OR IGNORE INTO verbs VALUES (?,?)",
+                            [(f, word) for f in forms if f.isalpha()])
         for s in d.get("senses") or []:
             gloss = " ".join(((s.get("glosses") or [""])[-1]).split())
             names = _names(s)
@@ -87,16 +109,20 @@ def build(lines, db_path: Path):
                             (word, m[1].lower(), pos))
                 continue
             label = "" if names & _GONE else _label(names)
-            if label and (word, pos, gloss) not in seen:
+            if label and not _EXPLAINS.match(gloss) and (word, pos, gloss) not in seen:
                 seen.add((word, pos, gloss))
-                con.execute("INSERT INTO slang VALUES (?,?,?,?,?)",
-                            (word, pos, gloss, label, int(bool(names & _ABROAD))))
+                con.execute("INSERT INTO slang VALUES (?,?,?,?,?,?)",
+                            (word, pos, gloss, label, int(bool(names & _ABROAD)),
+                             int(bool(names & _REFLEXIVE))))
     con.execute("CREATE INDEX ix_s ON slang(word)")
-    con.execute("INSERT INTO slang SELECT DISTINCT r.word, s.pos, s.gloss, s.label, s.abroad"
+    con.execute("DELETE FROM verbs WHERE verb NOT IN"
+                " (SELECT word FROM slang WHERE pos = 'verb')")
+    con.execute("INSERT INTO slang SELECT DISTINCT r.word, s.pos, s.gloss, s.label, s.abroad, s.refl"
                 " FROM respelled r JOIN slang s ON s.word = r.target AND s.pos = r.pos"
                 " WHERE r.word <> r.target")
     con.execute("DROP TABLE respelled")
     con.commit()
+    con.execute("VACUUM")
     con.close()
     tmp.replace(db_path)         # atómico: un corte no deja un índice a medias
 
@@ -175,7 +201,7 @@ _ARTICLE = re.compile(r"^(?:una?|el|la) ", re.I)
 
 def _pieces(gloss: str) -> list[str]:
     """«a terrible task, drudge (hard work); problem» → sus sinónimos sueltos."""
-    text = re.sub(r"\([^)]*\)", " ", gloss).rsplit(": ", 1)[-1]
+    text = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", gloss).rsplit(": ", 1)[-1]
     parts = [" ".join(p.split()).strip(" .") for p in re.split(r"[,;]", text)]
     parts = [re.sub(r"^(?:to|an?|the) ", "", p, flags=re.I) for p in parts]
     return [p for p in parts if p and not _ASIDE.match(p)][:5]
@@ -188,6 +214,10 @@ def _spanish(gloss: str, pos: str) -> str:
     parts = _pieces(gloss)
     if not parts:
         return gloss
+    known = dict.fromkeys(es for p in parts if (es := FIXED.get(pos, {}).get(p.lower())))
+    if known:
+        _ES[gloss, pos] = ", ".join(list(known)[:2])
+        return _ES[gloss, pos]
     frame, lead = _FRAME.get(pos, ("{}", None))
     out = translate.from_english(frame.format(", ".join(parts))).strip()
     if out and lead:
@@ -205,12 +235,41 @@ def _spanish(gloss: str, pos: str) -> str:
 
 
 def lookup(term: str, limit: int = 4) -> list[dict]:
-    """[{es, pos, label, en}]: las acepciones coloquiales de la palabra."""
+    """[{es, pos, label, en, refl}]: las acepciones coloquiales de la palabra."""
     con = _con()
     if con is None or not term or not term.strip():
         return []
-    rows = con.execute("SELECT gloss, pos, label FROM slang WHERE word=?"
+    rows = con.execute("SELECT gloss, pos, label, refl FROM slang WHERE word=?"
                        " ORDER BY abroad, rowid LIMIT ?",
                        (term.strip().lower(), limit)).fetchall()
-    return [{"es": _spanish(g, p), "pos": p, "label": label, "en": g}
-            for g, p, label in rows]
+    return [{"es": _spanish(g, p), "pos": p, "label": label, "en": g,
+             "refl": bool(refl)} for g, p, label, refl in rows]
+
+
+# «me», «te», «se»… del mismo sujeto. «Ça me vénère» y «il me casse les pieds»
+# no lo son, y en «il s'est cassé la jambe» lo que se rompe es la pierna.
+_SUBJECT = (r"(?:\bj(?:e\s+(?:n['’]|\w+\s+){0,3}|['’]\s*)(?:me\s+|m['’]\s*)"
+            r"|\bt(?:u\s+(?:n['’]|\w+\s+){0,3})(?:te\s+|t['’]\s*)"
+            r"|\b(?:se\s+|s['’]\s*)"
+            r"|\bnous\s+(?:ne\s+)?nous\s+|\bvous\s+(?:ne\s+)?vous\s+)"
+            r"(?:en\s+)?(?:(?:suis|es|est|sommes|êtes|sont|étais|était|étaient|sois|soit)\s+)?")
+_OBJECT = r"(?!\s+(?:l[ea]s?|une?|des|du|mon|ma|mes|ton|ta|tes|son|sa|ses)\b|\s+l['’])"
+
+
+def reflexive(selection: str, sentence: str) -> bool:
+    """¿El verbo va con su propio «me», «te», «se»…? «Je me barre», «casse-toi»."""
+    word = re.escape(selection.strip())
+    if re.search(rf"\b{word}\s?-\s?toi\b", sentence, re.I):
+        return True
+    if "?" not in sentence and re.search(rf"\b{word}\s?-\s?[nv]ous\b", sentence, re.I):
+        return True
+    return bool(re.search(rf"{_SUBJECT}{word}\b{_OBJECT}", sentence, re.I))
+
+
+def infinitive(form: str) -> str:
+    """«barre» → «barrer», si es un verbo con acepciones coloquiales."""
+    con = _con()
+    row = con and con.execute("SELECT verb FROM verbs WHERE form=? ORDER BY EXISTS (SELECT 1"
+                              " FROM slang WHERE word=verb AND refl) DESC, length(verb)",
+                              (form.strip().lower(),)).fetchone()
+    return row[0] if row else ""

@@ -27,6 +27,7 @@ from . import (
     asbws,
     config,
     db,
+    deepl,
     dictionary,
     examples,
     failures,
@@ -157,6 +158,7 @@ async def no_stale_ui(request, call_next):
 _ADMIN_POSTS = {
     "/api/userdict/import", "/api/userdict/upload", "/api/userdict/remove",
     "/api/share/start", "/api/share/stop",
+    "/api/deepl", "/api/deepl/remove",
     "/api/settings", "/api/anki/deck", "/api/anki/port",
     "/api/setup/download", "/api/words/import", "/api/words/import-list",
     "/api/sessions/upload", "/api/sessions/youtube", "/api/sessions/stream",
@@ -288,6 +290,8 @@ def _book_senses(selection: str, info: dict,
     frase traducida también lo dice; si no, la palabra pasa a ser la
     acepción que usa la frase (o la primera). Es lo que va a la tarjeta."""
     lemma, key, word_es = info["lemma"], info["gloss_key"], info["word_es"]
+    if info.get("reflexive"):
+        selection = lemma = key          # «je me barre»: barrer, no la barra
     if languages.spanish_sources_active():
         senses = _senses(selection, lemma) or (
             _senses(selection, key) if key != lemma else [])
@@ -315,8 +319,15 @@ _POS_KIND = {"NOUN": "noun", "n": "noun", "PROPN": "name", "np": "name",
              "INTJ": "intj", "ij": "intj"}
 
 
+_GRAMMAR = {"ADP", "DET", "PRON", "CCONJ", "SCONJ", "PART"}
+
+
 def _kind(pos: str) -> str:
     return _POS_KIND.get(pos, pos)
+
+
+def _bare(es: str) -> str:
+    return es.strip(" .¡!¿?").lower()
 
 
 def _said(es: str, words: set[str]) -> bool:
@@ -341,25 +352,28 @@ def _word_senses(selection: str, info: dict,
     info["slang"], info["slang_first"], info["own_form"] = {}, False, False
     form, lemma = selection.strip().lower(), info["lemma"].lower()
     own = slang.lookup(form)
+    if not own and form.endswith("s"):         # «vénères»: el plural no siempre está
+        own = [x for x in slang.lookup(form[:-1]) if x["label"] == "verlan"]
     found = own + [x for t in dict.fromkeys((info["gloss_key"].lower(), lemma))
                    if t != form for x in slang.lookup(t)]
-    if not found:
+    if not found or (senses and info["pos"] in _GRAMMAR):
         return senses, word_es, from_wd
     words = set(re.findall(r"[^\W\d_]+", sentence_es.lower(), re.UNICODE))
     mt = word_es.strip()
     if not senses and mt and mt.lower() != form and _said(mt, words):
         senses = [(mt, "")]                # «soûlée»: borracha, y la frase lo dice
-    have = {es.strip().lower() for es, _ in senses}
+    have = {_bare(es) for es, _ in senses}
     new: list[dict] = []
     for x in found:
         # si empieza por lo que ya está («comer, preocuparse»), no dice nada nuevo
-        main_word = x["es"].split(",")[0].strip().lower()
+        main_word = _bare(x["es"].split(",")[0])
         if main_word not in have:
             have.add(main_word)
             new.append(x)
     pos = _kind(info["pos"])
+    itself = info.get("reflexive", False)      # «je me casse», no «je casse»
     ranked = sorted(new, key=lambda x: (
-        not _said(x["es"], words), x["pos"] != pos))
+        x["refl"] != itself, not _said(x["es"], words), x["pos"] != pos))
     if not ranked:
         return senses, word_es, from_wd
     info["slang"] = {x["es"]: x for x in ranked}
@@ -368,7 +382,7 @@ def _word_senses(selection: str, info: dict,
     book_said = any(_said(es, words) for es, _ in senses)
     top = ranked[0]
     first = (not senses or info["own_form"] or (not book_said and (
-        _said(top["es"], words)
+        _said(top["es"], words) or (itself and top["refl"])
         or (top["pos"] == pos and all(_kind(p) != pos for _, p in senses)))))
     if info["own_form"]:
         ranked.sort(key=lambda x: x is not verlan)
@@ -432,7 +446,12 @@ def _word_info(selection: str, sentence: str) -> dict:
         if si["separable"] or lemma != selection.strip().lower():
             headword = lemma
         word_es = _verb_es(lemma, si["separable"])
-    if not word_es:
+    itself = slang.reflexive(selection, sentence) and slang.infinitive(selection)
+    if itself:
+        # «je me barre»: spaCy dice «barre», y salía «barra»
+        key, pos = itself, "VERB"
+        headword = "" if itself == selection.strip().lower() else itself
+    if not word_es and not itself:
         # «Adeu» por «adéu»: la glosa y la traducción salen de la entrada con
         # acento. La clave del estado de la palabra sigue siendo el lema.
         entry = _respelled(pos, key, lemma, selection)
@@ -448,7 +467,7 @@ def _word_info(selection: str, sentence: str) -> dict:
     mt = not word_es
     word_es = word_es or _word_es(selection, key if headword == key else lemma)
     return {"lemma": lemma, "pos": pos, "headword": headword,
-            "gloss_key": key, "word_es": word_es, "mt": mt}
+            "gloss_key": key, "word_es": word_es, "mt": mt, "reflexive": bool(itself)}
 
 
 def _respelled(pos: str, *terms: str, only_one: bool = False) -> str:
@@ -528,6 +547,19 @@ def _sentence_es(text: str) -> str:
     return translate.sentence(_respell_text(text))
 
 
+def _card_es(text: str, context: str = "") -> str:
+    """La frase que va a la tarjeta: DeepL si hay clave, y si no (o si falla)
+    el traductor de aquí."""
+    return deepl.translate(text, context) or _sentence_es(text)
+
+
+def _around(segs: list, first: int, last: int | None = None) -> str:
+    """Las dos líneas de antes y la de después: contexto para DeepL."""
+    last = first if last is None else last
+    near = segs[max(first - 2, 0):first] + segs[last + 1:last + 2]
+    return "\n".join(x.get("text", "") for x in near)
+
+
 def _noun_es(lemma: str, genus: str) -> str:
     """Traducción de un sustantivo en forma de diccionario.
 
@@ -602,13 +634,13 @@ def _seg_index(segs: list, idx: int, start: float | None) -> int:
     return -1
 
 
-def _segment_es(sid: str, idx: int, start: float | None = None) -> str:
-    return _segment_es_at(sid, idx, start)[1]
+def _segment_es_at(sid: str, idx: int, start: float | None = None,
+                   best: bool = False) -> tuple[int, str, str]:
+    """(índice final, text_es del segmento, quién lo tradujo); lo crea si falta.
 
-
-def _segment_es_at(sid: str, idx: int,
-                   start: float | None = None) -> tuple[int, str]:
-    """(índice final, text_es cacheado del segmento); lo crea si falta.
+    best: la línea de una palabra que se consulta. Con clave de DeepL se le
+    pide a él aunque ya haya una traducción de aquí, y se guarda: la próxima
+    vez no gasta cupo. La línea doble y el resto del episodio, nunca.
 
     El índice se resuelve con `start` contra la lectura de aquí, y otra vez
     contra la del lock: una ventana de Whisper puede haber movido las líneas
@@ -619,32 +651,40 @@ def _segment_es_at(sid: str, idx: int,
     un transcript viejo si una retranscripción se cruzó por medio."""
     s = db.get_session(CON, sid)
     if not s:
-        return idx, ""
+        return idx, "", ""
     segs = json.loads(s["transcript_json"])
     idx = _seg_index(segs, idx, start)
     if not 0 <= idx < len(segs):
-        return idx, ""
+        return idx, "", ""
     base = languages.base_code()
     # el caché guarda en qué idioma base se tradujo ("es" si no está marcado,
     # que es lo que eran las traducciones históricas); otra base lo invalida
-    if segs[idx].get("text_es") and segs[idx].get("es_b", "es") == base:
-        return idx, segs[idx]["text_es"]
-    text = segs[idx]["text"]
-    es = _sentence_es(text)
+    text, by = segs[idx]["text"], segs[idx].get("es_by", "")
+    have = (segs[idx].get("text_es") or "") if segs[idx].get("es_b", "es") == base else ""
+    if have and (by == "deepl" or not best):
+        return idx, have, by
+    es = deepl.translate(text, _around(segs, idx)) if best else ""
+    by = "deepl" if es else ""
+    if not es and have:
+        return idx, have, ""
+    es = es or _sentence_es(text)
     with db.LOCK:
         s2 = db.get_session(CON, sid)
         if not s2:
-            return idx, es
+            return idx, es, by
         segs2 = json.loads(s2["transcript_json"])
         idx = _seg_index(segs2, idx, start)
         if not 0 <= idx < len(segs2) or segs2[idx].get("text") != text:
-            return idx, es                 # retranscrito entre medias: no pisar
-        if not segs2[idx].get("text_es") or segs2[idx].get("es_b", "es") != base:
+            return idx, es, by             # retranscrito entre medias: no pisar
+        if by or not segs2[idx].get("text_es") or segs2[idx].get("es_b", "es") != base:
             segs2[idx]["text_es"] = es
             segs2[idx]["es_b"] = base
+            segs2[idx].pop("es_by", None)
+            if by:
+                segs2[idx]["es_by"] = by
             db.update_transcript(CON, sid, json.dumps(segs2), s2["model_size"],
                                  s2["srt_source"], s2.get("tok_version") or 0)
-    return idx, es
+    return idx, es, by
 
 
 DEFAULT_SETTINGS = {
@@ -1771,10 +1811,10 @@ def lookup(req: LookupReq):
     info = _word_info(req.selection, req.sentence)
     lemma, pos = info["lemma"], info["pos"]
     z = nlp.zipf(req.selection)
-    sentence_es = ""
+    sentence_es = by = ""
     if req.session_id and req.segment_index >= 0:
-        sentence_es = _segment_es(req.session_id, req.segment_index,
-                                  req.seg_start)
+        _, sentence_es, by = _segment_es_at(req.session_id, req.segment_index,
+                                            req.seg_start, best=True)
     if not sentence_es and req.sentence:
         sentence_es = _sentence_es(req.sentence)
     senses, word_es, from_wd = _word_senses(req.selection, info, sentence_es)
@@ -1801,7 +1841,7 @@ def lookup(req: LookupReq):
         "glosses": [{"es": g, "pos": p} for g, p in glosses[:4]],
         "userdefs": [{"text": d, "source": s} for d, s in userdefs[:4]],
         "word_es": word_es,
-        "sentence_es": sentence_es,
+        "sentence_es": sentence_es, "sentence_by": by,
         "ipa": ipa.ipa(req.selection),
         "tts": piper_tts.available(),
         # verlan que se escribe como la forma de otra palabra
@@ -1907,7 +1947,7 @@ def translate_segment(sid: str, idx: int, start: float | None = None):
     idx = _seg_index(segs, idx, start)
     if not 0 <= idx < len(segs):
         return JSONResponse({"error": "bad index"}, status_code=400)
-    idx, es = _segment_es_at(sid, idx, start)
+    idx, es, _ = _segment_es_at(sid, idx, start)
     return {"index": idx, "text_es": es}
 
 
@@ -2098,7 +2138,7 @@ def _build_preview(s: dict, segment_index: int, selection: str,
     info = _word_info(selection, seg["text"])
     lemma, pos = info["lemma"], info["pos"]
     z = nlp.zipf(selection)
-    frase_es = _sentence_es(frase)
+    frase_es = _card_es(frase, _around(segs, desde, hasta))
     senses, info["word_es"], _ = _word_senses(selection, info, frase_es)
     pos = info["pos"]
     word_es = info["word_es"]
@@ -2149,7 +2189,7 @@ def _text_preview(s: dict, segs: list, idx: int, selection: str,
     info = _word_info(selection, frase)
     lemma, pos = info["lemma"], info["pos"]
     z = nlp.zipf(selection)
-    frase_es = _sentence_es(frase)
+    frase_es = _card_es(frase, _around(segs, desde, hasta))
     senses, info["word_es"], _ = _word_senses(selection, info, frase_es)
     pos = info["pos"]
     word_es = info["word_es"]
@@ -2417,7 +2457,7 @@ def _enrich_note(note: dict) -> dict | None:
 
     frase_es = plain(f.get("FraseES"))
     if frase and not frase_es:
-        frase_es = _guarded(_sentence_es, frase)
+        frase_es = _guarded(_card_es, frase)
         if frase_es:
             f["FraseES"] = esc(frase_es)
 
@@ -3457,6 +3497,31 @@ def _settings_payload() -> dict:
 @app.get("/api/settings")
 def get_settings():
     return _settings_payload()
+
+
+class DeeplReq(BaseModel):
+    key: str = ""
+
+
+@app.get("/api/deepl")
+def deepl_status():
+    return deepl.status()
+
+
+@app.post("/api/deepl")
+def deepl_save(req: DeeplReq):
+    try:
+        return deepl.save(req.key)
+    except deepl.BadKey:
+        return _err("err.deepl_key", "DeepL no reconoce esa clave")
+    except deepl.Unreachable:
+        return _err("err.deepl_net", "no se pudo hablar con DeepL; prueba en un rato", 502)
+
+
+@app.post("/api/deepl/remove")
+def deepl_remove():
+    deepl.remove()
+    return deepl.status()
 
 
 # tipo esperado (y rango numérico) de cada ajuste — antes se aceptaba

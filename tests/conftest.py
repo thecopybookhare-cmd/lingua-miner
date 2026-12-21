@@ -39,6 +39,12 @@ def isolated_settings(monkeypatch, tmp_path):
     Se parchea en config: main Y languages.active_code() la comparten."""
     from app import config
     monkeypatch.setattr(config, "SETTINGS_PATH", tmp_path / "settings.json")
+    # ni la clave de DeepL de verdad: un test no gasta el cupo de nadie
+    from app import deepl
+    monkeypatch.setattr(config, "DEEPL_PATH", tmp_path / "deepl.json")
+    monkeypatch.setattr(deepl, "_MEMO", {})
+    monkeypatch.setattr(deepl, "_NO_PAIR", set())
+    monkeypatch.setattr(deepl, "_BLOCK", {"until": 0.0, "why": ""})
 
 
 @pytest.fixture(autouse=True)

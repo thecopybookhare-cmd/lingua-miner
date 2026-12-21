@@ -1759,6 +1759,11 @@ async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
     if (gen !== SEG_GEN) return;        // la lista cambió: ese número ya es otra línea
     // con un diccionario a medio bajar, la próxima vez habrá más que enseñar
     if (!r.pending) LOOKUP_CACHE[key] = r;
+    // la línea doble enseña la misma traducción que la ventana
+    if (r.sentence_by) {
+      ES_CACHE[segIndex] = r.sentence_es;
+      if (segIndex === CUR && $("overlay-es").textContent) $("overlay-es").textContent = r.sentence_es;
+    }
   }
   if (!POP || POP.selection !== selection || POP.segIndex !== segIndex) return;
   POP.lookup = r;
@@ -1806,7 +1811,8 @@ function renderPopupLookup(r) {
   $("wp-ipa").textContent = (SETTINGS?.ipa_enabled ?? true) ? (r.ipa || "") : "";
   const pos = posLabel(r.pos);
   $("wp-meta").textContent = whatIsIt(r, pos);
-  $("wp-sentence-es").textContent = r.sentence_es || "";
+  $("wp-sentence-es").innerHTML = esc(r.sentence_es || "")
+    + (r.sentence_es && r.sentence_by === "deepl" ? ` <small title="${esc(t("wp.by_deepl"))}">DeepL</small>` : "");
   // Las acepciones, numeradas: pulsar una crea la tarjeta con esa traducción.
   // Sin acepciones valen las glosas (el alemán no tiene otra cosa) o la
   // traducción suelta, que es todo lo que hay con una base que no es español.
@@ -2460,6 +2466,44 @@ function renderUserdicts(dicts) {
       renderUserdicts(r.dicts || []);
     };
 }
+// ---------- DeepL con la clave de cada uno ----------
+function renderDeepl(r) {
+  $("set-deepl-new").hidden = r.set;
+  $("set-deepl-on").hidden = !r.set;
+  if (!r.set) return;
+  const n = (x) => x.toLocaleString(UILANG);
+  $("set-deepl-status").textContent = r.problem
+    ? t({ quota: "set.deepl_quota", key: "set.deepl_badkey", net: "set.deepl_net" }[r.problem])
+    : r.limit ? t("set.deepl_used", n(r.used), n(r.limit)) : t("set.deepl_on");
+}
+async function refreshDeepl() {
+  try { renderDeepl(await api("/api/deepl")); } catch { /* noop */ }
+}
+async function changeDeepl(path, body) {
+  $("set-deepl-save").disabled = $("set-deepl-remove").disabled = true;
+  try {
+    const r = await api(path, { method: "POST", body: JSON.stringify(body) });
+    if (r.error) { toast(errMsg(r), "err", null, 6000); return false; }
+    $("set-deepl-key").value = "";
+    // lo ya consultado se tradujo con el otro traductor
+    for (const k in LOOKUP_CACHE) delete LOOKUP_CACHE[k];
+    renderDeepl(r);
+    return true;
+  } catch {
+    toast(t("err.deepl_net"), "err");
+    return false;
+  } finally { $("set-deepl-save").disabled = $("set-deepl-remove").disabled = false; }
+}
+$("set-deepl-save").onclick = () => {
+  const key = $("set-deepl-key").value.trim();
+  if (!key) { $("set-deepl-key").focus(); return; }
+  toast(t("set.deepl_checking"));
+  changeDeepl("/api/deepl", { key }).then((ok) => { if (ok) toast($("set-deepl-status").textContent); });
+};
+$("set-deepl-key").onkeydown = (e) => { if (e.key === "Enter") $("set-deepl-save").click(); };
+$("set-deepl-remove").onclick = () =>
+  changeDeepl("/api/deepl/remove", {}).then((ok) => { if (ok) toast(t("set.deepl_removed")); });
+
 async function refreshUserdicts() {
   try { renderUserdicts((await api("/api/userdict/list")).dicts || []); } catch { /* noop */ }
 }
@@ -2498,6 +2542,7 @@ $("set-userdict-file").onchange = async () => {
 async function openSettings() {
   refreshShare();
   refreshUserdicts();
+  refreshDeepl();
   const st = await api("/api/anki/status");
   // el mazo del idioma activo puede no existir aún en Anki (se crea con la
   // primera tarjeta): si no se añade, el desplegable enseñaba otro

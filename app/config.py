@@ -65,6 +65,7 @@ EXTENSION_STORE_VERSION = ""        # la última versión que la tienda publicó
 EXTENSION_STORE_FINGERPRINT = ""    # su huella (scripts/build_extension.py)
 MEDIA_DIR = APP_DIR / "media"
 SETTINGS_PATH = APP_DIR / "settings.json"    # única fuente: main y languages la comparten
+DEEPL_PATH = APP_DIR / "deepl.json"          # la clave de DeepL, aparte: ver deepl.py
 DL_DIR = APP_DIR / "downloads"
 MODELS_DIR = APP_DIR / "models"
 # Los modelos de spaCy, fuera del venv: `uv sync` y recrear el venv se los

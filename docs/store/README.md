@@ -188,8 +188,9 @@ explicación:
 All the extension's code is in the package. The interface is a page of the user's own LinguaMiner app, loaded from http://127.0.0.1 in an iframe with no access to the extension's APIs. They only exchange messages with a fixed set of commands.
 ```
 
-**Data usage.** En la primera lista, marca estos tres tipos y ninguno más. No sale
-nada de tu ordenador, pero es mejor declarar de más que de menos:
+**Data usage.** En la primera lista, marca estos tres tipos y ninguno más. La
+extensión no saca nada de tu ordenador (la app sí manda líneas a DeepL si alguien
+pone su clave), y es mejor declarar de más que de menos:
 
 - el historial de navegación (*Web history*): el número y el título del episodio;
 - la actividad del usuario (*User activity*): las teclas y los clics que usa la

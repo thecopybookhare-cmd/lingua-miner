@@ -615,6 +615,19 @@
       <div class="set-row"><label data-i18n="set.online">Funciones online (Viccionari)</label>
         <input id="set-online" type="checkbox"></div>
     </section>
+    <section id="sec-ajustes-deepl">
+      <h3 data-i18n="set.sec_deepl">Traducción con DeepL (opcional)</h3>
+      <p class="dim" data-i18n="set.deepl_desc">Entiende mejor el contexto y el lenguaje coloquial. Con tu clave, la línea de cada palabra que abres y la frase de cada tarjeta se envían a DeepL, con las líneas de al lado. Sin clave, todo se traduce en tu ordenador.</p>
+      <div class="set-row" id="set-deepl-new">
+        <input id="set-deepl-key" type="password" autocomplete="off" spellcheck="false" placeholder="Tu clave de la API de DeepL" data-i18n-ph="set.deepl_ph" aria-label="Tu clave de la API de DeepL" data-i18n-aria="set.deepl_ph">
+        <button id="set-deepl-save" class="small" data-i18n="set.deepl_save">Guardar</button>
+      </div>
+      <div class="set-row" id="set-deepl-on" hidden>
+        <span id="set-deepl-status" class="dim"></span>
+        <button id="set-deepl-remove" class="small" data-i18n="set.deepl_remove">Quitar la clave</button>
+      </div>
+      <p class="dim"><a href="https://www.deepl.com/en/developers" target="_blank" rel="noopener" data-i18n="set.deepl_get">Conseguir una clave en DeepL</a></p>
+    </section>
     <section>
       <h3 data-i18n="set.sec_userdict">Diccionarios propios</h3>
       <p class="dim" data-i18n="set.userdict_desc">Importa un diccionario <b>StarDict</b> (.ifo) o <b>Yomitan</b> (.zip) de tu equipo; sus definiciones aparecerán en el popup.</p>
