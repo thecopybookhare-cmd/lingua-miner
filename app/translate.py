@@ -155,7 +155,27 @@ def translate(text: str) -> str:
         return ""
 
 
+# Dos personas en una línea de subtítulos: «Moi, perso... - Toi, tu kiffes.».
+# Un guion entre espacios después de un fin de frase separa los turnos; dentro
+# de una frase («Il est - je crois - parti») o de una palabra no.
+_TURN = re.compile(r"(?<=[.!?…])\s+[-–—]\s+")
+_FIRST_TURN = re.compile(r"\s*[-–—]\s+")
+
+
 def sentence(text: str) -> str:
+    """Una línea traducida turno a turno si habla más de una persona: el
+    modelo de francés se paraba en los puntos suspensivos y la línea de
+    arriba salía «Yo, personalmente...», sin la respuesta."""
+    lead = _FIRST_TURN.match(text)
+    parts = _TURN.split(text[lead.end():] if lead else text)
+    if len(parts) > 1:
+        outs = [_sentence(p) for p in parts]
+        if all(outs):
+            return ("- " if lead else "") + " - ".join(outs)
+    return _sentence(text)
+
+
+def _sentence(text: str) -> str:
     """translate() + reintento decapitalizado cuando el modelo deja la
     primera palabra sin traducir por ir en mayúscula ('Ets molt...' ->
     'Ets muy...'): se decapitaliza, retraduce y recapitaliza."""

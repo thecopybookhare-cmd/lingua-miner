@@ -24,6 +24,7 @@ import requests
 from . import config, failures, sqlshare
 
 _CONS: dict = {}          # (code, base) -> conexión sqlite (o None si falló)
+_WD: dict = {}            # (code, base) -> conexión al índice de WikDict, si lo hay
 _FOLDS: dict = {}         # (code, base) -> {forma sin acentos: [entradas con acento]}
 _FOLDS_LOCK = threading.Lock()
 
@@ -86,6 +87,12 @@ _WIKDICT_POS = {
     "Numerale": "num", "Redewendung": "phrase", "Wortverbindung": "phrase",
     "Sprichwort": "proverb", "Abkürzung": "abbrev", "Suffix": "suffix",
     "Präfix": "prefix",
+    # en francés («fra/sournois__adjectif__1»); «nom_propre» antes que «nom»
+    "nom_propre": "name", "prénom": "name", "nom_de_famille": "name",
+    "nom": "noun", "verbe": "verb", "adjectif": "adj", "adverbe": "adv",
+    "pronom": "pron", "préposition": "prep", "conjonction": "conj",
+    "interjection": "intj", "article": "article", "locution": "phrase",
+    "suffixe": "suffix", "préfixe": "prefix",
 }
 # «Personalpronomen», «Lokaladverb», «Modalpartikel»…
 _WIKDICT_POS_END = {"pronomen": "pron", "adverb": "adv", "partikel": "particle"}
@@ -216,6 +223,8 @@ def _cons() -> list:
                 continue
             try:
                 conns.append(_open(url, dbp))
+                if dbp.stem.endswith("-wd"):
+                    _WD[key] = conns[-1]
             except Exception as e:
                 failures.warn_once(
                     f"wikdict-{key}-{dbp.stem}",
@@ -238,6 +247,33 @@ def lookup(term: str, limit: int = 6) -> list[tuple[str, str]]:
         out += [(r[0], r[1]) for r in rs]
         if len(out) >= limit:
             break
+    return out
+
+
+def translations(term: str) -> list[tuple[str, str]]:
+    """[(traducción, pos)] de WikDict para el término: una por una, sin repetir.
+
+    El Wikcionario da definiciones («Sonrisa.»); WikDict, grupos de
+    traducciones por acepción («astuto, marrullero, insidioso»). Sueltas
+    sirven de acepciones cuando el bidix no trae la palabra: «sournois» no
+    está en él, y el traductor, con la palabra sola, decía «asquerosa»."""
+    if not term or not term.strip():
+        return []
+    from . import languages
+    _cons()                       # abre (o descarga) las fuentes del par activo
+    con = _WD.get((languages.active_code(), languages.base_code()))
+    if con is None:
+        return []
+    rows = con.execute("SELECT gloss, pos FROM glosses WHERE word=?",
+                       (term.strip().lower(),)).fetchall()
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for gloss, pos in rows:
+        for item in gloss.split(", "):
+            item = item.strip()
+            if item and item.lower() not in seen:
+                seen.add(item.lower())
+                out.append((item, pos))
     return out
 
 

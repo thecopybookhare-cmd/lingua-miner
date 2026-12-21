@@ -309,6 +309,42 @@ def grammar(word: str, context: str = "") -> dict:
             "gender": next(iter(tok.morph.get("Gender")), "").lower()[:1]}
 
 
+def other_lemmas(word: str, context: str = "") -> list[tuple[str, str]]:
+    """Otros lemas de la palabra si su categoría fuera otra: [(lema, categoría)].
+
+    Para cuando el lema que da spaCy no está en ningún diccionario: en
+    «Toi, tu kiffes.» dice «kiffe», sustantivo, y como verbo sale «kiffer»,
+    que sí está. Solo con los modelos que lematizan por reglas (el francés);
+    vacío con los demás, sin modelo o con más de una palabra."""
+    model = _spacy()
+    w = word.strip()
+    if not model or not w or " " in w:
+        return []
+    try:
+        rule = model.get_pipe("lemmatizer").rule_lemmatize
+        doc = model(context or w)
+    except Exception:                                  # noqa: BLE001
+        return []
+    tok = next((t for t in doc if t.text.lower() == w.lower()), None)
+    if tok is None:
+        return []
+    out: list[tuple[str, str]] = []
+    orig = tok.pos_
+    for pos in ("VERB", "ADJ", "NOUN"):
+        if pos == orig:
+            continue
+        tok.pos_ = pos
+        try:
+            cands = rule(tok)
+        except Exception:                              # noqa: BLE001
+            continue
+        for c in cands:
+            c = c.strip().lower()
+            if c and c != w.lower() and (c, pos) not in out:
+                out.append((c, pos))
+    return out
+
+
 def analyze_selection(text: str, context: str = "") -> tuple[str, str]:
     """Return (lemma, pos) for a selected word/expression."""
     i = selection_info(text, context)

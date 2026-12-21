@@ -276,6 +276,37 @@ def _active_sense(senses, sentence_es: str, word_es: str) -> int:
     return 0
 
 
+def _word_senses(selection: str, info: dict,
+                 sentence_es: str) -> tuple[list[tuple[str, str]], str, bool]:
+    """(acepciones, traducción de la palabra, ¿vienen de WikDict?).
+
+    Las acepciones son las del bidix. Si no trae la palabra, las traducciones
+    de WikDict («sournois»: astuto, marrullero, insidioso…). Entonces lo que
+    el traductor dice de la palabra suelta, que se inventa a menudo
+    («sournoise» → «asquerosa», «ficelée» → «aceituna»), solo se queda si la
+    frase traducida también lo dice; si no, la palabra pasa a ser la
+    acepción que usa la frase (o la primera). Es lo que va a la tarjeta."""
+    lemma, key, word_es = info["lemma"], info["gloss_key"], info["word_es"]
+    if languages.spanish_sources_active():
+        senses = _senses(selection, lemma) or (
+            _senses(selection, key) if key != lemma else [])
+        if senses:
+            return senses, word_es, False
+    tr = next((t for term in dict.fromkeys((key, lemma, selection))
+               if (t := wikdict.translations(term))), [])
+    if not tr:
+        return [], word_es, False
+    mt = word_es.strip()
+    words = set(re.findall(r"[^\W\d_]+", sentence_es.lower(), re.UNICODE))
+    if (mt and mt.lower() != selection.strip().lower()
+            and mt.lower() not in {es.lower() for es, _ in tr}
+            and set(re.findall(r"[^\W\d_]+", mt.lower(), re.UNICODE)) <= words):
+        tr = [(mt, tr[0][1])] + tr
+    if info.get("mt"):
+        word_es = tr[max(_active_sense(tr[:8], sentence_es, ""), 0)][0]
+    return tr, word_es, True
+
+
 def _word_es(selection: str, lemma: str) -> str:
     """Traducción de la palabra conservando conjugación: si 'Ets' no es
     nombre propio se traduce 'ets' -> 'eres'; si aun así no cambia, cae
@@ -320,9 +351,17 @@ def _word_info(selection: str, sentence: str) -> dict:
         entry = _respelled(pos, key, lemma, selection)
         if entry:
             key, word_es = entry, translate.translate(entry)
-    word_es = word_es or _word_es(selection, lemma)
+        elif not headword and not _known_word(lemma, selection):
+            # «tu kiffes»: spaCy dice «kiffe», sustantivo, que no está en
+            # ningún diccionario; como verbo es «kiffer», que sí está
+            alt = next(((a, p) for a, p in nlp.other_lemmas(selection, sentence)
+                        if a != lemma and _known_word(a)), None)
+            if alt:
+                headword, key, pos = alt[0], alt[0], alt[1]
+    mt = not word_es
+    word_es = word_es or _word_es(selection, key if headword == key else lemma)
     return {"lemma": lemma, "pos": pos, "headword": headword,
-            "gloss_key": key, "word_es": word_es}
+            "gloss_key": key, "word_es": word_es, "mt": mt}
 
 
 def _respelled(pos: str, *terms: str, only_one: bool = False) -> str:
@@ -1644,20 +1683,23 @@ def lookup(req: LookupReq):
     info = _word_info(req.selection, req.sentence)
     lemma, pos = info["lemma"], info["pos"]
     z = nlp.zipf(req.selection)
-    es_src = languages.spanish_sources_active()   # bidix/glosas son fuentes es
-    senses = _senses(req.selection, lemma) if es_src else []
-    word_es = info["word_es"]
     sentence_es = ""
     if req.session_id and req.segment_index >= 0:
         sentence_es = _segment_es(req.session_id, req.segment_index,
                                   req.seg_start)
     if not sentence_es and req.sentence:
         sentence_es = _sentence_es(req.sentence)
+    senses, word_es, from_wd = _word_senses(req.selection, info, sentence_es)
     # las glosas ya no dependen del español: wikdict elige el extracto del
     # Wikcionario que toque según la base activa (es o en)
     glosses = (wikdict.lookup(info["gloss_key"], limit=12)
                or wikdict.lookup(lemma, limit=12)
                or wikdict.lookup(req.selection, limit=12))
+    if from_wd:
+        # los grupos de WikDict ya están arriba, uno por uno
+        have = {es.lower() for es, _ in senses}
+        glosses = [(g, p) for g, p in glosses
+                   if not {x.strip().lower() for x in g.split(", ")} <= have]
     glosses = _rank_glosses(glosses, pos, (lemma, req.selection))
     userdefs = userdict.lookup(lemma) or userdict.lookup(req.selection)
     return {
@@ -1963,8 +2005,8 @@ def _build_preview(s: dict, segment_index: int, selection: str,
     info = _word_info(selection, seg["text"])
     lemma, pos = info["lemma"], info["pos"]
     z = nlp.zipf(selection)
-    senses = _senses(selection, lemma) if languages.spanish_sources_active() else []
     frase_es = _sentence_es(frase)
+    senses, info["word_es"], _ = _word_senses(selection, info, frase_es)
     word_es = info["word_es"]
     return {
         "paraula": selection,
@@ -2012,8 +2054,8 @@ def _text_preview(s: dict, segs: list, idx: int, selection: str,
     info = _word_info(selection, frase)
     lemma, pos = info["lemma"], info["pos"]
     z = nlp.zipf(selection)
-    senses = _senses(selection, lemma) if languages.spanish_sources_active() else []
     frase_es = _sentence_es(frase)
+    senses, info["word_es"], _ = _word_senses(selection, info, frase_es)
     word_es = info["word_es"]
     return {
         "paraula": selection,
@@ -2290,6 +2332,10 @@ def _enrich_note(note: dict) -> dict | None:
             "lemma": word.lower(), "pos": "", "headword": "", "word_es": ""}
         lemma, pos = info["lemma"], info["pos"]
         if empty("ParaulaES"):
+            if info.get("mt"):
+                info["word_es"] = _guarded(
+                    lambda: _word_senses(word, info, frase_es or "")[1],
+                    default=info["word_es"])
             f["ParaulaES"] = esc(_card_word(info))
         if empty("Definicio"):
             f["Definicio"] = _guarded(_definition, word, lemma, pos)

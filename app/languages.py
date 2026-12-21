@@ -59,6 +59,10 @@ PROFILES = {
                         "kaikki.org-dictionary-Franc%C3%A9s.jsonl"),
         # glosas en inglés (Wikcionario EN vía kaikki)
         "wikdict_url_en": "https://kaikki.org/dictionary/French/kaikki.org-dictionary-French.jsonl",
+        # El bidix (27.000 entradas) y el extracto del Wikcionario español
+        # (7.600 palabras) no traen «sournois», «ficeler» ni «kiffer»; WikDict
+        # sí (13 MB, del Wikcionario francés vía DBnary, CC BY-SA).
+        "wikdict_extra": {"es": "https://download.wikdict.com/dictionaries/sqlite/2/fr-es.sqlite3"},
         "piper_voice": "fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx",
         "sources": [
             {"name": "france.tv", "kind": "tv", "url": "https://www.france.tv/",
