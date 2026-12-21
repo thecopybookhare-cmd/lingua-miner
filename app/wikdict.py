@@ -27,6 +27,9 @@ _CONS: dict = {}          # (code, base) -> conexión sqlite (o None si falló)
 _WD: dict = {}            # (code, base) -> conexión al índice de WikDict, si lo hay
 _FOLDS: dict = {}         # (code, base) -> {forma sin acentos: [entradas con acento]}
 _FOLDS_LOCK = threading.Lock()
+_THREADS: dict = {}       # (code, base) -> hilo que baja lo que falta
+_LOCK = threading.Lock()
+_FIRST_WAIT = 3.0         # segundos que espera la primera palabra si no hay nada
 
 
 def build_from_lines(lines, db_path: Path):
@@ -206,33 +209,87 @@ def _drop_stale_jsonl():
             pass
 
 
+def _key() -> tuple[str, str]:
+    from . import languages
+    return languages.active_code(), languages.base_code()
+
+
 def _cons() -> list:
     """Conexiones a las fuentes de glosas del par activo, en orden de
-    preferencia: el Wikcionario primero (definiciones), WikDict después."""
-    from . import languages
-    code, base = languages.active_code(), languages.base_code()
-    key = (code, base)
-    if key not in _CONS:
-        _CONS[key] = None
-        suffix = f"{code}-{base}" if base != "es" else code   # compat: es sin sufijo
-        _drop_stale_jsonl()
-        conns = []
-        for url, dbp in ((_url_for(code, base), config.MODELS_DIR / f"wikdict-{suffix}.sqlite"),
-                         (_extra_url_for(code, base), config.MODELS_DIR / f"wikdict-{suffix}-wd.sqlite")):
-            if not url:
-                continue
-            try:
-                conns.append(_open(url, dbp))
-                if dbp.stem.endswith("-wd"):
-                    _WD[key] = conns[-1]
-            except Exception as e:
-                failures.warn_once(
-                    f"wikdict-{key}-{dbp.stem}",
-                    f"sin glosas del Wikcionario para {key[0]} (base {key[1]}): el "
-                    "popup se quedará sin definiciones", e)
-        _CONS[key] = conns or None
+    preferencia: el Wikcionario primero (definiciones), WikDict después.
+
+    Lo que falta se baja en segundo plano y se añade al llegar. Antes se
+    bajaba aquí mismo, y las palabras buscadas mientras tanto se quedaban
+    también sin las fuentes que ya estaban en el disco."""
+    key = _key()
+    th = None
+    with _LOCK:
+        if key not in _CONS:
+            code, base = key
+            suffix = f"{code}-{base}" if base != "es" else code   # compat: es sin sufijo
+            _drop_stale_jsonl()
+            sources = [(u, config.MODELS_DIR / f"wikdict-{suffix}{end}.sqlite")
+                       for u, end in ((_url_for(code, base), ""),
+                                      (_extra_url_for(code, base), "-wd")) if u]
+            found: dict = {}
+            for url, dbp in sources:
+                if dbp.exists():
+                    _add(key, found, url, dbp)
+            _publish(key, sources, found)
+            missing = [s for s in sources if not s[1].exists()]
+            if missing:
+                th = _THREADS[key] = threading.Thread(
+                    target=_fetch, args=(key, sources, missing, found),
+                    daemon=True, name=f"wikdict-{suffix}")
+                th.start()
+    if th and not _CONS[key]:
+        # sin nada en el disco, un momento: los extractos en español son de
+        # 1-8 MB y suelen llegar a tiempo para esta misma palabra
+        th.join(_FIRST_WAIT)
     v = _CONS[key]
     return v if isinstance(v, list) else ([v] if v is not None else [])
+
+
+def _add(key: tuple, found: dict, url: str, dbp: Path):
+    try:
+        found[dbp] = _open(url, dbp)
+    except Exception as e:                             # noqa: BLE001
+        failures.warn_once(
+            f"wikdict-{key}-{dbp.stem}",
+            f"sin glosas del Wikcionario para {key[0]} (base {key[1]}): el "
+            "popup se quedará sin definiciones", e)
+
+
+def _publish(key: tuple, sources: list, found: dict):
+    _CONS[key] = [found[dbp] for _, dbp in sources if dbp in found] or None
+    for _, dbp in sources:
+        if dbp in found and dbp.stem.endswith("-wd"):
+            _WD[key] = found[dbp]
+
+
+def _fetch(key: tuple, sources: list, missing: list, found: dict):
+    try:
+        for url, dbp in missing:
+            _add(key, found, url, dbp)
+            with _LOCK:
+                _publish(key, sources, found)
+            with _FOLDS_LOCK:
+                _FOLDS.pop(key, None)      # el índice sin acentos era sin esta fuente
+    finally:
+        _THREADS.pop(key, None)
+
+
+def pending() -> bool:
+    """¿Se está bajando alguna fuente del par activo?"""
+    return _key() in _THREADS
+
+
+def prepare():
+    """Deja las fuentes listas, esperando a la descarga si hace falta."""
+    _cons()
+    th = _THREADS.get(_key())
+    if th:
+        th.join()
 
 
 def lookup(term: str, limit: int = 6) -> list[tuple[str, str]]:

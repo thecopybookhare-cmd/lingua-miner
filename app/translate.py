@@ -80,12 +80,16 @@ def is_downloaded() -> bool:
 
 def download():
     from . import languages
-    spec = languages.translate_spec()
+    _download(languages.translate_spec())
+
+
+def _download(spec: dict) -> None:
+    dest = config.MODELS_DIR / spec["dir"]
     if spec.get("zip"):
-        _download_and_convert(spec["zip"], model_dir())
+        _download_and_convert(spec["zip"], dest)
     elif spec.get("repo"):
         from huggingface_hub import snapshot_download
-        snapshot_download(repo_id=spec["repo"], local_dir=str(model_dir()))
+        snapshot_download(repo_id=spec["repo"], local_dir=str(dest))
 
 
 def _download_and_convert(zip_url: str, dest: Path) -> None:
@@ -123,19 +127,59 @@ _RETRY_SECS = 60.0        # un corte de red no debe matar el traductor para siem
 
 def translate(text: str) -> str:
     """Traduce al idioma base activo. Returns '' on any failure (never raises)."""
-    import time
-
     from . import languages
-    key = (languages.active_code(), languages.base_code())
+    return _run((languages.active_code(), languages.base_code()),
+                languages.translate_spec(), text,
+                lambda: is_downloaded() or download())
+
+
+# Las definiciones de argot vienen en inglés: se traducen con el modelo del
+# perfil de inglés, se estudie lo que se estudie.
+_ENGLISH = ("en", "es")
+
+
+def _english_spec() -> dict:
+    from . import languages
+    return languages.spec_of(languages.PROFILES["en"], "es")
+
+
+def _present(spec: dict) -> bool:
+    d = config.MODELS_DIR / spec["dir"]
+    return d.exists() and any(d.glob("**/model.bin"))
+
+
+def english_ready() -> bool:
+    return _present(_english_spec())
+
+
+def prepare_english() -> None:
+    """Baja el traductor inglés → español si falta (~150 MB). Nunca falla."""
+    try:
+        if not english_ready():
+            _download(_english_spec())
+    except Exception as e:                             # noqa: BLE001
+        failures.warn_once("translate-english", "sin traductor inglés → español: el "
+                           "argot saldrá con la definición en inglés", e)
+
+
+def from_english(text: str) -> str:
+    """Inglés → español, o '' si el modelo no está (no lo baja)."""
+    return (_run(_ENGLISH, _english_spec(), text, lambda: None)
+            if english_ready() else "")
+
+
+def _run(key: tuple, spec: dict, text: str, fetch) -> str:
+    """Traduce con el motor del par, cargándolo la primera vez (`fetch` lo
+    baja si falta)."""
+    import time
     if _ENGINES.get(key) is None:
         last = _FAILED_AT.get(key, 0.0)
         if key in _ENGINES and time.time() - last < _RETRY_SECS:
             return ""                     # fallo reciente: esperar al reintento
         try:
-            if not is_downloaded():
-                download()
-            spec = languages.translate_spec()
-            _ENGINES[key] = _Engine(model_dir(), eos=bool(spec.get("eos")),
+            fetch()
+            _ENGINES[key] = _Engine(config.MODELS_DIR / spec["dir"],
+                                    eos=bool(spec.get("eos")),
                                     target_token=spec.get("token"),
                                     nllb=spec.get("nllb"))
             _FAILED_AT.pop(key, None)

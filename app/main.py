@@ -43,6 +43,7 @@ from . import (
     progressive,
     sample,
     share,
+    slang,
     spacy_models,
     stream,
     subs,
@@ -276,7 +277,7 @@ def _active_sense(senses, sentence_es: str, word_es: str) -> int:
     return 0
 
 
-def _word_senses(selection: str, info: dict,
+def _book_senses(selection: str, info: dict,
                  sentence_es: str) -> tuple[list[tuple[str, str]], str, bool]:
     """(acepciones, traducción de la palabra, ¿vienen de WikDict?).
 
@@ -305,6 +306,92 @@ def _word_senses(selection: str, info: dict,
     if info.get("mt"):
         word_es = tr[max(_active_sense(tr[:8], sentence_es, ""), 0)][0]
     return tr, word_es, True
+
+
+# spaCy (NOUN), Apertium (n) y el Wikcionario (noun) dicen lo mismo
+_POS_KIND = {"NOUN": "noun", "n": "noun", "PROPN": "name", "np": "name",
+             "VERB": "verb", "AUX": "verb", "vblex": "verb", "vbser": "verb",
+             "vbhaver": "verb", "vbmod": "verb", "ADJ": "adj", "ADV": "adv",
+             "INTJ": "intj", "ij": "intj"}
+
+
+def _kind(pos: str) -> str:
+    return _POS_KIND.get(pos, pos)
+
+
+def _said(es: str, words: set[str]) -> bool:
+    """¿Dice la frase traducida alguno de los sinónimos de la acepción?"""
+    return any(w and w <= words for part in es.lower().split(",")
+               if (w := set(re.findall(r"[^\W\d_]+", part, re.UNICODE))))
+
+
+def _word_senses(selection: str, info: dict,
+                 sentence_es: str) -> tuple[list[tuple[str, str]], str, bool]:
+    """Las de _book_senses y, a su lado, las de argot o coloquiales.
+
+    El argot solo va delante, y a la tarjeta, si algo lo apoya: es verlan y se
+    escribe como otra palabra («vénère», de énervé, no de vénérer), no hay
+    otra acepción, lo dice la frase traducida, o es de la categoría que la
+    palabra tiene en la frase y las demás no («c'est galère»). Si no, va
+    detrás, con su etiqueta: «casse» casi siempre es romper, no un robo.
+
+    Deja en info["slang"] la etiqueta y la definición inglesa de cada una, y
+    en info["slang_first"] si la primera es la buena."""
+    senses, word_es, from_wd = _book_senses(selection, info, sentence_es)
+    info["slang"], info["slang_first"], info["own_form"] = {}, False, False
+    form, lemma = selection.strip().lower(), info["lemma"].lower()
+    own = slang.lookup(form)
+    found = own + [x for t in dict.fromkeys((info["gloss_key"].lower(), lemma))
+                   if t != form for x in slang.lookup(t)]
+    if not found:
+        return senses, word_es, from_wd
+    words = set(re.findall(r"[^\W\d_]+", sentence_es.lower(), re.UNICODE))
+    mt = word_es.strip()
+    if not senses and mt and mt.lower() != form and _said(mt, words):
+        senses = [(mt, "")]                # «soûlée»: borracha, y la frase lo dice
+    have = {es.strip().lower() for es, _ in senses}
+    new: list[dict] = []
+    for x in found:
+        # si empieza por lo que ya está («comer, preocuparse»), no dice nada nuevo
+        main_word = x["es"].split(",")[0].strip().lower()
+        if main_word not in have:
+            have.add(main_word)
+            new.append(x)
+    pos = _kind(info["pos"])
+    ranked = sorted(new, key=lambda x: (
+        not _said(x["es"], words), x["pos"] != pos))
+    if not ranked:
+        return senses, word_es, from_wd
+    info["slang"] = {x["es"]: x for x in ranked}
+    verlan = next((x for x in own if x["label"] == "verlan"), None)
+    info["own_form"] = bool(verlan and form != info["gloss_key"].lower())
+    book_said = any(_said(es, words) for es, _ in senses)
+    top = ranked[0]
+    first = (not senses or info["own_form"] or (not book_said and (
+        _said(top["es"], words)
+        or (top["pos"] == pos and all(_kind(p) != pos for _, p in senses)))))
+    if info["own_form"]:
+        ranked.sort(key=lambda x: x is not verlan)
+        info["pos"], info["headword"] = verlan["pos"].upper(), ""
+    extra = [(x["es"], x["pos"]) for x in ranked]
+    if first:
+        info["slang_first"] = True
+        return extra[:3] + senses, extra[0][0], from_wd
+    return senses[:3] + extra[:2] + senses[3:], word_es, from_wd
+
+
+def _sense_rows(senses: list, info: dict) -> list[dict]:
+    """Las acepciones como las pide la página, con su etiqueta si es argot."""
+    rows = []
+    for es, p in senses[:8]:
+        x = (info.get("slang") or {}).get(es)
+        rows.append({"es": es, "pos": p, **(
+            {"label": x["label"], "en": x["en"]} if x else {})})
+    return rows
+
+
+def _active(senses: list, info: dict, sentence_es: str, word_es: str) -> int:
+    return 0 if info.get("slang_first") else _active_sense(senses[:8], sentence_es, word_es)
 
 
 def _word_es(selection: str, lemma: str) -> str:
@@ -711,7 +798,8 @@ def setup_download():
             nouns.lookup("Hund")      # dispara descarga+build
         jobs.set_progress(jid, 0.9, "Glosas del Wikcionario…",
                           key="job.gloss")
-        wikdict.lookup("hola")
+        wikdict.prepare()
+        slang.prepare()
         jobs.set_progress(jid, 0.95, "Voz neural (Piper)…",
                           key="job.voice")
         try:
@@ -1690,6 +1778,7 @@ def lookup(req: LookupReq):
     if not sentence_es and req.sentence:
         sentence_es = _sentence_es(req.sentence)
     senses, word_es, from_wd = _word_senses(req.selection, info, sentence_es)
+    pos = info["pos"]
     # las glosas ya no dependen del español: wikdict elige el extracto del
     # Wikcionario que toque según la base activa (es o en)
     glosses = (wikdict.lookup(info["gloss_key"], limit=12)
@@ -1700,21 +1789,25 @@ def lookup(req: LookupReq):
         have = {es.lower() for es, _ in senses}
         glosses = [(g, p) for g, p in glosses
                    if not {x.strip().lower() for x in g.split(", ")} <= have]
-    glosses = _rank_glosses(glosses, pos, (lemma, req.selection))
+    glosses = [] if info["own_form"] else _rank_glosses(glosses, pos, (lemma, req.selection))
     userdefs = userdict.lookup(lemma) or userdict.lookup(req.selection)
     return {
         "selection": req.selection,
         "lemma": lemma, "pos": pos, "headword": info["headword"],
         "zipf": z, "freq_rank": nlp.freq_badge(z),
         "grammar": nlp.grammar(req.selection, req.sentence),
-        "senses": [{"es": es, "pos": p} for es, p in senses[:8]],
-        "active": _active_sense(senses[:8], sentence_es, word_es),
+        "senses": _sense_rows(senses, info),
+        "active": _active(senses, info, sentence_es, word_es),
         "glosses": [{"es": g, "pos": p} for g, p in glosses[:4]],
         "userdefs": [{"text": d, "source": s} for d, s in userdefs[:4]],
         "word_es": word_es,
         "sentence_es": sentence_es,
         "ipa": ipa.ipa(req.selection),
         "tts": piper_tts.available(),
+        # verlan que se escribe como la forma de otra palabra
+        "own_form": info["own_form"],
+        # lo que falte puede llegar en un minuto: la página no lo da por bueno
+        "pending": wikdict.pending() or slang.pending(),
     }
 
 
@@ -2007,16 +2100,18 @@ def _build_preview(s: dict, segment_index: int, selection: str,
     z = nlp.zipf(selection)
     frase_es = _sentence_es(frase)
     senses, info["word_es"], _ = _word_senses(selection, info, frase_es)
+    pos = info["pos"]
     word_es = info["word_es"]
     return {
         "paraula": selection,
         "lema": lemma, "pos": pos, "headword": info["headword"],
         "paraula_es": _card_word(info),
-        "senses": [{"es": es, "pos": p} for es, p in senses[:8]],
-        "active": _active_sense(senses[:8], frase_es, word_es),
+        "senses": _sense_rows(senses, info),
+        "active": _active(senses, info, frase_es, word_es),
         "frase": frase,
         "frase_es": frase_es,
-        "definicio": _definition_text(selection, lemma, pos),
+        # la de vénérer no es la de «vénère»
+        "definicio": "" if info["own_form"] else _definition_text(selection, lemma, pos),
         "exemples": "\n".join(_examples_for(lemma, s["id"], frase)),
         "freq_zipf": z, "freq_rank": nlp.freq_badge(z),
         "audio_file": audio_name if audio_ok else "",
@@ -2056,16 +2151,18 @@ def _text_preview(s: dict, segs: list, idx: int, selection: str,
     z = nlp.zipf(selection)
     frase_es = _sentence_es(frase)
     senses, info["word_es"], _ = _word_senses(selection, info, frase_es)
+    pos = info["pos"]
     word_es = info["word_es"]
     return {
         "paraula": selection,
         "lema": lemma, "pos": pos, "headword": info["headword"],
         "paraula_es": _card_word(info),
-        "senses": [{"es": es, "pos": p} for es, p in senses[:8]],
-        "active": _active_sense(senses[:8], frase_es, word_es),
+        "senses": _sense_rows(senses, info),
+        "active": _active(senses, info, frase_es, word_es),
         "frase": frase,
         "frase_es": frase_es,
-        "definicio": _definition_text(selection, lemma, pos),
+        # la de vénérer no es la de «vénère»
+        "definicio": "" if info["own_form"] else _definition_text(selection, lemma, pos),
         "exemples": "\n".join(_examples_for(lemma, s["id"], frase)),
         "freq_zipf": z, "freq_rank": nlp.freq_badge(z),
         "audio_file": audio_name,

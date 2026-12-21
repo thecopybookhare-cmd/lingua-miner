@@ -63,6 +63,9 @@ PROFILES = {
         # (7.600 palabras) no traen «sournois», «ficeler» ni «kiffer»; WikDict
         # sí (13 MB, del Wikcionario francés vía DBnary, CC BY-SA).
         "wikdict_extra": {"es": "https://download.wikdict.com/dictionaries/sqlite/2/fr-es.sqlite3"},
+        # Argot y coloquial («vénère», «relou», «galère»): las fuentes en
+        # español no lo traen. 59 MB comprimidos, una vez (ver slang.py).
+        "slang_url": {"es": "https://kaikki.org/dictionary/French/kaikki.org-dictionary-French.jsonl"},
         "piper_voice": "fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx",
         "sources": [
             {"name": "france.tv", "kind": "tv", "url": "https://www.france.tv/",
@@ -569,9 +572,12 @@ def base_code() -> str:
 
 def translate_spec() -> dict:
     """repo/dir/eos del traductor del par (estudio, base) activo."""
-    p = profile()
-    b = base_code()
-    alt = (p.get("translate_bases") or {}).get(b)
+    return spec_of(profile(), base_code())
+
+
+def spec_of(p: dict, base: str) -> dict:
+    """repo/dir/eos del traductor de un perfil hacia un idioma base."""
+    alt = (p.get("translate_bases") or {}).get(base)
     if alt:
         return alt
     return {"repo": p.get("translate_repo"), "zip": p.get("translate_zip"),

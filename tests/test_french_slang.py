@@ -1,0 +1,289 @@
+"""Argot y francés coloquial, del Wikcionario en inglés.
+
+Caso real (21-dic-2026, Netflix): «Ça me vénère. Pas toi ?» enseñaba
+«1. venera». Es verlan de «énervé» (cabreado) y ninguna de las fuentes en
+español lo trae. El Wikcionario en inglés sí, marcado como verlan, y con él
+«relou», «buter» (matar), «galère» (difícil)… Las definiciones se pasan al
+español con el traductor inglés → español.
+"""
+import json
+import threading
+from unittest.mock import patch
+
+import pytest
+from fastapi.testclient import TestClient
+
+import app.main as main
+from app import config, languages, slang, sqlshare, wikdict
+
+
+def _e(word, pos, *senses, **kw):
+    return {"word": word, "pos": pos, "senses": [
+        {"glosses": g if isinstance(g, list) else [g], "tags": tags, **more}
+        for g, tags, more in senses], **kw}
+
+
+# Fichas de verdad (kaikki.org, extracto francés del Wikcionario en inglés).
+ENTRIES = [
+    _e("vénère", "verb", (["inflection of vénérer:", "first-person singular present"],
+                          ["form-of", "present"], {"form_of": [{"word": "vénérer"}]})),
+    _e("vénère", "adj", ("pissed off", [], {"qualifier": "Verlan",
+                                            "categories": [{"name": "Verlan"}]})),
+    _e("vénères", "adj", ("plural of vénère", ["form-of", "plural"],
+                          {"form_of": [{"word": "vénère"}]})),
+    _e("vénères", "verb", ("second-person singular present of vénérer", ["form-of"],
+                           {"form_of": [{"word": "vénérer"}]})),
+    _e("relou", "adj", ("irritating, frustrating, especially to describe a person",
+                        ["slang"], {"categories": ["French slang", "French verlan"]})),
+    _e("meuf", "noun", ("woman", ["feminine"], {"qualifier": "Verlan"})),
+    _e("mec", "noun", ("guy, fellow, bloke", ["masculine", "slang"], {}),
+       ("pimp", ["masculine", "obsolete", "slang"], {})),
+    _e("buter", "verb", ("to stop dead", [], {}), ("to kill", ["informal"], {})),
+    _e("galère", "noun", ("galley (kind of ship)", ["feminine"], {}),
+       ("a terrible task, problem", ["feminine", "informal"], {})),
+    _e("galère", "adj", ("difficult; hellish", ["colloquial"], {})),
+    _e("casse", "noun", ("robbery", ["masculine", "slang"], {})),
+    _e("souler", "verb", ("to get (someone) drunk, to inebriate", ["transitive"], {}),
+       ("to exasperate", ["slang", "transitive"], {})),
+    _e("soûler", "verb", ("Pre-1990 spelling of souler.", [], {})),
+    _e("char", "noun", ("tank", [], {}), ("car", ["Quebec", "slang"], {}),
+       ("bluff", ["slang"], {})),
+    _e("bouffer", "verb", ("to eat", ["colloquial"], {}),
+       ("to eat, to worry", ["colloquial", "figuratively"], {})),
+    _e("maison", "noun", ("house", ["feminine"], {})),
+]
+
+# Lo que contesta el traductor inglés → español de verdad a cada frase corta.
+EN_ES = {
+    "He is pissed off.": "Está cabreado.",
+    "He is irritating, frustrating.": "Es irritante, frustrante.",
+    "This is a woman.": "Esta es una mujer.",
+    "This is a guy, fellow, bloke.": "Este es un tipo, amigo, tipo.",
+    "They want to kill.": "Quieren matar.",
+    "This is a terrible task, problem.": "Esta es una tarea terrible, un problema.",
+    "He is difficult, hellish.": "Él es difícil, infernal.",
+    "This is a robbery.": "Esto es un robo.",
+    "They want to exasperate.": "Quieren exasperar.",
+    "This is a car.": "Este es un coche.",
+    "This is a bluff.": "Esto es un farol.",
+    "They want to eat.": "Quieren comer.",
+    "They want to eat, worry.": "Quieren comer, preocuparse.",
+}
+
+
+@pytest.fixture
+def index(tmp_path, monkeypatch):
+    dbp = tmp_path / "slang-fr.sqlite"
+    slang.build((json.dumps(e) for e in ENTRIES), dbp)
+    config.SETTINGS_PATH.write_text(
+        json.dumps({"language": "fr", "base_language": "es"}), encoding="utf-8")
+    monkeypatch.setitem(slang._CONS, ("fr", "es"), sqlshare.connect(dbp))
+    monkeypatch.setattr(slang, "_ES", {})
+    monkeypatch.setattr(slang.translate, "from_english", lambda t: EN_ES.get(t, ""))
+    return dbp
+
+
+def _es(term):
+    return [(s["es"], s["pos"], s["label"]) for s in slang.lookup(term)]
+
+
+# ---------- el índice ----------
+
+def test_only_the_colloquial_senses_are_kept(index):
+    assert _es("vénère") == [("cabreado", "adj", "verlan")]
+    assert _es("buter") == [("matar", "verb", "colloquial")]      # «to stop dead», no
+    assert _es("maison") == []
+
+
+def test_senses_nobody_uses_any_more_are_left_out(index):
+    assert _es("mec") == [("tipo, amigo", "noun", "slang")]       # sin «pimp»
+
+
+def test_an_old_spelling_leads_to_the_word(index):
+    assert _es("soûler") == [("exasperar", "verb", "slang")]
+
+
+def test_plurals_lead_to_the_word_too(index):
+    assert _es("vénères") == [("cabreado", "adj", "verlan")]
+
+
+def test_quebec_goes_after_france(index):
+    assert [es for es, *_ in _es("char")] == ["farol", "coche"]
+
+
+def test_the_english_definition_is_kept_too(index):
+    assert slang.lookup("relou")[0]["en"] == (
+        "irritating, frustrating, especially to describe a person")
+    assert _es("relou") == [("irritante, frustrante", "adj", "verlan")]
+
+
+def test_without_the_translator_the_definition_stays_in_english(index, monkeypatch):
+    monkeypatch.setattr(slang.translate, "from_english", lambda t: "")
+    assert _es("vénère") == [("pissed off", "adj", "verlan")]
+    # y no se queda así para siempre
+    monkeypatch.setattr(slang.translate, "from_english", lambda t: EN_ES.get(t, ""))
+    assert _es("vénère") == [("cabreado", "adj", "verlan")]
+
+
+def test_other_languages_have_no_slang_and_download_nothing(index, monkeypatch):
+    monkeypatch.setattr(slang, "_CONS", {})
+    config.SETTINGS_PATH.write_text(
+        json.dumps({"language": "ca", "base_language": "es"}), encoding="utf-8")
+    monkeypatch.setattr(slang.requests, "get",
+                        lambda *a, **k: pytest.fail("no hay nada que bajar"))
+    assert slang.lookup("tio") == [] and not slang.pending()
+
+
+# ---------- el popup ----------
+
+@pytest.fixture
+def popup(index, tmp_path, monkeypatch):
+    book = {}
+    monkeypatch.setattr(main.wikdict, "translations", lambda t: book.get(t, []))
+    monkeypatch.setattr(main.wikdict, "lookup", lambda t, limit=6: [])
+    monkeypatch.setattr(main, "_dict", lambda: main.dictionary.Dictionary({}))
+    mt = {"soûlée": "borracha", "vénère": "venera"}
+    monkeypatch.setattr(main.translate, "translate", lambda t: mt.get(t.lower(), t))
+    monkeypatch.setattr(main.ipa, "ipa", lambda w: "")
+    monkeypatch.setattr(main.nlp, "other_lemmas", lambda sel, ctx="": [])
+    main.CON = main.db.connect(tmp_path / "t.db")
+
+    def look(selection, lemma, pos, sentence, sentence_es, **senses):
+        book.clear()
+        book.update({lemma: senses["book"]} if senses.get("book") else {})
+        with patch("app.main.nlp.selection_info",
+                   return_value={"lemma": lemma, "pos": pos, "separable": ""}), \
+                patch("app.main.translate.sentence", return_value=sentence_es):
+            return TestClient(main.app).post("/api/lookup", json={
+                "selection": selection, "sentence": sentence}).json()
+    return look
+
+
+def _rows(r):
+    return [(s["es"], s.get("label", "")) for s in r["senses"]]
+
+
+def test_verlan_wins_over_the_verb_it_looks_like(popup):
+    r = popup("vénère", "vénérer", "VERB", "Ça me vénère. Pas toi ?", "Me adora. ¿Tú?",
+              book=[("venerar", "verb"), ("adorar", "verb")])
+    assert _rows(r) == [("cabreado", "verlan"), ("venerar", ""), ("adorar", "")]
+    assert r["active"] == 0 and r["word_es"] == "cabreado"
+    # y arriba no dice «forma de vénérer, verbo»
+    assert r["own_form"] is True and r["pos"] == "ADJ"
+
+
+def test_verlan_wins_when_spacy_calls_it_a_noun(popup, monkeypatch):
+    # Sin «Pas toi ?», spaCy dice «vénère», sustantivo; other_lemmas encuentra
+    # el verbo y la tarjeta decía «vénérer — adorar»
+    monkeypatch.setattr(main.nlp, "other_lemmas", lambda sel, ctx="": [("vénérer", "VERB")])
+    monkeypatch.setattr(main, "_known_word", lambda *w: "vénérer" in w)
+    book = [("venerar", "verb"), ("adorar", "verb")]
+    monkeypatch.setattr(main.wikdict, "translations", lambda t: book if t == "vénérer" else [])
+    r = popup("vénère", "vénère", "NOUN", "Ça me vénère.", "Me adora.")
+    assert _rows(r)[0] == ("cabreado", "verlan") and r["active"] == 0
+    assert r["word_es"] == "cabreado" and r["headword"] == "" and r["own_form"]
+
+
+def test_a_plain_verb_is_not_taken_for_slang(popup):
+    # «casse» es también «robo» en argot: ni la frase ni la categoría lo dicen
+    r = popup("casse", "casser", "VERB", "Ça casse.", "Se rompe.",
+              book=[("romper", "verb"), ("quebrar", "verb")])
+    assert _rows(r) == [("romper", ""), ("quebrar", ""), ("robo", "slang")]
+    assert r["active"] == 0 and r["word_es"] == "romper"
+
+
+def test_the_category_in_the_sentence_decides(popup):
+    book = [("galera", "noun")]
+    r = popup("galère", "galère", "ADJ", "C'est galère.", "Es una galera.", book=book)
+    # la frase traducida dice «galera»: se respeta, y el argot queda a la vista
+    assert _rows(r)[0] == ("galera", "") and ("difícil, infernal", "colloquial") in _rows(r)
+    r = popup("galère", "galère", "ADJ", "C'est galère.", "Es un lío.", book=book)
+    assert _rows(r)[0] == ("difícil, infernal", "colloquial") and r["active"] == 0
+
+
+def test_the_translated_sentence_can_choose_the_slang(popup):
+    r = popup("buterais", "buter", "VERB", "Je le buterais.", "Lo iba a matar.",
+              book=[("chocar", "verb"), ("tropezar", "verb")])
+    assert _rows(r)[0] == ("matar", "colloquial") and r["word_es"] == "matar"
+
+
+def test_slang_is_the_answer_when_nothing_else_has_the_word(popup):
+    r = popup("relou", "relou", "ADJ", "T'es relou.", "Eres relou.")
+    assert _rows(r) == [("irritante, frustrante", "verlan")]
+    assert r["word_es"] == "irritante, frustrante"
+    assert r["senses"][0]["en"].startswith("irritating")
+
+
+def test_what_the_sentence_says_beats_slang_when_there_is_no_dictionary(popup):
+    r = popup("soûlée", "soûler", "VERB", "Elle est soûlée.", "Está borracha.")
+    assert _rows(r) == [("borracha", ""), ("exasperar", "slang")]
+    assert r["word_es"] == "borracha"
+
+
+def test_a_sense_the_dictionary_already_gives_is_not_repeated(popup):
+    r = popup("bouffer", "bouffer", "VERB", "On va bouffer.", "Vamos a comer.",
+              book=[("comer", "verb"), ("tragar", "verb")])
+    assert _rows(r) == [("comer", ""), ("tragar", "")]
+
+
+# ---------- mientras se baja ----------
+
+class _Slow:
+    """Una descarga que no termina hasta que se le dice."""
+
+    def __init__(self, entries):
+        self.go, self.entries = threading.Event(), entries
+
+    def get(self, url, **kw):
+        slow = self
+
+        class R:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def raise_for_status(self): pass
+
+            def iter_lines(self, chunk_size=0):
+                slow.go.wait(10)
+                return iter([json.dumps(e).encode() for e in slow.entries])
+        return R()
+
+
+def test_a_lookup_does_not_wait_for_the_slang_download(index, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "MODELS_DIR", tmp_path / "m")
+    (tmp_path / "m").mkdir()
+    monkeypatch.setattr(slang, "_CONS", {})
+    monkeypatch.setattr(slang.translate, "prepare_english", lambda: None)
+    slow = _Slow(ENTRIES)
+    monkeypatch.setattr(slang.requests, "get", slow.get)
+    assert slang.lookup("vénère") == [] and slang.pending()
+    slow.go.set()
+    slang.prepare()
+    assert not slang.pending() and _es("vénère") == [("cabreado", "adj", "verlan")]
+
+
+def test_the_dictionaries_on_disk_work_while_another_one_downloads(tmp_path, monkeypatch):
+    """La palabra buscada mientras se bajaba WikDict se quedaba sin ninguna
+    fuente: la caché decía «no hay» hasta el final de la descarga."""
+    monkeypatch.setattr(config, "MODELS_DIR", tmp_path)
+    monkeypatch.setitem(languages.PROFILES, "fr", {
+        **languages.PROFILES["fr"], "wikdict_extra": {"es": "https://x.test/fr-es.jsonl"}})
+    config.SETTINGS_PATH.write_text(
+        json.dumps({"language": "fr", "base_language": "es"}), encoding="utf-8")
+    wikdict.build_from_lines([json.dumps(_e("sourire", "noun", ("Sonrisa.", [], {})))],
+                             tmp_path / "wikdict-fr.sqlite")
+    monkeypatch.setattr(wikdict, "_CONS", {})
+    slow = _Slow([_e("sournois", "adj", ("astuto, solapado", [], {}))])
+    monkeypatch.setattr(wikdict.requests, "get", slow.get)
+    assert wikdict.lookup("sourire") == [("Sonrisa.", "noun")]
+    assert wikdict.lookup("sournois") == [] and wikdict.pending()
+    slow.go.set()
+    wikdict.prepare()
+    assert not wikdict.pending()
+    assert wikdict.translations("sournois") == [("astuto", "adj"), ("solapado", "adj")]
+    assert wikdict.lookup("sourire") == [("Sonrisa.", "noun")]
+
+
+def test_the_popup_says_that_a_dictionary_is_on_its_way(popup, monkeypatch):
+    monkeypatch.setattr(slang, "pending", lambda: True)
+    r = popup("maison", "maison", "NOUN", "La maison.", "La casa.", book=[("casa", "noun")])
+    assert r["pending"] is True

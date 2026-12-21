@@ -49,13 +49,17 @@ def no_wikdict_download(monkeypatch):
     españolas; sembrarla con None para todas las combinaciones deja lookup()
     devolviendo [] sin tocar la red.
     """
-    from app import languages, nouns, wikdict
+    from app import languages, nouns, slang, wikdict
     seeded = {(c, b): None for c in languages.PROFILES for b in ("es", "en")}
     monkeypatch.setattr(wikdict, "_CONS", seeded)
     # el índice sin acentos se hace con las conexiones de _CONS: el de otro
     # test no puede quedarse
     monkeypatch.setattr(wikdict, "_FOLDS", {})
     monkeypatch.setattr(wikdict, "_WD", {})
+    monkeypatch.setattr(wikdict, "_THREADS", {})
+    # ni el diccionario de argot (59 MB)
+    monkeypatch.setattr(slang, "_CONS", dict(seeded))
+    monkeypatch.setattr(slang, "_THREADS", {})
     # ni la tabla de sustantivos alemanes (~20 MB)
     monkeypatch.setattr(nouns, "_CONS", {c: None for c in languages.PROFILES})
 

@@ -106,6 +106,9 @@ language, plus where it came from and how common the word is.
   translation of the word in context, and **your own dictionaries** — import
   any StarDict (`.ifo`) or Yomitan (`.zip`) file and its definitions show up in
   the same popup, Migaku-style.
+  For French with a Spanish base there is also **slang**: *vénère*, *relou*,
+  *galère*… come labelled (slang, verlan, informal) from the English Wiktionary,
+  translated on your computer (one 59 MB download).
 - 🔊 Neural TTS pronunciation (Piper), IPA, conjugation tables, remappable
   shortcuts, daily DB backups.
 - 📱 **Installable PWA + share mode**: serve the app on your LAN or

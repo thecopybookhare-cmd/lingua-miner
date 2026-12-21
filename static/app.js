@@ -1757,7 +1757,8 @@ async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
         seg_start: SEGS[segIndex].start }),
     });
     if (gen !== SEG_GEN) return;        // la lista cambió: ese número ya es otra línea
-    LOOKUP_CACHE[key] = r;
+    // con un diccionario a medio bajar, la próxima vez habrá más que enseñar
+    if (!r.pending) LOOKUP_CACHE[key] = r;
   }
   if (!POP || POP.selection !== selection || POP.segIndex !== segIndex) return;
   POP.lookup = r;
@@ -1782,6 +1783,8 @@ const POS_KEY = new Map(Object.entries({
   cnjcoo: "conj", cnjsub: "conj", cnjadv: "conj",
   NUM: "num", num: "num", INTJ: "intj", ij: "intj", PART: "part", rel: "rel",
 }));
+// «argot», «verlan»…: de dónde sale una acepción que no es la de siempre
+const slangLabel = (s) => (s.label ? t("slang." + s.label) : "");
 const posLabel = (pos) => (POS_KEY.has(pos) ? t("pos." + POS_KEY.get(pos)) : "");
 // «common» / «medium» / «rare» de nlp.freq_badge. Lo que llega del campo Freq
 // de una nota de asbplayer puede ser cualquier cosa: eso va tal cual.
@@ -1792,7 +1795,7 @@ const freqLabel = (f) => (["common", "medium", "rare"].includes(f) ? t("freq." +
 function whatIsIt(r, pos) {
   const head = r.headword || lemmaLabel(r.lemma), g = r.grammar || {};
   const name = ["NOUN", "ADJ"].includes(r.pos);
-  const form = head.toLowerCase() === r.selection.toLowerCase() ? ""
+  const form = r.own_form || head.toLowerCase() === r.selection.toLowerCase() ? ""
     : t(name && g.plural ? "wp.plural_of" : "wp.form_of", head);
   const gender = r.pos === "NOUN" && ["f", "m", "n"].includes(g.gender) ? " " + t("wp.gender_" + g.gender) : "";
   return [form, pos + gender, t("freq.l" + zipfLevel(r.zipf))].filter(Boolean).join(", ");
@@ -1811,10 +1814,11 @@ function renderPopupLookup(r) {
   const senses = r.senses.length ? r.senses
     : r.word_es ? [{ es: r.word_es, pos: "" }, ...gl.filter((g) => g.es !== r.word_es)] : gl;
   $("wp-senses").innerHTML = senses.slice(0, 5).map((s, i) => {
-    const p = posLabel(s.pos);
+    const p = [slangLabel(s), posLabel(s.pos) === pos ? "" : posLabel(s.pos)].filter(Boolean).join(", ");
     return `<button type="button" class="sense${i === r.active ? " active" : ""}" data-es="${esc(s.es)}"><i>${i + 1}.</i><span>${esc(s.es)}${
-      p && p !== pos ? ` <small>${esc(p)}</small>` : ""}</span></button>`;
+      p ? ` <small>${esc(p)}</small>` : ""}</span></button>`;
   }).join("") || `<p class="dim">${esc(t("wp.no_senses"))}</p>`;
+  if (r.pending) $("wp-senses").insertAdjacentHTML("beforeend", `<p class="dim">${esc(t("wp.pending"))}</p>`);
   for (const sp of $("wp-senses").querySelectorAll(".sense")) {
     sp.title = t("wp.sense_tip");
     sp.onclick = () => { POP.chosen = sp.dataset.es; mineFromPopup(); };
@@ -1826,8 +1830,11 @@ function renderPopupLookup(r) {
     `<div class="wp-gl">${esc(u.text)} <small class="dim">${esc(u.source)}</small></div>`).join("");
   voiceButtons(r);
   // lo demás va plegado
-  $("wp-gloss").hidden = !(r.senses.length && gl.length);
-  $("wp-gloss").innerHTML = gl.map((g) => `<div class="wp-gl">${esc(g.es)}</div>`).join("");
+  // la definición original del argot: la traducción es automática
+  const orig = r.senses.slice(0, 5).filter((s) => s.en && s.en !== s.es);
+  $("wp-gloss").hidden = !(r.senses.length && (gl.length || orig.length));
+  $("wp-gloss").innerHTML = gl.map((g) => `<div class="wp-gl">${esc(g.es)}</div>`).join("")
+    + orig.map((s) => `<div class="wp-gl">${esc(s.en)} <small class="dim">${esc(slangLabel(s))}</small></div>`).join("");
   $("wp-dict").hidden = !(SETTINGS?.online_enabled);
   // conjugación: solo verbos y solo con diccionario de formas (catalán)
   $("wp-conj-btn").hidden = !(r.pos === "VERB" && (SETTINGS?.language ?? "ca") === "ca");
@@ -2102,7 +2109,7 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   $("c-meta").textContent = [p.headword || p.lema, posLabel(p.pos),
     `${freqLabel(p.freq_rank)} (zipf ${p.freq_zipf.toFixed(1)})`, p.font].filter(Boolean).join(" · ");
   $("senses").innerHTML = p.senses.map((s) =>
-    `<span class="sense" data-es="${esc(s.es)}">${esc(s.es)} <small>${esc(posLabel(s.pos))}</small></span>`).join("");
+    `<span class="sense" data-es="${esc(s.es)}">${esc(s.es)} <small>${esc([slangLabel(s), posLabel(s.pos)].filter(Boolean).join(", "))}</small></span>`).join("");
   for (const sp of $("senses").children)
     sp.onclick = () => { $("c-paraula-es").value = sp.dataset.es; };
   // Un src="" deja el icono de imagen rota (y en algún navegador vuelve a
