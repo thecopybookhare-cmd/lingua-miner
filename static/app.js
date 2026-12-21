@@ -1769,12 +1769,13 @@ async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
 
 function zipfLevel(z) { return z >= 5.5 ? 5 : z >= 5 ? 4 : z >= 4.3 ? 3 : z >= 3.3 ? 2 : 1; }
 
-// La categoría en palabras y en el idioma de la interfaz. spaCy (NOUN…) y
-// Apertium (n, vblex…) dicen lo mismo con nombres distintos; puntuación,
+// La categoría en palabras y en el idioma de la interfaz. spaCy (NOUN…),
+// Apertium (n, vblex…) y WikDict (noun, verb…) dicen lo mismo con nombres
+// distintos; puntuación,
 // símbolos y etiquetas que no están aquí no se enseñan.
 const POS_KEY = new Map(Object.entries({
-  NOUN: "noun", n: "noun", PROPN: "propn", np: "propn",
-  VERB: "verb", vblex: "verb", AUX: "aux", vbser: "aux", vbhaver: "aux", vbmod: "aux",
+  NOUN: "noun", n: "noun", noun: "noun", PROPN: "propn", np: "propn", name: "propn",
+  VERB: "verb", vblex: "verb", verb: "verb", AUX: "aux", vbser: "aux", vbhaver: "aux", vbmod: "aux",
   ADJ: "adj", adj: "adj", ADV: "adv", adv: "adv", preadv: "adv",
   PRON: "pron", prn: "pron", DET: "det", det: "det", detnt: "det", predet: "det",
   ADP: "adp", pr: "adp", CCONJ: "conj", SCONJ: "conj",
@@ -1903,7 +1904,13 @@ function refindAnchor() {
     : null;                                        // otra frase: no re-pegar
   if (!where) return null;
   return [...document.querySelectorAll(where)]
-    .find((e) => e.textContent === POP.selection) || null;
+    .find((e) => e.textContent === POP.selection && onScreen(e)) || null;
+}
+// Una palabra que sigue en la página pero no se ve (panel cerrado, pestaña
+// oculta) mide cero, y la ventana se iba a la esquina de arriba a la
+// izquierda (8, 12): para colocarla solo vale una palabra que se vea.
+function onScreen(el) {
+  return !!el && el.isConnected && el.getClientRects().length > 0;
 }
 
 // tras repintar (cambio de estado, sync…) el popup abierto sigue a su palabra
@@ -1920,7 +1927,7 @@ function markPopWord(el) {
 }
 
 function positionPopup(anchorEl) {
-  if (!anchorEl || !anchorEl.isConnected) {
+  if (!onScreen(anchorEl)) {
     anchorEl = refindAnchor();
     if (!anchorEl) return;               // sin ancla: conservar posición actual
     POP.anchor = anchorEl;
