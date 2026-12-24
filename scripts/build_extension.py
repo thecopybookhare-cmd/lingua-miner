@@ -81,7 +81,7 @@ def _named_by(manifest: dict) -> list[str]:
 def problems(ext: Path = EXT, version: str | None = None) -> list[str]:
     """Lo que impide empaquetarla. Vacío si está bien."""
     version = version or app_version()
-    out = [f"falta {name}" for name in FILES if not (ext / name).is_file()]
+    out = [f"{name} is missing" for name in FILES if not (ext / name).is_file()]
     if out:
         return out
     try:
@@ -92,16 +92,16 @@ def problems(ext: Path = EXT, version: str | None = None) -> list[str]:
         return [f"a file is not valid JSON: {e}"]
 
     if man.get("manifest_version") != 3:
-        out.append("el manifiesto tiene que ser MV3")
+        out.append("the manifest has to be MV3")
     if man.get("version") != version:
-        out.append(f"el manifiesto dice {man.get('version')} y la app es la {version}")
+        out.append(f"the manifest says {man.get('version')} and the app is {version}")
     out += [f"the manifest has '{k}': the store adds it itself"
             for k in ("key", "update_url") if k in man]
-    out += [f"el manifiesto nombra {n}, que no va en el paquete"
+    out += [f"the manifest names {n}, which is not in the package"
             for n in _named_by(store_manifest(man)) if n not in FILES]
     for page in ("overlay.html", "options.html"):
         html = (ext / page).read_text(encoding="utf-8")
-        out += [f"{page} carga {src}, que no va en el paquete"
+        out += [f"{page} loads {src}, which is not in the package"
                 for src in re.findall(r'<script[^>]*\ssrc="([^"]+)"', html) if src not in FILES]
 
     keys = set(_MSG.findall(json.dumps(man)))
