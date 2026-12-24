@@ -87,3 +87,10 @@ Con la línea encendida, estas teclas son de LinguaMiner. Las de Netflix vuelven
 Los valores que cambia el archivo de ajustes, por si prefieres ponerlos a mano, están en la
 [guía en inglés](../netflix.md#what-the-settings-file-sets-or-set-it-by-hand) y en la propia
 app, en *Configurarlo a mano*.
+
+## Sin la extensión
+
+También se puede solo con asbplayer. Cuando tiene los subtítulos de un episodio y la
+extensión no los está enseñando, la página **Netflix** lo dice arriba, con el título. Pulsa
+**Abrir aquí** para leerlos y hacer tarjetas en LinguaMiner; el vídeo sigue en Chrome. La
+línea no sigue al vídeo: para eso está la extensión.

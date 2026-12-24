@@ -32,7 +32,7 @@ gratis en otro sitio. Mirar dónde se atascan antes de ir a foros grandes.
 ## 4. Después
 
 1. Prime Video y HBO Max; Disney+ en pruebas. Antes, la prueba a mano: con la app de
-   hoy, Netflix → guía → «Sin la extensión: abrir aquí el episodio de asbplayer».
+   hoy, página Netflix → «Abrir aquí», que sale arriba cuando asbplayer tiene los subtítulos.
 2. Firma de Windows (SignPath, gratis para código abierto) y de Apple (99 USD al
    año), si hay gente que la use.
 3. Mac con Intel, y frases nuevas de inglés para medir.

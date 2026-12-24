@@ -207,7 +207,7 @@ def test_pages_keep_their_ids():
     assert "page-body" in stats.classes
     assert [n.attrs.get("id") for n in stats.children] == ["stats-body"]
     nf = _by_id("page-netflix")
-    for i in ("nf-guide-body", "nfg-st-asb", "nfg-settings", "nfg-two-windows"):
+    for i in ("nf-guide-body", "nfg-st-asb", "nfg-settings", "nf-offer-open"):
         assert nf.contains(_by_id(i)), i
     h2 = [n for n in nf.walk() if n.tag == "h2"]
     assert len(h2) == 1 and "page-h" in h2[0].classes
@@ -645,7 +645,7 @@ def test_settings_groups_css():
 NFG_IDS = ["nfg-anki", "nfg-anki-copy", "nfg-big", "nfg-copy-ext", "nfg-lang",
            "nfg-manual-list", "nfg-model", "nfg-model-copy", "nfg-reveal", "nfg-settings",
            "nfg-st-asb", "nfg-st-ext", "nfg-st-lang", "nfg-st-mine", "nfg-st-settings",
-           "nfg-st-subs", "nfg-subs", "nfg-two-windows", "nfg-ws", "nfg-ws-copy"]
+           "nfg-st-subs", "nfg-subs", "nfg-ws", "nfg-ws-copy"]
 
 
 def test_netflix_page():
@@ -662,10 +662,10 @@ def test_netflix_page():
     assert "const PAGE_LEAVERS = { netflix: closeNfGuide };" in APP_JS
     body = _fn("refreshNfGuide")
     assert 'PAGE !== "netflix"' in body and 'page-netflix").hidden' not in body
-    # closeNfGuide solo lo llaman PAGE_LEAVERS y refreshNfGuide; «sin la extensión» no
+    # closeNfGuide solo lo llaman PAGE_LEAVERS y refreshNfGuide; «Abrir aquí» no
     assert "closeNfGuide();" in body
-    h = APP_JS.index('$("nfg-two-windows").onclick')
-    assert "closeNfGuide" not in APP_JS[h:APP_JS.index(";", h)]
+    h = APP_JS.index('$("nf-offer-open").onclick')
+    assert "closeNfGuide" not in APP_JS[h:APP_JS.index("\n};", h)]
     assert I18N_JS.count('"set.sec_asb": "asbplayer"') == 3
 
 

@@ -476,6 +476,16 @@ def test_the_film_and_not_its_sequel(monkeypatch, film, other):
     assert main._asb_media(None, "disney", other)["id"] == "b"
 
 
+def test_the_app_offers_the_film_by_its_name(env, monkeypatch):  # noqa: F811
+    """«Abrir aquí», arriba de la página Netflix, sin la cola del subtítulo."""
+    _online(monkeypatch, [DISNEY])
+    assert env.get("/api/netflix/guide").json()["offer"] == {"name": SUBS, "title": "Te Amo, Beth Cooper"}
+    _open(env, site="disney")
+    assert env.get("/api/netflix/guide").json()["offer"] is None, "ya la enseña la capa"
+    _open(env, site="otra")
+    assert main._NF_STATE["layer"] == {"disney"}, "solo webs que conoce"
+
+
 def test_a_trailer_on_youtube_is_not_disney():
     assert main._asb_site({"title": "Loki | Official Trailer | Disney+ - YouTube"}) == ""
     assert main._asb_site(DISNEY) == "disney"
