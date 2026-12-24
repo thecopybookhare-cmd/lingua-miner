@@ -93,3 +93,13 @@ def test_guests_only_reach_the_routes_listed_for_them(guest, method, path):
 
 def test_the_guest_list_has_no_leftovers():
     assert GUESTS_MAY <= {p for _m, p in _changing_routes()}
+
+
+def test_a_guest_cannot_break_the_library_with_an_endless_position(guest):
+    """JSON has no infinity: once saved, the list of videos answered 500 for
+    everybody, also after restarting."""
+    sid = _session()
+    r = guest.post(f"/api/sessions/{sid}/position", content='{"pos": 1e999}',
+                   headers={"Content-Type": "application/json"})
+    assert r.status_code == 400
+    assert guest.get("/api/sessions").status_code == 200

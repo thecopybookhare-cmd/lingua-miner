@@ -1,6 +1,7 @@
 """LinguaMiner — FastAPI backend + static frontend."""
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -1364,6 +1365,9 @@ class PosReq(BaseModel):
 @app.post("/api/sessions/{sid}/position")
 def save_position(sid: str, req: PosReq):
     """Guarda dónde se dejó el video para reanudar la próxima vez."""
+    # JSON has no infinity: once saved, the library would stop loading
+    if not math.isfinite(req.pos):
+        return JSONResponse({"error": "bad position"}, status_code=400)
     db.set_resume_pos(CON, sid, req.pos)
     return {"ok": True}
 
