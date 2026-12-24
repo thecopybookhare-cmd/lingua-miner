@@ -193,6 +193,12 @@ def set_stream_height(con, sid, height):
         con.commit()
 
 
+def set_title(con, sid, title: str):
+    with LOCK:
+        con.execute("UPDATE sessions SET title=? WHERE id=?", (title, sid))
+        con.commit()
+
+
 def set_resume_pos(con, sid, pos: float):
     # leaves updated_at alone: resuming must not reorder the library
     with LOCK:

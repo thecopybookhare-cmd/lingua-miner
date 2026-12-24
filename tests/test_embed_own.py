@@ -91,3 +91,13 @@ def test_the_extension_is_told_the_language_once(tmp_path):
     got = page(tmp_path, "sent.length = 0; embedReport(); embedReport();"
                          "return sent.filter((m) => m.type === 'want').length;")
     assert got <= 1
+
+
+def test_a_late_title_renames_the_session(tmp_path):
+    got = page(tmp_path, OPEN + """
+      const seen = []; const f = fetch; fetch = (u, o) => { seen.push([String(u), o && o.body]); return f(u, o); };
+      embedTitle({ id: '9', title: 'Otro' }); embedTitle({ id: '1', title: 'Uno E2' }); await wait();
+      return [SESSION.title, EMBED_TITLE, seen];""",
+               **{"POST__/api/streaming/title": {"ok": True}})
+    assert got[:2] == ["Uno E2", "Uno E2"]
+    assert [u for u, _ in got[2]] == ["/api/streaming/title"]

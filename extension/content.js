@@ -171,7 +171,17 @@
   }
 
   function sendEpisode() {
-    post({ type: "episode", id: watchId, title: SITE.title() });
+    title = SITE.title();
+    post({ type: "episode", id: watchId, title });
+  }
+  // The title can arrive late: Netflix only writes it while its controls show, and
+  // on changing episode it leaves the previous one for a moment.
+  let title = "";
+  function sendTitle() {
+    const now = SITE.title();
+    if (!now || now === title || now === SITE.name) return;
+    title = now;
+    post({ type: "title", id: watchId, title });
   }
 
   // During an ad the whole overlay disappears: no subtitles, no keys, no mouse,
@@ -389,7 +399,7 @@
     const fs = fullscreenEl();
     if (fs && !within(fs, frame)) { moveFrame(fs); moved = true; }
     else if (!fs && moved) { moveFrame(SITE.home(v)); moved = false; }
-    if (id !== watchId) { watchId = id; oldFilm = film; subsKey = ""; sendEpisode(); }
+    if (id !== watchId) { watchId = id; oldFilm = film; subsKey = ""; sendEpisode(); } else sendTitle();
     askSubs();
   }, 500);
 

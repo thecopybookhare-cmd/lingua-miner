@@ -197,6 +197,18 @@ def test_a_real_recording_becomes_an_mp3_of_that_length(tmp_path):
     assert media.duration(str(out)) == pytest.approx(2.5, abs=0.15)     # with 0.25 s on each side
 
 
+def test_the_title_can_arrive_later(env):
+    """The extension only sees it while Netflix's controls show."""
+    sid = _open(env, title="Netflix").json()["session_id"]
+
+    def rename(title, episode="81234567"):
+        r = env.post("/api/streaming/title", json={"site": "netflix", "episode": episode, "title": title})
+        return r.status_code, main.db.get_session(main.CON, sid)["title"]
+    assert rename("  Harness  E1 ") == (200, "Harness E1")
+    assert rename("") == (200, "Harness E1") and rename("Netflix") == (200, "Harness E1")
+    assert rename("Otro", episode="9") == (200, "Harness E1"), "another episode's"
+
+
 # ---------- with asbplayer as well ----------
 
 @pytest.mark.parametrize("site, other", [("netflix", "disney"), ("disney", "netflix")])

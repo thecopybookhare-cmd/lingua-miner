@@ -187,7 +187,7 @@ _ADMIN_POSTS = {
     "/ankiconnect",
     # creating sessions and moving the host's Netflix
     "/api/asbplayer/open", "/api/asbplayer/seek", "/api/asbplayer/capture",
-    "/api/streaming/open", "/api/streaming/clip",
+    "/api/streaming/open", "/api/streaming/title", "/api/streaming/clip",
     # opens a Finder / Explorer window on the host
     "/api/netflix/reveal-extension", "/api/netflix/open", "/api/chrome/open",
 }
@@ -3791,6 +3791,22 @@ def streaming_open(req: StreamingOpenReq):
         _NF_STATE["layer"].add(req.site)
     _nf_ext_seen(req.site)               # the guide: the extension works
     return {"session_id": sid}
+
+
+class StreamingTitleReq(BaseModel):
+    site: Literal["netflix", "disney"]
+    episode: str = Field(pattern=r"^[\w-]{1,80}$")
+    title: str = Field(max_length=300)
+
+
+@app.post("/api/streaming/title")
+def streaming_title(req: StreamingTitleReq):
+    """The episode's title, when it arrives after its subtitles."""
+    title = " ".join(req.title.split())
+    s = db.find_session_by_media(CON, f"{req.site}:{req.episode}", "asbplayer", _lang())
+    if s and title and title != STREAMING_NAMES[req.site]:
+        db.set_title(CON, s["id"], title)
+    return {"ok": True}
 
 
 @app.post("/api/streaming/clip")

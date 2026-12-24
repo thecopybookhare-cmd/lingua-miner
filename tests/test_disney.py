@@ -108,6 +108,22 @@ def test_netflix_stays_the_same(tmp_path):
 
 
 @needs_node
+def test_the_title_that_arrives_late_is_sent_too(tmp_path):
+    """Netflix only writes the title while its controls show, and on changing episode
+    the previous one stays a moment: the second one was saved under the first's name."""
+    first, late, again, hidden = netflix(tmp_path, [
+        UP + "return w.sent('title');",
+        """w.nodes['[data-uia="video-title"]'].textContent = 'Génesis E2 Episodio 2'; w.tick(500);
+           return w.sent('title');""",
+        "w.tick(500); w.tick(500); return w.sent('title').length;",
+        # without the controls, all that is left is the name of the site
+        "delete w.nodes['[data-uia=\"video-title\"]']; w.tick(500); return w.sent('title').length;"])
+    assert first == []
+    assert late == [{"type": "title", "id": "81234567", "title": "Génesis E2 Episodio 2"}]
+    assert (again, hidden) == (1, 1)
+
+
+@needs_node
 def test_disney_mounts_with_its_episode(tmp_path):
     up, src, where, css = disney(tmp_path, [
         UP + "return w.sent('episode')[0];", "return w.frame().src;",

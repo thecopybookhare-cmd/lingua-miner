@@ -251,6 +251,20 @@ async function embedOwnSubs() {
   return r.error ? undefined : r;
 }
 
+// The title can arrive after the subtitles (see content.js).
+function embedTitle(d) {
+  if (String(d.id || "") !== EMBED_EP) return;
+  EMBED_TITLE = String(d.title || "");
+  // with asbplayer, the name is the one of its subtitles
+  if (!SESSION || SESSION.srt_source !== EMBED_ID || SESSION.title === EMBED_TITLE) return;
+  SESSION.title = EMBED_TITLE;
+  embedPost({ type: "session", title: EMBED_TITLE });
+  api("/api/streaming/title", {
+    method: "POST",
+    body: JSON.stringify({ site: EMBED_ID, episode: EMBED_EP, title: EMBED_TITLE }),
+  }).catch(() => {});
+}
+
 function embedSubs(d) {
   if (String(d.id || "") !== EMBED_EP) return;         // the previous episode's
   EMBED_SUBS = d;
@@ -514,6 +528,9 @@ function embedOnMessage(e) {
       break;
     case "episode":
       embedEpisode(d);
+      break;
+    case "title":
+      embedTitle(d);
       break;
     case "subs":
       embedSubs(d);
