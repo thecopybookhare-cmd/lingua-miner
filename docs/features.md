@@ -79,7 +79,8 @@ The short version is in the [README](../README.md). This is the whole list.
   language (Spanish *or* English), Apertium bilingual senses, the neural
   translation of the word in context, and **your own dictionaries** — import
   any StarDict (`.ifo`) or Yomitan (`.zip`) file and its definitions show up in
-  the same popup, Migaku-style.
+  the same popup, Migaku-style. For Chinese and Cantonese the definitions come
+  from CC-CEDICT and CC-Canto.
   For French with a Spanish base there is also **slang**: *vénère*, *relou*,
   *galère*… come labelled (slang, verlan, informal) from the English Wiktionary,
   translated on your computer (one 59 MB download).

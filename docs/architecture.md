@@ -7,7 +7,9 @@ FastAPI + SQLite + vanilla JS (no build step). Pieces:
 and OPUS-MT CTranslate2 models per language, Apertium bilingual dictionaries,
 spaCy, wordfreq, yt-dlp, Piper TTS, AnkiConnect. Word definitions come from
 Wiktionary via [kaikki.org](https://kaikki.org/) and
-[WikDict](https://www.wikdict.com/); German noun genders and plurals from
+[WikDict](https://www.wikdict.com/), except for Chinese and Cantonese:
+[CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict) (CC BY-SA 4.0) and
+[CC-Canto](https://cantonese.org/) (Pleco, CC BY-SA 3.0). German noun genders and plurals from
 [german-nouns](https://github.com/gambolputty/german-nouns) (Wiktionary,
 CC BY-SA 4.0).
 

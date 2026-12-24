@@ -9,16 +9,19 @@ no está disponible.
 
 Hay dos formatos de origen. Los JSONL de kaikki (uno por idioma) y, para el
 español con base inglesa, el sqlite de WikDict: el JSONL inglés del español
-pesa ~1 GB y WikDict trae las mismas traducciones es→en en 11 MB. Los dos
-acaban en el mismo índice glosses(word, pos, gloss), así que lookup() no
-distingue de dónde vino.
+pesa ~1 GB y WikDict trae las mismas traducciones es→en en 11 MB. El chino y el
+cantonés tienen los suyos, CC-CEDICT y CC-Canto (CC BY-SA). Todos acaban en el
+mismo índice glosses(word, pos, gloss), así que lookup() no distingue de dónde
+vino.
 """
+import io
 import json
 import re
 import sqlite3
 import threading
 import time
 import unicodedata
+import zipfile
 from pathlib import Path
 
 import requests
@@ -163,6 +166,65 @@ def build_from_wikdict(src: Path, db_path: Path):
     tmp.replace(db_path)
 
 
+# «問題 问题 [wen4 ti2] {man6 tai4} /question/problem/ # nota»: tradicional,
+# simplificado, pinyin, la pronunciación cantonesa (solo CC-Canto) y las glosas
+_CEDICT = re.compile(r"(\S+) (\S+) \[([^\]]*)\](?: \{.*\})? /(.*)/")
+_CEDICT_REF = re.compile("([⺀-\U0003ffff]+)\\|([⺀-\U0003ffff]+)")      # «個|个»
+_CEDICT_SKIP = re.compile(r"CL:|(?:Taiwan|also) pr\. |Kangxi radical ")
+_CEDICT_LAST = re.compile(r"surname |(?:\w+ )?variant of |see (?:also )?\W|used in ")
+# Con mayúscula en el pinyin van los nombres propios, pero también los países,
+# los idiomas, los meses y los días: esos son palabras que aprender
+_CEDICT_NAME = re.compile(r"surname |.*\(.*\d{3}|.*\b(?:city|province|county|prefecture|district|town|township|river|"
+                          r"company|newspaper|dynasty|given name|name of)\b")
+
+
+_PARTICLES = set("的地得了着著")
+
+
+def build_from_cedict(text: str, db_path: Path, code: str):
+    """Convierte un diccionario en formato CEDICT al índice glosses de siempre.
+
+    El chino se busca en los dos tipos de caracteres. El cantonés, solo en los
+    tradicionales, que son los de sus subtítulos; y lo que CC-Canto marca como
+    propio del cantonés va primero: «睇» es «mirar» antes que «despreciar».
+    Si una palabra se lee de varias formas, antes la que más sentidos tiene
+    («看», mirar; no cuidar), salvo en las partículas."""
+    entries: dict[str, dict[str, tuple]] = {}
+    for line in text.splitlines():
+        m = _CEDICT.match(line)
+        if not m:
+            continue                                   # los comentarios («# …»)
+        trad, simp, pinyin, rest = m.groups()
+        glosses = re.split(r"(?<! )/(?! )", rest)      # «he / she / it» es una
+        proper = pinyin[:1].isupper()
+        name = "name" if proper and any(map(_CEDICT_NAME.match, glosses)) else ""
+        for word in dict.fromkeys([trad] if code == "yue" else [simp, trad]):
+            have = entries.setdefault(word, {})
+            particle = word in _PARTICLES and pinyin.endswith("5")
+            for raw in glosses:
+                g = _CEDICT_REF.sub(r"\1" if code == "yue" else r"\2", raw)
+                g = " ".join(re.sub(r"\[[^\]]*\]|\(CL:[^)]*\)", "", g).split())
+                if not g or _CEDICT_SKIP.match(raw) or re.fullmatch(r"(?:\w+ )?variant of " + re.escape(word), g):
+                    continue
+                order = (2 if _CEDICT_LAST.match(g) else 1 if proper else 0, "(Cantonese)" not in g,
+                         "# adapted" not in line, not particle, -len(glosses))
+                old = have.get(g.lower())
+                if old is None or order < old[0]:
+                    have.pop(g.lower(), None)          # que vaya con las de su lectura
+                    have[g.lower()] = (order, name, g)
+    tmp = db_path.with_suffix(".part")
+    tmp.unlink(missing_ok=True)
+    con = sqlite3.connect(str(tmp))
+    con.execute("CREATE TABLE glosses (word TEXT, pos TEXT, gloss TEXT)")
+    con.executemany("INSERT INTO glosses VALUES (?,?,?)", (
+        (word, pos, g) for word, have in entries.items()
+        for _, pos, g in sorted(have.values(), key=lambda x: x[0])))
+    con.execute("CREATE INDEX ix_gw ON glosses(word)")
+    con.commit()
+    con.close()
+    tmp.replace(db_path)
+
+
 def build(jsonl_text: str, db_path: Path):
     """Compat: misma construcción a partir del texto completo."""
     build_from_lines(jsonl_text.splitlines(), db_path)
@@ -181,10 +243,16 @@ def _extra_url_for(code: str, base: str) -> str | None:
     return (p.get("wikdict_extra") or {}).get(base)
 
 
-def _open(url: str, dbp: Path):
+def _open(url: str, dbp: Path, code: str = ""):
     """Índice de una fuente, descargándolo y construyéndolo si falta."""
     if not dbp.exists():
-        if url.endswith((".sqlite3", ".sqlite")):
+        if url.endswith(".zip"):
+            with requests.get(url, timeout=600) as r:
+                r.raise_for_status()
+                with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                    text = z.read(z.namelist()[0]).decode("utf-8-sig")
+            build_from_cedict(text, dbp, code)
+        elif url.endswith((".sqlite3", ".sqlite")):
             src = dbp.with_suffix(".src.part")
             with requests.get(url, stream=True, timeout=600) as r:
                 r.raise_for_status()
@@ -210,12 +278,19 @@ def _open(url: str, dbp: Path):
 
 def _drop_stale_jsonl():
     """Las versiones anteriores dejaban el JSONL descargado junto al índice
-    (hasta ~1 GB por idioma). Ya no se usa: se borra."""
-    for p in config.MODELS_DIR.glob("wikdict-*.jsonl"):
+    (hasta ~1 GB por idioma). Ya no se usa: se borra. Y los índices del chino y
+    del cantonés sacados del Wikcionario, que ya no se leen."""
+    for p in (*config.MODELS_DIR.glob("wikdict-*.jsonl"),
+              *(config.MODELS_DIR / f"wikdict-{c}-en.sqlite" for c in ("zh", "yue"))):
         try:
-            p.unlink()
+            p.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+def _end(url: str, end: str = "") -> str:
+    """Cómo acaba el nombre del índice: «-wd», el de WikDict; «-cedict»."""
+    return "-" + re.split(r"[_-]", url.rsplit("/", 1)[-1])[0] if url.endswith(".zip") else end
 
 
 def _key() -> tuple[str, str]:
@@ -238,7 +313,7 @@ def _cons() -> list:
             code, base = key
             suffix = f"{code}-{base}" if base != "es" else code   # compat: es sin sufijo
             _drop_stale_jsonl()
-            sources = [(u, config.MODELS_DIR / f"wikdict-{suffix}{end}.sqlite")
+            sources = [(u, config.MODELS_DIR / f"wikdict-{suffix}{_end(u, end)}.sqlite")
                        for u, end in ((_url_for(code, base), ""),
                                       (_extra_url_for(code, base), "-wd")) if u]
             found = _FOUND[key] = {} if first else _FOUND.get(key, {})
@@ -262,7 +337,7 @@ def _cons() -> list:
 
 def _add(key: tuple, found: dict, url: str, dbp: Path):
     try:
-        found[dbp] = _open(url, dbp)
+        found[dbp] = _open(url, dbp, key[0])
         failures.forget(f"wikdict-{key}-{dbp.stem}")
     except Exception as e:                             # noqa: BLE001
         failures.warn_once(
@@ -330,8 +405,9 @@ def lookup(term: str, limit: int = 6) -> list[tuple[str, str]]:
     for con in _cons():
         rs = con.execute(
             "SELECT gloss, pos FROM glosses WHERE word IN (?,?) LIMIT ?",
-            (*_apostrophes(term), limit - len(out))).fetchall()
-        out += [(_clean(r[0]), r[1]) for r in rs]
+            (*_apostrophes(term), limit)).fetchall()
+        have = {g.lower() for g, _ in out}             # CC-Canto copia algunas de CC-CEDICT
+        out += [(_clean(g), p) for g, p in rs if _clean(g).lower() not in have][:limit - len(out)]
         if len(out) >= limit:
             break
     if not out and not term.endswith("다") and languages.active_code() == "ko":

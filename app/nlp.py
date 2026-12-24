@@ -26,7 +26,9 @@ _NLPS: dict = {}   # modelo spaCy por idioma
 # v4: infinitivos alemanes comprobados («komm» → «kommen»).
 # v5: se vuelve a traducir la línea con palabras escritas sin sus acentos
 #     («Adeu» → «Adéu»): su traducción guardada dejaba la palabra tal cual.
-# v6: en español y coreano, el lema es una sola palabra («hablar él» → «hablar»).
+# v6: en español y coreano, el lema es una sola palabra («hablar él» → «hablar»);
+#     en español, los verbos con pronombre o al empezar la frase («Dime» → «decir»),
+#     y en ruso, los pronombres («меня» → «я»).
 TOK_VERSION = 6
 
 _POS_EQ = {("VERB", "AUX"), ("AUX", "VERB")}
@@ -69,8 +71,10 @@ def _correct(form: str, lemma: str, pos: str) -> tuple[str, str]:
     spaCy sm mangles capitalized sentence-initial forms ('Ets' -> 'et' NOUN);
     the forms dict is authoritative, spaCy only disambiguates homographs.
     """
-    from . import forms
+    from . import forms, languages, spanish_verbs
     cands = forms.lookup(form)
+    if not cands and languages.active_code() == "es":
+        return spanish_verbs.correct(form, lemma, pos)
     if not cands:
         return (_russian_base(lemma, pos) if lemma == form.lower() else lemma), pos
     if lemma in {c[0].lower() for c in cands}:

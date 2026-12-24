@@ -13,7 +13,7 @@ _LOCK = threading.Lock()
 _N = 15_000
 _FORMS = 100_000    # formas de wordfreq de las que salen: «is», «was» y «are» son una
 _BLOCK = 10_000     # se miran por tandas, hasta tener las que hacen falta
-_VERSION = 3        # súbelo si cambia cómo se hace la lista
+_VERSION = 4        # súbelo si cambia cómo se hace la lista
 # Las palabras de una letra. Las demás letras sueltas son trozos («l'», «'s»)
 _ONE = {"en": "ai", "fr": "aàyô", "ca": "aio", "es": "aeouy", "pt": "aàeéoó", "it": "aeèio", "nl": "u",
         "ru": "аивкосуя"}
@@ -68,21 +68,28 @@ def _bare(word: str) -> str:
 def _traditional():
     """Pasa del chino simplificado de wordfreq a los caracteres tradicionales de
     los subtítulos cantoneses, con las palabras del diccionario: «电梯» es
-    «電梯». Lo que no trae, letra a letra. Sin diccionario, se queda igual."""
+    «電梯». Lo que no trae y las letras sueltas, letra a letra, cada una como en
+    las palabras que más se usan. Sin diccionario, se queda igual."""
     from wordfreq.chinese import simplify_chinese
 
     from . import wikdict
-    whole: dict[str, str] = {}
-    letters: dict[str, dict[str, int]] = {}
+    ranks = _rank_list("zh")
+    whole: dict[str, list[str]] = {}
+    letters: dict[str, dict[str, float]] = {}
     for word in sorted(wikdict.headwords()):
         plain = simplify_chinese(word)
-        whole[plain] = word
+        if len(word) > 1:
+            whole.setdefault(plain, []).append(word)
         if len(plain) == len(word):
             for a, b in zip(plain, word, strict=True):
                 seen = letters.setdefault(a, {})
-                seen[b] = seen.get(b, 0) + 1
+                seen[b] = seen.get(b, 0) + 1 / ranks.get(plain, _TOP)
     best = {a: max(seen, key=seen.get) for a, seen in letters.items()}
-    return lambda w: whole.get(w) or "".join(best.get(c, c) for c in w)
+
+    def to(w: str) -> str:
+        spelled = "".join(best.get(c, c) for c in w)
+        return next((x for x in whole.get(w, ()) if x == spelled), whole.get(w, [spelled])[0])
+    return to
 
 
 def _make(code: str) -> list[tuple[str, str]]:

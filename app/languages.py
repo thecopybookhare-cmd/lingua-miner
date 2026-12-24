@@ -355,8 +355,9 @@ PROFILES = {
         "bidix_file": "apertium-spa-zho.dix",
         "forms_url": None,
         "wikdict_url": None,                  # las glosas de kaikki son es→X
-        # glosas en inglés (Wikcionario EN vía kaikki)
-        "wikdict_url_en": "https://kaikki.org/dictionary/Chinese/kaikki.org-dictionary-Chinese.jsonl",
+        # CC-CEDICT, el de los estudiantes de chino: 4 MB. El extracto del
+        # Wikcionario inglés pesa 1,16 GB
+        "wikdict_url_en": "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip",
         "piper_voice": "zh/zh_CN/huayan/medium/zh_CN-huayan-medium.onnx",
         "sources": [
             {"name": "CCTV 央视网", "kind": "tv", "url": "https://tv.cctv.com/",
@@ -475,8 +476,11 @@ PROFILES = {
         "bidix_file": "apertium-spa-yue.dix",
         "forms_url": None,
         "wikdict_url": None,
-        "wikdict_url_en": ("https://kaikki.org/dictionary/Cantonese/"
-                           "kaikki.org-dictionary-Cantonese.jsonl"),
+        # CC-Canto trae lo propio del cantonés y se usa con CC-CEDICT, que trae
+        # lo demás. El extracto del Wikcionario son solo pronunciaciones: las
+        # palabras cantonesas están en el del chino
+        "wikdict_url_en": "https://cantonese.org/cccanto-170202.zip",
+        "wikdict_extra": {"en": "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip"},
         "piper_voice": None,                  # rhasspy/piper-voices no trae yue
         "sources": [
             {"name": "RTHK 香港電台", "kind": "tv", "url": "https://www.rthk.hk/",

@@ -128,7 +128,7 @@ def test_english_gloss_urls_point_at_english_wiktionary():
     trae traducciones al inglés (el español lo usa: su JSONL pesa ~1 GB)."""
     for code, p in L.PROFILES.items():
         u = p.get("wikdict_url_en")
-        if not u:
+        if not u or code in ("zh", "yue"):         # CC-CEDICT y CC-Canto: test_cedict.py
             continue
         assert (u.startswith("https://kaikki.org/dictionary/")
                 or (u.startswith("https://download.wikdict.com/")

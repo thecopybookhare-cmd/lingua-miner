@@ -66,7 +66,7 @@ Measured August 2026 with the script above.
 | Korean | yes | no | yes | needs MeCab | yes | **shipped**, English base only |
 | Dutch | yes | no | yes | yes | yes | **shipped**, English base only |
 | Russian | yes | no | yes | yes | yes | **shipped**, English base only |
-| Chinese | yes | no | yes | yes | yes | **shipped**, English base only |
+| Chinese | yes | no | yes | yes | yes | **shipped**, English base only (definitions from CC-CEDICT, 4 MB) |
 | Cantonese | yes | **no** | **no** | borrows `zh` | borrows `zh` | **shipped** via NLLB, see below |
 | Bulgarian | yes | yes | yes | yes | **no** | possible but no lemmas |
 | Bengali | yes | no | yes | yes | **no** | possible but no lemmas, English base |
@@ -100,6 +100,9 @@ It's worth being blunt about what Cantonese does and doesn't get:
 - **Translation: good.** 我尋日睇咗一齣好好睇嘅電影。 comes out as "I saw a really
   good movie yesterday" — that's real Cantonese vocabulary (尋日, 睇咗, 嘅), not
   Mandarin.
+- **Definitions: good.** They come from CC-Canto (words that are Cantonese's own)
+  and CC-CEDICT (everything it shares with Mandarin), about 5 MB in all. What is
+  marked as Cantonese goes first: 係 is "to be" before "to connect".
 - **Segmentation: approximate.** There is no Cantonese spaCy model, so
   `zh_core_web_sm` does the work and it was trained on Mandarin. It splits 睇咗
   as one unit instead of verb + perfective particle, and mislabels some parts
@@ -108,7 +111,9 @@ It's worth being blunt about what Cantonese does and doesn't get:
   traditional characters and even some Cantonese-only words (睇 3.38, 唔 4.10),
   but those are Chinese-wide numbers, so words that are everyday in spoken
   Cantonese score lower than they should. Recommendations work; they're just
-  biased.
+  biased. The word lists that set your level come from there too, written in
+  traditional characters: they start with Mandarin's most used words (的, 是),
+  not with 嘅 and 係.
 - **No TTS.** rhasspy/piper-voices has no Cantonese voice, so `piper_voice` is
   `None` and the pronunciation button stays quiet.
 
