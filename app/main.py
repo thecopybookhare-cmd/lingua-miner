@@ -1380,29 +1380,49 @@ def session_detail(sid: str):
     return s
 
 
+_SUBS_OF = re.compile(r"(\.[A-Za-z][\w-]*)?\.(srt|vtt)", re.I)      # «.srt», «.ca.vtt»
+
+
+def _own_files(s: dict) -> list[Path]:
+    """The copies LinguaMiner keeps of a session's video or book: the one it plays,
+    the original it was converted from and its subtitles.
+
+    Only what is in the downloads folder: we never touch external paths. We
+    compare resolved paths, to avoid surprises with links. And nothing if another
+    session uses them (the same YouTube video imported twice is one file)."""
+    kinds = ("local", "youtube", "text")
+    if s["source_type"] not in kinds or not s["media_path"]:
+        return []
+    mp = Path(s["media_path"]).resolve()
+    if config.DL_DIR.resolve() not in mp.parents:
+        return []
+    others = CON.execute("SELECT media_path FROM sessions WHERE id<>? AND source_type IN (?,?,?)",
+                         (s["id"], *kinds)).fetchall()
+    if any(Path(r[0] or "").stem == mp.stem for r in others):
+        return []
+    return [f for f in mp.parent.iterdir() if f.is_file() and (
+        f.stem == mp.stem
+        or f.name.startswith(mp.stem) and _SUBS_OF.fullmatch(f.name[len(mp.stem):]))]
+
+
 @app.delete("/api/sessions/{sid}")
 def delete_session(sid: str):
-    """Deletes a library session: row + cards + associated media (thumbnail and,
-    for local/youtube, the downloaded file). An admin action (see guest_gate):
-    guests can't delete."""
+    """Deletes a library session: row + cards + associated media (thumbnail,
+    condensed audio and the copies in the downloads folder). An admin action (see
+    guest_gate): guests can't delete."""
     s = db.get_session(CON, sid)
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
     db.delete_session(CON, sid)
     # thumbnail + its "don't retry" mark
-    for name in (f"thumb-{sid}.jpg", f"thumb-{sid}.failed"):
+    names = (f"thumb-{sid}.jpg", f"thumb-{sid}.failed", f"condensed-{sid}.mp3")
+    try:
+        own = _own_files(s)
+    except OSError:
+        own = []
+    for f in [*(config.MEDIA_DIR / n for n in names), *own]:
         try:
-            (config.MEDIA_DIR / name).unlink(missing_ok=True)
-        except OSError:
-            pass
-    # the downloaded file is only deleted if it lives inside DL_DIR: we never
-    # touch external paths (url/stream are URLs; a local one could, in theory,
-    # point outside). We compare resolved paths to avoid surprises.
-    if s["source_type"] in ("local", "youtube"):
-        try:
-            mp = Path(s["media_path"]).resolve()
-            if config.DL_DIR.resolve() in mp.parents and mp.is_file():
-                mp.unlink()
+            f.unlink(missing_ok=True)
         except OSError:
             pass
     return {"ok": True}

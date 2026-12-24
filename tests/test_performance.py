@@ -311,3 +311,67 @@ def test_the_log_keeps_the_errors_and_not_every_request():
         return desktop.only_failed_requests(r)
     assert not kept(200) and not kept(206) and not kept(304)
     assert kept(404) and kept(500)
+
+
+# ---------- deleting a session ----------
+
+@pytest.fixture
+def downloads(tmp_path, monkeypatch):
+    d = tmp_path / "dl"
+    d.mkdir()
+    monkeypatch.setattr(config, "DL_DIR", d)
+    return d
+
+
+def _files(folder, *names):
+    for n in names:
+        (folder / n).write_bytes(b"x")
+
+
+def _session(path, kind="local"):
+    return db.create_session(main.CON, title="x", source_type=kind, media_path=str(path), srt_source="none",
+                             model_size="-", duration_secs=60, transcript_json="[]")
+
+
+def _left(folder):
+    return sorted(p.name for p in folder.iterdir())
+
+
+def test_deleting_a_session_takes_the_original_too(c, downloads):
+    """An imported .mkv is converted to .mp4: only the .mp4 went, and the original
+    stayed for ever taking the same space again."""
+    _files(downloads, "a1b2c3-Film 1.5.mkv", "a1b2c3-Film 1.5.mp4", "a1b2c3-Film 1.5.ca.srt",
+           "a1b2c3-Film 1.mkv", "a1b2c3-Film 1.5.part2.mp4", "d4e5f6-Film 1.5.mkv")
+    sid = _session(downloads / "a1b2c3-Film 1.5.mp4")
+    _files(config.MEDIA_DIR, f"condensed-{sid}.mp3", "condensed-other.mp3", "card.mp3")
+    assert c.delete(f"/api/sessions/{sid}").json() == {"ok": True}
+    assert _left(downloads) == ["a1b2c3-Film 1.5.part2.mp4", "a1b2c3-Film 1.mkv", "d4e5f6-Film 1.5.mkv"]
+    assert _left(config.MEDIA_DIR) == ["card.mp3", "condensed-other.mp3"]
+
+
+def test_deleting_a_book_takes_its_copy(c, downloads):
+    _files(downloads, "a1b2c3-Novel.epub")
+    c.delete(f"/api/sessions/{_session(downloads / 'a1b2c3-Novel.epub', 'text')}")
+    assert _left(downloads) == []
+
+
+def test_a_video_another_session_uses_stays(c, downloads):
+    """The same YouTube video imported twice is one file: deleting one session left
+    the other without its video."""
+    _files(downloads, "Clip-abc.webm", "Clip-abc.mp4", "Clip-abc.ca.vtt")
+    one, two = (_session(downloads / "Clip-abc.mp4", "youtube") for _ in range(2))
+    c.delete(f"/api/sessions/{one}")
+    assert len(_left(downloads)) == 3
+    c.delete(f"/api/sessions/{two}")
+    assert _left(downloads) == []
+
+
+def test_your_own_file_is_never_touched(c, downloads, tmp_path):
+    """Only the copies in the downloads folder, even if it is reached by a link."""
+    yours = tmp_path / "Videos"
+    yours.mkdir()
+    _files(yours, "Film.mkv", "Film.mp4", "Film.srt")
+    (downloads / "Film.mp4").symlink_to(yours / "Film.mp4")
+    for path in (yours / "Film.mp4", downloads / "Film.mp4"):
+        c.delete(f"/api/sessions/{_session(path)}")
+    assert _left(yours) == ["Film.mkv", "Film.mp4", "Film.srt"]
