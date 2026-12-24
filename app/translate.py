@@ -1,5 +1,7 @@
 """Softcatalà cat->spa neural translation via CTranslate2 + SentencePiece."""
 import re
+import threading
+from collections import defaultdict
 from pathlib import Path
 
 from . import config, failures
@@ -177,14 +179,30 @@ def from_english(text: str) -> str:
             if english_ready() else "")
 
 
+_LOADING: dict = defaultdict(threading.Lock)      # one per pair
+
+
 def _run(key: tuple, spec: dict, text: str, fetch) -> str:
     """Translates with the pair's engine, loading it the first time (`fetch`
     downloads it if missing)."""
+    if _ENGINES.get(key) is None:
+        with _LOADING[key]:               # several at once loaded several copies
+            if not _load(key, spec, fetch):
+                return ""
+    try:
+        return _ENGINES[key].translate(text)
+    except Exception as e:
+        failures.warn_once(f"translate-run-{key}",
+                           f"el traductor {key[0]}→{key[1]} falló al traducir", e)
+        return ""
+
+
+def _load(key: tuple, spec: dict, fetch) -> bool:
     import time
     if _ENGINES.get(key) is None:
         last = _FAILED_AT.get(key, 0.0)
         if key in _ENGINES and time.time() - last < _RETRY_SECS:
-            return ""                     # recent failure: wait for the retry
+            return False                  # recent failure: wait for the retry
         try:
             fetch()
             _ENGINES[key] = _Engine(config.MODELS_DIR / spec["dir"],
@@ -199,13 +217,8 @@ def _run(key: tuple, spec: dict, text: str, fetch) -> str:
                 f"translate-load-{key}",
                 f"no pude cargar el traductor {key[0]}→{key[1]}; las tarjetas "
                 "saldrán sin traducción", e)
-            return ""
-    try:
-        return _ENGINES[key].translate(text)
-    except Exception as e:
-        failures.warn_once(f"translate-run-{key}",
-                           f"el traductor {key[0]}→{key[1]} falló al traducir", e)
-        return ""
+            return False
+    return True
 
 
 # Two people on one subtitle line: «Moi, perso... - Toi, tu kiffes.».

@@ -111,6 +111,14 @@ def _warm_models():
     except Exception:
         pass
     try:
+        # the language model, the frequencies and the expressions: without this
+        # the first word looked up took a second and a half
+        nlp.tokenize("Hola.")
+        nlp.zipf("hola")
+        expressions.in_sentence("Hola.", _book())
+    except Exception:
+        pass
+    try:
         _gc_media()
     except Exception:
         pass
@@ -301,6 +309,15 @@ def _dict():
         except Exception:
             _DICTS[code] = dictionary.Dictionary({})
     return _DICTS[code]
+
+
+def _forget_failed_dictionaries() -> None:
+    """What couldn't be loaded (a word looked up offline) stayed empty until
+    restarting, and Download said "done" without asking for anything."""
+    for code in [c for c, d in _DICTS.items() if d.empty]:
+        _DICTS.pop(code, None)
+    forms.forget_failure()
+    nouns.forget_failure()
 
 
 def _book():
@@ -1146,6 +1163,7 @@ def setup_download():
 
     def work(jid):
         prof = languages.profile()
+        _forget_failed_dictionaries()
         if not spacy_models.available(prof["spacy"]):
             jobs.set_progress(jid, 0.05, f"Modelo lingüístico {prof['name']}…",
                               key="job.spacy", args=(prof["name"],))
@@ -1236,20 +1254,53 @@ def _ws_version() -> str:
     return f"{r[0] or ''}|{r[1]}"
 
 
+_THUMBS_NOW: dict = {}            # session -> thread making its thumbnail
+_THUMBS_LOCK = threading.Lock()
+_THUMBS_SLOTS = threading.Semaphore(2)
+_THUMBS_WAIT = 1.0                # seconds the library waits for the new ones
+
+
+def _make_thumb(full: dict, thumb: Path, failed: Path) -> None:
+    part = thumb.with_name(f"part-{thumb.name}")
+    try:
+        with _THUMBS_SLOTS:
+            media.snapshot(_stream_src(full),
+                           max(1.0, (full["duration_secs"] or 10) * 0.12), str(part))
+        part.replace(thumb)           # whole: the library may be asking right now
+    except Exception:
+        # dead/slow URL: mark it so it isn't retried on every load
+        failed.touch()
+    finally:
+        part.unlink(missing_ok=True)
+        _THUMBS_NOW.pop(full["id"], None)
+
+
+def _missing_thumbs(rows: list[dict]) -> None:
+    """Makes the missing thumbnails aside. That of a video of your own takes a
+    moment and gets there in time; a link that didn't answer took 45 seconds with
+    the whole library waiting, and now its card comes without a picture."""
+    new = []
+    with _THUMBS_LOCK:
+        for r in rows:
+            sid = r["id"]
+            thumb = config.MEDIA_DIR / f"thumb-{sid}.jpg"
+            failed = config.MEDIA_DIR / f"thumb-{sid}.failed"
+            if sid in _THUMBS_NOW or thumb.exists() or failed.exists():
+                continue
+            if full := db.get_session(CON, sid):
+                th = _THUMBS_NOW[sid] = threading.Thread(
+                    target=_make_thumb, args=(full, thumb, failed), daemon=True)
+                th.start()
+                new.append(th)
+    limit = time.monotonic() + _THUMBS_WAIT
+    for th in new:
+        th.join(max(0.0, limit - time.monotonic()))
+
+
 def _session_meta(row: dict, statuses: dict, wsv: str) -> dict:
-    """Thumbnail (lazy) + comprehension stats for the home cards."""
+    """Thumbnail + comprehension stats for the home cards."""
     sid = row["id"]
     thumb = config.MEDIA_DIR / f"thumb-{sid}.jpg"
-    failed = config.MEDIA_DIR / f"thumb-{sid}.failed"
-    if not thumb.exists() and not failed.exists():
-        full = db.get_session(CON, sid)
-        try:
-            media.snapshot(_stream_src(full),
-                           max(1.0, (full["duration_secs"] or 10) * 0.12),
-                           str(thumb))
-        except Exception:
-            # dead/slow URL: mark it so it isn't retried on every load
-            failed.touch()
     row["thumb"] = f"/media/thumb-{sid}.jpg" if thumb.exists() else None
     key = (id(CON), sid, row.get("updated_at"), wsv)
     cached = _META_CACHE.get(key)
@@ -1285,8 +1336,9 @@ def _session_meta(row: dict, statuses: dict, wsv: str) -> dict:
 def sessions():
     statuses = db.word_statuses(CON, _lang())
     wsv = _ws_version()
-    return [_session_meta(r, statuses, wsv)
-            for r in db.list_sessions(CON, languages.active_code())]
+    rows = db.list_sessions(CON, languages.active_code())
+    _missing_thumbs(rows)
+    return [_session_meta(r, statuses, wsv) for r in rows]
 
 
 @app.get("/api/sessions/{sid}")
@@ -1450,16 +1502,20 @@ async def upload_text(file: UploadFile = File(...)):
             title=textimport.title_from(dest, crudo, nombre),
             source_type="text", media_path=str(dest), srt_source="text",
             model_size="-", duration_secs=float(len(segs)),
-            transcript_json=json.dumps(tokens_for_existing(segs)))
+            transcript_json=json.dumps(tokens_for_existing(segs)),
+            tok_version=nlp.TOK_VERSION)
         return {"session_id": sid, "sentences": len(segs)}
 
     return {"job_id": jobs.start(work, label="text")}
 
 
 @app.post("/api/sessions/upload")
-async def upload(file: UploadFile = File(...)):
+def upload(file: UploadFile = File(...)):
     """Saves the file and hands remux+analysis to a job with progress (large
-    .mkv files take minutes: without a job it looked hung)."""
+    .mkv files take minutes: without a job it looked hung).
+
+    Not `async`: that way it runs in its own thread, and copying a big video
+    doesn't stop everything else."""
     safe_name = Path(file.filename or "video").name or "video"
     dest = config.DL_DIR / (uuid.uuid4().hex[:6] + "-" + safe_name)
     with dest.open("wb") as f:
@@ -1583,7 +1639,8 @@ def stream_session(req: UrlReq):
             CON, language=languages.active_code(), title=r["title"], source_type="stream",
             media_path=r["best_url"], srt_source=srt_source, model_size="-",
             duration_secs=r["duration"], transcript_json=transcript,
-            page_url=url, stream_height=r["best_height"])
+            page_url=url, stream_height=r["best_height"],
+            tok_version=nlp.TOK_VERSION)
         return {"session_id": sid}
 
     return {"job_id": jobs.start(work, label="stream")}
@@ -1768,8 +1825,10 @@ def do_transcribe(sid: str, req: TranscribeReq):
         _TR_STOP.discard(sid)         # same for an old job's stop order
 
     def work(jid):
+        from . import transcribe as T
         try:
-            return _transcribe_work(jid, s, req, sid)
+            with T.in_use():
+                return _transcribe_work(jid, s, req, sid)
         finally:
             with db.LOCK:
                 _TR_STOP.discard(sid)
@@ -2017,13 +2076,16 @@ def job_status(jid: str):
 
 
 @app.post("/api/sessions/{sid}/subtitles")
-async def attach_subtitles(sid: str, file: UploadFile = File(...)):
-    """User-provided .srt/.vtt — replaces the transcript, no Whisper needed."""
+def attach_subtitles(sid: str, file: UploadFile = File(...)):
+    """User-provided .srt/.vtt — replaces the transcript, no Whisper needed.
+
+    Not `async`: analysing the text takes seconds, and in the server's loop
+    nothing else answered meanwhile, not even the video."""
     s = db.get_session(CON, sid)
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
     from .transcribe import tokens_for_existing
-    text = (await file.read()).decode("utf-8", errors="replace")
+    text = file.file.read().decode("utf-8", errors="replace")
     segs = tokens_for_existing(subs.parse_subtitles(text))
     if not segs:
         return _err("err.no_subs", "no se han encontrado subtítulos en el archivo")
@@ -3232,7 +3294,7 @@ def _asb_open(name: str | None = None, site: str | None = None,
             CON, title=_asb_title(fname, web), source_type="asbplayer",
             media_path=_asb_key(fname), srt_source=source, model_size="-",
             duration_secs=segs[-1]["end"], transcript_json=json.dumps(segs),
-            language=_lang())
+            language=_lang(), tok_version=nlp.TOK_VERSION)
 
 
 def _asb_is_capture(note) -> bool:
@@ -4006,7 +4068,8 @@ def create_sample(req: SampleReq | None = None):
         title=(req and req.title.strip()[:120]) or languages.PROFILES[code]["name"],
         source_type="local", media_path=r["path"], srt_source="sample",
         model_size="-", duration_secs=r["duration"],
-        transcript_json=json.dumps(tokens_for_existing(r["segments"])))
+        transcript_json=json.dumps(tokens_for_existing(r["segments"])),
+        tok_version=nlp.TOK_VERSION)
     return {"session_id": sid}
 
 

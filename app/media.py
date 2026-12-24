@@ -123,13 +123,17 @@ def clip_cmd(src: str, start: float, end: float, out: str,
     """Animated GIF clip of the segment for the flashcard (silent — the
     audio field carries sound). Palette pass keeps size/quality sane.
     GIF over WebP: Homebrew's ffmpeg ships without libwebp, and GIF
-    plays everywhere Anki runs. Capped to max_dur seconds."""
+    plays everywhere Anki runs. Capped to max_dur seconds.
+
+    `-t` goes BEFORE `-i`: after it, it limits what is written and not what is
+    read, and palettegen waits for the end of the file. A card at minute 1 of a
+    76-minute video took 70 seconds."""
     dur = round(min(end - start, max_dur), 3)
     vf = ("fps=8,scale=420:-2:flags=lanczos,split[s0][s1];"
           "[s0]palettegen=max_colors=128[p];"
           "[s1][p]paletteuse=dither=bayer:bayer_scale=4")
-    return [_exe("ffmpeg"), "-y", "-ss", str(round(start, 3)), *_input(src),
-            "-t", str(dur), "-an", "-filter_complex", vf,
+    return [_exe("ffmpeg"), "-y", "-ss", str(round(start, 3)),
+            "-t", str(dur), *_input(src), "-an", "-filter_complex", vf,
             "-loop", "0", out]
 
 

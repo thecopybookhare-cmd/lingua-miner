@@ -138,6 +138,16 @@ def read_settings() -> dict:
         return {}
 
 
+def write_whole(path: Path, text: str) -> None:
+    """Writes the file whole or not at all: one cut halfway passes for installed."""
+    part = path.with_name(f"{path.name}.{os.getpid()}.part")
+    try:
+        part.write_text(text, encoding="utf-8")
+        part.replace(path)
+    finally:
+        part.unlink(missing_ok=True)
+
+
 def write_settings(s: dict) -> None:
     with SETTINGS_LOCK:
         # with the process number: two copies of the app don't clobber the temp file

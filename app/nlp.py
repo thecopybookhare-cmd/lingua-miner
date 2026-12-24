@@ -4,6 +4,7 @@ spaCy's ca_core_news_sm may be missing; degrade to a regex tokenizer with
 lemma == lowercased form so the app still works.
 """
 import re
+import threading
 
 _WORD = re.compile(r"[\w·]+(?:['’][\w·]+)*", re.UNICODE)
 
@@ -101,6 +102,7 @@ def _head_morpheme(lemma: str) -> str:
 
 
 _UNSET = object()
+_LOADING = threading.RLock()      # two words at once on starting loaded two copies
 
 
 def _spacy():
@@ -109,14 +111,19 @@ def _spacy():
     # get() and not `in` + []: forget_models() may empty the dict from the
     # download job's thread while another request tokenizes
     model = _NLPS.get(code, _UNSET)
-    if model is _UNSET:
-        prof = languages.PROFILES[code]
-        # The parser is only needed to join the separable particle with its verb;
-        # it costs ~0.3 ms per sentence.
-        off = ["ner"] if prof.get("separable_particles") else ["parser", "ner"]
-        model = _NLPS[code] = spacy_models.load(prof["spacy"], disable=off)
-        if model and "lemmatizer" in model.pipe_names:
-            _index_as_sets(getattr(model.get_pipe("lemmatizer"), "lookups", None))
+    if model is not _UNSET:
+        return model
+    with _LOADING:
+        model = _NLPS.get(code, _UNSET)
+        if model is _UNSET:
+            prof = languages.PROFILES[code]
+            # The parser is only needed to join the separable particle with its
+            # verb; it costs ~0.3 ms per sentence.
+            off = ["ner"] if prof.get("separable_particles") else ["parser", "ner"]
+            model = spacy_models.load(prof["spacy"], disable=off)
+            if model and "lemmatizer" in model.pipe_names:
+                _index_as_sets(getattr(model.get_pipe("lemmatizer"), "lookups", None))
+            _NLPS[code] = model          # only once it is ready to use
     return model
 
 

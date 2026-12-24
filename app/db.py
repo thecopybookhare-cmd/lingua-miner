@@ -126,17 +126,19 @@ def connect(path: Path) -> "sqlshare.Locked":
 
 def create_session(con, *, title, source_type, media_path, srt_source,
                    model_size, duration_secs, transcript_json,
-                   page_url="", stream_height=0, language="ca") -> str:
+                   page_url="", stream_height=0, language="ca", tok_version=0) -> str:
+    """`tok_version`: nlp.TOK_VERSION if the text comes already analysed; without
+    it, the first opening analyses it all again."""
     sid = uuid.uuid4().hex[:12]
     with LOCK:
         con.execute(
             "INSERT INTO sessions (id, title, source_type, media_path, srt_source,"
             " language, model_size, duration_secs, transcript_json, created_at,"
-            " updated_at, page_url, stream_height) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " updated_at, page_url, stream_height, tok_version) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (sid, title, source_type, media_path, srt_source, language,
              model_size, duration_secs, transcript_json, _now(), _now(),
-             page_url, stream_height))
+             page_url, stream_height, tok_version))
         con.commit()
     return sid
 
