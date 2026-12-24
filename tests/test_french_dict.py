@@ -265,11 +265,11 @@ def test_dashes_inside_a_sentence_are_not_speakers(monkeypatch):
     assert seen == ["Dis-moi tout.", "Il est - je crois - parti.", "C'est 2 - 1."]
 
 
-def test_a_translation_from_its_own_path_is_kept(fr):
-    # el sustantivo alemán («der Hund» → «el perro») o el verbo en infinitivo
-    # no vienen del traductor con la palabra suelta: no se cambian
+def test_what_the_line_says_beats_any_other_translation(fr):
+    # ni siquiera la del sustantivo alemán con su artículo o la del verbo en
+    # infinitivo, que no salen de la palabra suelta: manda la que se resalta
     info = {"lemma": "sournois", "gloss_key": "sournois", "headword": "",
             "pos": "ADJ", "word_es": "taimado", "mt": False}
     senses, word_es, from_wd = main._word_senses("sournoise", info, "Es muy astuta.")
     assert from_wd and senses[0] == ("astuto", "adj")
-    assert word_es == "taimado"
+    assert word_es == "astuto" and info["at"] == 0

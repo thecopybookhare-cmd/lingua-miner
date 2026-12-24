@@ -37,7 +37,8 @@ def test_lookup_returns_senses_and_translations(_tr, tmp_path):
     r = c.post("/api/lookup", json={"selection": "gos",
                                     "sentence": "El gos corre"}).json()
     assert r["senses"] == [{"es": "perro", "pos": "n"}]
-    assert r["word_es"] == "ES:gos"
+    # la de la tarjeta es la del diccionario, y no la que da el traductor sin la frase
+    assert r["word_es"] == "perro" and r["active"] == 0
     assert r["sentence_es"] == "ES:El gos corre"
     assert r["lemma"] == "gos"
     assert "freq_rank" in r and "zipf" in r

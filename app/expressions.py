@@ -13,7 +13,7 @@ import math
 import re
 import threading
 
-from . import nlp, slang, wikdict
+from . import nlp, slang, spanish, wikdict
 
 _INDEX: dict = {}          # (idioma, base) -> (fuentes, {palabra: [Entry]})
 _LOCK = threading.Lock()
@@ -93,16 +93,24 @@ def _set(table: dict, code: str) -> set[str]:
     return set((table.get(code) or "").split())
 
 
-def echoes(es: str, words: set[str]) -> bool:
+def echoes(es: str, words: set[str], conjugated: bool = True) -> bool:
     """¿Lo dice la frase traducida, aunque sea en otra forma? «fingir» en
-    «está fingiendo», «engañado» en «no engaña a nadie»."""
-    parts = re.findall(r"[^\W\d_]+", es.lower(), re.UNICODE)
+    «está fingiendo», «engañado» en «no engaña a nadie», «doler» en «me duele».
+    Sin conjugated, solo si empieza igual: «ciega» no es «cegar»."""
+    # «rappeler», volver a llamar: «te llamaré» ya lo dice
+    parts = re.findall(r"[^\W\d_]+", re.sub(r"^volver a (?=\w+r(?:se)?$)", "", es.lower()), re.UNICODE)
     main = [p for p in parts if len(p) >= 4 and p not in _TRANSLATED_LIGHT]
+    plain = {spanish.fold(w) for w in words}
 
     def said(p: str) -> bool:
+        if spanish.inflected(p, words) if conjugated else p in words:
+            return True
+        p = spanish.fold(p)
         need = max(4, math.ceil(0.65 * len(p)))
-        return p in words or any(w[:need] == p[:need] for w in words if len(w) >= need)
-    return all(said(p) for p in main) if main else bool(parts) and set(parts) <= words
+        return any(w[:need] == p[:need] for w in plain if len(w) >= need)
+    if main:
+        return all(said(p) for p in main)
+    return bool(parts) and all(spanish.inflected(p, words) for p in parts)
 
 
 def _entry(word: str, pos: str, code: str, light: set[str]) -> dict | None:

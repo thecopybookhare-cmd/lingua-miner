@@ -140,6 +140,7 @@ def read_settings() -> dict:
 
 def write_settings(s: dict) -> None:
     with SETTINGS_LOCK:
-        tmp = SETTINGS_PATH.with_name(SETTINGS_PATH.name + ".tmp")
+        # con el número del proceso: dos copias de la app no se pisan el temporal
+        tmp = SETTINGS_PATH.with_name(f"{SETTINGS_PATH.name}.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(s), encoding="utf-8")
         tmp.replace(SETTINGS_PATH)

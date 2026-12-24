@@ -129,7 +129,7 @@ def test_subs_input_outside_hidden_containers():
 
 def test_empty_column_texts():
     want = {
-        "es": ("Este vídeo aún no tiene subtítulos", "Transcríbelo con Whisper o adjunta un .srt"),
+        "es": ("Este vídeo aún no tiene subtítulos", "o adjunta un .srt"),
     }
     for key in ("pl.empty_title", "pl.empty_hint", "pl.attach_srt"):
         assert I18N_JS.count(f'"{key}":') == 3, key

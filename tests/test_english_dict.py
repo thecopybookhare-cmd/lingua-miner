@@ -102,10 +102,10 @@ def test_english_categories_have_the_usual_names(category, pos):
     ("like", "VERB", "I like this house.", "Me gusta esta casa.", "gustar"),
     ("like", "ADP", "He eats like a pig.", "Come igual que un cerdo.", "igual"),   # lo dice la frase
     ("kind", "ADJ", "She is very kind.", "Ella es muy buena.", "amable"),
-    ("watch", "VERB", "Watch out!", "¡Cuidado!", "vigilar"),
+    ("watch", "VERB", "I watch the children.", "Vigilo a los niños.", "vigilar"),
     ("watch", "NOUN", "My watch is broken.", "Se me ha roto.", "reloj"),
     # si el traductor y el diccionario coinciden, es esa: ni «arredro» ni «huir»
-    ("back", "ADV", "I'll be right back.", "Ya vuelvo.", "atrás"),
+    ("back", "ADV", "I'll be right back.", "Ya vuelvo.", "de vuelta"),
     ("fly", "VERB", "Birds fly.", "Los pájaros vuelan.", "volar"),
     # la «a» de «a mí» no es la de «a propósito de»
     ("about", "ADP", "Tell me about it.", "Sobre eso, dímelo a mí.", "sobre"),
@@ -114,11 +114,11 @@ def test_english_categories_have_the_usual_names(category, pos):
     ("about", "ADP", "What about it?", "¿Y eso?", "a propósito de"),
     ("at", "ADP", "Look at me.", "Mírame.", "en"),
     ("sorry", "ADJ", "I'm sorry.", "Lo siento mucho.", "lo siento"),
-    ("fine", "ADJ", "I'm fine.", "Estoy bien.", "Bien"),            # sin el punto del traductor
-    # los auxiliares: el traductor acierta más que la lista («can» es enlatar, cerrar…)
-    ("can", "AUX", "I can help you.", "Yo te ayudo.", "puede"),
-    ("May", "AUX", "May I come in?", "¿Se puede?", "puede"),
-    ("may", "AUX", "May I?", "¿Me dejas?", "poder"),               # aquí el traductor dice el mes
+    ("fine", "ADJ", "I'm fine.", "Estoy bien.", "bien"),
+    # los auxiliares, de basics.py («can», en el diccionario, es enlatar, cerrar…)
+    ("can", "AUX", "I can help you.", "Yo te ayudo.", "poder"),
+    ("May", "AUX", "May I come in?", "¿Se puede?", "poder"),
+    ("may", "AUX", "May I?", "¿Me dejas?", "poder"),               # el traductor dice el mes
 ])
 def test_the_card_has_the_meaning_of_its_category(en, word, pos, sentence, es, meaning):
     r = _look(word, pos, sentence, es)

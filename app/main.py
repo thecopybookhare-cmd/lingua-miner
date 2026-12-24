@@ -26,6 +26,7 @@ from . import (
     ankiproxy,
     apple_translate,
     asbws,
+    basics,
     config,
     db,
     deepl,
@@ -49,6 +50,7 @@ from . import (
     share,
     slang,
     spacy_models,
+    spanish,
     stream,
     subs,
     textimport,
@@ -297,29 +299,60 @@ def _senses(selection: str, lemma: str, d=None) -> list[tuple[str, str]]:
     return d.lookup(lemma) or d.lookup(selection)
 
 
+# Están en casi cualquier frase: que esté «a» no dice que «avoir» sea «a»
+_TINY = {"a", "al", "de", "del", "en", "el", "la", "los", "las", "lo", "le", "un", "una", "no", "se", "que", "y", "o",
+         "es", "me", "te", "su", "mi", "tu", "por", "con", "si"}
+
+
+def _es_words(text: str) -> set[str]:
+    return set(re.findall(r"[^\W\d_]+", text.lower(), re.UNICODE))
+
+
+# Lo mismo con estos verbos: «es» no dice que «kommen» sea «ser», su sexta acepción
+_ANYWHERE = {"ser", "estar", "haber", "tener", "ir", "hacer", "dar", "poder"}
+
+
+def _said_sense(senses, words: set[str], sure: int = 1) -> int | None:
+    """La acepción que dice la frase traducida: mejor la palabra, en la forma que
+    sea («escalera» en «escaleras»), que otra que empieza igual («escala»).
+    sure: cuántas de las primeras valen aunque estén en _ANYWHERE."""
+    for close in (True, False):
+        for i, (es, _p) in enumerate(senses):
+            parts = _es_words(es)
+            if not parts or parts <= _TINY or (i >= sure and parts <= _ANYWHERE):
+                continue
+            if all(spanish.inflected(p, words) for p in parts) if close else expressions.echoes(es, words):
+                return i
+    return None
+
+
 def _active_sense(senses, sentence_es: str, word_es: str) -> int:
-    """WSD ligero: la acepción cuya 1.ª palabra aparece en la traducción
-    de la frase (o coincide con word_es) se preselecciona en el popup."""
+    """La acepción de la frase: la que dice su traducción; si no dice ninguna, la
+    que da el traductor para la palabra suelta; si tampoco, la primera."""
     if not senses:
         return -1
-    words = set(re.findall(r"[^\W\d_]+", sentence_es.lower(), re.UNICODE))
-    for i, (es, _p) in enumerate(senses):
-        parts = es.lower().split() or [""]
-        head = parts[0]
-        if len(parts) > 1 and len(head) < 4:
-            # «a propósito de» no la dice cualquier frase que lleve una «a»
-            if set(parts) <= words:
-                return i
-        elif head and (head in words or
-                     (len(head) >= 5 and
-                      any(w.startswith(head[:-1]) for w in words))):
-            return i
-    wl = word_es.strip().lower()
-    if wl:
-        for i, (es, _p) in enumerate(senses):
-            if es.strip().lower() == wl:
-                return i
+    for words in (_es_words(sentence_es), _es_words(word_es)):
+        at = _said_sense(senses, words)
+        if at is not None:
+            return at
     return 0
+
+
+def _best_first(senses: list, pos: str) -> list:
+    """Las de la categoría que la palabra tiene en la frase, delante; los nombres
+    propios, detrás. «avez» empezaba por «depósito», y «va», por «Aller»."""
+    kind = _kind(pos)
+    return sorted(senses, key=lambda x: 0 if _kind(x[1]) == kind else 2 if _kind(x[1]) == "name" else 1)
+
+
+def _everyday(selection: str, senses: list, info: dict) -> list:
+    """Las palabras más usadas, con su significado de siempre delante (basics.py)."""
+    kind = _kind(info["pos"])
+    first = next((b for t in dict.fromkeys((info["gloss_key"], info["lemma"], selection))
+                  if (b := basics.senses(languages.active_code(), t, kind))), [])
+    info["everyday"] = len(first)
+    have = {_bare(es) for es, _ in first}
+    return first + [x for x in senses if _bare(x[0]) not in have]
 
 
 def _book_senses(selection: str, info: dict,
@@ -337,7 +370,7 @@ def _book_senses(selection: str, info: dict,
     words = set(re.findall(r"[^\W\d_]+", sentence_es.lower(), re.UNICODE))
     if info.get("other") and languages.spanish_sources_active():
         def said(term):
-            return any(expressions.echoes(es, words) for es, _ in
+            return any(expressions.echoes(es, words, conjugated=False) for es, _ in
                        _dict().lookup(term) + wikdict.translations(term))
         if said(lemma) and not said(key):
             info.update(info["other"])
@@ -346,8 +379,8 @@ def _book_senses(selection: str, info: dict,
         selection = lemma = key          # «je me barre»: barrer, no la barra
     senses = []
     if languages.spanish_sources_active():
-        senses = _senses(selection, lemma) or (
-            _senses(selection, key) if key != lemma else [])
+        senses = _best_first(_senses(selection, lemma) or (
+            _senses(selection, key) if key != lemma else []), info["pos"])
     kind = _kind(info["pos"])
     tr = next((t for term in dict.fromkeys((key, lemma, selection))
                if (t := wikdict.translations(term, kind))), [])
@@ -429,6 +462,18 @@ def _said(es: str, words: set[str]) -> bool:
 
 def _word_senses(selection: str, info: dict,
                  sentence_es: str) -> tuple[list[tuple[str, str]], str, bool]:
+    """(acepciones, la de la tarjeta, ¿hay de WikDict?), ya ordenadas y con la
+    de la frase elegida (_settle)."""
+    senses, word_es, from_wd = _all_senses(selection, info, sentence_es)
+    if languages.spanish_sources_active():
+        if not info["slang_first"] and not info["book_first"]:
+            senses = _everyday(selection, senses, info)
+        senses, word_es = _settle(senses, word_es, info, sentence_es)
+    return senses, word_es, from_wd
+
+
+def _all_senses(selection: str, info: dict,
+                sentence_es: str) -> tuple[list[tuple[str, str]], str, bool]:
     """Las de _book_senses y, a su lado, las de argot o coloquiales.
 
     El argot solo va delante, y a la tarjeta, si algo lo apoya: es verlan y se
@@ -496,9 +541,66 @@ def _sense_rows(senses: list, info: dict) -> list[dict]:
 
 
 def _active(senses: list, info: dict, sentence_es: str, word_es: str) -> int:
-    if info.get("slang_first") or info.get("book_first"):
-        return 0
-    return _active_sense(senses[:8], sentence_es, word_es)
+    """La que la ventana resalta; _word_senses ya la ha decidido (info["at"])."""
+    if not senses:
+        return -1
+    return info["at"] if "at" in info else _active_sense(senses[:_SHOWN], sentence_es, word_es)
+
+
+_SHOWN = 5                # las que caben en la ventana
+_ARTICLE = re.compile(r"^(?:el|la|los|las|un|una) ")
+_PARTICIPLE = re.compile(r"^[^\W\d_]+[ai]d[oa]s?$")
+_HAVE = {"he", "has", "ha", "hemos", "habéis", "han", "había", "habías", "habían", "haya", "hayas", "hayan"}
+# «Me gusta esa chica»: con «fille», el diccionario trae «chico»
+_PEOPLE = set("""chico hijo hermano amigo niño gato perro primo tío abuelo novio vecino alumno compañero muchacho
+ suegro cuñado sobrino nieto esposo médico abogado camarero enfermero cocinero maestro criado loco enano mago
+ empleado desconocido extranjero dueño bebito cachorro""".split())
+
+
+def _settle(senses: list, word_es: str, info: dict, sentence_es: str) -> tuple[list, str]:
+    """(acepciones, la de la tarjeta), y en info["at"] cuál es: la misma que se resalta.
+
+    Manda la frase traducida. Si no dice ninguna acepción, la que da el
+    traductor si el diccionario también la trae. Si el diccionario no la trae
+    pero la frase sí, se añade delante («embarassada» → «embarazada», y no
+    «embarazar»). Y si nada la apoya, la primera del diccionario: el traductor,
+    con la palabra sola, se inventa cosas («Klappe» → «la bola»)."""
+    info["at"] = 0
+    if not senses or info.get("slang_first") or info.get("book_first"):
+        return senses, word_es
+    if info["pos"] == "EXPR":            # «faire semblant»: a la tarjeta van varias
+        info["at"] = _active_sense(senses[:_SHOWN], sentence_es, word_es)
+        return senses, word_es
+    words, guess = _es_words(sentence_es), _ARTICLE.sub("", _bare(word_es))
+    pos, theirs = info["pos"], _es_words(guess)
+    everyday = info.get("everyday", 0)
+    at = _said_sense(senses, words, len(senses) if pos == "AUX" else max(1, everyday))
+    if _PARTICIPLE.search(guess) and guess in words and not words & _HAVE:
+        # «Estoy embarazada»: la palabra es esa, y no «embarazar»
+        at = next((i for i, (es, _) in enumerate(senses) if _bare(es) == guess), None)
+        if at is None:
+            senses, at = [(guess, ""), *senses], 0
+    if at is None and everyday:
+        at = 0                           # en estas el traductor, sin la frase, no acierta
+    if at is None and guess:
+        at = next((i for i, (es, _) in enumerate(senses) if _bare(es) == guess), None)
+        if at is None:
+            at = _said_sense(senses, theirs)
+    if at is None and pos in _GRAMMAR:
+        return senses, word_es or senses[0][0]
+    if at is None and any(len(w) >= 4 for w in theirs) and expressions.echoes(guess, words):
+        senses, at = [(guess, ""), *senses], 0
+    at = at or 0
+    es, p = senses[at]
+    if pos == "NOUN" and es.lower() in _PEOPLE and es.lower() not in words:
+        if words & {es[:-1].lower() + "a", es[:-1].lower() + "as"}:
+            es = es[:-1] + "a"
+            senses = [*senses[:at], (es, p), *senses[at + 1:]]
+    if at >= _SHOWN:                     # se resaltaba una que no se veía
+        senses, at = [senses[at], *senses[:at], *senses[at + 1:]], 0
+    info["at"] = at
+    # «el perro»: con su artículo, si el traductor dice lo mismo
+    return senses, word_es if _bare(es) == guess and _ARTICLE.match(_bare(word_es)) else es
 
 
 def _expression(selection: str, sentence: str, senses: list, sentence_es: str) -> dict | None:
