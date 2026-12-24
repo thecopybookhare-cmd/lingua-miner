@@ -20,9 +20,13 @@ el de la documentación de Google; en español, la casilla está en el mismo sit
 
 ## 1. La cuenta (una sola vez)
 
-1. Activa la verificación en dos pasos en la cuenta de Google que vas a usar.
-   **El correo de la cuenta no se puede cambiar después.** Google recomienda una
-   cuenta solo para esto, que mires a menudo: ahí llegan los avisos.
+1. Crea una [cuenta de Google](https://accounts.google.com/signup) solo para
+   LinguaMiner, con una dirección que no lleve tu nombre: se verá en la ficha.
+   **El correo de la cuenta no se puede cambiar después.**
+   - Pon tu correo de siempre como correo de recuperación.
+   - Activa la verificación en dos pasos: sin ella no deja publicar.
+   - En Gmail, **Ajustes → Reenvío**, reenvía todo a tu correo de siempre: a esta
+     cuenta llegan los avisos de la tienda.
 2. Entra en el [panel de desarrollador](https://chrome.google.com/webstore/devconsole),
    acepta el acuerdo y paga el registro (5 USD, una vez).
 3. En **Account**:
@@ -32,8 +36,8 @@ el de la documentación de Google; en español, la casilla está en el mismo sit
      LinguaMiner
      ```
 
-   - **El correo de contacto** hay que verificarlo, y se ve en la ficha. Mejor uno
-     que no lleve tu nombre.
+   - **El correo de contacto** hay que verificarlo, y se ve en la ficha. Usa el de
+     esta misma cuenta.
    - Activa los avisos por correo de cuando algo se publica.
 
 ## 2. ¿Comerciante o no? (*trader / non-trader*)
