@@ -1,0 +1,43 @@
+name: A site or a video that doesn't work
+description: It won't open, has no subtitles, or the card comes out without sound or picture
+labels: [site]
+body:
+  - type: input
+    id: link
+    attributes:
+      label: Link
+      description: The page of the video. For Netflix or Disney+, the title and the episode are enough.
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you clicked and what you saw. If there was an error message, copy it.
+    validations:
+      required: true
+
+  - type: input
+    id: country
+    attributes:
+      label: Country you are watching from
+      description: Many sites only work in some countries.
+    validations:
+      required: false
+
+  - type: input
+    id: env
+    attributes:
+      label: LinguaMiner version and system
+      description: Settings → Report a problem shows both.
+      placeholder: 1.46.0, Windows 11
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        Sites that sell or rent protected video are only possible through the
+        browser extension. LinguaMiner doesn't download them or remove their
+        protection, and requests for that will be closed.

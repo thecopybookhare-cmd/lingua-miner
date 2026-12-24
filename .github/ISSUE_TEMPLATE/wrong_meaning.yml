@@ -1,0 +1,49 @@
+name: Wrong meaning or translation
+description: A word or a sentence came out wrong
+labels: [wrong meaning]
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language you study, and the one it translates into
+      placeholder: Portuguese into Spanish
+    validations:
+      required: true
+
+  - type: input
+    id: word
+    attributes:
+      label: The word
+      description: As it appears in the subtitle. If the whole sentence is wrong, leave this empty.
+    validations:
+      required: false
+
+  - type: textarea
+    id: sentence
+    attributes:
+      label: The whole sentence
+      description: The same word means different things in different sentences, so this matters more than it seems.
+    validations:
+      required: true
+
+  - type: input
+    id: said
+    attributes:
+      label: What LinguaMiner said
+    validations:
+      required: true
+
+  - type: input
+    id: should
+    attributes:
+      label: What it should say
+      description: Not sure? Say what sounds odd about it.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: deepl
+    attributes:
+      label: Translator
+      options:
+        - label: I use DeepL (Settings, with my own key)
