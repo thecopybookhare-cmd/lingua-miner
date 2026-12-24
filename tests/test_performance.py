@@ -375,3 +375,35 @@ def test_your_own_file_is_never_touched(c, downloads, tmp_path):
     for path in (yours / "Film.mp4", downloads / "Film.mp4"):
         c.delete(f"/api/sessions/{_session(path)}")
     assert _left(yours) == ["Film.mkv", "Film.mp4", "Film.srt"]
+
+
+# ---------- the data folder, renamed or moved ----------
+
+def test_the_videos_follow_the_data_folder(c, tmp_path):
+    """The app renamed its folder (CatalaMiner -> LinguaMiner) and the sessions kept
+    looking in the old one: the videos were there, and none opened."""
+    new, old = tmp_path / "LinguaMiner", tmp_path / "CatalaMiner"
+    (new / "downloads").mkdir(parents=True)
+    _files(new / "downloads", "a1b2c3-Film.mp4", "here.mp4")
+    moved = _session(old / "downloads" / "a1b2c3-Film.mp4")
+    gone = _session(old / "downloads" / "deleted.mp4")
+    here = _session(new / "downloads" / "here.mp4")
+    yours = _session(tmp_path / "Videos" / "a1b2c3-Film.mp4")
+    link = _session("https://x.test/downloads/a1b2c3-Film.mp4", "url")
+    before = {s: db.get_session(main.CON, s) for s in (gone, here, yours, link)}
+    assert db.follow_folder(main.CON, new) == [moved]
+    assert db.get_session(main.CON, moved)["media_path"] == str(new / "downloads" / "a1b2c3-Film.mp4")
+    assert {s: db.get_session(main.CON, s) for s in before} == before
+    assert c.get(f"/media-file/{moved}").status_code == 200
+    assert db.follow_folder(main.CON, new) == []
+
+
+def test_a_missing_video_is_not_a_server_error(c, tmp_path):
+    assert c.get(f"/media-file/{_session(tmp_path / 'gone.mp4')}").status_code == 404
+
+
+def test_the_pictures_that_failed_for_it_are_tried_again(c, tmp_path, monkeypatch):
+    monkeypatch.setattr(main.db, "follow_folder", lambda con, d: ["abc"])
+    _files(config.MEDIA_DIR, "thumb-abc.failed", "thumb-other.failed")
+    main._follow_folder()
+    assert _left(config.MEDIA_DIR) == ["thumb-other.failed"]
