@@ -74,3 +74,37 @@ def test_nothing_in_the_code_posts_the_report_anywhere():
         encoding="utf-8")
     for prohibido in ("requests.post", "urlopen", "http.client", "socket."):
         assert prohibido not in src, f"diagnostics.py no debería usar {prohibido}"
+
+
+SIGNED = ("https://rr3---sn-x.googlevideo.com/videoplayback?expire=1&ip=203.0.113.7"
+          "&id=o-AB&sig=AOq0QJ8")
+
+
+def test_report_leaves_out_the_signed_part_of_video_links():
+    """When ffmpeg fails, the log has its whole command. YouTube's links carry
+    the public IP address of whoever is watching, and this ends up in an issue."""
+    import logging
+    import subprocess
+    e = subprocess.CalledProcessError(1, ["ffmpeg", "-i", SIGNED, "out.mp3"])
+    logging.getLogger("cards").error("audio failed (%s): %s",
+                                     "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL1", e)
+    r = diagnostics.report("mine: https://example.com/?video=7")
+    assert "203.0.113.7" not in r and "sig=" not in r and "list=PL1" not in r
+    # what helps to find the problem stays, and so does what the user wrote
+    assert "googlevideo.com/videoplayback" in r and "watch?v=dQw4w9WgXcQ" in r
+    assert "https://example.com/?video=7" in r
+
+
+def test_report_leaves_out_the_address_in_youtube_playlists_too():
+    """In an .m3u8 of YouTube those values go in the path, not after a "?"."""
+    link = "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1/ip/203.0.113.7/sig/AOq/index.m3u8"
+    assert diagnostics._short_links(f"opening '{link}' failed") == (
+        "opening 'https://manifest.googlevideo.com/api/…' failed")
+
+
+def test_the_windows_home_is_hidden_as_python_writes_it_in_a_command(monkeypatch):
+    from pathlib import Path, PureWindowsPath
+    monkeypatch.setattr(Path, "home", lambda: PureWindowsPath(r"C:\Users\Somebody"))
+    for path in (r"C:\Users\Somebody\x.mp4", r"['ffmpeg', 'C:\\Users\\Somebody\\x.mp4']",
+                 "file:///C:/Users/Somebody/x.mp4", r"c:\users\somebody\x.mp4"):
+        assert "somebody" not in diagnostics._redact(path).lower(), path

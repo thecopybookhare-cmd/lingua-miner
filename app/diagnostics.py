@@ -10,6 +10,7 @@ falta que acabe en un issue público.
 import collections
 import logging
 import platform
+import re
 import sys
 from pathlib import Path
 
@@ -64,7 +65,25 @@ def install():
 
 def _redact(text: str) -> str:
     home = str(Path.home())
-    return text.replace(home, "~") if home and home != "/" else text
+    if not home or home == "/":
+        return text
+    # On Windows it also comes with doubled backslashes (a command printed by
+    # Python) and with "/" (a file:// address), in any case
+    for way in {home, home.replace("\\", "\\\\"), home.replace("\\", "/")}:
+        text = re.sub(re.escape(way), "~", text, flags=re.I if "\\" in home else 0)
+    return text
+
+
+def _short_links(text: str) -> str:
+    """Links without what comes after the "?": YouTube's carry the public IP
+    address of whoever is watching, and others a key. Of a YouTube page, the
+    video stays."""
+    def cut(m):
+        video = re.search(r"(?:^|&)(v=[\w-]{11})(?=&|$)", m[2])
+        return m[1] + (video[1] + "&" if video else "") + "…"
+    # YouTube's playlists have it in the path instead
+    text = re.sub(r"""(https?://[\w.-]*googlevideo\.com/[\w-]+)/[^\s'"<>)]+""", r"\1/…", text)
+    return re.sub(r"""(https?://[^\s?'"<>]+\?)([^\s'"<>)]+)""", cut, text)
 
 
 def _version() -> str:
@@ -202,12 +221,12 @@ def report(extra: str = "") -> str:
         *_right_now(),
         "```\n",
         *(["### Degraded right now\n", "```",
-           *_degraded(), "```\n"] if _degraded() else []),
+           *map(_short_links, _degraded()), "```\n"] if _degraded() else []),
         *(["### Last errors (with traceback)\n", "```",
-           _last_errors(), "```\n"] if _last_errors() else []),
+           _short_links(_last_errors()), "```\n"] if _last_errors() else []),
         "### Log (last 40 lines)\n",
         "```",
-        _log_tail(),
+        _short_links(_log_tail()),
         "```",
     ]
     return _redact("\n".join(bloques))
