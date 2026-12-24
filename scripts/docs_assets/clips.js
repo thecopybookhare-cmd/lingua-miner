@@ -140,7 +140,8 @@ async (page) => {
       await move(await at("#words-list .st-unknown")); await click("right");
       await page.waitForTimeout(400); await frame(1500);
       await page.evaluate(() => document.getElementById("vocab-level-btn").scrollIntoView({ block: "center" }));
-      await page.waitForTimeout(300); await move(await at("#vocab-level-btn")); await click(); await page.waitForTimeout(600); await frame(2400);
+      await page.waitForTimeout(300); await move(await at("#vocab-level-btn")); await click(); await page.waitForTimeout(600);
+      await page.click("#lv-back"); await page.waitForTimeout(300); await frame(2600);   // 1.001–1.500: palabras de todos los días
     },
     "06-settings": async () => {
       await load(APP + "/#ajustes"); await page.waitForTimeout(600);
