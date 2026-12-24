@@ -26,6 +26,10 @@ class NotConnected(AsbError):
     pass
 
 
+class NoAnswer(AsbError):
+    """Conectado, pero no contestó a tiempo."""
+
+
 class _Conn:
     """Una conexión abierta: su WebSocket, el bucle de asyncio que la atiende
     y un cerrojo para que dos envíos no se mezclen."""
@@ -133,7 +137,7 @@ class Hub:
             return fut.result(timeout + 1)
         except TimeoutError as e:        # en 3.11+ también el de asyncio y concurrent
             fut.cancel()
-            raise AsbError(f"asbplayer no contestó a {method}") from e
+            raise NoAnswer(f"asbplayer no contestó a {method}") from e
 
 
 HUB = Hub()

@@ -341,6 +341,161 @@ def test_netflix_cards_do_not_ask_for_the_clock(env, monkeypatch):  # noqa: F811
     assert _capture_on(env, monkeypatch, SlowSeek(media=[NETFLIX])) == ["seek-timestamp", "mine-subtitle"]
 
 
+# la línea que se graba tiene que ser la pedida
+
+def _cue(text, start, end):
+    return {"text": text, "start": int(start * 1000), "end": int(end * 1000), "track": 0}
+
+
+NEAR = [_cue("Come here.", 10.0, 10.9), _cue("What did you say?", 11.0, 12.5),
+        _cue("Nothing.", 60.0, 61.0)]
+
+
+class Player(FakeHub):
+    """asbplayer sobre un reproductor que tarda `late` s en saltar. Graba lo que
+    suena donde ESTÁ el vídeo, que es lo que hace el de verdad. `answers`: qué
+    hace con get-playback-state las primeras veces («slow»: no contesta)."""
+
+    def __init__(self, k, at, late, answers=(), media=None):
+        super().__init__(cues=NEAR, media=media or [DISNEY])
+        self.k, self.pos, self.late, self.answers = k, at, late, list(answers)
+        self.jump, self.heard = None, []
+
+    def call(self, method, params=None, timeout=5.0):
+        if self.jump and self.k.t >= self.jump[1]:
+            self.pos, self.jump = self.jump[0], None
+        if method == "seek-timestamp":
+            self.jump = (params["timestamp"], self.k.t + self.late)
+        if method == "get-playback-state":
+            if self.answers and self.answers.pop(0) == "slow":
+                self.k.t += timeout
+                raise asbws.NoAnswer("asbplayer no contestó a get-playback-state")
+            return {"playbackState": {"currentTimeMs": self.pos * 1000, "paused": True}}
+        if method == "mine-subtitle":
+            self.heard.append(next((c["text"] for c in self.cues
+                                    if c["start"] <= self.pos * 1000 < c["end"]), ""))
+            self.at = self.pos
+        return super().call(method, params, timeout)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    class K:
+        t = 1000.0
+
+        def sleep(self, d):
+            self.t += d
+    k = K()
+    monkeypatch.setattr("time.sleep", k.sleep)
+    monkeypatch.setattr("time.monotonic", lambda: k.t)
+    monkeypatch.setattr(main, "_asb_wait_capture", lambda *a: None)
+    return k
+
+
+def _record(env, monkeypatch, hub, line=0):  # noqa: F811
+    monkeypatch.setattr(asbws, "HUB", hub)
+    sid = _open(env, site="disney").json()["session_id"]
+    return env.post("/api/asbplayer/capture", json={"session_id": sid, "segment_index": line})
+
+
+def test_the_next_line_is_not_the_line(env, monkeypatch, clock):  # noqa: F811
+    """La línea dura 0,9 s y el vídeo ya va por la siguiente: aún no ha llegado."""
+    hub = Player(clock, at=11.2, late=5)
+    _record(env, monkeypatch, hub)
+    assert hub.heard == ["Come here."]
+
+
+def test_a_jump_that_never_arrives_records_nothing(env, monkeypatch, clock):  # noqa: F811
+    hub = Player(clock, at=60.2, late=30)
+    r = _record(env, monkeypatch, hub)
+    assert hub.heard == [], "mejor sin audio que con el de otra frase"
+    assert (r.status_code, r.json()["error_key"]) == (504, "err.asb_slow")
+
+
+def test_one_slow_answer_is_not_an_old_asbplayer(env, monkeypatch, clock):  # noqa: F811
+    hub = Player(clock, at=60.2, late=6, answers=["ok", "slow", "slow"])
+    _record(env, monkeypatch, hub)
+    assert hub.heard == ["Come here."]
+
+
+def test_an_asbplayer_without_a_clock_that_never_answers_still_records(env, monkeypatch, clock):  # noqa: F811
+    hub = Player(clock, at=60.2, late=1, answers=["slow"] * 20)
+    _record(env, monkeypatch, hub)
+    assert hub.heard == ["Come here."]
+
+
+def test_a_card_without_a_capture_waits_too(env, monkeypatch, clock):  # noqa: F811
+    """En dos ventanas no hay grabación previa: asbplayer rellena la nota."""
+    hub = Player(clock, at=60.2, late=3)
+    monkeypatch.setattr(asbws, "HUB", hub)
+    monkeypatch.setattr(main.db, "card_note_id", lambda con, cid: 777)
+    monkeypatch.setattr(main, "_flush", lambda: 0)
+    sid = _open(env, site="disney").json()["session_id"]
+    env.post("/api/cards/mine", json={"session_id": sid, "segment_index": 0, "selection": "Come"})
+    assert hub.heard == ["Come here."]
+
+
+def test_with_the_film_closed_the_other_tab_is_left_alone(env, monkeypatch, clock):  # noqa: F811
+    hub = Player(clock, at=10, late=0, media=[DISNEY, NETFLIX])
+    monkeypatch.setattr(asbws, "HUB", hub)
+    disney_sid = _open(env, site="disney").json()["session_id"]
+    netflix_sid = _open(env, site="netflix").json()["session_id"]
+    for sid, left in ((disney_sid, NETFLIX), (netflix_sid, DISNEY)):
+        hub.media, hub.calls = [left], []
+        body = {"session_id": sid, "segment_index": 0}
+        for url in ("/api/asbplayer/capture", "/api/asbplayer/seek"):
+            r = env.post(url, json=body)
+            assert (r.status_code, r.json()["error_key"]) == (404, "err.asb_no_media"), url
+        assert set(hub.methods()) == {"get-bound-media"}, "ni salta ni graba en la otra"
+
+
+@needs_node
+def test_a_second_press_does_not_record_again(tmp_path):
+    r = run_page(tmp_path, [{"eval": """
+      SESSION = { id: "s", source_type: "asbplayer" };
+      SEGS = [{ start: 1, end: 2, text: "a", tokens: [] }];
+      let n = 0; const real = fetch;
+      fetch = (u, o) => { if (String(u).includes("capture")) n++; return real(u, o); };
+      mineQuick(0, "a"); mineQuick(0, "a"); mine(0, "a"); return n;"""}],
+        search="?embed=disney", hold=("POST /api/asbplayer/capture",),
+        responses={"POST /api/asbplayer/capture": {"segment_index": 0}})
+    assert r["results"][0] == 1
+
+
+# qué película es
+
+def _tab(tid, film):
+    return {**DISNEY, "id": tid, "title": f"{film} | Disney+",
+            "loadedSubtitles": [{"trackNumber": 0, "fileName": f"{film} - English · [CC].vtt"}]}
+
+
+@pytest.mark.parametrize("film, other", [("Frozen", "Frozen 2"), ("Toy Story", "Toy Story 3")])
+def test_the_film_and_not_its_sequel(monkeypatch, film, other):
+    _online(monkeypatch, [_tab("b", other), _tab("a", film)])
+    assert main._asb_media(None, "disney", film)["id"] == "a"
+    assert main._asb_media(None, "disney", other)["id"] == "b"
+
+
+def test_a_trailer_on_youtube_is_not_disney():
+    assert main._asb_site({"title": "Loki | Official Trailer | Disney+ - YouTube"}) == ""
+    assert main._asb_site(DISNEY) == "disney"
+
+
+def test_a_film_without_a_name_is_not_called_netflix():
+    assert main._asb_title(" - English · [CC].vtt", "disney") == "Disney+"
+
+
+def test_another_film_with_the_same_name_does_not_keep_the_audio():
+    """Dos películas que se llaman igual comparten el nombre del archivo."""
+    old = [{"start": 600, "end": 602, "text": "Remember who you are.", "audio_file": "a.mp3"}]
+    new = [{"start": 600.4, "end": 602.4, "text": "Look at the stars."}]
+    main._asb_merge_media(old, new)
+    assert "audio_file" not in new[0]
+    same = [{"start": 600.4, "end": 602.4, "text": "Remember who you are!"}]
+    main._asb_merge_media(old, same)
+    assert same[0]["audio_file"] == "a.mp3"
+
+
 # ---------- el paquete de la tienda ----------
 
 def test_the_store_package_only_asks_for_netflix():

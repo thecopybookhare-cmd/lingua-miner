@@ -2102,6 +2102,7 @@ function editFromPopup() {
 
 // minado en segundo plano: crea + envía a Anki sin panel ni pausa
 async function mineQuick(segIndex, selection, paraula_es = "") {
+  if (NF_CAPTURING) return;      // la tecla otra vez, con la línea aún grabándose
   const segStart = SEGS[segIndex]?.start;    // antes de cualquier espera
   // sobre Netflix, asbplayer graba la línea antes: la tarjeta sale con su audio
   if (EMBED && !SEGS[segIndex]?.audio_file) await nfCapture(segIndex);
@@ -2127,6 +2128,7 @@ async function mineQuick(segIndex, selection, paraula_es = "") {
 
 // ---------- minado ----------
 async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
+  if (NF_CAPTURING) return;
   const segStart = SEGS[segIndex]?.start;    // antes de cualquier espera
   // sobre Netflix, asbplayer graba antes la línea (la reproduce una vez, con
   // la capa escondida): el editor se abre ya con su audio y su imagen

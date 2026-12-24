@@ -3033,7 +3033,8 @@ def _asb_title(name: str, site: str = "") -> str:
     base = re.sub(r"\.[A-Za-z0-9]{2,6}$", "", name or "")
     if site == "disney":
         base = _DISNEY_TAIL.sub("", base)
-    return _TRACK_TAIL.sub("", base).strip() or base.strip() or "Netflix"
+    return (_TRACK_TAIL.sub("", base).strip() or base.strip()
+            or ("Disney+" if site == "disney" else "Netflix"))
 
 
 def _asb_track_lang(name: str) -> str:
@@ -3060,7 +3061,8 @@ def _asb_site(m: dict | None) -> str:
             Path(t.get("fileName") or "").suffix.lower().startswith(".nf")
             for t in (m or {}).get("loadedSubtitles") or []):
         return "netflix"
-    return "disney" if "disney+" in title else ""
+    # al final: «Loki | Official Trailer | Disney+ - YouTube» no es Disney+
+    return "disney" if title.rstrip().endswith("disney+") else ""
 
 
 def _asb_media(name: str | None = None, site: str | None = None,
@@ -3085,7 +3087,9 @@ def _asb_media(name: str | None = None, site: str | None = None,
     def rank(m):
         shared = max((len(want & _asb_words(t.get("fileName")))
                       for t in m["loadedSubtitles"]), default=0)
-        return (-shared, not m.get("active"), m.get("type") != "streaming")
+        # «Frozen» comparte sus palabras con «Frozen 2»: gana la que se llama igual
+        other = _asb_words(re.sub(r"\|\s*disney\+\s*$", "", m.get("title") or "", flags=re.I)) != want
+        return (-shared, other, not m.get("active"), m.get("type") != "streaming")
 
     media.sort(key=rank)
     return media[0] if media else None
@@ -3151,7 +3155,10 @@ def _asb_merge_media(old: list, new: list):
     for x in old:
         if x.get("audio_file") or x.get("image_file"):
             i = _asb_locate(new, (x["start"] + x["end"]) / 2, x["text"])
-            if i is not None:
+            # dos películas que se llaman igual comparten el nombre del archivo:
+            # sin una palabra en común, esa línea no es la que se grabó
+            if i is not None and (new[i]["text"] == x["text"]
+                                  or _asb_words(new[i]["text"]) & _asb_words(x["text"])):
                 for k in ("audio_file", "image_file"):
                     if x.get(k):
                         new[i][k] = x[k]
@@ -3272,24 +3279,66 @@ def _asb_capture_timeout(seg: dict) -> float:
     return min(30.0, max(0.0, seg["end"] - seg["start"]) + 12.0)
 
 
-def _asb_wait_seek(m: dict | None, target: dict, start: float):
+def _asb_tab(s: dict) -> dict | None:
+    """La pestaña donde se ve esa sesión. None: ninguna tiene esos subtítulos y
+    la orden va sin destino, a la que elija asbplayer. Con Disney+ de por medio
+    no: movería o grabaría la otra web."""
+    m = _asb_media(s["media_path"].split(":", 1)[1] if ":" in s["media_path"] else None)
+    if m is None and (s.get("srt_source") == "asbplayer-disney" or _asb_media(None, "disney")):
+        raise asbws.AsbError("no-media")
+    return m
+
+
+def _asb_wait_seek(m: dict | None, target: dict, seg: dict) -> bool:
     """Que el vídeo llegue a la línea. Netflix salta enseguida; Disney+ puede
-    tardar hasta 10 s, así que se mira el reloj (asbplayer 1.25+)."""
+    tardar hasta 10 s, así que se mira el reloj (asbplayer 1.25+). False: no
+    llegó, y grabar daría el audio de otra frase."""
     import time
     if _asb_site(m) != "disney":
         time.sleep(0.6)
-        return
-    deadline = time.monotonic() + 10
+        return True
+    start = seg["start"]
+    last = min(start + 2, max(seg["end"], start + 0.5))     # más allá ya es la siguiente
+    deadline, at, silent = time.monotonic() + 10, None, 0
     while time.monotonic() < deadline:
         try:
-            now = (asbws.HUB.call("get-playback-state", target) or {}).get("playbackState") or {}
-        except asbws.AsbError:            # un asbplayer anterior no tiene reloj
+            now = (asbws.HUB.call("get-playback-state", target, timeout=2) or {}).get("playbackState")
+        except asbws.NotConnected:
+            raise
+        except asbws.NoAnswer:
+            silent += 1
+            if at is None and silent == 2:   # nunca contesta: es uno sin reloj
+                return True
+            continue
+        except asbws.AsbError:               # uno anterior: no conoce la pregunta
             time.sleep(2.0)
-            return
-        if start - 0.3 <= (now.get("currentTimeMs") or 0) / 1000 <= start + 2:
-            time.sleep(0.3)
-            return
+            return True
+        ms = (now or {}).get("currentTimeMs")
+        if isinstance(ms, (int, float)):
+            at = ms / 1000
+            if start - 0.02 <= at <= last:
+                time.sleep(max(0.0, min(0.3, (seg["end"] - at) / 2)))
+                return True
         time.sleep(0.2)
+    return at is not None and start - 0.3 <= at < start     # se quedó corto por nada
+
+
+def _asb_goto(m: dict | None, seg: dict) -> dict:
+    """El vídeo, en esa línea y listo para grabarla. Devuelve el destino de las
+    órdenes siguientes."""
+    target = {"mediaId": m["id"]} if m else {}
+    asbws.HUB.call("seek-timestamp", {"timestamp": seg["start"] + 0.05, **target})
+    if not _asb_wait_seek(m, target, seg):
+        raise asbws.AsbError("no-arrival")
+    return target
+
+
+def _asb_err(e: Exception):
+    if str(e) in ("no-media", "no-subtitles"):
+        return _err("err.asb_no_media", "asbplayer no tiene un vídeo con subtítulos", 404)
+    if str(e) == "no-arrival":
+        return _err("err.asb_slow", "el vídeo no llegó a la frase a tiempo", 504)
+    return _err("err.asb_offline", f"asbplayer: {e}", 502)
 
 
 def _asb_wait_capture(sid: str, n0: int, timeout: float) -> dict | None:
@@ -3309,12 +3358,8 @@ def _asb_wait_capture(sid: str, n0: int, timeout: float) -> dict | None:
 def _asb_record(s: dict, idx: int, note_id: int, frase: str):
     """La línea en Netflix → asbplayer graba audio e imagen y los añade a la
     nota que ya creó LinguaMiner (postMineAction 2 = actualizar esa nota)."""
-    import time
-    segs = json.loads(s["transcript_json"])
-    m = _asb_media(s["media_path"].split(":", 1)[1] if ":" in s["media_path"] else None)
-    target = {"mediaId": m["id"]} if m else {}
-    asbws.HUB.call("seek-timestamp", {"timestamp": segs[idx]["start"] + 0.05, **target})
-    time.sleep(0.6)                       # que el vídeo llegue antes de minar «la actual»
+    # que el vídeo llegue antes de minar «la actual»
+    target = _asb_goto(_asb_tab(s), json.loads(s["transcript_json"])[idx])
     r = asbws.HUB.call("mine-subtitle", {"postMineAction": 2, "noteId": note_id,
                                          "fields": {"Frase": ankiproxy.esc(frase)},
                                          **target}, timeout=8) or {}
@@ -3527,9 +3572,7 @@ def asb_open(req: AsbOpenReq):
             _NF_STATE["ext_seen"] = time.time()    # la guía: la extensión funciona
         return {"session_id": sid}
     except asbws.AsbError as e:
-        if str(e) in ("no-media", "no-subtitles"):
-            return _err("err.asb_no_media", "asbplayer no tiene un vídeo con subtítulos", 404)
-        return _err("err.asb_offline", f"asbplayer: {e}", 502)
+        return _asb_err(e)
 
 
 class AsbSeekReq(BaseModel):
@@ -3548,11 +3591,11 @@ def asb_seek(req: AsbSeekReq):
     if not asbws.HUB.connected:
         return _err("err.asb_offline", "asbplayer no está conectado", 409)
     try:
-        m = _asb_media(s["media_path"].split(":", 1)[1])
+        m = _asb_tab(s)
         asbws.HUB.call("seek-timestamp", {"timestamp": segs[req.segment_index]["start"],
                                           **({"mediaId": m["id"]} if m else {})})
     except asbws.AsbError as e:
-        return _err("err.asb_offline", f"asbplayer: {e}", 502)
+        return _asb_err(e)
     return {"ok": True}
 
 
@@ -3581,11 +3624,7 @@ def asb_capture_line(req: AsbCaptureReq):
         n0 = _ASB_N
         _ASB_QUIET.add(sid)
     try:
-        name = s["media_path"].split(":", 1)[1] if ":" in s["media_path"] else None
-        m = _asb_media(name)
-        target = {"mediaId": m["id"]} if m else {}
-        asbws.HUB.call("seek-timestamp", {"timestamp": seg["start"] + 0.05, **target})
-        _asb_wait_seek(m, target, seg["start"])   # antes de minar «la actual»
+        target = _asb_goto(_asb_tab(s), seg)      # antes de minar «la actual»
         r = asbws.HUB.call("mine-subtitle", {"postMineAction": 3,
                                              "fields": {"Frase": ankiproxy.esc(seg["text"])},
                                              **target}, timeout=8) or {}
@@ -3593,7 +3632,7 @@ def asb_capture_line(req: AsbCaptureReq):
             return _err("err.asb_offline", "asbplayer no grabó la línea", 502)
         ev = _asb_wait_capture(sid, n0, _asb_capture_timeout(seg))
     except asbws.AsbError as e:
-        return _err("err.asb_offline", f"asbplayer: {e}", 502)
+        return _asb_err(e)
     finally:
         with _ASB_COND:
             _ASB_QUIET.discard(sid)
