@@ -73,7 +73,7 @@ optional, with your own key. [Privacy policy](privacy.html)
 - [Netflix and Disney+](netflix.html) ([en español](es/netflix.html)), and
   [what the browser extension does](extension.html)
 - [Docker](docker.html)
-- [Privacy policy](privacy.html)
+- [Privacy policy](privacy.html) and [code signing policy](code-signing.html)
 - [3-minute video](https://youtu.be/_Iu7WcnNXAo), recorded on an earlier version
 
 ### Helping, or building on it

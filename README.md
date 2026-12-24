@@ -65,7 +65,7 @@ First time doing something like this? The
 
 What you watch and the words you look up stay on your computer. Nothing is sent
 to the developer. Translating with DeepL is optional, with your own key.
-[Privacy policy](docs/privacy.md) · [Report a security problem](SECURITY.md)
+[Privacy policy](docs/privacy.md) · [Code signing policy](docs/code-signing.md) · [Report a security problem](SECURITY.md)
 
 ## Help
 

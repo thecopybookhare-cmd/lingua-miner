@@ -42,8 +42,8 @@ Your browser may say the file "isn't commonly downloaded". Choose *Keep*.
 Windows may show a blue window that says *Windows protected your PC*. Click
 *More info*, then *Run anyway*.
 
-It appears because the installer isn't signed: a signature is a paid certificate
-that tells Windows who made the file. It doesn't mean something was found in it.
+It appears because the installer isn't signed yet: a signature is a certificate
+that tells Windows who made the file ([code signing policy](code-signing.md)). It doesn't mean something was found in it.
 The [code that builds it](https://github.com/thecopybookhare-cmd/lingua-miner/tree/main/installer/windows) is public, and GitHub builds it,
 not somebody's computer. If your antivirus names a specific threat, that is
 different: leave it on and [tell us](https://github.com/thecopybookhare-cmd/lingua-miner/issues).

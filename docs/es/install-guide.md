@@ -43,8 +43,8 @@ El navegador puede avisarte de que el archivo «no se descarga habitualmente». 
 Puede salir una ventana azul que dice *Windows protegió su PC*. Pulsa *Más
 información* y después *Ejecutar de todas formas*.
 
-Sale porque el instalador no está firmado: la firma es un certificado de pago que le
-dice a Windows quién hizo el archivo. No significa que haya encontrado algo malo. El
+Sale porque el instalador todavía no está firmado: la firma es un certificado que le
+dice a Windows quién hizo el archivo ([política de firma](../code-signing.md), en inglés). No significa que haya encontrado algo malo. El
 [código con el que se hace](https://github.com/thecopybookhare-cmd/lingua-miner/tree/main/installer/windows)
 es público, y lo compila GitHub, no el ordenador de nadie. Si tu antivirus da el
 nombre de una amenaza concreta, eso es distinto: déjalo activado y
