@@ -1086,6 +1086,13 @@ button.kv:hover span { text-decoration: underline; text-underline-offset: .2em; 
   align-items: center; padding: 11px 14px; font-size: 14px; }
 .nfp-ready li + li { border-top: 1px solid var(--line); }
 .nfp-ready b { font-weight: 600; }
+/* lo que asbplayer tiene listo: sin nada que ofrecer no ocupa sitio */
+.nfp-offer.on { display: flex; align-items: center; gap: 12px 20px; margin: 14px 0; padding: 14px;
+  background: var(--surf); border: 1px solid var(--line); border-radius: 10px; }
+.nfp-offer-text { flex: 1; min-width: 0; font-size: 14px; }
+.nfp-offer.on b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; overflow-wrap: anywhere; font-size: 17px; line-height: 1.35; }
+.nfp-offer button { flex: none; }
 .nfp-go { display: flex; gap: 10px; flex-wrap: wrap; }
 .nfp-nochrome { font-size: 13.5px; }
 .nfp-how { list-style: none; counter-reset: nfp; margin: 0; padding: 0; display: grid;

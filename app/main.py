@@ -2953,7 +2953,8 @@ _NF_LOCK = threading.Lock()
 
 def _nf_fresh() -> dict:
     return {"ext_seen": 0.0, "note_seen": 0.0, "image": None,
-            "image_warned": False, "pending_warning": None}
+            "image_warned": False, "pending_warning": None,
+            "layer": set()}              # las webs donde ya preguntó la capa
 
 
 _NF_STATE = _nf_fresh()
@@ -3044,6 +3045,16 @@ def _asb_words(text: str | None) -> set[str]:
     return {w.casefold() for w in _WORDS.findall(text or "")}
 
 
+def _asb_site(m: dict | None) -> str:
+    """De qué web es una pestaña de asbplayer: "netflix", "disney" o ""."""
+    title = ((m or {}).get("title") or "").casefold()
+    if "netflix" in title or any(
+            Path(t.get("fileName") or "").suffix.lower().startswith(".nf")
+            for t in (m or {}).get("loadedSubtitles") or []):
+        return "netflix"
+    return "disney" if "disney+" in title else ""
+
+
 def _asb_media(name: str | None = None, site: str | None = None,
                title: str | None = None) -> dict | None:
     """El vídeo de asbplayer con esos subtítulos (o, sin nombre, el de la
@@ -3059,11 +3070,8 @@ def _asb_media(name: str | None = None, site: str | None = None,
             if any(t.get("fileName") == name for t in m["loadedSubtitles"]):
                 return m
         return None
-    if site == "netflix":
-        media = [m for m in media
-                 if "netflix" in (m.get("title") or "").casefold()
-                 or any(Path(t.get("fileName") or "").suffix.lower().startswith(".nf")
-                        for t in m["loadedSubtitles"])]
+    if site:
+        media = [m for m in media if _asb_site(m) == site]
     want = _asb_words(title)
 
     def rank(m):
@@ -3349,9 +3357,28 @@ def _asb_bound_media() -> list[dict]:
     except asbws.AsbError:
         res = {}
     return [{"id": m.get("id"), "title": m.get("title") or "",
-             "active": bool(m.get("active")),
+             "active": bool(m.get("active")), "site": _asb_site(m),
              "subtitles": [t.get("fileName") or "" for t in m.get("loadedSubtitles") or []]}
             for m in res.get("media") or []]
+
+
+def _nf_offer(media: list[dict]) -> dict | None:
+    """El episodio que la página Netflix ofrece abrir aquí, o None.
+
+    Solo lo que /api/asbplayer/open abre con ese nombre: una pestaña con los
+    subtítulos ya cargados, sea de la web que sea. Se quitan las webs donde la
+    extensión ya pone su capa, y el tutorial que asbplayer abre al instalarse.
+    Con varias, la pestaña que estás viendo."""
+    with _NF_LOCK:
+        layer = set(_NF_STATE["layer"])
+    ready = [(m, name) for m in media
+             if (name := next(filter(None, m["subtitles"]), ""))
+             and m["site"] not in layer
+             and not m["title"].casefold().startswith("asbplayer - ")]
+    if not ready:
+        return None
+    _, name = min(ready, key=lambda x: not x[0]["active"])
+    return {"name": name, "title": _asb_title(name)}
 
 
 @app.get("/api/asbplayer/status")
@@ -3371,9 +3398,11 @@ def netflix_guide(request: Request):
     with _NF_LOCK:
         image = dict(_NF_STATE["image"]) if _NF_STATE["image"] else None
         ext, notes = _NF_STATE["ext_seen"] > 0, _NF_STATE["note_seen"] > 0
+    media = _asb_bound_media() if asb else []
     return {
         "asb": asb,
-        "subs": asb and any(m["subtitles"] for m in _asb_bound_media()),
+        "subs": any(m["subtitles"] for m in media),
+        "offer": _nf_offer(media),
         "ext": ext,
         "notes": notes,
         "image": image,
@@ -3481,6 +3510,9 @@ class AsbOpenReq(BaseModel):
 
 @app.post("/api/asbplayer/open")
 def asb_open(req: AsbOpenReq):
+    if req.site:                         # la capa está en esa web, aunque aún espere
+        with _NF_LOCK:
+            _NF_STATE["layer"].add(req.site)
     if not asbws.HUB.connected:
         return _err("err.asb_offline", "asbplayer no está conectado", 409)
     try:

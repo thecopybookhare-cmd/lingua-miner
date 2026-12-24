@@ -3399,6 +3399,30 @@ function renderNfReady(st) {
   NFG_SEEN = true;
 }
 
+// Lo que asbplayer tiene listo y nadie enseña: una web que la extensión no
+// cubre, o Netflix sin ella. Solo se escribe cuando cambia: es una zona que se
+// anuncia, y reescribir lo mismo cada 2 s la haría repetirse.
+let NF_OFFER = null, NF_OFFER_KEY = "", NF_OPENING = false;
+
+function renderNfOffer(offer) {
+  const key = offer ? [UILANG, offer.name, offer.title].join("\n") : "";
+  if (key === NF_OFFER_KEY) return;
+  NF_OFFER_KEY = key;
+  NF_OFFER = offer;
+  $("nf-offer").classList.toggle("on", !!offer);
+  $("nf-offer-title").textContent = $("nf-offer-title").title = offer ? offer.title : "";
+  $("nf-offer-sub").textContent = offer ? t("nfp.offer") : "";
+  $("nf-offer-open").hidden = !offer;
+  $("nfp-open").classList.toggle("primary", !offer);      // un solo botón morado
+}
+
+$("nf-offer-open").onclick = async () => {
+  if (!NF_OFFER || NF_OPENING) return;
+  NF_OPENING = true;
+  await openNetflix(NF_OFFER.name).finally(() => { NF_OPENING = false; });
+  await refreshNfGuide();                // si esa pestaña ya no está, el aviso se va ahora
+};
+
 $("nfp-open").onclick = async () => {
   const r = await api("/api/netflix/open", { method: "POST" }).catch(() => null);
   $("nfp-nochrome").hidden = r?.error_key !== "err.no_chrome";
@@ -3415,6 +3439,8 @@ $("nfp-guide").onclick = () => {
 // marcas y los datos, así no se cierra «Configurarlo a mano» mientras lees.
 function renderNfGuide(st) {
   renderNfReady(st);
+  if (!!st.asb !== NF_CONNECTED) nfState(!!st.asb);        // el botón no espera al otro sondeo
+  renderNfOffer(st.offer || null);
   nfMark($("nfg-st-asb"), st.asb ? "done" : "");
   nfMark($("nfg-st-settings"), st.big_image ? "warn" : st.asb && st.notes ? "done" : "");
   nfMark($("nfg-st-ext"), st.ext ? "done" : "");
@@ -3480,9 +3506,6 @@ function closeNfGuide() {
   NFG_TIMER = null;
 }
 
-// Sin cerrar el sondeo: si Netflix no está conectado, openNetflix solo avisa y la
-// página sigue aquí; si abre, openSession sale de la página y PAGE_LEAVERS lo para.
-$("nfg-two-windows").onclick = () => openNetflix();
 $("asb-settings-file").onclick = downloadAsbSettings;
 $("reader-nf").onclick = () => {
   const mp = SESSION?.media_path || "";

@@ -167,9 +167,10 @@ icon. Typing in Netflix's search box works as usual.
 
 ## Without the extension
 
-LinguaMiner also works with asbplayer alone. In the **Netflix** guide,
-*Without the extension: open asbplayer's episode here* opens the episode's
-subtitles as a session you can read and mine. Clicking a
+LinguaMiner also works with asbplayer alone. When asbplayer has an episode's
+subtitles and the extension isn't showing them, the **Netflix** page says so at
+the top, with the title. *Open here* opens them as a session you can read and
+mine. Clicking a
 line's time moves Netflix there. **`Ctrl+Shift+Z`** in Netflix captures the
 line that's playing, and LinguaMiner jumps to it so you can pick the word.
 Nothing follows the video, though, which is why the extension exists.
