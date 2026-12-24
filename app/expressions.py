@@ -13,7 +13,7 @@ import math
 import re
 import threading
 
-from . import nlp, slang, spanish, wikdict
+from . import idioms, nlp, slang, spanish, wikdict
 
 _INDEX: dict = {}          # (idioma, base) -> (fuentes, {palabra: [Entry]})
 _LOCK = threading.Lock()
@@ -113,16 +113,19 @@ def echoes(es: str, words: set[str], conjugated: bool = True) -> bool:
     return bool(parts) and all(spanish.inflected(p, words) for p in parts)
 
 
-def _entry(word: str, pos: str, code: str, light: set[str]) -> dict | None:
+def _entry(word: str, pos: str, code: str, light: set[str], sure: bool = False) -> dict | None:
     """La expresión lista para buscarla, o None si no ayuda.
 
     doubtful: sus palabras se juntan a menudo sin ser la expresión («j'en
     veux» no es «en vouloir», ni «ça va être dur» un saludo). Solo se enseña
-    si la frase traducida la dice."""
+    si la frase traducida la dice. sure: es de la lista a mano (idioms.py), y
+    aquí no se duda."""
     words = split(word)
     if not 2 <= len(words) <= _MAX_WORDS or pos in ("name", "np", "contraction"):
         return None
     keys = [w for w in words if w not in light]
+    if sure:                         # «s'en faire»: todas son palabras de cada frase
+        keys = keys or [w for w in words if w not in _CLITICS]
     if not keys:
         return None
     head = next((w for w in words if w not in _CLITICS), "")
@@ -142,7 +145,7 @@ def _entry(word: str, pos: str, code: str, light: set[str]) -> dict | None:
         doubtful = (words[0] in _SUBJECTS or words[0] in _DETERMINERS
                     or len(words) == 2 and words[1] in light)      # «histoire de»
     return {"entry": word.replace("’", "'"), "raw": word, "pos": "verb" if verb else pos, "words": words,
-            "verb": verb, "doubtful": doubtful, "content": len(keys), "key": max(keys, key=len)}
+            "verb": verb, "doubtful": doubtful and not sure, "sure": sure, "content": len(keys), "key": max(keys, key=len)}
 
 
 def _build(code: str, sources: list, book) -> dict:
@@ -151,14 +154,21 @@ def _build(code: str, sources: list, book) -> dict:
     rows = [(n, w, p) for n, (con, table) in enumerate(sources) for w, p in con.execute(
         f"SELECT word, pos FROM {table} WHERE word LIKE '% %' OR word LIKE '%''%' OR word LIKE '%’%'")]
     rows += [(len(sources), w, p) for w, p in book.phrases()] if book else []
+    if _spanish():                   # delante: con la misma entrada, ganan a los diccionarios
+        rows = [(-1, w, p) for w, p, _ in idioms.entries(code)] + rows
     index: dict[str, list] = {}
     seen = set()
     for n, word, pos in rows:
-        x = _entry(word, pos or "", code, light)
+        x = _entry(word, pos or "", code, light, sure=n < 0)
         if x and (x["words"], x["verb"]) not in seen:
             seen.add((x["words"], x["verb"]))
             index.setdefault(x["key"], []).append({**x, "source": n})
     return index
+
+
+def _spanish() -> bool:
+    from . import languages
+    return languages.base_code() == "es"
 
 
 def _entries(book=None) -> dict:
@@ -210,7 +220,10 @@ def _match(x: dict, forms: list, toks: list, code: str, light: set, between: set
     words = x["words"]
 
     def ok(i: int, w: str) -> bool:
-        return w == _norm(toks[i]["t"]) or (w in forms[i] and (x["verb"] or w not in light))
+        t = _norm(toks[i]["t"])
+        if x["sure"] and not x["verb"]:
+            return t in (w, w + "s")            # «vous en faites» no es «en fait»
+        return w == t or (w in forms[i] and (x["verb"] or w not in light))
 
     def fits(t: dict) -> bool:
         return t.get("pos") in _GAP_POS or _norm(t["t"]) in between
@@ -284,9 +297,14 @@ def in_sentence(sentence: str, book=None) -> list[dict]:
             each = _match(x, forms, toks, code, light, between)
             if each:
                 idx = sorted(each)
+                after = toks[idx[-1] + 1]["t"] if idx[-1] + 1 < len(toks) else ""
+                if x["sure"] and idioms.spoiled(code, x["raw"], _norm(after)):
+                    continue
                 out.append({**x, "spelled": _spelled(x["entry"], each, toks, code), "found": tuple(_norm(toks[i]["t"]) for i in idx),
                             "span": tuple(_norm(t["t"]) for t in toks[idx[0]:idx[-1] + 1])})
-    return sorted(out, key=lambda x: (-x["content"], x["source"], -len(x["words"])))
+    # a igualdad, el modismo escrito tal cual: «tinc ganes» es «tenir ganes», no «tenir gana»
+    return sorted(out, key=lambda x: (not x["sure"], -x["content"], x["source"], -len(x["words"]),
+                                      -len(set(x["words"]) & set(x["found"])) if x["sure"] else 0, x["entry"]))
 
 
 def _several(rows: list) -> dict:
@@ -297,7 +315,13 @@ def _several(rows: list) -> dict:
 
 
 def _meaning(x: dict, book) -> dict | None:
-    """Su traducción: la de WikDict, la glosa del Wikcionario, el bidix o el argot."""
+    """Su traducción: la de idioms.py, la de WikDict, la glosa del Wikcionario, el
+    bidix o el argot."""
+    if x["sure"]:                     # en «all», también lo de WikDict: «laisser tomber» puede ser soltar
+        from . import languages
+        es = next(es for n, _, es in idioms.entries(languages.active_code()) if n == x["raw"])
+        more = _several(wikdict.translations(x["raw"]))["all"]
+        return {"es": es, "label": "", "en": "", "all": list(dict.fromkeys(es.split(", ") + more))}
     for term in dict.fromkeys((x["raw"], x["entry"])):
         rows = wikdict.translations(term)
         rows = [r for r in rows if (r[1] == "verb") == x["verb"]] or rows
@@ -334,5 +358,5 @@ def find(selection: str, sentence: str, book=None) -> list[dict]:
         fits = (sel in (x["words"], x["found"], x["span"]) if len(sel) > 1
                 else sel[0] in x["found"])
         if fits and (m := _meaning(x, book)):
-            out.append({"entry": x["spelled"], "pos": x["pos"], "doubtful": x["doubtful"]} | m)
+            out.append({"entry": x["spelled"], "pos": x["pos"], "doubtful": x["doubtful"], "sure": x["sure"]} | m)
     return out

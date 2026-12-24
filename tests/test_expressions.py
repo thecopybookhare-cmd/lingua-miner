@@ -252,6 +252,7 @@ def test_the_other_dictionary_goes_first_if_the_line_says_it(fr):
 # ---------- cuál de sus traducciones ----------
 
 def test_the_translation_the_line_says_goes_first(fr):
+    fr.setattr(expressions.idioms, "entries", lambda code: [])       # aquí, solo los diccionarios
     """Los verbos ingleses con partícula tienen muchas («turn off»: cerrar,
     salir, apagar…) y solo se ven tres: la buena podía quedar fuera."""
     x = _look(fr, "tomber", "Laisser tomber.", "Dejar caer.")["expression"]
@@ -262,6 +263,7 @@ def test_the_translation_the_line_says_goes_first(fr):
 
 
 def test_endless_translations_go_last_and_have_no_invisible_spaces(fr):
+    fr.setattr(expressions.idioms, "entries", lambda code: [])       # aquí, solo los diccionarios
     x = _look(fr, "hâte", "Avoir hâte.")["expression"]
     assert x["es"] == ("no ver la hora de, esperar/aguardar con entusiasmo/emoción (a/por)")
     assert "\u200b" not in "".join(g for g, _ in wikdict.lookup("avoir hâte"))

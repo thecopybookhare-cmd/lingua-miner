@@ -35,6 +35,7 @@ de|20|Stadtrand|top5|alrededores|ok
 de|24|freue|card|regocijarse|ok
 de|33|egal|card,marked|no importa|ok
 de|37|schmeckt|card|saborear|bad
+ca|1|dia|card,marked|buenos días|ok
 ca|3|gaire|card|muy poco|bad
 ca|22|facis|card,marked|dar risa|ok
 ca|32|vestit|card,marked|traje|ok

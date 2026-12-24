@@ -610,7 +610,8 @@ def _expression(selection: str, sentence: str, senses: list, sentence_es: str) -
 
     first: va delante de la palabra, y a la tarjeta. Va detrás si la frase
     traducida dice la palabra y no la expresión («c'est pas possible» → «no
-    es posible», y no «imposible»)."""
+    es posible», y no «imposible»), salvo que sea un modismo de idioms.py:
+    esos los traduce al pie de la letra."""
     if len(expressions.split(selection)) != 1:
         return None                          # la ventana ya es la de la expresión
     try:
@@ -628,11 +629,16 @@ def _expression(selection: str, sentence: str, senses: list, sentence_es: str) -
     if best is None:
         return None
     word_said = any(expressions.echoes(es, words) for es, _ in senses[:5])
-    first = not word_said or (said[best] and not found[best]["doubtful"])
+    first = found[best]["sure"] or not word_said or (said[best] and not found[best]["doubtful"])
     x = found[best]
     es = x["es"]
     if x.get("all"):
-        es = ", ".join(list(dict.fromkeys(says[best] + x["all"]))[:3])
+        own = x["all"]
+        if x["sure"]:                    # las suyas, y las de WikDict solo si las dice la frase
+            own = es.split(", ")
+            # la más precisa antes: «ha dejado caer» dice «dejar caer», y no «dejarlo»
+            says[best].sort(key=lambda es: -len(es.split()))
+        es = ", ".join(list(dict.fromkeys(says[best] + own))[:3])
     return {"entry": x["entry"], "es": es, "label": x["label"], "en": x["en"], "first": first}
 
 
