@@ -1,21 +1,79 @@
 # Installing LinguaMiner, step by step
 
-This guide assumes you have **never opened a terminal**. There is exactly one
-line to copy and paste. Everything else is clicking.
+For people who have never installed anything like this. Allow about 10 minutes,
+most of it waiting.
 
-Total time: about 10 minutes, most of it waiting for downloads.
+- [Windows](#windows): download a file and open it.
+- [Mac](#macos): paste one line.
+- [Anki](#anki-where-the-flashcards-go): where your cards go.
+- [Netflix](netflix.md): only if you want to use it there.
+
+## How the pieces fit
+
+| Piece | What it does | Do you need it? |
+|---|---|---|
+| **LinguaMiner** | Plays the video, shows the words and makes the cards. It runs on your own computer, with no account. | Yes |
+| **Anki** | Keeps the cards and decides when you review them. | Yes, but it can wait until you have cards |
+| **The browser extension** | Puts LinguaMiner's subtitles on top of Netflix. | Only for Netflix |
+| **asbplayer** | Records the voice and the picture of each Netflix line. It is somebody else's extension, and free. | Only for Netflix |
 
 ---
 
-## What you are installing
+## Windows
 
-LinguaMiner runs **on your own computer**. There is no account, no server and
-no subscription — which is also why there is no `.dmg` to double-click: the
-installer has to fetch the pieces (the translator, the dictionaries, the
-speech-to-text model) and wire them up for your machine.
+### 1. Download the installer
 
-You will also want **Anki**, the flashcard app the cards are sent to. That one
-*is* a normal installer.
+[**LinguaMiner-Setup.exe**](https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download/LinguaMiner-Setup.exe)
+
+Your browser may say the file "isn't commonly downloaded". Choose *Keep*.
+
+### 2. Open it
+
+Windows may show a blue window that says *Windows protected your PC*. Click
+*More info*, then *Run anyway*.
+
+It appears because the installer isn't signed: a signature is a paid certificate
+that tells Windows who made the file. It doesn't mean something was found in it.
+The [code that builds it](../installer/windows) is public, and GitHub builds it,
+not somebody's computer. If your antivirus names a specific threat, that is
+different: leave it on and [tell us](https://github.com/thecopybookhare-cmd/lingua-miner/issues).
+
+### 3. Press Install and wait
+
+It downloads what the app needs, which takes a few minutes. Then it opens
+LinguaMiner and leaves an icon on your desktop and in the Start menu. You don't
+need administrator permission.
+
+To remove it: *Settings → Apps → LinguaMiner → Uninstall*. It asks before
+deleting your words and cards.
+
+<details><summary>Do you have an older copy, installed with LinguaMiner-Setup.cmd?</summary>
+
+It keeps working and updating as before. If you want the new icon and window,
+close it and install the .exe: your words, cards and settings are kept outside
+the app, and both use the same ones. Then you can delete the old `LinguaMiner`
+folder inside your user folder.
+</details>
+
+<details><summary>Prefer the terminal?</summary>
+
+Press the `Windows` key, type `powershell` and press `Enter`. Paste this line and
+press `Enter`. It installs Git, from Microsoft's own catalogue:
+
+```powershell
+winget install --id Git.Git -e
+```
+
+Close that window, open PowerShell again, and paste these two lines, one at a
+time:
+
+```powershell
+git clone https://github.com/thecopybookhare-cmd/lingua-miner.git LinguaMiner
+```
+```powershell
+.\LinguaMiner\LinguaMiner-Setup.cmd
+```
+</details>
 
 ---
 
@@ -46,49 +104,6 @@ When it is done you will see a line telling you the app was created.
 
 Press `⌘ Space`, type `LinguaMiner`, press `Enter`. From now on this is how you
 open it — you never need the Terminal again.
-
----
-
-## Windows
-
-No terminal needed.
-
-### 1. Download the installer
-
-[**LinguaMiner-Setup.cmd**](https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download/LinguaMiner-Setup.cmd)
-
-Your browser may say the file "isn't commonly downloaded". Choose *Keep*.
-
-### 2. Double-click it
-
-Windows asks once whether to run something from the internet. Click
-*More info*, then *Run anyway*. That's the only question it asks.
-
-<details><summary>Prefer the terminal, or Windows doesn't let you open the file?</summary>
-
-Press the `Windows` key, type `powershell` and press `Enter`. Paste this line
-(right-click pastes) and press `Enter`. It installs Git, from Microsoft's own
-catalogue:
-
-```powershell
-winget install --id Git.Git -e
-```
-
-Close that window, open PowerShell again the same way, and paste these two
-lines, one at a time:
-
-```powershell
-git clone https://github.com/thecopybookhare-cmd/lingua-miner.git LinguaMiner
-```
-```powershell
-.\LinguaMiner\LinguaMiner-Setup.cmd
-```
-</details>
-
-### 3. Wait, then open it
-
-Same as above: several minutes of scrolling text. When it finishes you get a
-LinguaMiner shortcut — use that from now on.
 
 ---
 
@@ -137,7 +152,8 @@ is lost.
 | What you see | What to do |
 |---|---|
 | `command not found: git` (macOS) | Run `xcode-select --install`, wait for it to finish, then paste the install line again |
-| Windows says the installer is a trojan, or deletes it | Versions up to 1.41.0 did this: Defender didn't like how they downloaded the app. Download [the current one](https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download/LinguaMiner-Setup.cmd) again. If it still happens, leave your antivirus on and [tell us](https://github.com/thecopybookhare-cmd/lingua-miner/issues) the name it gives, from *Windows Security → Protection history* |
+| Windows says the installer is a trojan, or deletes it | Leave your antivirus on and [tell us](https://github.com/thecopybookhare-cmd/lingua-miner/issues) the name it gives, from *Windows Security → Protection history* |
+| The Windows installer says the download didn't finish | Check your connection and press *Retry*, or open the installer again later: it continues where it left off |
 | The Anki badge is red or says "Anki…" | Open Anki, check AnkiConnect is installed, then click the badge to re-check |
 | Translations are empty | Open **Library** and press *Download translator and dictionaries* in the *Getting started* card, or run `./install.sh` again |
 | Transcription seems stuck | It isn't — analysing a 50-minute episode takes a minute or two before the bar moves; then it shows how long is left. Press *Transcribe* **once** and let it work |
@@ -150,7 +166,5 @@ and paste what the terminal printed.
 
 ## Updating later
 
-Open **Settings → Updates → Check for updates**. It updates itself; no terminal
-needed. Once in a while an update needs new pieces: on Mac and Linux the app
-installs them itself, and on Windows it asks you to close it and double-click
-**LinguaMiner-Setup.cmd** again.
+Open **Settings → Updates → Check for updates**. It updates itself. On Windows
+the app closes for a few minutes and opens again by itself.

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea
+    url: https://github.com/thecopybookhare-cmd/lingua-miner/discussions
+    about: Ask how to do something, or suggest something.
+  - name: Security problem
+    url: https://github.com/thecopybookhare-cmd/lingua-miner/security/advisories/new
+    about: Report it privately. Please don't open a public issue.

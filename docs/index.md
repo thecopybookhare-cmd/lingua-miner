@@ -37,7 +37,7 @@ docker run -d --name linguaminer -p 127.0.0.1:8977:8977 \
 ```
 
 Details — Anki from inside the container, your own videos, updating — are in
-[the README](https://github.com/thecopybookhare-cmd/lingua-miner#docker).
+[LinguaMiner with Docker](docker.html).
 
 ## What else it does
 

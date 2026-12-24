@@ -1,7 +1,8 @@
 name: Release assets
 
-# El instalador de doble clic para Windows va adjunto a cada release, así
-# «releases/latest/download/LinguaMiner-Setup.cmd» apunta siempre a él.
+# Los instaladores de Windows van adjuntos a cada release, así
+# «releases/latest/download/LinguaMiner-Setup.exe» apunta siempre al último. El
+# .cmd se mantiene: hay enlaces a él, y quien instaló con él sigue usándolo.
 on:
   release:
     types: [published]
@@ -24,3 +25,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: gh release upload "$TAG" LinguaMiner-Setup.cmd --clobber --repo "${{ github.repository }}"
+
+  windows-exe:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - name: Build
+        shell: pwsh
+        run: ./installer/windows/build.ps1
+      # Las copias instaladas se actualizan con este archivo, y solo si su
+      # huella es la que GitHub calcula al recibirlo.
+      - name: Attach LinguaMiner-Setup.exe
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: gh release upload $env:TAG dist/LinguaMiner-Setup.exe --clobber --repo "${{ github.repository }}"
