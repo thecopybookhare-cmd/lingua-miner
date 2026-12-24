@@ -1,6 +1,8 @@
+import json
 import os
 import re
 import sys
+import threading
 from pathlib import Path
 
 PORT = 8977
@@ -111,3 +113,33 @@ NOTE_TYPE_LEGACY = "CatalaMiner"      # instalaciones previas: no partir la cole
 NOTE_FIELDS = ["Paraula", "ParaulaES", "Frase", "FraseES",
                "Audio", "Imatge", "Font", "Freq", "Definicio",
                "Exemples", "Notes"]
+
+
+# ---------- los ajustes ----------
+# Varias peticiones los leen y los guardan a la vez. Escritos de golpe sobre el
+# mismo archivo, una lectura podía encontrarlo a medias: error 500 o, peor, el
+# idioma de fábrica (y la palabra, guardada en catalán).
+SETTINGS_LOCK = threading.RLock()
+
+
+def read_settings() -> dict:
+    """Solo lo guardado, sin los valores de fábrica. Si el archivo está roto se
+    aparta, por si sirve, y la app arranca con los de fábrica."""
+    with SETTINGS_LOCK:
+        try:
+            saved = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+            if isinstance(saved, dict):
+                return saved
+        except FileNotFoundError:
+            return {}
+        except ValueError:
+            pass
+        SETTINGS_PATH.replace(SETTINGS_PATH.with_name("settings.bad.json"))
+        return {}
+
+
+def write_settings(s: dict) -> None:
+    with SETTINGS_LOCK:
+        tmp = SETTINGS_PATH.with_name(SETTINGS_PATH.name + ".tmp")
+        tmp.write_text(json.dumps(s), encoding="utf-8")
+        tmp.replace(SETTINGS_PATH)

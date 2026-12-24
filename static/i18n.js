@@ -407,7 +407,7 @@ const I18N = {
     "gd.asb_n": "asbplayer",
     "gd.asb_t": "asbplayer graba la voz y la imagen",
     "gd.asb_p": "Netflix no deja descargar sus vídeos, así que esta extensión graba el momento de cada frase para tu tarjeta. Es gratis y la hace otra persona.",
-    "gd.asb_1": "Instálala en Chrome. Se abrirá una pestaña de bienvenida de asbplayer: puedes cerrarla.",
+    "gd.asb_1": "Instálala en Chrome.",
     "gd.asb_2": "Descarga este archivo, que la deja configurada:",
     "gd.asb_3": "En Chrome, pulsa la pieza de puzle (arriba a la derecha) y luego asbplayer. En la ventana que se abre, ve a «Otros» → «Importar Ajustes» y elige linguaminer-asbplayer.json. Está donde lo guardaste, normalmente en Descargas.",
     "gd.asb_own": "¿Ya usabas asbplayer? Guarda antes tus ajustes con «Exportar Ajustes».",
@@ -717,6 +717,7 @@ const I18N = {
     "onb.missing_t": "Falta una parte de la instalación",
     "onb.details": "Detalles",
     "nfg.s3_store": "Dibuja encima de Netflix las palabras de colores y la ventana con el significado. Chrome la actualiza sola.",
+    "gd.asb_tab": "Se abrirá una pestaña de bienvenida: puedes cerrarla.",
   },
   ca: {
     "ts.anki_port": "AnkiConnect trobat al port {0}",
@@ -1123,7 +1124,7 @@ const I18N = {
     "gd.asb_n": "asbplayer",
     "gd.asb_t": "asbplayer grava la veu i la imatge",
     "gd.asb_p": "Netflix no deixa baixar els seus vídeos, així que aquesta extensió grava el moment de cada frase per a la teva targeta. És gratuïta i la fa una altra persona.",
-    "gd.asb_1": "Instal·la-la a Chrome. S'obrirà una pestanya de benvinguda d'asbplayer: la pots tancar.",
+    "gd.asb_1": "Instal·la-la a Chrome.",
     "gd.asb_2": "Baixa aquest fitxer, que la deixa configurada:",
     "gd.asb_3": "A Chrome, prem la peça de trencaclosques (a dalt a la dreta) i després asbplayer. A la finestra que s'obre, ves a «Misc» → «Import Settings» i tria linguaminer-asbplayer.json. És on l'has desat, normalment a Baixades.",
     "gd.asb_own": "Ja feies servir asbplayer? Desa abans els teus ajustos amb «Export Settings».",
@@ -1433,6 +1434,7 @@ const I18N = {
     "onb.missing_t": "Falta una part de la instal·lació",
     "onb.details": "Detalls",
     "nfg.s3_store": "Dibuixa sobre Netflix les paraules de colors i la finestra amb el significat. Chrome l'actualitza sola.",
+    "gd.asb_tab": "S'obrirà una pestanya de benvinguda: la pots tancar.",
   },
   en: {
     "ts.anki_port": "AnkiConnect found on port {0}",
@@ -1839,7 +1841,7 @@ const I18N = {
     "gd.asb_n": "asbplayer",
     "gd.asb_t": "asbplayer records the voice and the picture",
     "gd.asb_p": "Netflix doesn't let you download its videos, so this extension records the moment of each line for your card. It's free and made by somebody else.",
-    "gd.asb_1": "Install it in Chrome. asbplayer opens a welcome tab: you can close it.",
+    "gd.asb_1": "Install it in Chrome.",
     "gd.asb_2": "Download this file, which sets it up:",
     "gd.asb_3": "In Chrome, click the puzzle piece (top right), then asbplayer. In the window that opens, go to Misc → Import Settings and pick linguaminer-asbplayer.json. It's where you saved it, usually Downloads.",
     "gd.asb_own": "Already using asbplayer? Save your settings first with “Export Settings”.",
@@ -2149,6 +2151,7 @@ const I18N = {
     "onb.missing_t": "Part of the setup is missing",
     "onb.details": "Details",
     "nfg.s3_store": "It draws the coloured words and the meaning on top of Netflix. Chrome keeps it up to date.",
+    "gd.asb_tab": "It opens a welcome tab: you can close it.",
   },
 };
 

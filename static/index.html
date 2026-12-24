@@ -73,7 +73,7 @@
   <div class="side-foot">
     <a href="#tutoriales" data-page="tutoriales"><svg class="ic"><use href="#i-help"/></svg><span data-i18n="nav.tutorials">Tutoriales</span></a>
     <a href="#ajustes" data-page="ajustes"><svg class="ic"><use href="#i-gear"/></svg><span data-i18n="nav.settings">Ajustes</span></a>
-    <button id="anki-badge" type="button" data-state="down"><i class="dot"></i><span class="anki-label">Anki…</span><small class="anki-sub" hidden></small></button>
+    <button id="anki-badge" type="button" data-state="wait"><i class="dot"></i><span class="anki-label">Anki…</span><small class="anki-sub" hidden></small></button>
   </div>
 </nav>
 <!-- con la ventana estrecha, la barra va encima y esto oscurece la página -->
@@ -122,7 +122,7 @@
     <div class="onb-card">
       <div class="onb-head">
         <h3 id="onb-title" data-i18n="onb.title">Primeros pasos</h3>
-        <button id="onb-dismiss" class="small close-btn" title="Ocultar" data-i18n-title="tip.hide" aria-label="Ocultar"><svg class="ic"><use href="#i-x"/></svg></button>
+        <button id="onb-dismiss" class="small close-btn" title="Ocultar" data-i18n-title="tip.hide" aria-label="Ocultar" data-i18n-aria="tip.hide"><svg class="ic"><use href="#i-x"/></svg></button>
       </div>
       <div id="guide" hidden>
         <ol id="gd-nav"></ol>
@@ -742,14 +742,14 @@
 
 <div id="help-view" class="modal-view" hidden>
   <div class="modal-box">
-    <div class="stats-head"><h2 data-i18n="help.title">Atajos de teclado</h2><button id="help-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="stats-head"><h2 data-i18n="help.title">Atajos de teclado</h2><button id="help-close" class="close-btn" aria-label="Cerrar" data-i18n-aria="tip.close"><svg class="ic"><use href="#i-x"/></svg></button></div>
     <div id="help-body"></div>
   </div>
 </div>
 
 <div id="conj-view" class="modal-view" hidden>
   <div class="modal-box">
-    <div class="stats-head"><h2 id="conj-title" data-i18n="conj.btn">Conjugación</h2><button id="conj-close" class="close-btn" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="stats-head"><h2 id="conj-title" data-i18n="conj.btn">Conjugación</h2><button id="conj-close" class="close-btn" aria-label="Cerrar" data-i18n-aria="tip.close"><svg class="ic"><use href="#i-x"/></svg></button></div>
     <div id="conj-body"></div>
   </div>
 </div>
@@ -757,7 +757,7 @@
 <div id="progress-pill" hidden>
   <progress id="gp-bar" max="1" value="0"></progress>
   <span id="gp-msg"></span>
-  <button id="gp-close" class="close-btn" hidden title="Cerrar" data-i18n-title="tip.close" aria-label="Cerrar"><svg class="ic"><use href="#i-x"/></svg></button>
+  <button id="gp-close" class="close-btn" hidden title="Cerrar" data-i18n-title="tip.close" aria-label="Cerrar" data-i18n-aria="tip.close"><svg class="ic"><use href="#i-x"/></svg></button>
 </div>
 
 <dialog id="level-dlg">

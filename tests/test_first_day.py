@@ -282,3 +282,55 @@ def test_the_page_has_no_loose_spanish():
     js = (Path(main.__file__).parent.parent / "static" / "app.js").read_text(encoding="utf-8")
     for loose in ("`Subiendo…", '"pulsa una tecla…"', '["Espacio"', '"fallo de red"'):
         assert loose not in js, loose
+
+
+# ---------- los ajustes, leídos y escritos a la vez ----------
+
+def test_settings_can_be_read_while_they_are_being_saved(c):
+    """La página guarda dónde va la guía mientras pregunta por Anki: la lectura
+    encontraba el archivo a medio escribir y contestaba un error 500."""
+    c.post("/api/settings", json={"language": "fr"})
+    stop, wrong = threading.Event(), []
+
+    def read():
+        while not stop.is_set():
+            try:
+                if main._settings()["language"] != "fr" or languages.active_code() != "fr":
+                    wrong.append("otro idioma")
+            except Exception as e:                      # noqa: BLE001
+                wrong.append(repr(e))
+    readers = [threading.Thread(target=read) for _ in range(3)]
+    for t in readers:
+        t.start()
+    for i in range(150):
+        main.post_settings({"sub_scale": 1.0 + (i % 5) / 10})
+    stop.set()
+    for t in readers:
+        t.join(5)
+    assert wrong == []
+
+
+def test_two_settings_saved_at_once_are_both_kept(c):
+    def save(key, values):
+        for v in values:
+            main.post_settings({key: v})
+            seen = main._settings()[key]
+            if seen != v:
+                lost.append((key, v, seen))
+    lost = []
+    ts = [threading.Thread(target=save, args=("guide", ["on", "done"] * 40)),
+          threading.Thread(target=save, args=("guide_where", ["own", "netflix"] * 40))]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(20)
+    assert lost == []
+
+
+def test_a_broken_settings_file_does_not_stop_the_app(c):
+    config.SETTINGS_PATH.write_text('{"language": "f', encoding="utf-8")       # un corte de luz
+    assert c.get("/api/settings").status_code == 200
+    c.post("/api/settings", json={"language": "de"})
+    assert c.get("/api/settings").json()["language"] == "de"
+    kept = config.SETTINGS_PATH.with_name("settings.bad.json")
+    assert kept.read_text(encoding="utf-8") == '{"language": "f', "lo que había, por si sirve"

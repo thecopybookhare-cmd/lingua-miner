@@ -908,20 +908,19 @@ DEFAULT_SETTINGS = {
 def _settings() -> dict:
     s = {k: (dict(v) if isinstance(v, dict) else v)
          for k, v in DEFAULT_SETTINGS.items()}
-    if config.SETTINGS_PATH.exists():
-        saved = json.loads(config.SETTINGS_PATH.read_text(encoding="utf-8"))
-        for k, v in saved.items():
-            if k == "keymap" and isinstance(v, dict):
-                s["keymap"].update(v)
-            else:
-                s[k] = v
-        # quien ya la usaba eligió su idioma antes de que existiera esta marca
-        s["language_chosen"] = saved.get("language_chosen", "language" in saved)
+    saved = config.read_settings()
+    for k, v in saved.items():
+        if k == "keymap" and isinstance(v, dict):
+            s["keymap"].update(v)
+        else:
+            s[k] = v
+    # quien ya la usaba eligió su idioma antes de que existiera esta marca
+    s["language_chosen"] = saved.get("language_chosen", "language" in saved)
     return s
 
 
 def _save_settings(s: dict):
-    config.SETTINGS_PATH.write_text(json.dumps(s), encoding="utf-8")
+    config.write_settings(s)
 
 
 def _lang() -> str:
@@ -3845,32 +3844,32 @@ def post_settings(body: dict):
     if "deck_by_lang" in body and not all(
             isinstance(k, str) and isinstance(v, str) for k, v in body["deck_by_lang"].items()):
         return JSONResponse({"error": "tipo inválido para deck_by_lang"}, status_code=400)
-    before = _settings()
-    old_lang = _lang()
-    saved = (json.loads(config.SETTINGS_PATH.read_text(encoding="utf-8"))
-             if config.SETTINGS_PATH.exists() else {})
-    for k, v in body.items():
-        if k == "keymap":
-            saved["keymap"] = {**saved.get("keymap", {}), **v}
-        else:
-            saved[k] = v
-    if "language" in body:
-        saved["language_chosen"] = True
-    new_lang = body.get("language", old_lang)
-    by_lang = dict(saved.get("deck_by_lang") or before.get("deck_by_lang") or {})
-    if new_lang != old_lang:
-        # Con un solo mazo para todo, al pasar al alemán las tarjetas nuevas
-        # caían en el mazo del catalán. El del idioma que se deja se guarda y
-        # el nuevo recupera el suyo (o estrena uno con su nombre).
-        by_lang[old_lang] = before["deck"]
+    with config.SETTINGS_LOCK:          # leer, cambiar y guardar, de una vez
+        before = _settings()
+        old_lang = _lang()
+        saved = config.read_settings()
+        for k, v in body.items():
+            if k == "keymap":
+                saved["keymap"] = {**saved.get("keymap", {}), **v}
+            else:
+                saved[k] = v
+        if "language" in body:
+            saved["language_chosen"] = True
+        new_lang = body.get("language", old_lang)
+        by_lang = dict(saved.get("deck_by_lang") or before.get("deck_by_lang") or {})
+        if new_lang != old_lang:
+            # Con un solo mazo para todo, al pasar al alemán las tarjetas nuevas
+            # caían en el mazo del catalán. El del idioma que se deja se guarda y
+            # el nuevo recupera el suyo (o estrena uno con su nombre).
+            by_lang[old_lang] = before["deck"]
+            if "deck" in body:
+                by_lang[new_lang] = body["deck"]
+            saved["deck"] = by_lang.get(new_lang) or _default_deck(new_lang)
         if "deck" in body:
-            by_lang[new_lang] = body["deck"]
-        saved["deck"] = by_lang.get(new_lang) or _default_deck(new_lang)
-    if "deck" in body:
-        by_lang[new_lang] = saved["deck"]
-    if by_lang:
-        saved["deck_by_lang"] = by_lang
-    _save_settings(saved)
+            by_lang[new_lang] = saved["deck"]
+        if by_lang:
+            saved["deck_by_lang"] = by_lang
+        _save_settings(saved)
     if "card_layout" in body:
         # la plantilla es del tipo de nota: cambia también las tarjetas que
         # ya están en Anki. Si Anki está cerrado, se aplica al próximo envío.
@@ -3901,10 +3900,11 @@ class DeckReq(BaseModel):
 
 @app.post("/api/anki/deck")
 def set_deck(req: DeckReq):
-    s = _settings()
-    s["deck"] = req.deck
-    s["deck_by_lang"] = {**(s.get("deck_by_lang") or {}), _lang(): req.deck}
-    _save_settings(s)
+    with config.SETTINGS_LOCK:
+        s = _settings()
+        s["deck"] = req.deck
+        s["deck_by_lang"] = {**(s.get("deck_by_lang") or {}), _lang(): req.deck}
+        _save_settings(s)
     return {"ok": True}
 
 
@@ -3914,9 +3914,10 @@ class PortReq(BaseModel):
 
 @app.post("/api/anki/port")
 def set_anki_port(req: PortReq):
-    s = _settings()
-    s["anki_port"] = req.port
-    _save_settings(s)
+    with config.SETTINGS_LOCK:
+        s = _settings()
+        s["anki_port"] = req.port
+        _save_settings(s)
     port, diag = anki.find_port(req.port)
     return {"ok": True, "port": port, "diag": diag}
 

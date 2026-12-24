@@ -91,7 +91,7 @@ def test_unknown_language_is_rejected_not_crashed():
 
 # ---------- el botón «Probar con un ejemplo», en la página ----------
 
-def _sample_button_hidden(tmp_path, *, language="ca", sessions=0) -> bool:
+def _sample_button_hidden(tmp_path, *, language="ca", sessions=0, downloaded=True) -> bool:
     """¿Queda escondido el botón al arrancar? `sessions` sesiones en la
     biblioteca de `language`."""
     import app.main as main
@@ -103,10 +103,13 @@ def _sample_button_hidden(tmp_path, *, language="ca", sessions=0) -> bool:
             main.CON, language=language, title=f"vídeo {i}", source_type="local",
             media_path=f"/v{i}.mp4", srt_source="srt", model_size="-",
             duration_secs=10.0, transcript_json="[]")
+    checks = dict.fromkeys(("translator", "dictionary", "forms", "spacy", "ffmpeg"), downloaded)
+    setup = {"checks": {**checks, "anki": False}, "ready": downloaded, "job": None,
+             "has_sessions": sessions > 0, "has_cards": False}
     out = run_page(tmp_path, hold=["/api/settings", "/api/sessions"], steps=[
         {"reply": "/api/settings"}, {"reply": "/api/sessions"},
-        {"eval": 'return $("sample-cta").hidden'},
-    ])
+        {"eval": 'await refreshOnboarding(); return $("sample-cta").hidden'},
+    ], responses={"/api/setup-status": setup})
     assert out["results"][0] is not None, out["errors"]
     return out["results"][0]
 
@@ -117,6 +120,12 @@ def test_sample_button_shows_on_first_run(tmp_path):
     las sesiones (¿está vacía?). Se quedó escondido justo en el primer
     arranque, cuando hace falta. Ahora las sesiones se piden después."""
     assert _sample_button_hidden(tmp_path) is False
+
+
+@needs_node
+def test_no_sample_until_the_language_is_downloaded(tmp_path):
+    """Sin diccionario, las palabras del ejemplo salen sin significado."""
+    assert _sample_button_hidden(tmp_path, downloaded=False) is True
 
 
 @needs_node

@@ -136,7 +136,7 @@ def test_anki_status_in_the_sidebar():
     assert badge.tag == "button"
     assert re.search(r'<button id="anki-badge"[^>]*>', HTML)
     assert badge.attrs.get("type") == "button"
-    assert badge.attrs.get("data-state") == "down"
+    assert badge.attrs.get("data-state") == "wait"      # ni rojo ni verde hasta preguntar
     assert "badge" not in badge.classes              # R6: ya no es una chapa
     kids = [n for n in badge.walk()]
     assert any("dot" in n.classes for n in kids)

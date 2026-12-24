@@ -122,6 +122,7 @@ async function refreshDegraded() {
 // viene de Migaku con 8000 palabras ve su primer vídeo rojo entero.
 // Probar el bucle sin buscar contenido ni esperar a Whisper.
 async function startSample(b) {
+  if (GUIDE.st && !langReady() && !GUIDE.busy) { openGuide("lang"); return; }
   b.disabled = true;
   toast(t("sample.building"), "ok");
   const r = await api("/api/sessions/sample", { method: "POST",
@@ -301,7 +302,9 @@ async function loadSessions() {
 // llegan en cualquier orden: se decide cada vez que llega uno de los dos
 // (si solo se miraba con las sesiones, el botón no salía en el primer arranque)
 function syncSampleCta() {
-  $("sample-cta").hidden = !($("library-empty").hidden === false && SETTINGS?.has_sample);
+  // sin su idioma descargado, las palabras del ejemplo saldrían sin significado
+  $("sample-cta").hidden = !($("library-empty").hidden === false && SETTINGS?.has_sample
+    && (!GUIDE.st || langReady()));
   syncLibraryPrimary();
 }
 
@@ -312,7 +315,9 @@ function syncLibraryPrimary() {
   const dlShown = !$("onboarding").hidden && !$("onb-download").hidden;
   // «Probar con un ejemplo» queda siempre relleno: solo se ve cuando es la acción principal
   $("onb-download").classList.toggle("primary", !sampleShown);
-  $("open-file").classList.toggle("primary", !sampleShown && !dlShown);
+  const resumeShown = !$("onb-resume").hidden && !langReady();
+  $("onb-resume-do").classList.toggle("primary", resumeShown);
+  $("open-file").classList.toggle("primary", !sampleShown && !dlShown && !resumeShown);
 }
 
 async function deleteSession(sid, title) {
@@ -403,6 +408,7 @@ function syncResume() {
   const st = GUIDE.st;
   $("onb-resume").hidden = !($("onboarding").hidden && st && !st.has_sessions
     && (GUIDE.away || !langReady()));
+  syncSampleCta();
 }
 
 async function setupDownload() {

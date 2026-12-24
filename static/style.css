@@ -997,7 +997,7 @@ button.kv:hover span { text-decoration: underline; text-underline-offset: .2em; 
 #gd-nav .nfg-mark .ic { width: 11px; height: 11px; }
 .gd-main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px;
   align-items: center; min-height: 340px; padding: 24px 4px; }
-#gd-pic { background: var(--well); border-radius: 10px; min-height: 260px; padding: 20px;
+#gd-pic { align-self: start; background: var(--well); border-radius: 10px; min-height: 260px; padding: 20px;
   display: grid; place-items: center; align-content: center; font-size: 13px; }
 #gd-title { font-size: 24px; font-weight: 700; margin: 0 0 8px; outline: none; }
 #gd-lead { margin: 0 0 14px; line-height: 1.55; max-width: 62ch; }

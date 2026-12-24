@@ -120,7 +120,7 @@ const GUIDE_BODY = {
     `<button type="button" class="gd-choice" data-gd="where" data-v="${w}" aria-pressed="${GUIDE.where === w}"><b>${
       esc(t(`gd.where_${w}`))}</b><small>${esc(t(`gd.where_${w}_d`))}</small></button>`).join(""),
   asb: () => gdList(
-    `${esc(t("gd.asb_1"))} ${gdLink(ASB_STORE, t("nfg.store"), "asbplayer")}`,
+    `${esc(t("gd.asb_1"))} ${gdLink(ASB_STORE, t("nfg.store"), "asbplayer")} ${esc(t("gd.asb_tab"))}`,
     `${esc(t("gd.asb_2"))} ${gdBtn("settings", t("nfg.settings_btn"))}`,
     esc(t("gd.asb_3"))) + `<p class="dim">${esc(t("gd.asb_own"))}</p>`,
   ext: () => (GUIDE.nf?.ext_store_url
