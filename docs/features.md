@@ -84,7 +84,7 @@ The short version is in the [README](../README.md). This is the whole list.
 - 🧩 **Expressions**: click *semblant* in *il fait toujours semblant* and the popup leads with
   *faire semblant: fingir, simular*; **Q** makes the card for the whole expression. It works
   offline with the expressions each language's dictionary has: about 24,000 for English and
-  23,000 for French to Spanish, a few thousand for Catalan and German
+  23,000 for French to Spanish, a few thousand for Catalan and German.
 - 🍎 **Your Mac's own translator**: on macOS 26 or later, sentences are translated by macOS,
   free and offline, once you download the languages in System Settings → General →
   Language & Region → Translation Languages. Otherwise the app's own model does it

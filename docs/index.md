@@ -1,73 +1,72 @@
 ---
-title: Learn languages from the videos you love
+title: Learn a language from the videos you love
 ---
 
-# Learn languages from the videos you love
+# Learn a language from the videos you love
 
-**Turn the videos you already watch into Anki flashcards.** Everything runs on
-your own machine — no accounts, no subscriptions, no API keys, and nothing you
-watch is ever uploaded anywhere.
+Click a word in the subtitles and it becomes an Anki card, with the scene and the
+speaker's voice. Free and open source, for Windows, Mac and Linux.
 
-![Click a word, read the dictionary, get the card](screenshots/demo.webp)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="screenshots/demo-light.webp">
+  <img src="screenshots/demo.webp" alt="Click a word, read what it means, get the card" width="100%">
+</picture>
 
-You open a video — a local file, a YouTube link or an HLS stream — and it plays
-with word-by-word clickable subtitles. Click a word you don't know and you get
-its lemma, part of speech, dictionary senses and how common it is. Keep it, and
-an Anki card is built for you: the sentence audio trimmed with ffmpeg, a short
-animated clip of that exact moment, and the sentence with a translation.
+## Install
 
-**▶ [Watch the 3-minute walkthrough](https://youtu.be/_Iu7WcnNXAo)**
-
-## Start here
-
-- **[Installing LinguaMiner, step by step](install-guide.html)** — written for
-  people who have never opened a terminal.
-- **[How to use it](tutorial.html)** — every feature, in the order you meet them.
-- **[Adding a language](adding-a-language.html)** — what has to exist for a
-  language to work, and where each candidate currently stands.
-
-## Or run it with Docker
-
-No installer, no Python — one command, then open <http://localhost:8977>:
+- **Windows:** download
+  [**LinguaMiner-Setup.exe**](https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download/LinguaMiner-Setup.exe)
+  and open it. If Windows shows a blue warning, click *More info → Run anyway*
+  ([why it appears](install-guide.html#windows)).
+- **Mac and Linux:** open Terminal, paste this line and press Enter.
 
 ```bash
-docker run -d --name linguaminer -p 127.0.0.1:8977:8977 \
-  -v linguaminer-data:/data --add-host=host.docker.internal:host-gateway \
-  ghcr.io/thecopybookhare-cmd/lingua-miner:latest
+curl -LsSf https://raw.githubusercontent.com/thecopybookhare-cmd/lingua-miner/main/bootstrap.sh | bash
 ```
 
-Details — Anki from inside the container, your own videos, updating — are in
-[LinguaMiner with Docker](docker.html).
+The [step-by-step guide](install-guide.html) is written for people who have never
+done this. There is also [Docker](docker.html).
 
-## What else it does
+## How it works
 
-- **Word states synced from Anki.** A red underline is new, a yellow highlight is learning, unmarked is
-  known — read back from your actual review intervals. A chip tells you what
-  percentage of the video you already understand.
-- **i+1 recommendations.** A word lights up only when it's unknown, frequent
-  enough to be worth your time, and not a proper noun.
-- **Bring the vocabulary you already have** from Migaku, jpdb, LingQ or an Anki
-  deck, so those words don't start out red.
-- **Read books too.** Import a `.txt` or `.epub` and you get the same clickable
-  words, the same popup, and cards read aloud by Piper.
-- **Condensed audio.** Export an MP3 with only the dialogue of an episode — a
-  50-minute show becomes about 20 — for passive listening.
-- **Your own dictionaries**, including Yomitan format.
+1. **Bring a video.** A file of yours, a YouTube link, or
+   [Netflix](netflix.html). Books and podcasts work too.
+2. **Get the subtitles.** It uses the video's own, or writes them by listening to
+   it, on your computer.
+3. **Click the word you don't know.** You see what it means in that sentence.
+4. **Press Q.** The card goes to [Anki](https://apps.ankiweb.net), the free
+   flashcard app that decides when you review it.
 
-## Thirteen languages
+![The card: the sentence, the scene and the voice in front, the translation behind](screenshots/anki-card.webp)
 
-Catalan, Spanish, French, English, German, European Portuguese, Italian, Dutch,
-Russian, Mandarin Chinese, Cantonese, Japanese and Korean — translating into
-Spanish or English. Learning Spanish? RTVE Play, Spain's free public
-streaming service, works straight from **Watch online**, subtitles included.
+## Why it helps
 
-Transcription is Whisper, translation is CTranslate2 (OPUS-MT, or NLLB-200 for
-pairs OPUS doesn't cover), speech is Piper. Each language downloads its own
-models the first time you use it.
+- **It knows which words you know.** New, learning and known words look different,
+  and that comes from your real reviews in Anki. You see how much of a video you
+  understand before you watch it.
+- **It tells you which word to learn next:** one you don't know, common enough to
+  be worth it, and not somebody's name.
+- **You don't start from zero.** Bring the words you already have in Migaku, jpdb,
+  LingQ or an Anki deck.
+- **It reads books too.** A `.txt` or an `.epub` gets the same clickable words, and
+  a voice that reads each sentence.
 
-## Free and open source
+Thirteen languages: Catalan, Spanish, French, English, German, Portuguese,
+Italian, Dutch, Russian, Mandarin, Cantonese, Japanese and Korean, translated into
+Spanish or English.
 
-MIT licensed, for Windows, macOS and Linux.
-[Source code on GitHub](https://github.com/thecopybookhare-cmd/lingua-miner) ·
-[Report a problem](https://github.com/thecopybookhare-cmd/lingua-miner/issues) ·
-[Discussions](https://github.com/thecopybookhare-cmd/lingua-miner/discussions)
+## Your things stay with you
+
+It runs on your own computer, with no account and no subscription. What you watch
+and the words you look up are not sent to the developer. Translating with DeepL is
+optional, with your own key. [Privacy policy](privacy.html)
+
+## Read more
+
+- [How to use it](tutorial.html), with a clip for each part.
+- [Everything it does](https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/features.md)
+- [Adding a language](adding-a-language.html)
+- [3-minute video](https://youtu.be/_Iu7WcnNXAo), recorded on an earlier version.
+- [Source code](https://github.com/thecopybookhare-cmd/lingua-miner),
+  [report a problem](https://github.com/thecopybookhare-cmd/lingua-miner/issues) and
+  [discussions](https://github.com/thecopybookhare-cmd/lingua-miner/discussions)
