@@ -378,6 +378,11 @@ def categories(words) -> dict[str, set[str]]:
     return out
 
 
+def headwords() -> set[str]:
+    """Todas las palabras de los diccionarios abiertos."""
+    return {w for con in _cons() for w, in con.execute("SELECT DISTINCT word FROM glosses")}
+
+
 def signature() -> list:
     """Qué diccionarios hay abiertos: cambia cuando llega uno."""
     out = []

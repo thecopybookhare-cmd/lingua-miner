@@ -2795,9 +2795,10 @@ function setPanelTab(t) {
 $("tab-subs").onclick = () => setPanelTab("subs");
 $("tab-words").onclick = () => setPanelTab("words");
 
-const BANDS = [[1, 100], [101, 300], [301, 1000], [1001, 5000]];
+const BANDS = [[1, 100], [101, 300], [301, 1000], [1001, 5000], [5001, 15000]];
 
 async function renderWords() {
+  if (!RANKS) $("words-list").innerHTML = `<p class="dim">${esc(t("lvl.loading"))}</p>`;
   await loadRanks();
   // lemas del video: primera aparición + zipf máximo
   const first = {}, zmax = {};
@@ -2842,7 +2843,13 @@ async function renderWords() {
 // ---------- tu nivel, lista a lista ----------
 // Como en Language Reactor: se enseñan las palabras y tú dices hasta dónde las
 // conoces todas. Las listas son cortas al principio, donde cada una cuenta más.
-const LV_ENDS = [100, 200, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000];
+const LV_ENDS = [100, 200, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000,
+  6000, 7000, 8000, 9000, 10000, 11000, 12000, 13000, 14000, 15000];
+// Hasta cuántas palabras llega cada nivel, más o menos. Del A1 al B2, Milton y
+// Alexiou (2009), con alumnos de inglés; el C1 y el C2, Milton (2022): «algo más
+// de 5.000» y «8.000 o 9.000». En francés los mismos niveles piden menos.
+const LV_CEFR = [["A1", 1500], ["A2", 2500], ["B1", 3500], ["B2", 5000], ["C1", 8000], ["C2", Infinity]];
+const lvCefr = (n) => LV_CEFR.find((l) => n <= l[1])[0];
 // words: [lema, cómo se enseña, estado]; at: la lista que se ve (las de antes
 // son las que conoces); skip: las que has dicho que no conoces
 let LV = { words: [], ends: [], at: 0, skip: new Set() };
@@ -2880,14 +2887,21 @@ function renderLevel() {
   const fresh = known.filter((w) => !w[2]);
   const lost = passed.filter((w) => w[2] === "known" && LV.skip.has(w[0]));
   const num = (x) => x.toLocaleString(UILANG);
-  $("lv-bands").innerHTML = LV.ends.map((to, i) =>
+  const bar = (to, i) =>
     `<button type="button" class="${i < LV.at ? "done" : i === seen ? "on" : ""}" data-i="${i}"${i === seen ? ' aria-current="true"' : ""}` +
-    ` title="${esc(t("lvl.band", num(lvFrom(i) + 1), num(to)))}" aria-label="${esc(t("lvl.band", num(lvFrom(i) + 1), num(to)))}"></button>`).join("");
+    ` title="${esc(t("lvl.band", num(lvFrom(i) + 1), num(to)))}" aria-label="${esc(t("lvl.band", num(lvFrom(i) + 1), num(to)))}"></button>`;
+  $("lv-bands").innerHTML = LV_CEFR.map(([name]) => {
+    const mine = LV.ends.map((to, i) => [to, i]).filter(([to]) => lvCefr(to) === name);
+    if (!mine.length) return "";
+    const now = mine.some(([, i]) => i === seen);
+    return `<div class="lv-group${now ? " on" : ""}" style="flex:${mine.length}"><div class="lv-bars">${mine.map(([to, i]) => bar(to, i)).join("")}</div>` +
+      `<button type="button" class="lv-name" data-i="${mine[0][1]}" title="${esc(t("lvl.jump", name))}">${name}</button></div>`;
+  }).join("");
   for (const b of $("lv-bands").querySelectorAll("button")) b.onclick = () => levelGo(+b.dataset.i);
   $("lv-back").disabled = !LV.at;
   $("lv-next").disabled = !n;
   $("lv-next").hidden = n > 0 && end;
-  $("lv-sum").textContent = LV.at ? t("lvl.sum", num(known.length), activeLangName()) : "";
+  $("lv-sum").textContent = LV.at ? t("lvl.sum", num(known.length), activeLangName(), lvCefr(known.length)) : "";
   $("lv-save").textContent = fresh.length || !lost.length ? t("lvl.mark", num(fresh.length)) : t("lvl.save");
   $("lv-save").disabled = !fresh.length && !lost.length;
   $("lv-range").textContent = n ? t("lvl.band", num(lvFrom(seen) + 1), num(LV.ends[seen])) : "";
@@ -3490,6 +3504,12 @@ function renderNfReady(st) {
   const ready = st.ext && st.asb;
   $("nfp-title").textContent = t(ready ? "nfp.ready_h" : "nfp.h");
   $("nfp-lead").textContent = t(ready ? "nfp.ready_p" : "nfp.p");
+  for (const site of ["netflix", "disney"]) {
+    const works = !!st.sites?.includes(site);
+    nfMark($(`nfp-row-${site}`), works ? "done" : "");
+    $(`nfp-${site}`).textContent = t(works ? "nfp.site_on" : site === "netflix" ? "nfp.site_wait"
+      : st.ext_store_url ? "nfp.disney_store" : "nfp.disney_wait");
+  }
   nfMark($("nfp-row-ext"), st.ext ? "done" : "");
   nfMark($("nfp-row-asb"), st.asb ? "done" : "");
   nfMark($("nfp-row-lang"), "done");
@@ -3514,7 +3534,6 @@ function renderNfOffer(offer) {
   $("nf-offer-title").textContent = $("nf-offer-title").title = offer ? offer.title : "";
   $("nf-offer-sub").textContent = offer ? t("nfp.offer") : "";
   $("nf-offer-open").hidden = !offer;
-  $("nfp-open").classList.toggle("primary", !offer);      // un solo botón morado
 }
 
 $("nf-offer-open").onclick = async () => {
@@ -3524,12 +3543,14 @@ $("nf-offer-open").onclick = async () => {
   await refreshNfGuide();                // si esa pestaña ya no está, el aviso se va ahora
 };
 
-$("nfp-open").onclick = async () => {
-  const r = await api("/api/netflix/open", { method: "POST" }).catch(() => null);
+async function openStreaming(site) {
+  const r = await api("/api/netflix/open", { method: "POST", body: JSON.stringify({ site }) }).catch(() => null);
   $("nfp-nochrome").hidden = r?.error_key !== "err.no_chrome";
   if (r?.error_key === "err.no_chrome") $("nfp-url").textContent = r.error_args[0];
   else if (!r || r.error) toast(errMsg(r), "err");
-};
+}
+$("nfp-open").onclick = () => openStreaming("netflix");
+$("nfp-open-disney").onclick = () => openStreaming("disney");
 $("nfp-url-copy").onclick = () => copyText($("nfp-url").textContent);
 $("nfp-guide").onclick = () => {
   $("nf-guide").open = true;
@@ -3551,6 +3572,9 @@ function renderNfGuide(st) {
   $("nfg-ext-store").hidden = !st.ext_store_url;       // desde la tienda, sin modo de desarrollador
   $("nfg-ext-folder").hidden = !!st.ext_store_url;
   $("nfg-ext-link").href = st.ext_store_url || "";
+  // la de la tienda pide permiso solo para Netflix (STORE_SITES)
+  $("nfg-s3-disney").textContent = t(st.ext_store_url ? "nfg.s3_disney_store" : "nfg.s3_disney");
+  $("nfg-disney-btns").hidden = !st.ext_store_url;
   $("nfg-big").hidden = !st.big_image;
   if (st.big_image) $("nfg-big").textContent = t("nfg.big_image", st.image.width);
   $("nfg-ws").textContent = st.ws_url;
@@ -3584,12 +3608,12 @@ $("nfg-copy-ext").onclick = () => copyText("chrome://extensions");
 $("nfg-ws-copy").onclick = () => copyText($("nfg-ws").textContent);
 $("nfg-anki-copy").onclick = () => copyText($("nfg-anki").textContent);
 $("nfg-model-copy").onclick = () => copyText($("nfg-model").textContent);
-$("nfg-reveal").onclick = async () => {
+$("nfg-reveal").onclick = $("nfg-reveal-disney").onclick = async () => {
   const r = await api("/api/netflix/reveal-extension", { method: "POST" }).catch(() => null);
   if (!r || r.error) toast(errMsg(r, t("err.no_extension")), "err");
 };
 
-// La guía es la página Netflix: abrir y cerrar solo arranca y para el sondeo.
+// La guía es la página «Streaming» (#netflix: así se llamaba): abrir y cerrar solo arranca y para el sondeo.
 async function refreshNfGuide() {
   if (PAGE !== "netflix") { closeNfGuide(); return; }
   const st = await api("/api/netflix/guide").catch(() => null);

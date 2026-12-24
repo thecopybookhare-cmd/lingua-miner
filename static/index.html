@@ -64,7 +64,7 @@
 <nav id="sidebar" aria-label="Secciones" data-i18n-aria="nav.aria">
   <div id="side-brand"><img src="/icons/icon-192.png" alt="" width="22" height="22"><span>LinguaMiner</span></div>
   <a href="#biblioteca" data-page="biblioteca" aria-current="page"><svg class="ic"><use href="#i-library"/></svg><span data-i18n="nav.library">Biblioteca</span></a>
-  <a href="#netflix" data-page="netflix"><svg class="ic"><use href="#i-tv"/></svg><span data-i18n="nav.netflix">Netflix</span></a>
+  <a href="#netflix" data-page="netflix"><svg class="ic"><use href="#i-tv"/></svg><span data-i18n="nav.netflix">Streaming</span></a>
   <a href="#lector" data-page="lector"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="nav.reader">Lector</span></a>
   <a href="#palabras" data-page="palabras"><svg class="ic"><use href="#i-words"/></svg><span data-i18n="nav.words">Palabras</span></a>
   <div class="side-group" data-i18n="nav.progress">Tu progreso</div>
@@ -324,39 +324,45 @@
 </main>
 </section>
 
-<!-- Netflix: la guía paso a paso. Cada paso se marca solo (/api/netflix/guide) -->
+<!-- Streaming (Netflix y Disney+): la guía paso a paso. Cada paso se marca solo (/api/netflix/guide) -->
 <section id="page-netflix" class="page" hidden>
   <div class="page-body">
-    <h2 class="page-h" id="nfp-title" data-i18n="nfp.h">Netflix con LinguaMiner</h2>
+    <h2 class="page-h" id="nfp-title" data-i18n="nfp.h">Netflix y Disney+ con LinguaMiner</h2>
     <p class="dim" id="nfp-lead" data-i18n="nfp.p">Abre un episodio en Chrome: lo que falte se ve aquí. La primera vez, sigue la guía.</p>
     <div id="nf-offer" class="nfp-offer">
       <div role="status" class="nfp-offer-text"><b id="nf-offer-title"></b><span id="nf-offer-sub" class="dim"></span></div>
       <button id="nf-offer-open" class="primary" data-i18n="nfp.offer_open" aria-describedby="nf-offer-title" hidden>Abrir aquí</button>
     </div>
+    <ul id="nfp-sites" class="nfp-ready nfp-sites">
+      <li id="nfp-row-netflix"><span class="nfg-mark" aria-hidden="true"></span><b>Netflix</b><span id="nfp-netflix" class="dim"></span>
+        <button id="nfp-open" data-i18n="nfp.open">Abrir Netflix</button></li>
+      <li id="nfp-row-disney"><span class="nfg-mark" aria-hidden="true"></span><b>Disney+</b><span id="nfp-disney" class="dim"></span>
+        <button id="nfp-open-disney" data-i18n="nfp.open_disney">Abrir Disney+</button></li>
+    </ul>
+    <p id="nfp-nochrome" class="nfp-nochrome" hidden><span data-i18n="nfp.nochrome">No encuentro Chrome. Abre esta dirección en él:</span> <code id="nfp-url"></code> <button class="small" id="nfp-url-copy" data-i18n="set.asb_copy">Copiar</button></p>
+    <h3 data-i18n="nfp.needs">Qué hace falta</h3>
     <ul id="nfp-ready" class="nfp-ready">
       <li id="nfp-row-ext"><span class="nfg-mark" aria-hidden="true"></span><b data-i18n="nfp.ext">Extensión de LinguaMiner</b><span id="nfp-ext" class="dim"></span></li>
       <li id="nfp-row-asb"><span class="nfg-mark" aria-hidden="true"></span><b>asbplayer</b><span id="nfp-asb" class="dim"></span></li>
       <li id="nfp-row-lang"><span class="nfg-mark" aria-hidden="true"></span><b data-i18n="nfp.lang">Idioma de los episodios</b><span class="dim"><span id="nfp-lang"></span> <a href="#ajustes/idioma" data-i18n="nfp.change">Cambiar</a></span></li>
     </ul>
     <div class="nfp-go">
-      <button id="nfp-open" class="primary" data-i18n="nfp.open">Abrir Netflix en Chrome</button>
       <button id="nfp-guide" data-i18n="nfp.guide">Ver la guía</button>
     </div>
-    <p id="nfp-nochrome" class="nfp-nochrome" hidden><span data-i18n="nfp.nochrome">No encuentro Chrome. Abre esta dirección en él:</span> <code id="nfp-url"></code> <button class="small" id="nfp-url-copy" data-i18n="set.asb_copy">Copiar</button></p>
     <h3 data-i18n="nfp.how">Cómo funciona</h3>
     <ol class="nfp-how">
       <li><b data-i18n="nfp.how1_t">Abre un episodio</b><span class="dim" data-i18n="nfp.how1">Con el audio y los subtítulos en el idioma que estudias.</span></li>
       <li><b data-i18n="nfp.how2_t">Pasa por una palabra</b><span class="dim" data-i18n="nfp.how2">El vídeo se pausa y ves qué significa.</span></li>
       <li><b data-i18n="nfp.how3_t">Pulsa Q</b><span class="dim" data-i18n="nfp.how3">La tarjeta va a Anki con su audio y su imagen.</span></li>
     </ol>
-    <p class="dim nfp-counts"><span data-i18n="nfp.counts">Lo que aprendes en Netflix también cuenta en</span> <a href="#nivel" data-i18n="nav.level">Tu nivel</a> <span data-i18n="nfp.and">y</span> <a href="#estadisticas" data-i18n="nav.stats">Estadísticas</a>.</p>
+    <p class="dim nfp-counts"><span data-i18n="nfp.counts">Lo que aprendes ahí también cuenta en</span> <a href="#nivel" data-i18n="nav.level">Tu nivel</a> <span data-i18n="nfp.and">y</span> <a href="#estadisticas" data-i18n="nav.stats">Estadísticas</a>.</p>
     <section id="nf-episodes-sec" hidden>
       <h3 data-i18n="nfp.episodes">Tus episodios</h3>
       <div id="nf-episodes" class="scard-grid"></div>
     </section>
     <details id="nf-guide">
-    <summary data-i18n="nfg.title">Netflix: cómo empezar</summary>
-    <p class="dim" data-i18n="nfg.intro">Los subtítulos de LinguaMiner encima de Netflix, con sus palabras de colores y sus tarjetas. Hace falta Chrome (o Edge, Brave…) y dos extensiones. Cada paso se marca solo cuando está hecho.</p>
+    <summary data-i18n="nfg.title">Cómo empezar, paso a paso</summary>
+    <p class="dim" data-i18n="nfg.intro">Los subtítulos de LinguaMiner encima del vídeo, con sus palabras de colores y sus tarjetas. Hace falta Chrome (o Edge, Brave…) y dos extensiones. Cada paso se marca solo cuando está hecho.</p>
     <ol id="nf-guide-body" class="nfg-steps">
       <li class="nfg-step" id="nfg-st-asb"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
         <h4 data-i18n="nfg.s1_t">Instala asbplayer</h4>
@@ -380,7 +386,7 @@
       <li class="nfg-step" id="nfg-st-ext"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
         <h4 data-i18n="nfg.s3_t">Añade la extensión de LinguaMiner</h4>
         <div id="nfg-ext-store" hidden>
-          <p data-i18n="nfg.s3_store">Dibuja encima de Netflix las palabras de colores y la ventana con el significado. Chrome la actualiza sola.</p>
+          <p data-i18n="nfg.s3_store">Dibuja encima del vídeo las palabras de colores y la ventana con el significado. Chrome la actualiza sola.</p>
           <div class="nfg-btns"><a id="nfg-ext-link" href="" target="_blank" rel="noopener" data-chrome="extension" data-i18n="gd.ext_add">Añadir a Chrome</a></div>
         </div>
         <div id="nfg-ext-folder">
@@ -388,6 +394,8 @@
           <div class="nfg-btns"><button class="small" id="nfg-reveal" data-i18n="nfg.reveal">Abrir la carpeta</button><button class="small" id="nfg-copy-ext" data-i18n="nfg.copy_ext">Copiar chrome://extensions</button></div>
           <p class="dim" data-i18n="nfg.s3_update">Cuando LinguaMiner se actualice, pulsa la flecha circular de su tarjeta en chrome://extensions.</p>
         </div>
+        <p id="nfg-s3-disney"></p>
+        <div class="nfg-btns" id="nfg-disney-btns" hidden><button class="small" id="nfg-reveal-disney" data-i18n="nfg.reveal">Abrir la carpeta</button></div>
       </div></li>
       <li class="nfg-step" id="nfg-st-lang"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
         <h4 data-i18n="nfg.s4_t">El idioma del episodio</h4>
@@ -408,7 +416,7 @@
     </details>
     <section id="asb-section">
       <h3 data-i18n="set.sec_asb">asbplayer</h3>
-      <p class="dim" data-i18n="set.asb_desc">Los subtítulos de LinguaMiner encima de Netflix: la extensión de LinguaMiner los pone sobre el vídeo y asbplayer graba el audio y la imagen de cada línea. En los ajustes de asbplayer, pega estas dos direcciones y elige este tipo de nota.</p>
+      <p class="dim" data-i18n="set.asb_desc">Los subtítulos de LinguaMiner encima de Netflix y Disney+: la extensión de LinguaMiner los pone sobre el vídeo y asbplayer graba el audio y la imagen de cada línea. En los ajustes de asbplayer, pega estas dos direcciones y elige este tipo de nota.</p>
       <div class="share-url">
         <div class="share-url-body"><div class="share-url-label">AnkiConnect URL</div><code id="asb-url"></code>
           <button id="asb-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button>
@@ -766,7 +774,7 @@
 <dialog id="level-dlg" aria-labelledby="lv-title">
   <form method="dialog">
     <h3 id="lv-title" data-i18n="lvl.title">Nivel de vocabulario</h3>
-    <p class="dim" data-i18n="lvl.note">Pasa listas, de las palabras más usadas a las menos, hasta que ya no las conozcas. Toca las que no sepas. Las que ya tenías en aprendiendo o ignoradas no cambian.</p>
+    <p class="dim" data-i18n="lvl.note">Pasa listas, de las palabras más usadas a las menos, hasta que ya no las conozcas. Toca las que no sepas. Las que ya tenías en aprendiendo o ignoradas no cambian. Los niveles, de A1 a C2, son orientativos.</p>
     <div id="lv-bands"></div>
     <h4 id="lv-range" aria-live="polite"></h4>
     <div id="lv-words" tabindex="-1"></div>

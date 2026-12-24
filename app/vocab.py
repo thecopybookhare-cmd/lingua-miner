@@ -7,20 +7,30 @@ import unicodedata
 
 _WORDS: dict = {}   # {idioma: (de qué se hizo, [(lema, cómo se enseña)])}
 _LOCK = threading.Lock()
-_N = 5000           # palabras de la lista
-_FORMS = 12_000     # formas de wordfreq de las que salen: «is», «was» y «are» son una
-_VERSION = 1        # súbelo si cambia cómo se hace la lista
+# Palabras de la lista. Un C1 empieza hacia las 5.000 y un C2, hacia las 8.000 o
+# 9.000 (Milton 2022, con Nation 2006): 15.000 pasan de largo el C2, y hasta ahí
+# wordfreq sigue dando palabras corrientes («tact», «empressement»).
+_N = 15_000
+_FORMS = 100_000    # formas de wordfreq de las que salen: «is», «was» y «are» son una
+_BLOCK = 10_000     # se miran por tandas, hasta tener las que hacen falta
+_VERSION = 2        # súbelo si cambia cómo se hace la lista
 # Las palabras de una letra. Las demás letras sueltas son trozos («l'», «'s»)
-_ONE = {"en": "ai", "fr": "aàyô", "ca": "aio", "es": "aeouy", "pt": "aàeéoó", "it": "aeèio", "nl": "u"}
+_ONE = {"en": "ai", "fr": "aàyô", "ca": "aio", "es": "aeouy", "pt": "aàeéoó", "it": "aeèio", "nl": "u",
+        "ru": "аивкосуя"}
+# En chino, japonés y coreano muchas palabras son de una letra; sueltas, las del
+# katakana («ヮ») y las piezas del coreano («ㅋ») no lo son
+_CJK = {"zh", "yue", "ja", "ko"}
+_ONE_CJK = re.compile("[ぁ-ゟ々一-鿿가-힣]")
 _NAMES = {"name", "np", "PROPN"}
+_WHOLE = .75        # un diccionario que trae menos de esto de lo más usado es pequeño
 
 
 def words() -> list[tuple[str, str]]:
-    """[(lema, cómo se enseña)] de las 5.000 más frecuentes, de más a menos.
+    """[(lema, cómo se enseña)] de las 15.000 más frecuentes, de más a menos.
 
     El lema es el de los subtítulos, que es con el que se guarda si la conoces.
-    Hacer la lista cuesta un par de segundos: se guarda en el disco, y se
-    vuelve a hacer si llega el modelo del idioma o un diccionario."""
+    Hacer la lista cuesta unos segundos: se guarda en el disco, y se vuelve a
+    hacer si llega el modelo del idioma o un diccionario."""
     from . import config, failures, languages, nlp, wikdict
     code = languages.active_code()
     with _LOCK:
@@ -35,7 +45,8 @@ def words() -> list[tuple[str, str]]:
         except (OSError, ValueError, TypeError):
             old, rows = None, []
         if old != made_of:
-            rows = _make(code)
+            with languages.held(code):
+                rows = _make(code)
             try:
                 path.write_text(json.dumps([made_of, rows], ensure_ascii=False), encoding="utf-8")
             except OSError as e:
@@ -54,26 +65,56 @@ def _bare(word: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", word) if not unicodedata.combining(c))
 
 
+def _traditional():
+    """Pasa del chino simplificado de wordfreq a los caracteres tradicionales de
+    los subtítulos cantoneses, con las palabras del diccionario: «电梯» es
+    «電梯». Lo que no trae, letra a letra. Sin diccionario, se queda igual."""
+    from wordfreq.chinese import simplify_chinese
+
+    from . import wikdict
+    whole: dict[str, str] = {}
+    letters: dict[str, dict[str, int]] = {}
+    for word in sorted(wikdict.headwords()):
+        plain = simplify_chinese(word)
+        whole[plain] = word
+        if len(plain) == len(word):
+            for a, b in zip(plain, word, strict=True):
+                seen = letters.setdefault(a, {})
+                seen[b] = seen.get(b, 0) + 1
+    best = {a: max(seen, key=seen.get) for a, seen in letters.items()}
+    return lambda w: whole.get(w) or "".join(best.get(c, c) for c in w)
+
+
 def _make(code: str) -> list[tuple[str, str]]:
     from wordfreq import top_n_list, zipf_frequency
 
     from . import forms, languages, nlp, verbforms, wikdict
     wf = languages.PROFILES[code]["wordfreq"]
     top = top_n_list(wf, _FORMS)
-    lemmas = nlp.base_forms(top)
-    verbs = {form: verbforms.infinitives(form) for form in top}
-    cats = wikdict.categories({*top, *map(_plain, lemmas), *(v for vs in verbs.values() for v in vs)})
+    accents = {_bare(w): w for w in reversed(top) if _bare(w) != w}
+    verbs: dict[str, list[str]] = {}
+    cats: dict[str, set[str]] = {}
+
+    def kinds_of(word: str) -> set[str]:
+        """Sus categorías en el diccionario. El coreano guarda los verbos por la
+        raíz («노랗») y el diccionario los trae con «다»."""
+        return cats.get(word) or (cats.get(word + "다", set()) if code == "ko" else set())
+
+    def rarer(form: str, word: str) -> float:
+        return zipf_frequency(form, wf) - zipf_frequency(word, wf)
 
     def lemma_of(form: str, lemma: str) -> str:
         """El lema que lleva en los subtítulos. Con la palabra suelta el modelo
         a veces se lo inventa: «pèr» de «père», «pense» de «pense»."""
-        word, mine = _plain(lemma), cats.get(form, set())
+        word, mine = _plain(lemma), kinds_of(form)
+        if not cats and lemma and code not in _CJK and not zipf_frequency(word, wf):
+            return form              # sin diccionario: «estadir», de «estado», no existe
         if not cats or not lemma:
             return lemma
         real = [v for v in verbs[form] if "verb" in cats.get(v, ())]
         if real and verbforms.sure(form):
             return real[0]           # «muss» también es un sustantivo, pero casi nunca
-        known, odd = cats.get(word), rarer(form, word) > 2
+        known, odd = kinds_of(word), rarer(form, word) > 2
         if word != form and known and not odd:
             return lemma
         if real and mine <= {"verb"}:
@@ -82,33 +123,51 @@ def _make(code: str) -> list[tuple[str, str]]:
             return form if not known or mine & {"noun", "adj"} else lemma
         return form if mine - {"verb"} else lemma
 
-    def rarer(form: str, word: str) -> float:
-        return zipf_frequency(form, wf) - zipf_frequency(word, wf)
+    def is_word(word: str) -> bool:
+        """¿Es de este idioma, y no una letra suelta o una palabra inglesa?"""
+        if (code in _CJK or code == "ru") and word.isascii():
+            return False
+        if len(word) > 1:
+            return True
+        return bool(_ONE_CJK.match(word)) if code in _CJK else word in _ONE.get(code, "")
 
-    accents = {_bare(w): w for w in reversed(top) if _bare(w) != w}
     out: dict[str, str] = {}
-    for form, lemma in zip(top, lemmas, strict=True):
-        if cats and form in accents and form not in cats and rarer(accents[form], form) > 0:
-            continue                 # «gracies» es «gràcies» mal escrito
-        lemma = lemma_of(form, lemma)
-        word = _plain(lemma)
-        if not lemma or lemma in out:
-            continue
-        if len(word) == 1 and word.isascii() and word not in _ONE.get(code, "") and "+" not in lemma:
-            continue
-        mine = cats.get(form, set())
-        kinds = mine | cats.get(word, set()) | {p for _, p in forms.lookup(form)}
-        if cats and (not kinds or kinds <= _NAMES):
-            continue                 # «xx», «etc», «Chicago»
-        if rarer(form, word) > 1 and mine & _NAMES:
-            continue                 # «Paris» no es el plural de «pari»
-        # spaCy dice que «lui» es «luire»: se guarda así, pero no se enseña
-        shown = form if rarer(form, word) > 2 or "+" in lemma else word
-        if code == "de" and cats.get(word) and "noun" in cats[word] <= {"noun", "name", ""}:
-            shown = shown[:1].upper() + shown[1:]
-        out[lemma] = shown
-        if len(out) == _N:
-            break
+    to = _traditional() if code == "yue" else None
+    whole = None                     # ¿el diccionario trae casi todo lo que más se usa?
+    for start in range(0, len(top), _BLOCK):
+        block = top[start:start + _BLOCK]
+        lemmas = nlp.base_forms(block)
+        if to:
+            block, lemmas = [to(w) for w in block], [to(w) for w in lemmas]
+        verbs = {form: verbforms.infinitives(form) for form in block}
+        cats.update(wikdict.categories(
+            {*block, *map(_plain, lemmas), *(v for vs in verbs.values() for v in vs)}
+            | ({_plain(w) + "다" for w in lemmas} if code == "ko" else set())))
+        rows = []
+        for form, lemma in zip(block, lemmas, strict=True):
+            if cats and form in accents and form not in cats and rarer(accents[form], form) > 0:
+                continue             # «gracies» es «gràcies» mal escrito
+            lemma = lemma_of(form, lemma)
+            word = _plain(lemma)
+            if lemma and ("+" in lemma or is_word(word)):
+                rows.append((form, lemma, word, kinds_of(form) | kinds_of(word) | {p for _, p in forms.lookup(form)}))
+        if whole is None:
+            first = rows[:3000]
+            whole = bool(cats) and sum(bool(kinds) for *_, kinds in first) >= _WHOLE * len(first)
+        for form, lemma, word, kinds in rows:
+            if lemma in out or (not kinds and whole) or (kinds and kinds <= _NAMES):
+                continue             # «xx», «etc», «Chicago»
+            if rarer(form, word) > 1 and cats.get(form, set()) & _NAMES:
+                continue             # «Paris» no es el plural de «pari»
+            # spaCy dice que «lui» es «luire»: se guarda así, pero no se enseña
+            shown = form if rarer(form, word) > 2 or "+" in lemma else word
+            if code == "de" and cats.get(word) and "noun" in cats[word] <= {"noun", "name", ""}:
+                shown = shown[:1].upper() + shown[1:]
+            elif code == "ko" and word not in cats and word + "다" in cats:
+                shown = word + "다"
+            out[lemma] = shown
+            if len(out) == _N:
+                return list(out.items())
     return list(out.items())
 
 

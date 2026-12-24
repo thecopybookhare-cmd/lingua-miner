@@ -687,11 +687,11 @@ def test_netflix_steps_are_a_grouped_list():
     assert _decl("#page-netflix #asb-section h3", "margin") == "10px 0 4px"
 
 
-def test_asbplayer_toast_points_to_the_netflix_page():
+def test_asbplayer_toast_points_to_the_streaming_page():
     msgs = re.findall(r'"ts\.nf_connect": "([^"]*)"', I18N_JS)
     assert len(msgs) == 3
     for m in msgs:
-        assert "Netflix → asbplayer" in m, m
+        assert "Streaming → asbplayer" in m, m
         for old in ("Netflix y otras webs", "Netflix i altres webs", "Netflix and other sites"):
             assert old not in m, m
     assert "Netflix y otras webs" not in HTML
@@ -744,9 +744,9 @@ LEVEL_KEYS = {
     "level.known": ("Conoces {0} palabras de {1}", "Coneixes {0} paraules en {1}",
                     "You know {0} {1} words"),
     "level.learning": (
-        "Y estás aprendiendo {0}. Cuentan las de tus vídeos, tus libros y Netflix.",
-        "I n'estàs aprenent {0}. Compten les dels teus vídeos, els teus llibres i Netflix.",
-        "And you're learning {0}. Words from your videos, books and Netflix all count."),
+        "Y estás aprendiendo {0}. Cuentan las de tus vídeos, tus libros y tus series.",
+        "I n'estàs aprenent {0}. Compten les dels teus vídeos, els teus llibres i les teves sèries.",
+        "And you're learning {0}. Words from your videos, books and shows all count."),
     "level.legend_known": ("Conocidas", "Conegudes", "Known"),
     "level.legend_learning": ("Aprendiendo", "Aprenent", "Learning"),
     "level.scale_h": ("Cuánto entiendes de un vídeo", "Quant entens d'un vídeo",

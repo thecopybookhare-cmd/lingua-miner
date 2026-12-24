@@ -26,7 +26,8 @@ _NLPS: dict = {}   # modelo spaCy por idioma
 # v4: infinitivos alemanes comprobados («komm» → «kommen»).
 # v5: se vuelve a traducir la línea con palabras escritas sin sus acentos
 #     («Adeu» → «Adéu»): su traducción guardada dejaba la palabra tal cual.
-TOK_VERSION = 5
+# v6: en español y coreano, el lema es una sola palabra («hablar él» → «hablar»).
+TOK_VERSION = 6
 
 _POS_EQ = {("VERB", "AUX"), ("AUX", "VERB")}
 
@@ -51,19 +52,17 @@ def _correct(form: str, lemma: str, pos: str) -> tuple[str, str]:
 
 
 def _head_morpheme(lemma: str) -> str:
-    """Primer morfema del lema, para los idiomas cuyo modelo spaCy los encadena.
+    """La primera palabra del lema, para los modelos de spaCy que encadenan varias.
 
-    El coreano devuelve «영화+를» (nombre + partícula) y «좋+ㄴ». Como el estado
+    El español dice que «hablarle» es «hablar él», que no está en ningún
+    diccionario. El coreano devuelve «영화+를» (nombre + partícula) y «좋+ㄴ». Como el estado
     de cada palabra se guarda por lema, sin esto la misma palabra con dos
     partículas distintas contaría como dos palabras diferentes y nunca llegaría
     a marcarse como conocida.
     """
     from . import languages
-    sep = languages.profile().get("lemma_split")
-    if sep and sep in lemma:
-        head = lemma.split(sep, 1)[0].strip()
-        return head or lemma
-    return lemma
+    sep = languages.profile().get("lemma_split", " ")
+    return next((part.strip() for part in lemma.split(sep) if part.strip()), lemma)
 
 
 _UNSET = object()
@@ -81,7 +80,18 @@ def _spacy():
         # verbo; cuesta ~0,3 ms por frase.
         off = ["ner"] if prof.get("separable_particles") else ["parser", "ner"]
         model = _NLPS[code] = spacy_models.load(prof["spacy"], disable=off)
+        if model and "lemmatizer" in model.pipe_names:
+            _index_as_sets(model.get_pipe("lemmatizer").lookups)
     return model
+
+
+def _index_as_sets(lookups) -> None:
+    """Las palabras del lematizador, en conjuntos: spaCy las trae en listas, y
+    el francés recorre la suya entera por cada palabra que analiza."""
+    if lookups.has_table("lemma_index"):
+        index = lookups.get_table("lemma_index")
+        for pos in list(index):
+            index[pos] = set(index[pos])
 
 
 def forget_models() -> None:
@@ -271,7 +281,7 @@ def base_forms(words: list[str]) -> list[str]:
     if model is None:
         return [(c[0][0].lower() if (c := forms.lookup(w)) else w.lower()) if is_wordlike(w) else "" for w in words]
     out = []
-    for w, doc in zip(words, model.pipe(words, batch_size=256), strict=True):
+    for w, doc in zip(words, model.pipe(words, batch_size=1000), strict=True):
         tok = next(iter(doc)) if len(doc) == 1 else None
         if tok is None or tok.is_punct or not is_wordlike(w):
             out.append("")

@@ -65,7 +65,7 @@ const GUIDE_PICS = {
   anki: () => gdWin("Anki", `<div class="gd-menu"><span class="gd-hit">${esc(t("gd.anki_menu"))}</span></div>
     <div class="gd-dialog"><small>${esc(t("gd.anki_code"))}</small><code class="gd-field">${ANKICONNECT}</code><span class="gd-btn gd-hit">OK</span></div>`),
   where: () => `<div class="gd-flow">${gdPiece(icon("folder"), t("gd.pic_file"), "mp4, mkv, mp3")}${
-    gdPiece(icon("link"), "YouTube", t("gd.pic_link_d"))}${gdPiece(icon("tv"), "Netflix", t("gd.pic_nf_d"))}</div>`,
+    gdPiece(icon("link"), "YouTube", t("gd.pic_link_d"))}${gdPiece(icon("tv"), t("gd.where_netflix"), t("gd.pic_nf_d"))}</div>`,
   asb: () => `<div class="gd-chrome"><span>netflix.com</span><span class="gd-hit">${icon("puzzle")}</span></div>` +
     gdWin("asbplayer", `<div class="gd-tabs"><span>Anki</span><span>${esc(t("gd.asb_mining"))}</span><span class="on">${esc(t("gd.asb_misc"))}</span></div>
     <span class="gd-btn gd-hit">${esc(t("gd.asb_import"))}</span><span class="gd-btn">${esc(t("gd.asb_export"))}</span>`),
@@ -95,10 +95,14 @@ const langOptions = () => (langChosen() ? $("set-language").innerHTML
   : `<option value="" selected disabled>${esc(t("gd.lang_pick"))}</option>` +
     $("set-language").innerHTML.replace(/ selected(="")?/g, ""));
 
+// Con la extensión de la tienda, Disney+ no saldría: esa pide solo Netflix.
+const siteButtons = (cls = "") => gdBtn("netflix", t("nfp.open"), cls) +
+  (GUIDE.nf?.ext_store_url ? "" : " " + gdBtn("disney", t("nfp.open_disney"), cls));
+
 // El último paso siempre ofrece algo que pulsar: el ejemplo donde lo hay, y un
 // vídeo propio en todos los idiomas.
 function firstButtons() {
-  if (GUIDE.where === "netflix") return gdBtn("netflix", t("nfp.open"), "primary");
+  if (GUIDE.where === "netflix") return siteButtons("primary");
   if (!langReady() && !GUIDE.busy)
     return `<button type="button" class="primary" data-gd="go" data-to="lang">${esc(t("gd.first_lang"))}</button>`;
   const sample = SETTINGS?.has_sample;
@@ -125,11 +129,11 @@ const GUIDE_BODY = {
     esc(t("gd.asb_3"))) + `<p class="dim">${esc(t("gd.asb_own"))}</p>`,
   ext: () => (GUIDE.nf?.ext_store_url
     ? gdList(`${esc(t("gd.ext_s1"))} ${gdLink(GUIDE.nf.ext_store_url, t("nfg.store"), "extension")}`,
-      `${esc(t("gd.ext_open"))} ${gdBtn("netflix", t("nfp.open"))}`)
+      `${esc(t("gd.ext_open"))} ${siteButtons()}`) + `<p class="dim">${esc(t("gd.ext_disney"))}</p>`
     : gdList(`${esc(t("gd.ext_1"))} <code>chrome://extensions</code> ${gdBtn("copy-ext", t("set.asb_copy"))}`,
       esc(t("gd.ext_2")),
       `${esc(t("gd.ext_3"))} ${gdBtn("reveal", t("nfg.reveal"))}`,
-      `${esc(t("gd.ext_open"))} ${gdBtn("netflix", t("nfp.open"))}`)),
+      `${esc(t("gd.ext_open"))} ${siteButtons()}`)),
   first: () => gdList(...(GUIDE.where === "netflix" ? [esc(t("gd.first_nf", activeLangName()))] : []),
     esc(t("gd.first_1")), esc(t("gd.first_2")), esc(t("gd.first_3", guideKey()))) + firstButtons(),
 };
@@ -251,6 +255,11 @@ async function openGuide(step = null) {
   await refreshOnboarding();
 }
 
+async function openSite(site) {
+  const r = await api("/api/netflix/open", { method: "POST", body: JSON.stringify({ site }) }).catch(() => null);
+  if (!r || r.error) toast(errMsg(r), "err");
+}
+
 const GUIDE_DO = {
   go: (el) => guideGo(el.dataset.to),
   where: (el) => {
@@ -273,10 +282,8 @@ const GUIDE_DO = {
   settings: () => downloadAsbSettings(),
   reveal: () => $("nfg-reveal").onclick(),
   sample: (el) => startSample(el),
-  netflix: async () => {
-    const r = await api("/api/netflix/open", { method: "POST" }).catch(() => null);
-    if (!r || r.error) toast(errMsg(r), "err");
-  },
+  netflix: () => openSite("netflix"),
+  disney: () => openSite("disney"),
 };
 
 function initGuide() {

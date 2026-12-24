@@ -71,7 +71,7 @@ def test_open_netflix_on_linux(monkeypatch):
 
 def test_open_netflix_is_host_only_and_takes_no_address():
     assert "/api/netflix/open" in main._ADMIN_POSTS
-    assert not main.netflix_open.__code__.co_argcount
+    assert list(main.StreamingReq.model_fields) == ["site"]     # un nombre: test_streaming.py
 
 
 def test_guide_counts_the_episodes(monkeypatch, tmp_path):

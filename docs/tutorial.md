@@ -226,11 +226,17 @@ Left-click a word for its dictionary entry. Right-click flips it between known
 and new.
 
 **Set vocabulary level** is the big one for a new user. It shows you the most
-used words of the language in lists: 1–100, 101–200 and so on. Tap the ones you
+used words of the language in lists: 1–100, 101–200 and so on, up to 15,000. Tap the ones you
 don't know and move on, until a list is mostly new to you. Then mark the ones
 you passed as known, so the app stops highlighting *the*, *and* and *because* on
 day one. It also tells you roughly how many words you know. You can undo it, and
 next time it opens where you left off.
+
+The lists are grouped from A1 to C2, and you can jump to any of them. Take the
+levels as a rough guide. Up to B2 they follow Milton and Alexiou's measurements
+of English learners (2009), and C1 and C2 follow Milton (2022): about 1,500 words
+for A1, 2,500 for A2, 3,500 for B1, 5,000 for B2, 8,000 for C1 and more for C2.
+Other languages can need fewer words for the same level.
 
 ## 8. Condensed audio
 

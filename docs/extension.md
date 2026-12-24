@@ -21,7 +21,7 @@ make Anki cards from them.
    another Chrome extension. It reads the subtitle track and records the audio and
    image of your cards.
 
-**Then open the Netflix page** in LinguaMiner's sidebar. It goes through the rest of
+**Then open the Streaming page** in LinguaMiner's sidebar. It goes through the rest of
 the setup with you and ticks off each step once it's done. The
 [Netflix guide](netflix.md) has the details.
 
@@ -47,7 +47,7 @@ de Anki con ellas.
    otra extensión de Chrome. Lee la pista de subtítulos y graba el audio y la imagen
    de las tarjetas.
 
-**Después abre la página Netflix** en la barra lateral de LinguaMiner. Te acompaña en
+**Después abre la página Streaming** en la barra lateral de LinguaMiner. Te acompaña en
 el resto de la configuración y marca cada paso cuando está hecho. Los detalles están
 en la [guía de Netflix](es/netflix.md).
 

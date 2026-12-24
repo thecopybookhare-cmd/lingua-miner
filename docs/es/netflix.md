@@ -1,17 +1,22 @@
-# Netflix con LinguaMiner
+# Netflix y Disney+ con LinguaMiner
 
-LinguaMiner no puede abrir Netflix: el vídeo está cifrado (DRM), y saltarse eso queda
-descartado. Lo que hace es ponerse encima de la página de Netflix mientras la ves, con dos
+LinguaMiner no puede abrir Netflix ni Disney+: el vídeo está cifrado (DRM), y saltarse eso
+queda descartado. Lo que hace es ponerse encima de la página mientras la ves, con dos
 extensiones de Chrome. [In English](../netflix.md)
 
 - **LinguaMiner: Interactive Subtitles** pone la línea de subtítulos de LinguaMiner sobre
   el vídeo, con los colores, la ventana de significado y las teclas de siempre.
 - **[asbplayer](https://github.com/asbplayer/asbplayer)** (gratis, de otra persona) lee los
-  subtítulos de Netflix y graba la voz y la imagen de cada línea para la tarjeta.
+  subtítulos de la web y graba la voz y la imagen de cada línea para la tarjeta.
+
+| | Qué necesitas |
+|---|---|
+| **Netflix** | Los pasos de abajo. |
+| **Disney+** | Los mismos pasos, con la extensión de LinguaMiner cargada desde su carpeta (paso 4). La de la tienda, al principio, solo servirá para Netflix. Si la cargaste antes de que llegara Disney+, pulsa su flecha circular en `chrome://extensions` y recarga la pestaña de Disney+. |
 
 ## Configurarlo, una sola vez
 
-Antes, [instala LinguaMiner](install-guide.md). La página **Netflix**, en la barra
+Antes, [instala LinguaMiner](install-guide.md). La página **Streaming**, en la barra
 lateral, abre una guía con estos pasos y marca cada uno cuando está hecho.
 
 1. **Usa Chrome** (o Edge, Brave…). En Firefox, asbplayer no puede grabar la voz.
@@ -27,7 +32,7 @@ lateral, abre una guía con estos pasos y marca cada uno cuando está hecho.
    2. Pulsa **Cargar descomprimida** y elige la carpeta `extension` de LinguaMiner. El botón
       **Abrir la carpeta** de la guía te la enseña.
 
-   Cuando te pases a la de la tienda, quita esta en `chrome://extensions`: con las dos, solo
+   Esta copia funciona en Netflix y en Disney+. Cuando te pases a la de la tienda, quita esta en `chrome://extensions`: con las dos, solo
    funciona una.
 5. **Comprueba el idioma.** El que estudias en LinguaMiner tiene que ser el de la serie. Si
    los subtítulos están en otro, te avisa.
@@ -37,8 +42,8 @@ van los subtítulos. Anki sí puede estar cerrado: las tarjetas esperan.
 
 ## Ver un episodio
 
-En Netflix, pon el audio y los subtítulos en el idioma que estudias. La línea de LinguaMiner
-sale sobre el vídeo, y los subtítulos de Netflix se esconden. Si no sale, elige la pista a
+En Netflix o Disney+, pon el audio y los subtítulos en el idioma que estudias. La línea de LinguaMiner
+sale sobre el vídeo, y los subtítulos de la web se esconden. Si no sale, elige la pista a
 mano: **⌃ Control+Shift+F** en un Mac (Control, no ⌘) o **Ctrl+Shift+F** en Windows.
 
 - **Pasa el ratón por una palabra** para ver qué significa. El vídeo se pausa, y sigue cuando
@@ -70,16 +75,16 @@ Son las del reproductor de LinguaMiner, con los cambios que hayas hecho en Ajust
 | K | Salta los silencios |
 | ? | Todas las teclas |
 
-Con la línea encendida, estas teclas son de LinguaMiner. Las de Netflix vuelven al apagarla.
+Con la línea encendida, estas teclas son de LinguaMiner. Las de la web vuelven al apagarla.
 
 ## Qué esperar
 
 - **Cada tarjeta repite su línea una vez**, porque asbplayer la graba mientras suena. Son de
   2 a 5 segundos.
-- **Si LinguaMiner está cerrado**, Netflix funciona como siempre, con un aviso pequeño.
+- **Si LinguaMiner está cerrado**, la web funciona como siempre, con un aviso pequeño.
 - **Si asbplayer no está conectado**, la tarjeta sale sin voz ni imagen, y LinguaMiner lo
   dice.
-- **Netflix cambia su página de vez en cuando.** Si los subtítulos dejan de salir, suele hacer
+- **Netflix y Disney+ cambian su página de vez en cuando.** Si los subtítulos dejan de salir, suele hacer
   falta una versión nueva de asbplayer. Chrome la actualiza sola.
 - **La extensión cargada desde la carpeta no se actualiza sola:** cuando LinguaMiner se
   actualice, pulsa la flecha circular de su tarjeta en `chrome://extensions`.
@@ -91,6 +96,6 @@ app, en *Configurarlo a mano*.
 ## Sin la extensión
 
 También se puede solo con asbplayer. Cuando tiene los subtítulos de un episodio y la
-extensión no los está enseñando, la página **Netflix** lo dice arriba, con el título. Pulsa
+extensión no los está enseñando, la página **Streaming** lo dice arriba, con el título. Pulsa
 **Abrir aquí** para leerlos y hacer tarjetas en LinguaMiner; el vídeo sigue en Chrome. La
 línea no sigue al vídeo: para eso está la extensión.

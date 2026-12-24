@@ -1,12 +1,11 @@
 # LinguaMiner: Interactive Subtitles (browser extension)
 
-LinguaMiner's subtitles on top of Netflix, in Chrome. Hover or click a word
+LinguaMiner's subtitles on top of Netflix and Disney+, in Chrome. Hover or click a word
 for its meaning, and mine cards with the same keys as LinguaMiner's player.
 The cards get the actor's audio and the scene, recorded by
 [asbplayer](https://github.com/asbplayer/asbplayer).
 
-Disney+ is being tested: this folder works there too, but the store's package
-asks for Netflix only (`STORE_SITES` in `scripts/build_extension.py`).
+This folder works on both. The store's package asks for Netflix only for now (`STORE_SITES` in `scripts/build_extension.py`).
 
 Nothing here downloads or decrypts Netflix or Disney+. The extension reads the
 `<video>` element's time, plays, pauses and seeks it, and shows LinguaMiner

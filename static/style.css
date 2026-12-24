@@ -623,13 +623,19 @@ dialog input { width: 100%; margin: 10px 0; }
 /* ---------- tu nivel, lista a lista ---------- */
 #level-dlg { width: min(640px, 94vw); }
 #level-dlg p.dim { margin: 0 0 14px; font-size: 13.5px; }
-/* la escala: un tramo por lista; los que ya conoces, llenos */
-#lv-bands { display: flex; gap: 3px; min-height: 24px; }
-#lv-bands button { flex: 1; min-width: 0; min-height: 0; height: 24px; padding: 8px 0; border: 0; border-radius: 4px;
+/* la escala: un tramo por lista, juntos por nivel; los que ya conoces, llenos */
+#lv-bands { display: flex; gap: 8px; min-height: 46px; }
+#lv-bands .lv-group { min-width: 0; }
+#lv-bands .lv-bars { display: flex; gap: 2px; }
+#lv-bands .lv-bars button { flex: 1; min-width: 0; min-height: 0; height: 24px; padding: 8px 0; border: 0; border-radius: 4px;
   background: var(--track); background-clip: content-box; }
-#lv-bands button:hover { background-color: var(--btn-line); }
-#lv-bands button.done { background-color: var(--acc); }
-#lv-bands button.on { background-color: var(--ink); }
+#lv-bands .lv-bars button:hover { background-color: var(--btn-line); }
+#lv-bands .lv-bars button.done { background-color: var(--acc); }
+#lv-bands .lv-bars button.on { background-color: var(--ink); }
+#lv-bands .lv-name { display: block; width: 100%; min-height: 0; padding: 2px 0 4px; border: 0; background: none; text-align: left;
+  font-size: 12.5px; color: var(--dim); }
+#lv-bands .lv-name:hover { color: var(--ink); text-decoration: underline; }
+#lv-bands .lv-group.on .lv-name { color: var(--ink); font-weight: 600; }
 #lv-range { margin: 10px 0 8px; font-size: 15px; min-height: 1.3em; }
 #lv-words { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; height: min(300px, 40vh); overflow: auto;
   padding: 2px; margin-bottom: 12px; }
@@ -1108,6 +1114,8 @@ button.kv:hover span { text-decoration: underline; text-underline-offset: .2em; 
   align-items: center; padding: 11px 14px; font-size: 14px; }
 .nfp-ready li + li { border-top: 1px solid var(--line); }
 .nfp-ready b { font-weight: 600; }
+/* una fila por plataforma, con su botón al final */
+.nfp-sites li { grid-template-columns: 22px minmax(0, 220px) 1fr auto; }
 /* lo que asbplayer tiene listo: sin nada que ofrecer no ocupa sitio */
 .nfp-offer.on { display: flex; align-items: center; gap: 12px 20px; margin: 14px 0; padding: 14px;
   background: var(--surf); border: 1px solid var(--line); border-radius: 10px; }
@@ -1130,7 +1138,8 @@ button.kv:hover span { text-decoration: underline; text-underline-offset: .2em; 
 @media (max-width: 640px) {
   .nfp-how { grid-template-columns: 1fr; }
   .nfp-ready li { grid-template-columns: 22px 1fr; }
-  .nfp-ready li > span:last-child { grid-column: 2; }
+  .nfp-ready li > :not(.nfg-mark):not(b) { grid-column: 2; }
+  .nfp-sites button { justify-self: start; margin-top: 6px; }
 }
 
 .nfg-steps { list-style: none; margin: 12px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 0;

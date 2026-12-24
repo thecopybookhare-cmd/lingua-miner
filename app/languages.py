@@ -4,6 +4,9 @@ Un perfil es activable cuando tiene traductor validado (translate_repo).
 El francés queda preparado pero inactivo hasta validar su traductor →es.
 """
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 from . import config
 
 PROFILES = {
@@ -525,7 +528,23 @@ def activable() -> list[str]:
     return [c for c in PROFILES if available(c)]
 
 
+_HELD: ContextVar[str] = ContextVar("held", default="")
+
+
+@contextmanager
+def held(code: str):
+    """Mientras dure, el idioma activo es este y no se vuelve a leer del disco:
+    para lo que lo pregunta por cada una de miles de palabras."""
+    token = _HELD.set(code)
+    try:
+        yield
+    finally:
+        _HELD.reset(token)
+
+
 def active_code() -> str:
+    if _HELD.get():
+        return _HELD.get()
     try:
         s = config.read_settings()
         code = s.get("language", "ca")

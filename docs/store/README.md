@@ -228,7 +228,7 @@ Usuario y contraseña: vacíos. **No pongas los tuyos de Netflix.** En las
 instrucciones:
 
 ```text
-Browser half of LinguaMiner, a free open source desktop app. To test it: 1) install and open the app (https://github.com/thecopybookhare-cmd/lingua-miner, docs/install-guide.md); 2) install asbplayer; 3) open a Netflix episode with subtitles (needs a subscription). The app's Netflix page guides you. Without the app, the extension only shows a note asking to open it: that is expected.
+Browser half of LinguaMiner, a free open source desktop app. To test it: 1) install and open the app (https://github.com/thecopybookhare-cmd/lingua-miner, docs/install-guide.md); 2) install asbplayer; 3) open a Netflix episode with subtitles (needs a subscription). The app's Streaming page guides you. Without the app, the extension only shows a note asking to open it: that is expected.
 ```
 
 Si la casilla deja escribir más, añade esto:
@@ -282,7 +282,7 @@ Después de cada publicación, en un commit a `main`:
 1. Rellena las tres constantes `EXTENSION_STORE_*` de
    [app/config.py](../../app/config.py): la dirección de la ficha, la versión
    publicada y su huella. La huella está en las notas de la release que se subió
-   (`Huella: …`). Con eso, la guía y la página Netflix de la app cambian solas
+   (`Huella: …`). Con eso, la guía y la página Streaming de la app cambian solas
    «Cargar descomprimida» por el botón de la tienda.
 2. Solo la primera vez, pon el enlace de la ficha en el
    [README](../../README.md) y en [docs/netflix.md](../netflix.md).

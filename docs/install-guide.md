@@ -6,7 +6,7 @@ most of it waiting. [En español](es/install-guide.md)
 - [Windows](#windows): download a file and open it.
 - [Mac](#macos): paste one line.
 - [Anki](#anki-where-the-flashcards-go): where your cards go.
-- [Netflix](netflix.md): only if you want to use it there.
+- [Netflix and Disney+](netflix.md): only if you want to use it there.
 
 ## What your computer needs
 
@@ -24,8 +24,8 @@ subtitles, at least another 500.
 |---|---|---|
 | **LinguaMiner** | Plays the video, shows the words and makes the cards. It runs on your own computer, with no account. | Yes |
 | **Anki** | Keeps the cards and decides when you review them. | Yes, but it can wait until you have cards |
-| **The browser extension** | Puts LinguaMiner's subtitles on top of Netflix. | Only for Netflix |
-| **asbplayer** | Records the voice and the picture of each Netflix line. It is somebody else's extension, and free. | Only for Netflix |
+| **The browser extension** | Puts LinguaMiner's subtitles on top of the video. | Only for Netflix and Disney+ |
+| **asbplayer** | Records the voice and the picture of each line. It is somebody else's extension, and free. | Only for Netflix and Disney+ |
 
 ---
 
@@ -139,7 +139,7 @@ Press `⌘ Space`, type `LinguaMiner`, press `Enter`.
 It keeps working and updating as before. If you want the new app, paste the line
 above: your words, cards and settings are kept outside the app, and both use the
 same ones. Then you can delete that old `LinguaMiner` folder. If you loaded the
-browser extension from it, load it again first: the **Netflix** page opens the new
+browser extension from it, load it again first: the **Streaming** page opens the new
 folder.
 </details>
 
@@ -149,7 +149,7 @@ folder.
 
 The app opens on **Library** with a guide. It explains what each piece does, asks
 which language you're learning and helps you make your first card. Then it connects
-Anki and, if you want Netflix, sets up the two extensions. Each step ticks itself
+Anki and, if you want Netflix or Disney+, sets up the two extensions. Each step ticks itself
 when it's done.
 
 ![The guide: how it works, your language, Netflix, your first card and Anki](tutorial/00-guide.webp)

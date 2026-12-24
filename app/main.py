@@ -153,7 +153,7 @@ async def no_stale_ui(request, call_next):
     resp = await call_next(request)
     p = request.url.path
     if p == "/" and request.query_params.get("embed") in _EMBED_SITES:
-        _NF_STATE["ext_seen"] = time.time()     # la abre la extensión: funciona
+        _nf_ext_seen(request.query_params["embed"])   # la abre la extensión: funciona
     if p == "/" or p.endswith((".html", ".js", ".css")):
         resp.headers["Cache-Control"] = "no-cache"
     if p == "/" or p.endswith(".html"):
@@ -2960,10 +2960,17 @@ _NF_LOCK = threading.Lock()
 def _nf_fresh() -> dict:
     return {"ext_seen": 0.0, "note_seen": 0.0, "image": None,
             "image_warned": False, "pending_warning": None,
-            "layer": set()}              # las webs donde ya preguntó la capa
+            "layer": set(),              # las webs donde ya preguntó la capa
+            "sites": set()}              # y donde la extensión ya ha abierto la app
 
 
 _NF_STATE = _nf_fresh()
+
+
+def _nf_ext_seen(site: str) -> None:
+    with _NF_LOCK:
+        _NF_STATE["ext_seen"] = time.time()
+        _NF_STATE["sites"].add(site)
 
 
 def _nf_reset():
@@ -3440,7 +3447,7 @@ def _asb_bound_media() -> list[dict]:
 
 
 def _nf_offer(media: list[dict]) -> dict | None:
-    """El episodio que la página Netflix ofrece abrir aquí, o None.
+    """El episodio que la página «Streaming» ofrece abrir aquí, o None.
 
     Solo lo que /api/asbplayer/open abre con ese nombre: una pestaña con los
     subtítulos ya cargados, sea de la web que sea. Se quitan las webs donde la
@@ -3467,7 +3474,7 @@ def asb_status():
 
 @app.get("/api/netflix/guide")
 def netflix_guide(request: Request):
-    """Lo que la guía de Netflix (🍿) marca sola, paso a paso, mientras está
+    """Lo que la guía de «Streaming» (🍿) marca sola, paso a paso, mientras está
     abierta. «Desde que se abrió la app»: el estado vive en memoria."""
     asb = asbws.HUB.connected
     port = request.url.port or 8977
@@ -3475,12 +3482,14 @@ def netflix_guide(request: Request):
     with _NF_LOCK:
         image = dict(_NF_STATE["image"]) if _NF_STATE["image"] else None
         ext, notes = _NF_STATE["ext_seen"] > 0, _NF_STATE["note_seen"] > 0
+        sites = sorted(_NF_STATE["sites"])
     media = _asb_bound_media() if asb else []
     return {
         "asb": asb,
         "subs": any(m["subtitles"] for m in media),
         "offer": _nf_offer(media),
         "ext": ext,
+        "sites": sites,                  # en cuáles ha salido ya la capa
         "notes": notes,
         "image": image,
         "big_image": bool(image and image["width"] > BIG_IMAGE_WIDTH),
@@ -3515,7 +3524,8 @@ def netflix_reveal_extension():
     return {"ok": True, "path": str(folder)}
 
 
-NETFLIX_URL = "https://www.netflix.com/browse"
+STREAMING_URLS = {"netflix": "https://www.netflix.com/browse",
+                  "disney": "https://www.disneyplus.com/"}
 
 
 def _chrome_commands() -> list[list[str]]:
@@ -3556,11 +3566,16 @@ def _open_in_chrome(url: str):
         "err.no_chrome", f"no encuentro Chrome; abre {url} en él", 404, (url,))
 
 
+class StreamingReq(BaseModel):
+    site: str = "netflix"
+
+
 @app.post("/api/netflix/open")
-def netflix_open():
-    """«Abrir Netflix en Chrome». Solo desde el equipo (_ADMIN_POSTS) y solo
-    esta dirección: el cliente no manda ninguna."""
-    return _open_in_chrome(NETFLIX_URL)
+def netflix_open(req: StreamingReq | None = None):
+    """«Abrir Netflix» y «Abrir Disney+», en Chrome. Solo desde el equipo
+    (_ADMIN_POSTS), y el cliente manda un nombre de la lista, no una dirección."""
+    url = STREAMING_URLS.get(req.site if req else "netflix")
+    return _open_in_chrome(url) if url else _err("err.no_page", "esa página no existe", 404)
 
 
 class ChromeReq(BaseModel):
@@ -3595,7 +3610,7 @@ def asb_open(req: AsbOpenReq):
     try:
         sid = _asb_open(req.name, req.site, req.title)
         if req.site in _EMBED_SITES:
-            _NF_STATE["ext_seen"] = time.time()    # la guía: la extensión funciona
+            _nf_ext_seen(req.site)               # la guía: la extensión funciona
         return {"session_id": sid}
     except asbws.AsbError as e:
         return _asb_err(e)
@@ -3710,8 +3725,7 @@ class BulkKnownReq(BaseModel):
 
 @app.post("/api/words/bulk-known")
 def words_bulk_known(req: BulkKnownReq):
-    n = max(0, min(5000, req.top_n))
-    return vocab.bulk_known(CON, n, _lang(), req.skip)
+    return vocab.bulk_known(CON, max(0, req.top_n), _lang(), req.skip)
 
 
 class PageKnownReq(BaseModel):
@@ -3729,7 +3743,7 @@ def words_page_known(req: PageKnownReq):
     fiar — que es la queja de siempre con el contador de LingQ.
     """
     actuales = db.word_statuses(CON, _lang())
-    pedidas = dict.fromkeys(str(w).strip().lower() for w in req.lemmas[:5000])
+    pedidas = dict.fromkeys(str(w).strip().lower() for w in req.lemmas[:20_000])
     if req.undo:                  # la que cambiaste después no es nuestra
         hechas = [lm for lm in pedidas if lm and actuales.get(lm) == "known"]
     else:                         # la que ya tenía estado tuyo se queda como está

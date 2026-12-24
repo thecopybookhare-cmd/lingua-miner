@@ -1,11 +1,10 @@
-# Netflix with LinguaMiner
+# Netflix and Disney+ with LinguaMiner
 
 [En español](es/netflix.md)
 
-LinguaMiner can't open Netflix. The video is encrypted (DRM), and breaking
+LinguaMiner can't open Netflix or Disney+. The video is encrypted (DRM), and breaking
 that is off the table. Language Reactor and Migaku don't download it either.
-They are browser extensions that work on top of the Netflix page while you
-watch.
+They are browser extensions that work on top of the page while you watch.
 
 LinguaMiner does the same with two extensions in Chrome:
 
@@ -14,16 +13,21 @@ LinguaMiner does the same with two extensions in Chrome:
   the popup and the card editor you already use, and the same keys as
   LinguaMiner's player.
 - **[asbplayer](https://github.com/asbplayer/asbplayer)** (free, open source)
-  reads Netflix's subtitle track and records each line's audio and image
+  reads the site's subtitle track and records each line's audio and image
   for the cards.
 
 The cards are the same as from any other video in LinguaMiner: the word, its
 translation, the sentence and its translation, the definition, the actor's
 voice and the scene.
 
+| | What you need |
+|---|---|
+| **Netflix** | The steps below. |
+| **Disney+** | The same steps, with the LinguaMiner extension loaded from its folder (step 4). The store's copy will only cover Netflix at first. If you had loaded the extension before Disney+ was added, click its circular arrow in `chrome://extensions` and reload the Disney+ tab. |
+
 ## Setup (once)
 
-The **Netflix** page in LinguaMiner's sidebar opens a guide with these steps. Each
+The **Streaming** page in LinguaMiner's sidebar opens a guide with these steps. Each
 one ticks itself off once LinguaMiner sees it done.
 
 1. **Chrome** (or another Chromium browser). In Firefox, asbplayer can't
@@ -31,7 +35,7 @@ one ticks itself off once LinguaMiner sees it done.
 2. Install [asbplayer](https://chromewebstore.google.com/detail/asbplayer-language-learni/hkledmpjpaehamkiehglnbelcpdflcab)
    (v1.23 or later; Chrome keeps it up to date). It opens a welcome tab: you
    can close it.
-3. **Set up asbplayer in one step.** In the guide (the **Netflix** page in the sidebar), click **LinguaMiner settings for asbplayer**. In
+3. **Set up asbplayer in one step.** In the guide (the **Streaming** page in the sidebar), click **LinguaMiner settings for asbplayer**. In
    asbplayer (the puzzle piece at the top right of Chrome, then asbplayer),
    open **Settings → Misc → Import Settings** and pick the file
    (`linguaminer-asbplayer.json`). asbplayer only changes the settings in
@@ -39,7 +43,7 @@ one ticks itself off once LinguaMiner sees it done.
    note type and fields) and the image size, and it turns off asbplayer's own
    subtitles on every site. **If you already use asbplayer with Anki, save
    your settings first** with **Settings → Misc → Export Settings**.
-   The **Netflix** page then says *● asbplayer connected*.
+   The **Streaming** page then says *● asbplayer connected*.
 4. Install **LinguaMiner: Interactive Subtitles**. It's on its way to the Chrome
    Web Store; once Google publishes it, the guide shows a button to add it from
    there. Until then, load it from its folder:
@@ -47,7 +51,7 @@ one ticks itself off once LinguaMiner sees it done.
    2. Click **Load unpacked** and pick the `extension` folder inside your
       LinguaMiner folder. The guide's **Open the folder** button shows it.
 
-   When you move to the store's copy, remove the one from the folder in
+   This copy works on Netflix and Disney+. When you move to the store's, remove the one from the folder in
    `chrome://extensions`. With both installed, only one of them works.
 5. In LinguaMiner, the study language must be the show's language. If the
    subtitles are in another one, LinguaMiner warns you.
@@ -94,10 +98,10 @@ their audio and image.
 
 ## Watching
 
-Open an episode on netflix.com with subtitles in the language you study. If
+Open an episode on Netflix or Disney+ with subtitles in the language you study. If
 asbplayer doesn't pick the track by itself, choose it once with its track
 picker: **⌃ Control+Shift+F** on a Mac (Control, not ⌘), **Ctrl+Shift+F**
-elsewhere. The LinguaMiner line then shows over the video. Netflix's own
+elsewhere. The LinguaMiner line then shows over the video. The site's own
 subtitles hide while it's there.
 
 - **Hover a word** to see its meaning. The video pauses and resumes when you
@@ -115,7 +119,7 @@ subtitles hide while it's there.
   later, with its audio and image already in it.
 
 The extension's icon in Chrome's toolbar turns the LinguaMiner line on and
-off. When it's off, Netflix and its keys work as usual.
+off. When it's off, the site and its keys work as usual.
 
 ## Keys
 
@@ -134,7 +138,7 @@ The same as in LinguaMiner's player, including any you changed under **Settings 
 | R | Next recommended sentence |
 | C | Copy the line |
 | G | All the episode's lines, on the right |
-| F | Netflix fullscreen |
+| F | Full screen |
 | [ / ] | Shift the subtitles 0.1 s |
 | K | Condensed: skip the silences |
 | ? | All the keys |
@@ -168,7 +172,7 @@ icon. Typing in Netflix's search box works as usual.
 ## Without the extension
 
 LinguaMiner also works with asbplayer alone. When asbplayer has an episode's
-subtitles and the extension isn't showing them, the **Netflix** page says so at
+subtitles and the extension isn't showing them, the **Streaming** page says so at
 the top, with the title. *Open here* opens them as a session you can read and
 mine. Clicking a
 line's time moves Netflix there. **`Ctrl+Shift+Z`** in Netflix captures the
