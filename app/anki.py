@@ -6,7 +6,9 @@ candidate ports, remember the first real AnkiConnect, and expose a
 diagnosis so the UI can tell the user exactly what is wrong.
 """
 import base64
+import re
 import socket
+from pathlib import Path
 
 import requests
 
@@ -284,6 +286,15 @@ def note_intervals(note_ids: list[int]) -> dict[int, int]:
     return out
 
 
+def media_path(name: str | None) -> Path | None:
+    """Where a card's audio or image is. Only a plain file name inside our media
+    folder: the name can come from a guest's browser, and "../x" or "/x" would
+    put any file of this computer in the card."""
+    if not name or not re.fullmatch(r"\w[\w.-]*", name):
+        return None
+    return config.MEDIA_DIR / name
+
+
 def build_note(card: dict, deck: str, model: str | None = None) -> dict:
     return {
         "deckName": deck,
@@ -321,10 +332,8 @@ def send_card(card: dict, deck: str, layout: str = "reading") -> int:
     model = ensure_note_type(layout)
     ensure_deck(deck)
     for key in ("audio_file", "image_file"):
-        name = card.get(key)
-        if name:
-            path = config.MEDIA_DIR / name
-            if path.exists():
-                invoke("storeMediaFile", filename=name,
-                       data=base64.b64encode(path.read_bytes()).decode())
+        path = media_path(card.get(key))
+        if path and path.exists():
+            invoke("storeMediaFile", filename=path.name,
+                   data=base64.b64encode(path.read_bytes()).decode())
     return invoke("addNote", note=build_note(card, deck, model))

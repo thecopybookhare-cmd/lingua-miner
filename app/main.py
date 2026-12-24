@@ -2667,9 +2667,10 @@ def create_card(req: CardReq):
                          segment_index=idx, paraula=req.paraula,
                          lema=req.lema, pos=req.pos, paraula_es=req.paraula_es,
                          frase=req.frase, frase_es=req.frase_es,
-                         freq_rank=req.freq_rank, audio_file=req.audio_file,
-                         image_file=req.image_file, font=req.font,
-                         language=_lang(),
+                         freq_rank=req.freq_rank,
+                         audio_file=req.audio_file if anki.media_path(req.audio_file) else "",
+                         image_file=req.image_file if anki.media_path(req.image_file) else "",
+                         font=req.font, language=_lang(),
                          definicio=(_definition(req.paraula, req.lema, req.pos)
                                     if req.definicio is None
                                     else _html_lines(req.definicio)),
