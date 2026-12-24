@@ -661,7 +661,6 @@ def test_secondary_hover_is_visible_on_floating_surfaces(mode):
 
 
 def test_accent_text_only_on_listed_backgrounds():
-    assert _decl("#onb-steps li::before", "color") == "var(--ink)"
     assert _decl(".search-hit:hover .search-ts", "color") == "var(--ink)"
 
 

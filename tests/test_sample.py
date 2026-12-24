@@ -91,10 +91,9 @@ def test_unknown_language_is_rejected_not_crashed():
 
 # ---------- el botón «Probar con un ejemplo», en la página ----------
 
-def _sample_button_hidden(tmp_path, first: str, *, language="ca",
-                          sessions=0) -> bool:
-    """¿Queda escondido el botón cuando llega primero `first` y luego la otra
-    respuesta? `sessions` sesiones en la biblioteca de `language`."""
+def _sample_button_hidden(tmp_path, *, language="ca", sessions=0) -> bool:
+    """¿Queda escondido el botón al arrancar? `sessions` sesiones en la
+    biblioteca de `language`."""
     import app.main as main
     config.SETTINGS_PATH.write_text(json.dumps({"language": language}),
                                     encoding="utf-8")
@@ -104,9 +103,8 @@ def _sample_button_hidden(tmp_path, first: str, *, language="ca",
             main.CON, language=language, title=f"vídeo {i}", source_type="local",
             media_path=f"/v{i}.mp4", srt_source="srt", model_size="-",
             duration_secs=10.0, transcript_json="[]")
-    second = "/api/settings" if first == "/api/sessions" else "/api/sessions"
-    out = run_page(tmp_path, hold=[first, second], steps=[
-        {"reply": first}, {"reply": second},
+    out = run_page(tmp_path, hold=["/api/settings", "/api/sessions"], steps=[
+        {"reply": "/api/settings"}, {"reply": "/api/sessions"},
         {"eval": 'return $("sample-cta").hidden'},
     ])
     assert out["results"][0] is not None, out["errors"]
@@ -114,23 +112,19 @@ def _sample_button_hidden(tmp_path, first: str, *, language="ca",
 
 
 @needs_node
-@pytest.mark.parametrize("first", ["/api/sessions", "/api/settings"])
-def test_sample_button_shows_on_first_run_whatever_answers_first(tmp_path, first):
-    """Con la biblioteca vacía, el botón depende de dos peticiones que llegan
-    en cualquier orden: las sesiones (¿está vacía?) y los ajustes (¿hay
-    ejemplo para este idioma?). Si llegaban antes las sesiones, el botón se
-    quedaba escondido: justo en el primer arranque, cuando hace falta."""
-    assert _sample_button_hidden(tmp_path, first) is False
+def test_sample_button_shows_on_first_run(tmp_path):
+    """El botón depende de los ajustes (¿hay ejemplo para este idioma?) y de
+    las sesiones (¿está vacía?). Se quedó escondido justo en el primer
+    arranque, cuando hace falta. Ahora las sesiones se piden después."""
+    assert _sample_button_hidden(tmp_path) is False
 
 
 @needs_node
-@pytest.mark.parametrize("first", ["/api/sessions", "/api/settings"])
-def test_sample_button_stays_hidden_with_something_in_the_library(tmp_path, first):
-    assert _sample_button_hidden(tmp_path, first, sessions=1) is True
+def test_sample_button_stays_hidden_with_something_in_the_library(tmp_path):
+    assert _sample_button_hidden(tmp_path, sessions=1) is True
 
 
 @needs_node
-@pytest.mark.parametrize("first", ["/api/sessions", "/api/settings"])
-def test_sample_button_stays_hidden_without_a_sample_for_the_language(tmp_path, first):
+def test_sample_button_stays_hidden_without_a_sample_for_the_language(tmp_path):
     assert not sample.available("ja")
-    assert _sample_button_hidden(tmp_path, first, language="ja") is True
+    assert _sample_button_hidden(tmp_path, language="ja") is True

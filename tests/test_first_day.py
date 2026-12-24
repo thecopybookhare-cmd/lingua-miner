@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 import app.main as main
 from app import config, failures, languages, media, net, piper_tts, stream, translate
+from tests.fakebrowser import needs_node, run_page
 
 
 @pytest.fixture()
@@ -50,6 +51,11 @@ def test_the_language_is_not_chosen_until_someone_chooses_it(c):
     c.post("/api/settings", json={"base_language": "es"})      # lo guarda la app sola
     assert c.get("/api/settings").json()["language_chosen"] is False
     c.post("/api/settings", json={"language": "ca"})
+    assert c.get("/api/settings").json()["language_chosen"] is True
+
+
+def test_who_already_had_a_language_is_not_asked_again(c):
+    config.SETTINGS_PATH.write_text(json.dumps({"language": "fr"}), encoding="utf-8")
     assert c.get("/api/settings").json()["language_chosen"] is True
 
 
@@ -253,3 +259,26 @@ def test_the_sample_takes_the_title_the_page_gives_it(c, monkeypatch):
     sid = c.post("/api/sessions/sample").json()["session_id"]            # sin cuerpo, como antes
     assert main.db.get_session(main.CON, sid)["title"]
     assert json.loads(main.db.get_session(main.CON, sid)["transcript_json"])
+
+
+# ---------- nada se pinta antes de saber en qué idioma ----------
+
+@needs_node
+def test_nothing_is_painted_in_spanish_for_someone_with_the_app_in_english(tmp_path):
+    """La barra y las tarjetas se pintaban antes de que llegaran los ajustes, en
+    español: con la app en inglés salía «Anki no responde» en 5 de cada 8
+    arranques."""
+    early = run_page(tmp_path, hold=["/api/settings", "/api/anki/status"], steps=[
+        {"reply": "/api/settings"}, {"reply": "/api/anki/status"}])
+    assert early["errors"] == [], "Anki se pregunta después de los ajustes"
+    late = run_page(tmp_path, hold=["/api/settings", "/api/anki/status"], steps=[
+        {"reply": "/api/anki/status"}, {"reply": "/api/settings"}])
+    assert late["errors"] == ["nadie pidió /api/anki/status"]
+
+
+def test_the_page_has_no_loose_spanish():
+    """Textos que se quedaban en español con la app en inglés."""
+    from pathlib import Path
+    js = (Path(main.__file__).parent.parent / "static" / "app.js").read_text(encoding="utf-8")
+    for loose in ("`Subiendo…", '"pulsa una tecla…"', '["Espacio"', '"fallo de red"'):
+        assert loose not in js, loose

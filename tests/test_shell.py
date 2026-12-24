@@ -561,7 +561,7 @@ def test_empty_library_has_one_highlighted_action():
     assert "syncSampleCta()" in _fn("applySettings")
     onb = _fn("refreshOnboarding")
     assert onb.rindex("syncLibraryPrimary()") > onb.index('$("onb-download").hidden =')
-    assert onb.count("syncLibraryPrimary()") == 4   # también en cada salida temprana
+    assert onb.count("syncLibraryPrimary()") == 3   # también en cada salida temprana
     assert re.search(r"if \(!s\) \{[^}]*syncLibraryPrimary\(\)", onb)
     assert re.search(r'\$\("onb-dismiss"\)\.onclick = \(\) => \{[^}]*syncLibraryPrimary\(\)', APP_JS)
 
@@ -571,7 +571,6 @@ def test_onboarding_is_a_grouped_list():
     assert _decl("#onboarding .onb-card", "border-radius") == "10px"
     assert _decl("#onboarding .onb-card", "background") == "var(--surf)"
     assert _decl("#onboarding .onb-card", "box-shadow") in (None, "none")
-    assert _decl("#onb-steps li + li", "border-top") == "1px solid var(--line)"
 
 
 # ---------- Ajustes ----------

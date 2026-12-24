@@ -88,15 +88,16 @@ const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent 
 async function refreshAnki() {
   const s = await api("/api/anki/status");
   const b = $("anki-badge");
-  const state = s.up ? "up" : s.reason === "squatted" ? "squatted" : "down";
+  // hasta que le llega la primera tarjeta no «no responde»: aún no se ha conectado
+  const state = s.up ? "up" : s.reason === "squatted" ? "squatted" : s.used === false ? "new" : "down";
   b.dataset.state = state;
   b.querySelector(".anki-label").textContent = state === "up"
     ? (s.pending > 0 ? t("anki.sending", s.pending) : t("anki.up"))
-    : t(state === "squatted" ? "anki.squatted" : "anki.closed");
+    : t({ squatted: "anki.squatted", new: "anki.new" }[state] || "anki.closed");
   const sub = b.querySelector(".anki-sub");
   sub.hidden = s.up || !(s.pending > 0);
   sub.textContent = sub.hidden ? "" : t("anki.queued", s.pending);
-  b.title = s.up ? t("tip.anki_up") : t("tip.anki_badge");
+  b.title = t(state === "up" ? "tip.anki_up" : state === "new" ? "tip.anki_new" : "tip.anki_badge");
   b.dataset.reason = s.reason || "";
   if (s.model) $("asb-model").textContent = s.model;   // en asbplayer se elige este
   refreshDegraded();
@@ -123,12 +124,25 @@ async function refreshDegraded() {
 async function startSample(b) {
   b.disabled = true;
   toast(t("sample.building"), "ok");
-  const r = await api("/api/sessions/sample", { method: "POST" }).catch(() => null);
+  const r = await api("/api/sessions/sample", { method: "POST",
+    body: JSON.stringify({ title: t("sample.title", activeLangName()) }) }).catch(() => null);
   b.disabled = false;
   if (!r || r.error) { toast(errMsg(r, t("sample.err")), "err"); return; }
   await loadSessions();
-  openSession(r.session_id);
+  openSession(r.session_id, { start: 0.1 });      // en la primera línea, para que ya haya palabras
 }
+
+// En el ejemplo, una sola indicación cada vez: qué hacer y, con la primera
+// tarjeta, dónde está. `r` es lo que contestó el servidor al hacerla.
+function sampleTip(r = null) {
+  const on = SESSION?.srt_source === "sample" && !(r && GUIDE.st?.has_cards);
+  $("sample-tip").hidden = !on;
+  if (!on) return;
+  $("sample-tip-msg").textContent = !r ? t("sample.tip", guideKey())
+    : r.sent_now ? t("sample.sent", (SETTINGS?.deck || "").replaceAll("::", " → ")) : t("sample.queued");
+  $("sample-tip-do").hidden = !r || !!r.sent_now;
+}
+$("sample-tip-do").onclick = () => openGuide("anki");
 $("sample-btn").onclick = () => startSample($("sample-btn"));
 $("tut-sample").onclick = () => startSample($("tut-sample"));
 
@@ -169,13 +183,15 @@ $("degraded-report").onclick = async () => {
   const r = await api("/api/diagnostics?extra=" + encodeURIComponent(what));
   if (r?.issue_url) window.open(r.issue_url, "_blank", "noopener");
 };
-// en verde lleva a Ajustes → Anki; si no, al diálogo del puerto
+// en verde lleva a Ajustes → Anki; sin conectar todavía, a su paso de la guía;
+// si no, al diálogo del puerto
 $("anki-badge").onclick = () => {
   if ($("anki-badge").dataset.state === "up") {
     showPage("ajustes", { push: true, section: "anki" });
     sbStep("choose");                   // está en la barra: elegirlo la cierra si va encima
     return;
   }
+  if ($("anki-badge").dataset.state === "new") { sbStep("choose"); openGuide("anki"); return; }
   const reason = $("anki-badge").dataset.reason;
   $("port-msg").textContent = reason === "squatted"
     ? t("port.msg_squatted")
@@ -213,7 +229,7 @@ setInterval(syncStatuses, 600000);
 window.addEventListener("focus", () => syncStatuses());
 
 // ---------- biblioteca ----------
-const SRC_LABEL = () => ({ whisper: "Whisper", srt: "SRT", youtube_subs: t("src.yt"), youtube_auto: t("src.yt_auto"), none: t("src.none"), "-": "—" });
+const SRC_LABEL = () => ({ whisper: "Whisper", srt: "SRT", youtube_subs: t("src.yt"), youtube_auto: t("src.yt_auto"), none: t("src.none"), sample: t("src.sample"), "-": "—" });
 
 // badge de origen (arriba a la izquierda de la miniatura)
 function sourceBadge(s) {
@@ -356,66 +372,59 @@ const onbLabel = (k) => [t("onb." + k), t("onb." + k + "_hint")];
 const ONB_ORDER = ["ffmpeg", "translator", "dictionary", "forms", "spacy", "anki", "tts", "espeak"];
 const ONB_OPTIONAL = new Set(["espeak", "tts"]);
 let ONB_DISMISSED = false;
-let ONB_HAS_SESSIONS = true;   // hasta saber lo contrario, no se enseña el selector
-
-// El idioma de estudio vivía solo en Ajustes, en una sección oculta. Quien
-// llegaba nuevo no lo encontraba, pulsaba «Descargar» y se bajaba el
-// traductor del idioma por defecto (catalán, 1,5 GB) aunque estudiara otro.
-// Mismo selector aquí, antes de la lista de lo que falta.
-function syncOnbLang() {
-  const langs = (SETTINGS?.languages || []).filter((l) => l.available);
-  $("onb-lang").hidden = ONB_HAS_SESSIONS || langs.length <= 1;
-  $("onb-language").innerHTML = $("set-language").innerHTML;
-}
-
 async function refreshOnboarding() {
   const s = await api("/api/setup-status").catch(() => null);
   if (!s) { syncLibraryPrimary(); return; }
-  const allReady = ONB_ORDER.every((k) => s.checks[k] || ONB_OPTIONAL.has(k));
-  // mostrar mientras no esté todo listo, o si la biblioteca está vacía
-  const show = !ONB_DISMISSED && (GUIDE.open || !allReady || !s.has_sessions);
-  $("onboarding").hidden = !show;
-  if (!show) { guideShow(false); syncLibraryPrimary(); return; }
+  if (s.job && s.job !== GUIDE.job) followSetup(s.job);   // la página se recargó a media descarga
   const guided = await syncGuide(s);      // la primera vez, un paso por pantalla
+  // A quien ya usa la app solo se le dice lo que falta para que funcione: el
+  // idioma o ffmpeg. Que Anki esté cerrado ya lo dice la barra.
+  const needsDl = !langReady(s);
+  const show = guided || (!ONB_DISMISSED && s.has_sessions && (needsDl || !s.checks.ffmpeg));
+  $("onboarding").hidden = !show;
+  syncResume();
   $("onb-list").hidden = guided;
-  if (guided) { syncLibraryPrimary(); return; }
-  // los 3 pasos solo mientras no haya minado nada; luego sobran
-  $("onb-steps").hidden = !!s.has_sessions;
-  $("onb-need").hidden = !!s.has_sessions;
-  ONB_HAS_SESSIONS = !!s.has_sessions;
-  syncOnbLang();
+  $("onb-title").textContent = t(guided ? "onb.title" : "onb.missing_t");
+  if (!show || guided) { syncLibraryPrimary(); return; }
+  $("onb-msg").textContent = t(needsDl ? "onb.lang_missing" : "onb.ffmpeg_missing");
   $("onb-checks").innerHTML = ONB_ORDER.map((k) => {
     const ok = s.checks[k];
     const [label, hint] = onbLabel(k);
     const dot = ok ? "ok" : (ONB_OPTIONAL.has(k) ? "opt" : "warn");
     return `<li class="${ok ? "ok" : ""}"><span><span class="onb-dot ${dot}"></span>${label}</span>${ok ? "" : `<small>${hint}</small>`}</li>`;
   }).join("");
-  // botón de descarga si falta algo que baja ese job: el traductor, los
-  // diccionarios o el modelo de spaCy (sin botón, quien perdía el modelo al
-  // recrear el venv no tenía cómo recuperarlo desde la app)
-  const needsDl = !s.checks.translator || !s.checks.dictionary || !s.checks.forms
-    || !s.checks.spacy;
   $("onb-download").hidden = !needsDl;
+  $("onb-download").disabled = GUIDE.busy;
   syncLibraryPrimary();
 }
 
+// Cerró la guía a medias, o se fue a poner su vídeo: por dónde volver.
+function syncResume() {
+  const st = GUIDE.st;
+  $("onb-resume").hidden = !($("onboarding").hidden && st && !st.has_sessions
+    && (GUIDE.away || !langReady()));
+}
+
 async function setupDownload() {
-  const r = await api("/api/setup/download", { method: "POST" });
-  const res = await pollJob(r.job_id, t("job.downloading"));
-  if (res) { toast(t("ts.dl_done"), "ok"); refreshOnboarding(); }
+  const r = await api("/api/setup/download", { method: "POST" }).catch(() => null);
+  if (!r?.job_id) { toast(errMsg(r, t("err.net")), "err"); return; }
+  await followSetup(r.job_id);
+}
+
+async function followSetup(jid) {
+  GUIDE.job = jid; GUIDE.busy = true;
+  if (!$("guide").hidden) renderGuide();
+  let res = null;
+  try { res = await pollJob(jid, t("job.downloading")); } finally { GUIDE.busy = false; }
+  if (res) toast(t("ts.dl_done"), "ok");
+  refreshAnki();                          // la franja de fallos, sin lo que ya está
+  refreshOnboarding();
 }
 $("onb-download").onclick = setupDownload;
 $("onb-recheck").onclick = () => { refreshAnki(); refreshOnboarding(); };
-async function changeStudyLang(code) {
-  await saveSettings({ language: code });
-  toast(t("set.lang_changed"));
-  loadSessions();
-  refreshOnboarding();   // traductor y diccionarios son por idioma
-}
-$("onb-language").onchange = () => changeStudyLang($("onb-language").value);
 $("onb-dismiss").onclick = () => {
   ONB_DISMISSED = true; $("onboarding").hidden = true; syncLibraryPrimary();
-  GUIDE.open = false; guideShow(false);
+  closeGuide(); syncResume();
 };
 initGuide();
 
@@ -525,10 +534,10 @@ function uploadWithProgress(url, fd) {
     x.upload.onprogress = (e) => {
       if (e.lengthComputable)
         showProgress(e.loaded / e.total,
-          `Subiendo… ${Math.round((100 * e.loaded) / e.total)}%`);
+          t("job.uploading", Math.round((100 * e.loaded) / e.total)));
     };
     x.onload = () => { try { resolve(JSON.parse(x.responseText)); } catch (err) { reject(err); } };
-    x.onerror = () => reject(new Error("fallo de red"));
+    x.onerror = () => reject(new Error(t("err.net")));
     x.send(fd);
   });
 }
@@ -764,6 +773,7 @@ async function openSession(sid, opts = {}) {
   renderOverlay();
   renderSeekMarks();
   updateComp();
+  sampleTip();
   syncStatuses();
   // transcripción en marcha (volver a la sesión, recargar la página): engancharse
   if (s.live_job) followLive(sid, s.live_job, t("job.tr_start"));
@@ -1201,6 +1211,8 @@ function updateComp() {
   const s = compStats();
   if (EMBED) renderNfBar(s);
   renderComp($("comp"), s);
+  // «conoces el 0 %» en su primer minuto no le dice nada a nadie
+  if (SESSION?.srt_source === "sample") $("comp").hidden = true;
   if (!s.total) return;
   updateRecs();
   if (!$("side-panel").hidden && PANEL_TAB === "words") renderWords();
@@ -2102,6 +2114,7 @@ async function mineQuick(segIndex, selection, paraula_es = "") {
   if (r.duplicate) lineToast(t("ts.card_dup", r.paraula), "err");
   else lineToast(r.sent_now ? t("ts.card_sent", r.paraula) : t("ts.card_queued", r.paraula),
              r.sent_now ? "ok" : "err");
+  if (!r.duplicate) sampleTip(r);
   nfCardToast(r);
 }
 
@@ -2192,6 +2205,7 @@ async function sendCard() {
   refreshAnki();
   if (r.duplicate) lineToast(t("ts.card_dup", body.paraula), "err");
   else lineToast(r.sent_now ? t("ts.card_added") : t("ts.card_queue"), r.sent_now ? "ok" : "err");
+  if (!r.duplicate) sampleTip(r);
   nfCardToast(r);
 }
 $("c-send").onclick = sendCard;
@@ -2340,7 +2354,6 @@ function applySettings() {
   $("set-lang-section").hidden = langs.length <= 1;
   $("set-language").innerHTML = langs.map((l) =>
     `<option value="${l.code}"${l.code === SETTINGS.language ? " selected" : ""}>${l.name}</option>`).join("");
-  syncOnbLang();
   // idioma base (traducir a): solo si el idioma de estudio ofrece alternativas
   const bases = SETTINGS.bases || [{ code: "es", name: "Español" }];
   const activeBase = SETTINGS.base_language_effective || "es";
@@ -2419,7 +2432,7 @@ function renderKeyEditor() {
   const km = SETTINGS?.keymap || DEFAULT_KEYMAP;
   $("set-keys").innerHTML = ACTIONS.map((a) =>
     `<div class="set-row"><label>${actionLabel(a)}</label>
-     <button class="keybtn" data-act="${a}">${CAPTURING === a ? "pulsa una tecla…" : (km[a] || "?").toUpperCase()}</button></div>`).join("");
+     <button class="keybtn" data-act="${a}">${CAPTURING === a ? t("keys.press") : (km[a] || "?").toUpperCase()}</button></div>`).join("");
   for (const b of $("set-keys").querySelectorAll(".keybtn"))
     b.onclick = () => { CAPTURING = b.dataset.act; renderKeyEditor(); };
 }
@@ -2427,7 +2440,7 @@ function renderKeyEditor() {
 // ---------- overlay de ayuda de atajos (tecla ?) ----------
 // se resuelve al pintar para que siga al idioma activo
 const helpFixed = () => [
-  ["Espacio", t("hf.space")],
+  [t("keys.space"), t("hf.space")],
   ["1 – 5", t("hf.states")],
   ["Q / ⇧Q", t("hf.card")],
   ["[  ]", t("hf.sync")],
@@ -3277,9 +3290,12 @@ function initNav() {
 }
 
 // ---------- init ----------
-loadSettings();
-if (!EMBED) loadSessions();             // incrustada no hay biblioteca que pintar
-refreshAnki();
+// Los ajustes, primero: traen el idioma de la interfaz. Lo que se pintaba antes
+// de que llegaran salía en español, con la app en inglés.
+loadSettings().catch(() => {}).then(() => {
+  if (!EMBED) loadSessions();           // incrustada no hay biblioteca que pintar
+  refreshAnki();
+});
 
 // ---------- Netflix (asbplayer) ----------
 // asbplayer, conectado por WebSocket, es la grabadora: el vídeo sigue en
@@ -3396,6 +3412,9 @@ function renderNfGuide(st) {
   nfMark($("nfg-st-lang"), null);
   nfMark($("nfg-st-subs"), st.subs ? "done" : "");
   nfMark($("nfg-st-mine"), null);
+  $("nfg-ext-store").hidden = !st.ext_store_url;       // desde la tienda, sin modo de desarrollador
+  $("nfg-ext-folder").hidden = !!st.ext_store_url;
+  $("nfg-ext-link").href = st.ext_store_url || "";
   $("nfg-big").hidden = !st.big_image;
   if (st.big_image) $("nfg-big").textContent = t("nfg.big_image", st.image.width);
   $("nfg-ws").textContent = st.ws_url;
@@ -3409,6 +3428,20 @@ function renderNfGuide(st) {
     $("nfg-manual-list").dataset.lang = UILANG;
   }
 }
+
+// Las fichas de la tienda, en Chrome: un enlace normal abre el navegador
+// predeterminado, y en Safari no se pueden instalar. Si no se puede (sin
+// Chrome, o desde otro equipo), el enlace de siempre.
+async function openInChrome(what, url) {
+  const r = await api("/api/chrome/open", { method: "POST", body: JSON.stringify({ what }) }).catch(() => null);
+  if (!r?.ok) window.open(url, "_blank", "noopener");
+}
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.("a[data-chrome]");
+  if (!a) return;
+  e.preventDefault();
+  openInChrome(a.dataset.chrome, a.href);
+});
 
 $("nfg-settings").onclick = downloadAsbSettings;
 $("nfg-copy-ext").onclick = () => copyText("chrome://extensions");

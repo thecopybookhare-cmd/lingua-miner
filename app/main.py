@@ -915,6 +915,8 @@ def _settings() -> dict:
                 s["keymap"].update(v)
             else:
                 s[k] = v
+        # quien ya la usaba eligió su idioma antes de que existiera esta marca
+        s["language_chosen"] = saved.get("language_chosen", "language" in saved)
     return s
 
 

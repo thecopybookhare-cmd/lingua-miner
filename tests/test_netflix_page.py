@@ -134,3 +134,19 @@ def test_episodes_are_listed_here_too(tmp_path):
     assert "Merlí 1" in episodes and "Un vídeo" not in episodes and not hidden
     assert "#i-tv" in episodes and "#i-folder" not in episodes
     assert "Merlí 1" in library and "Un vídeo" in library
+
+
+# ---------- la extensión, desde la tienda ----------
+
+@needs_node
+def test_with_the_extension_in_the_store_nobody_needs_developer_mode(tmp_path):
+    """La guía ya cambiaba; esta página seguía enseñando «Cargar descomprimida»."""
+    g = {"asb": False, "subs": False, "ext": False, "notes": False, "image": None,
+         "big_image": False, "episodes": 0, "language": {"code": "fr", "name": "Francés"},
+         "ws_url": "", "anki_url": "", "note_type": "", "ext_store_url": ""}
+    code = f"""renderNfGuide({json.dumps(g)}); const a = [$("nfg-ext-store").hidden, $("nfg-ext-folder").hidden];
+        renderNfGuide({{...{json.dumps(g)}, ext_store_url: "https://chromewebstore.google.com/detail/abc"}});
+        return [a, [$("nfg-ext-store").hidden, $("nfg-ext-folder").hidden, $("nfg-ext-link").href]];"""
+    out = run_page(tmp_path, [{"eval": code}])
+    assert out["errors"] == []
+    assert out["results"][0] == [[True, False], [False, True, "https://chromewebstore.google.com/detail/abc"]]
