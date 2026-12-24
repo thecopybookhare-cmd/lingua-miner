@@ -62,6 +62,11 @@ def test_the_episode_opens_with_its_lines(env):
     assert row["duration_secs"] == 6.0
 
 
+def test_a_new_episode_is_not_analysed_again_on_opening(env):
+    sid = _open(env).json()["session_id"]
+    assert main.db.get_session(main.CON, sid)["tok_version"] == main.nlp.TOK_VERSION
+
+
 def test_ttml_opens_too(env):
     sid = _open(env, format="ttml", text=TTML).json()["session_id"]
     assert [x["text"] for x in _segs(sid)] == ["Bon dia, Maria."]

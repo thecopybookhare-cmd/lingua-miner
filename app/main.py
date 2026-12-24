@@ -3848,7 +3848,7 @@ def streaming_open(req: StreamingOpenReq):
                 CON, title=" ".join(req.title.split()) or STREAMING_NAMES[req.site],
                 source_type="asbplayer", media_path=key, srt_source=req.site, model_size="-",
                 duration_secs=segs[-1]["end"], transcript_json=json.dumps(segs),
-                language=_lang())
+                language=_lang(), tok_version=nlp.TOK_VERSION)
     with _NF_LOCK:
         _NF_STATE["layer"].add(req.site)
     _nf_ext_seen(req.site)               # the guide: the extension works
