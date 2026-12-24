@@ -1,34 +1,193 @@
 # How LinguaMiner is built
 
-FastAPI + SQLite + vanilla JS (no build step). Pieces:
-[faster-whisper](https://github.com/SYSTRAN/faster-whisper) with
-[projecte-aina/faster-whisper-large-v3-ca-3catparla](https://huggingface.co/projecte-aina/faster-whisper-large-v3-ca-3catparla),
-[softcatala/translate-cat-spa](https://huggingface.co/softcatala/translate-cat-spa)
-and OPUS-MT CTranslate2 models per language, Apertium bilingual dictionaries,
-spaCy, wordfreq, yt-dlp, Piper TTS, AnkiConnect. Word definitions come from
-Wiktionary via [kaikki.org](https://kaikki.org/) and
-[WikDict](https://www.wikdict.com/), except for Chinese and Cantonese:
-[CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict) (CC BY-SA 4.0) and
-[CC-Canto](https://cantonese.org/) (Pleco, CC BY-SA 3.0). German noun genders and plurals from
-[german-nouns](https://github.com/gambolputty/german-nouns) (Wiktionary,
-CC BY-SA 4.0).
+LinguaMiner is a small web server that runs on your own computer and a page that
+talks to it. The server is Python (FastAPI) with a SQLite file. The page is plain
+JavaScript, with no framework and no build step: edit a file, reload, and you see
+the change. The desktop app is that same page in a window of its own.
 
-Language profiles live in [`app/languages.py`](../app/languages.py) — adding a
-language is mostly adding one entry there.
+This page is for somebody about to change the code. To set it up, start with
+[CONTRIBUTING](https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/CONTRIBUTING.md).
+To use the server from a script of yours, see [the local API](api.md).
 
-## Working on it
+- [From a video to a card](#from-a-video-to-a-card)
+- [The server](#the-server)
+- [The page](#the-page)
+- [What is saved, and where](#what-is-saved-and-where)
+- [The browser extension](#the-browser-extension)
+- [Tests](#tests)
+- [Dependencies and CI](#dependencies-and-ci)
+- [Models and dictionaries](#models-and-dictionaries)
 
-```bash
-uv sync                              # exact versions from uv.lock, dev tools included
-uv run ruff check app/ tests/        # lint
-uv run pytest tests/                 # tests
+## From a video to a card
+
+1. A video, a book or a link becomes a **session**. Its text is a list of lines,
+   each with its start and end time. They come from the video's own subtitles
+   (`subs.py`), from listening to it (`transcribe.py`) or from a book
+   (`textimport.py`).
+2. `nlp.py` splits each line into **tokens** with their dictionary form, their part
+   of speech and how common they are. The page paints them with the status each
+   word has.
+3. A click on a word goes to `POST /api/lookup`. The dictionaries give the possible
+   meanings, the whole line is translated, and that translation decides which
+   meaning goes first.
+4. Q goes to `POST /api/cards/mine`. `media.py` cuts the audio and the frame with
+   ffmpeg, and `anki.py` sends the card. If Anki is closed, the card waits in the
+   database and goes out later.
+
+## The server
+
+`app/main.py` has every route, and most of the glue between the modules below. It
+is long. Searching for the path of the route is the quickest way in.
+
+| To change | Look in |
+|---|---|
+| What a language needs: models, voice, dictionaries | `languages.py` |
+| How a line is split into words, and their dictionary form | `nlp.py`, `verbforms.py`, `spanish_verbs.py`, `forms.py`, `nouns.py` |
+| The meanings of a word | `wikdict.py`, `dictionary.py`, `basics.py`, `slang.py`, `slang_es.py`, `userdict.py` |
+| Expressions of several words | `expressions.py`, `idioms.py` |
+| The translation of the line | `translate.py`, `colloquial.py`, `apple_translate.py`, `deepl.py` |
+| Opening links and playing them | `stream.py`, `ytdlp.py`, `youtube.py`, `media.py` |
+| Listening to a video and writing its subtitles | `transcribe.py`, `progressive.py` |
+| Cards and Anki | `anki.py`, `apkg.py` |
+| Netflix and Disney+ | `asbws.py`, `ankiproxy.py`, `asbsettings.py` |
+| Pronunciation | `piper_tts.py`, `tts.py`, `ipa.py` |
+| Word lists from other apps, and your level | `wordlist.py`, `vocab.py` |
+| The window, updates, share mode, reports | `desktop.py`, `update.py`, `share.py`, `diagnostics.py` |
+
+A line is translated by DeepL if the user has put in a key, by the macOS translator
+if that Mac has it, and otherwise by the model that comes with the language.
+
+Some things that are easy to trip over:
+
+- **Slow work runs in a job.** `jobs.start` runs it in a thread and returns an id,
+  and the page asks `/api/jobs/{id}` until it ends. Jobs live in memory, so they are
+  gone when the app closes.
+- **Errors carry a key.** `_err("err.bad_url", …)` in a route and
+  `jobs.JobError("err.no_net", …)` in a job. The page translates the key with
+  `static/i18n.js`. The text next to it is in Spanish and is only a fallback.
+- **Optional pieces fail quietly.** With no voice or no dictionary, the function
+  returns an empty value and the app goes on. `failures.py` tells the user once.
+- **Fields called `_es` mean "in the language you translate into"**, which can be
+  English. The app began as Catalan to Spanish, and card fields still have Catalan
+  names: `paraula` is the word, `lema` its dictionary form, `frase` the sentence.
+- **Who may call the server is decided in one place**, `guest_gate` in `main.py`. It
+  refuses unknown hosts and writes that come from another website, and in share mode
+  it keeps guests away from what only the owner may do. A new route that changes
+  something needs a thought about guests: see `_ADMIN_POSTS`.
+
+## The page
+
+`static/index.html` loads these scripts in this order, and they share one global
+scope:
+
+| File | What it has |
+|---|---|
+| `i18n.js` | Every text, in Spanish, Catalan and English |
+| `embed.js` | What changes when the page is on top of Netflix or Disney+ |
+| `nav.js`, `segmap.js`, `charts.js` | Calculations that don't touch the page, so they are easy to test |
+| `pages.js` | The Reader, Words and Statistics pages |
+| `guide.js` | The setup guide |
+| `app.js` | The rest: the library, the player, the word popup, the card editor, the settings |
+
+A new text needs its key in the three languages, or a test fails. The scripts are
+loaded with `?v=` and the version, so that an update isn't hidden by the browser's
+cache.
+
+## What is saved, and where
+
+Everything is in one folder: `~/Library/Application Support/LinguaMiner` on a Mac,
+`%APPDATA%\LinguaMiner` on Windows, `~/.local/share/LinguaMiner` on Linux, or
+wherever `LINGUAMINER_DIR` says.
+
+| | |
+|---|---|
+| `app.db` | SQLite: `sessions`, `cards`, `word_status`, `word_by_hand` |
+| `settings.json` | The settings |
+| `deepl.json` | The DeepL key, apart from the settings |
+| `media/` | The audio and pictures of the cards |
+| `downloads/` | Imported videos |
+| `models/` | Translators, voices, dictionaries and spaCy models |
+
+A word's status belongs to its dictionary form and its language, and is `learning`,
+`known`, `ignored` or `tracking`. No row means the word is new. `word_by_hand` lists
+the ones the person set, which syncing with Anki leaves alone.
+
+Changes to the tables go in `connect()` in `db.py`, and have to work on the database
+of somebody who hasn't updated for months. If you change how lines are split into
+words, raise `TOK_VERSION` in `nlp.py`: sessions are split again when they are opened.
+
+## The browser extension
+
+`extension/` puts the page on top of the video on Netflix and Disney+. It needs
+[asbplayer](https://github.com/killergerbah/asbplayer), a separate extension that
+finds the site's subtitles and records the line for the card. LinguaMiner never gets
+the video.
+
+```text
+the site's page
+  content.js        reads the clock, catches the keys, shows and hides the overlay
+  page.js           seeks through Netflix's own player (page-disney.js for Disney+)
+  overlay.html      a transparent iframe that belongs to the extension
+    LinguaMiner     http://127.0.0.1:8977/?embed=netflix, the same page as always
+
+asbplayer  -> /ws            LinguaMiner asks it for the subtitles and to record a line
+asbplayer  -> /ankiconnect   sends the recording as if LinguaMiner were Anki
 ```
 
-Dependencies are pinned in `uv.lock`, and the installers, the updater, Docker
-and CI all install exactly those versions. To move them forward, run
-`uv lock --upgrade` (or `uv lock --upgrade-package yt-dlp`) and let CI and the
-install test run. The weekly YouTube check also tries the newest yt-dlp, so
-you hear about a breaking release before it reaches the lock.
+`overlay.html` is in the middle for two reasons: Netflix doesn't allow an iframe to
+`127.0.0.1` in its page, and this way the site never talks to LinguaMiner.
 
-CI runs lint + tests on Linux/macOS/Windows on every push, and a separate
-workflow runs the real installers on all three every week.
+`content.js` sends the time (`state`), the keys and the clicks outside. The page
+answers with commands for the player (`cmd`), the areas of the screen it is using
+(`zones`) and the keys it wants (`keys`). Outside those areas the overlay lets clicks
+through, so the site's own controls keep working. In the page, `RemoteVideo` in
+`embed.js` behaves like a `<video>`, and the rest of the code doesn't know the
+difference.
+
+[extension/README.md](https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/extension/README.md) goes file by file. You don't need an
+account to work on it:
+[scripts/netflix_harness](https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/scripts/netflix_harness/README.md) has a pretend Netflix,
+a pretend Disney+ and a pretend asbplayer.
+
+## Tests
+
+`tests/conftest.py` gives every run its own data folder and stands in for Anki, so
+your words and cards are never touched. Two kinds may look odd at first:
+
+- `tests/fakebrowser.py` runs the real files in `static/` inside Node, on a pretend
+  page. `tests/fakestream.js` does the same with the extension.
+- `scripts/translation_check` measures how many words get the right meaning on a list
+  of sentences. Run it before and after touching the meanings of a language.
+
+## Dependencies and CI
+
+Versions are pinned in `uv.lock`, and the installers, the updater, Docker and CI all
+install exactly those. To move them forward, run `uv lock --upgrade`, or
+`uv lock --upgrade-package yt-dlp` for one, and let CI and the install test run.
+
+Every pull request runs the linter and the tests on Linux, macOS and Windows. If it
+touches the app or the installers, it also installs LinguaMiner on the three. That
+test runs every Monday too, along with a check that YouTube links still open, which
+also tries the newest yt-dlp.
+
+## Models and dictionaries
+
+- Transcription: [faster-whisper](https://github.com/SYSTRAN/faster-whisper), and for
+  Catalan also
+  [projecte-aina/faster-whisper-large-v3-ca-3catparla](https://huggingface.co/projecte-aina/faster-whisper-large-v3-ca-3catparla).
+- Translation: [softcatala/translate-cat-spa](https://huggingface.co/softcatala/translate-cat-spa)
+  for Catalan, OPUS-MT models for most of the others and NLLB for Cantonese, all run
+  with CTranslate2.
+- Words: spaCy and wordfreq.
+- Meanings: Apertium's bilingual dictionaries, and Wiktionary through
+  [kaikki.org](https://kaikki.org/) and [WikDict](https://www.wikdict.com/). Chinese
+  uses [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict)
+  (CC BY-SA 4.0), and Cantonese also [CC-Canto](https://cantonese.org/) (Pleco,
+  CC BY-SA 3.0).
+- German genders and plurals:
+  [german-nouns](https://github.com/gambolputty/german-nouns) (Wiktionary,
+  CC BY-SA 4.0).
+- Video links: yt-dlp. Voices: Piper.
+
+Licences are in
+[THIRD_PARTY_NOTICES.md](https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/THIRD_PARTY_NOTICES.md).
