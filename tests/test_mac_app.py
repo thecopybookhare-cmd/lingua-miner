@@ -6,6 +6,7 @@ baja su instalador (test_windows_exe.py).
 """
 import hashlib
 import io
+import os
 import plistlib
 import re
 import shutil
@@ -127,6 +128,15 @@ def test_the_uv_inside_the_app_is_the_one_it_uses(mac, monkeypatch):
     uv.write_bytes(b"")
     monkeypatch.setattr(update.shutil, "which", lambda n: "/opt/homebrew/bin/uv")
     assert update._uv() == str(uv)
+
+
+@pytest.mark.parametrize("value, port", [("8983", 8983), ("", 8977)])
+def test_the_port_can_change_for_tests(value, port):
+    """Probar la app instalada no puede tocar la que alguien tenga abierta."""
+    out = subprocess.run([sys.executable, "-c", "from app import config; print(config.PORT)"],
+                         cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True,
+                         env={**os.environ, "LINGUAMINER_PORT": value}).stdout
+    assert int(out) == port
 
 
 # ---------- el lanzador, con un uv y un Python de mentira ----------

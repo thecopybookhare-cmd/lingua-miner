@@ -40,7 +40,7 @@ if [ -z "${UV_BIN:-}" ]; then
   tar xzf "$TGZ" -C build/mac
   UV_BIN=build/mac/uv-aarch64-apple-darwin/uv
 fi
-cp "$UV_BIN" "$APP/Contents/MacOS/uv"
+install -m 755 "$UV_BIN" "$APP/Contents/MacOS/uv"
 
 xcrun swiftc -swift-version 5 -O -target arm64-apple-macos14.0 \
   installer/mac/launcher.swift -o "$APP/Contents/MacOS/LinguaMiner"

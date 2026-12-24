@@ -155,10 +155,12 @@ def _apply_mac() -> dict:
         part = folder / "descarga"
         if not _download(f"{MAC_RELEASE}/{MAC_SRC}", sha, part):
             return {"error": "el archivo llegó dañado; vuelve a intentarlo"}
-        part.rename(folder / f"{latest}.tar.gz")        # el lanzador busca este nombre
-        # Mientras la app siga abierta, `open` solo la pondría delante
+        part.replace(folder / f"{latest}.tar.gz")       # el lanzador busca este nombre
+        # Mientras la app siga abierta, `open` solo la pondría delante. Y recién
+        # cerrada, macOS a veces aún la da por abierta y falla: se repite una vez.
         subprocess.Popen(["/bin/sh", "-c", 'while kill -0 "$1" 2>/dev/null; do sleep 0.3; done; '
-                          'exec open "$2"', "sh", str(os.getpid()), app], start_new_session=True)
+                          'open "$2" || { sleep 2; open "$2"; }', "sh", str(os.getpid()), app],
+                         start_new_session=True)
     except (requests.RequestException, OSError) as e:
         return {"error": str(e)[:300]}
     close_app()
