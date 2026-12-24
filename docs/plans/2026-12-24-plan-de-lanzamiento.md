@@ -9,7 +9,7 @@ Qué queda, en orden, y quién lo hace. Los pasos técnicos del día están en
 |---|---|---|
 | El usuario | Usar la 1.46.0 unos días con Netflix | Cambia casi todo lo de los significados |
 | Alguien con Windows | Instalar en Windows el `LinguaMiner-Setup.exe` de prueba (caduca el 31-dic) | Es el primer instalador; nadie lo ha abierto en un Windows de verdad |
-| El CI, con permiso para subir la rama | Instalar la app en un Mac limpio | Aquí solo se probó sin internet |
+| El CI | **Hecho el 24-dic:** la 1.46.0 en un Mac y un Windows limpios | Instalar, abrir, actualizar, usar y desinstalar; Defender no encontró nada |
 | Alguien con otro Mac | Pegar la línea de instalar | El aviso de macOS no se puede reproducir en el CI |
 
 ## 2. Publicar (con el «súbela»)
