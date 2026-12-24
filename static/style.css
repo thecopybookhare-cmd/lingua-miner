@@ -124,7 +124,7 @@ body {
 .side-foot { margin-top: auto; padding-top: 10px; display: flex; flex-direction: column; gap: 1px; }
 
 #update-notice {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px;
+  display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 32px;
   margin-bottom: 6px; padding: 4px 8px; border: 0; border-radius: 6px;
   background: var(--sel); font-size: 13px; font-weight: 600; text-align: left; color: var(--ink);
 }

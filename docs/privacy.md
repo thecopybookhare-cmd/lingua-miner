@@ -56,7 +56,10 @@ The app keeps your words, your sessions (with the titles of the episodes you wat
 and your cards on your computer. It talks to Anki and to asbplayer on the same
 computer. It uses the internet only to:
 
-- download language models and dictionaries, and check for and download updates;
+- download language models and dictionaries, and download updates when you ask for them;
+- look on GitHub once a week for a new version. GitHub sees your IP address, as any
+  website does, and nothing about you or your use of the app. You can turn it off in
+  Settings, under Updates;
 - open a web video when you paste its link, from the site that hosts it;
 - look a word up in the Catalan Wiktionary when you press that button. This is off
   unless you turn it on in Settings, and it sends only that word;
@@ -131,7 +134,10 @@ La app guarda en tu ordenador tus palabras, tus sesiones (con los títulos de lo
 episodios que viste) y tus tarjetas. Habla con Anki y con asbplayer en el mismo
 ordenador. Usa internet solo para:
 
-- descargar modelos de idioma y diccionarios, y buscar y descargar actualizaciones;
+- descargar modelos de idioma y diccionarios, y las actualizaciones cuando tú lo pides;
+- mirar en GitHub una vez por semana si hay una versión nueva. GitHub ve tu dirección IP,
+  como cualquier página, y nada sobre ti ni sobre cómo usas la app. Puedes apagarlo en
+  Ajustes, en Actualizaciones;
 - abrir un vídeo de la web cuando pegas su enlace, desde la página que lo aloja;
 - buscar una palabra en el Wikcionario catalán cuando pulsas ese botón. Está apagado si
   no lo enciendes en Ajustes, y envía solo esa palabra;
