@@ -9,7 +9,6 @@ lang: en
 exclude:
   - plans/
   - specs/
-  - roadmap.md
   - reader.md
   - store/
 
