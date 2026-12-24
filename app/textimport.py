@@ -9,12 +9,15 @@ que el orden y el indexado sigan siendo los de siempre.
 Sin dependencias nuevas: un .epub es un zip de XHTML y la stdlib trae las dos
 piezas (`zipfile`, `html.parser`).
 """
+import html
 import html.parser
 import re
 import zipfile
 from pathlib import Path
 
 MAX_CHARS = 2_000_000        # ~1.400 páginas; por encima el navegador sufre
+MAX_FILE = 50_000_000        # read from each file of an .epub: a zip of a few MB
+                             # can hold many GB
 
 # Fin de frase: puntuación occidental y CJK. El punto tras una inicial ("J. R.
 # R. Tolkien") o una abreviatura no debería partir, así que se exige que lo
@@ -69,6 +72,11 @@ class _Text(html.parser.HTMLParser):
         return "".join(self.trozos)
 
 
+def _read(z: zipfile.ZipFile, name: str) -> str:
+    with z.open(name) as f:
+        return f.read(MAX_FILE).decode("utf-8", "replace")
+
+
 def _epub_text(path: Path) -> str:
     """Capítulos de un .epub, en el orden del lomo (spine).
 
@@ -80,7 +88,7 @@ def _epub_text(path: Path) -> str:
         opf = next((n for n in nombres if n.endswith(".opf")), None)
         orden: list[str] = []
         if opf:
-            raw = z.read(opf).decode("utf-8", "replace")
+            raw = _read(z, opf)
             base = opf.rsplit("/", 1)[0] + "/" if "/" in opf else ""
             ids = dict(re.findall(r'<item\b[^>]*id="([^"]+)"[^>]*href="([^"]+)"', raw))
             ids.update({i: h for h, i in re.findall(
@@ -93,13 +101,16 @@ def _epub_text(path: Path) -> str:
         if not orden:            # sin opf legible: todo el (x)html, por nombre
             orden = sorted(n for n in nombres
                            if n.lower().endswith((".xhtml", ".html", ".htm")))
-        partes = []
+        partes, total = [], 0
         for n in orden:
             if n not in nombres:
                 continue
             p = _Text()
-            p.feed(z.read(n).decode("utf-8", "replace"))
+            p.feed(_read(z, n))
             partes.append(p.texto())
+            total += len(partes[-1])
+            if total > MAX_CHARS:        # to_segments drops the rest anyway
+                break
         return "\n\n".join(partes)
 
 
@@ -169,10 +180,10 @@ def title_from(path: Path, text: str, original: str | None = None) -> str:
             with zipfile.ZipFile(path) as z:
                 opf = next((n for n in z.namelist() if n.endswith(".opf")), None)
                 if opf:
-                    raw = z.read(opf).decode("utf-8", "replace")
+                    raw = _read(z, opf)
                     m = re.search(r"<dc:title[^>]*>([^<]+)</dc:title>", raw)
                     if m and m.group(1).strip():
-                        return m.group(1).strip()[:120]
+                        return html.unescape(m.group(1)).strip()[:120]
         except Exception:
             pass
     del text

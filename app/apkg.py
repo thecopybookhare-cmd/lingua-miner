@@ -56,9 +56,9 @@ def build(cards: list[dict], deck_name: str, dest: Path,
         deck.add_note(genanki.Note(model=model, guid=guid(c["id"]), tags=["lingua-miner"],
                                    fields=[fields[f] for f in config.NOTE_FIELDS]))
         for key in ("audio_file", "image_file"):
-            name = c.get(key)
-            if name and (config.MEDIA_DIR / name).is_file():
-                media.append(str(config.MEDIA_DIR / name))
+            path = anki.media_path(c.get(key))
+            if path and path.is_file():
+                media.append(str(path))
     pkg = genanki.Package(list(decks.values()) or genanki.Deck(deck_id(deck_name), deck_name))
     pkg.media_files = media
     pkg.write_to_file(str(dest))

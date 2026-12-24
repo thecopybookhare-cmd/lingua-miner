@@ -131,6 +131,27 @@ def test_epub_ignores_script_and_style(tmp_path):
     assert "color:red" not in txt and "var x" not in txt
 
 
+def test_epub_title_is_read_as_text(tmp_path):
+    p = _epub(tmp_path, ["Hola."], "Tom &amp; Jerry")
+    assert T.title_from(p, "") == "Tom & Jerry"
+
+
+def test_a_tiny_epub_cannot_unpack_into_gigabytes(tmp_path, monkeypatch):
+    """A zip of a few MB can hold a chapter of many GB: only the start is read."""
+    monkeypatch.setattr(T, "MAX_FILE", 1000)
+    p = tmp_path / "big.epub"
+    with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("c.xhtml", "<html><body><p>" + "a" * 100_000)
+    assert 0 < len(T.read_text(p)) < 1100
+
+
+def test_an_epub_stops_at_the_length_the_reader_shows(tmp_path, monkeypatch):
+    monkeypatch.setattr(T, "MAX_CHARS", 50)
+    p = _epub(tmp_path, [f"Capítulo {i} con su texto." for i in range(40)])
+    txt = T.read_text(p)
+    assert "Capítulo 1 " in txt and "Capítulo 20 " not in txt
+
+
 # ---------- endpoint ----------
 
 def test_importing_a_txt_creates_a_readable_session(tmp_path):

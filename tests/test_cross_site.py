@@ -68,3 +68,25 @@ def test_ankiconnect_keeps_its_own_origin_rules(tmp_path):
     r = c.post("/ankiconnect", headers=EVIL,
                content=b'{"action":"version","version":6}')
     assert r.json()["result"] is None                  # rechazado por ankiproxy
+
+
+def test_other_site_cannot_make_the_app_work_with_an_image_tag(tmp_path, monkeypatch):
+    """<img src="http://127.0.0.1:8977/api/tts?text=…"> on any page: it can't read
+    the answer, but every new text left an audio file on the disk."""
+    spoken = []
+    monkeypatch.setattr(main.tts, "speak", lambda t: spoken.append(t) or "x.wav")
+    c = client(tmp_path)
+    r = c.get("/api/tts?text=hola", headers={"Sec-Fetch-Site": "cross-site"})
+    assert r.status_code == 403 and r.json()["error_key"] == "err.cross_site"
+    assert spoken == []
+    assert c.get("/media/x.jpg", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    # the app itself, the address bar, another program, and a proxy of ours
+    for h in ({"Sec-Fetch-Site": "same-origin"}, {"Sec-Fetch-Site": "none"}, {},
+              {"Sec-Fetch-Site": "same-site"}):
+        assert c.get("/api/tts?text=hola", headers=h).status_code == 200
+
+
+def test_the_extension_can_still_open_the_app_inside_netflix(tmp_path):
+    c = client(tmp_path)
+    for path in ("/?embed=netflix", "/app.js"):
+        assert c.get(path, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200

@@ -1,6 +1,7 @@
 """LinguaMiner — FastAPI backend + static frontend."""
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -119,7 +120,10 @@ def _sweep_whisper_wavs():
     DL_DIR son de una ventana que se cortó al cerrar la app (≈10 MB cada uno)."""
     try:
         for f in config.DL_DIR.glob("whisper-*.wav"):
-            f.unlink(missing_ok=True)
+            # A recent one may be in use: share mode starts a second server, which
+            # comes through here too, and the app can be open twice.
+            if time.time() - f.stat().st_mtime > 3600:
+                f.unlink(missing_ok=True)
     except OSError:
         pass
 
@@ -176,7 +180,7 @@ _ADMIN_POSTS = {
     "/api/settings", "/api/anki/deck", "/api/anki/port",
     "/api/setup/download", "/api/words/import", "/api/words/import-list",
     "/api/sessions/upload", "/api/sessions/youtube", "/api/sessions/stream",
-    "/api/sessions/text",
+    "/api/sessions/text", "/api/sessions/url",
     "/api/sessions/sample",
     "/api/update/apply", "/api/words/seed-anki",
     # el puente de asbplayer llega a tu colección de Anki entera
@@ -241,7 +245,12 @@ def _cross_site(request) -> bool:
     app; sin Origin (curl, programas de escritorio) se aceptan, como hasta
     ahora."""
     if request.method in ("GET", "HEAD", "OPTIONS"):
-        return False
+        # Another page can't read the answer, but it can ask thousands of times
+        # with an <img>, and some answers leave a file or save a setting. The
+        # browser says where the request comes from. "/" stays open: the
+        # extension frames it.
+        return (request.headers.get("sec-fetch-site") == "cross-site"
+                and request.url.path.startswith(("/api/", "/media")))
     if request.url.path in _OWN_ORIGIN_CHECK:
         return False
     origin = request.headers.get("origin")
@@ -264,7 +273,9 @@ async def guest_gate(request, call_next):
         gated = ((request.method == "POST"
                   and (p in _ADMIN_POSTS or p.endswith("/transcribe")
                        # mover el salto de la transcripción es cosa del anfitrión
-                       or p.endswith("/transcribe/focus")))
+                       or p.endswith("/transcribe/focus")
+                       # replaces the transcript, and there is no way back
+                       or p.endswith("/subtitles")))
                  or request.method == "DELETE")
         if gated:
             return _err("err.host_only",
@@ -1354,6 +1365,9 @@ class PosReq(BaseModel):
 @app.post("/api/sessions/{sid}/position")
 def save_position(sid: str, req: PosReq):
     """Guarda dónde se dejó el video para reanudar la próxima vez."""
+    # JSON has no infinity: once saved, the library would stop loading
+    if not math.isfinite(req.pos):
+        return JSONResponse({"error": "bad position"}, status_code=400)
     db.set_resume_pos(CON, sid, req.pos)
     return {"ok": True}
 
@@ -2667,9 +2681,10 @@ def create_card(req: CardReq):
                          segment_index=idx, paraula=req.paraula,
                          lema=req.lema, pos=req.pos, paraula_es=req.paraula_es,
                          frase=req.frase, frase_es=req.frase_es,
-                         freq_rank=req.freq_rank, audio_file=req.audio_file,
-                         image_file=req.image_file, font=req.font,
-                         language=_lang(),
+                         freq_rank=req.freq_rank,
+                         audio_file=req.audio_file if anki.media_path(req.audio_file) else "",
+                         image_file=req.image_file if anki.media_path(req.image_file) else "",
+                         font=req.font, language=_lang(),
                          definicio=(_definition(req.paraula, req.lema, req.pos)
                                     if req.definicio is None
                                     else _html_lines(req.definicio)),

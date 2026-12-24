@@ -7,6 +7,9 @@ a medias se llevaba la ventana en blanco igual. Y `$ErrorActionPreference =
 — así que un `uv pip install` roto pasaba de largo y el script terminaba
 diciendo "¡Listo!".
 """
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -143,3 +146,23 @@ def test_setup_closes_every_parenthesis():
 @pytest.mark.parametrize("name", ["README.md", "docs/install-guide.md"])
 def test_docs_never_tell_windows_users_to_paste_a_download_and_run_line(name):
     assert "| iex" not in read(name)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash")
+def test_the_startup_check_does_not_share_a_file_with_other_users(tmp_path):
+    """The errors went to /tmp/linguaminer-smoke.log. On a computer with several
+    users, the second one couldn't write there and was told the app doesn't
+    start; and a link left there would have emptied a file of theirs."""
+    check = read("install.sh").split('echo "-- Checking that the app starts --"')[1].split("# 5)")[0]
+    assert "/tmp/" not in check
+    python = tmp_path / ".venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    for code, said in ((0, "ok"), (1, "    what went wrong")):
+        python.write_text(f"#!/bin/sh\necho 'what went wrong' >&2\nexit {code}\n", encoding="utf-8")
+        python.chmod(0o755)
+        logs = tmp_path / f"tmp{code}"
+        logs.mkdir()
+        r = subprocess.run(["bash", "-c", "set -euo pipefail\n" + check], cwd=tmp_path, text=True,
+                           capture_output=True, env={**os.environ, "TMPDIR": str(logs)})
+        assert r.returncode == code and said in r.stdout, r.stdout + r.stderr
+        assert list(logs.iterdir()) == []

@@ -32,6 +32,9 @@ on:
     - cron: "37 8 * * 1"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   install:
     strategy:
