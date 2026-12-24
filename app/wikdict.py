@@ -292,6 +292,12 @@ def prepare():
         th.join()
 
 
+def _apostrophes(term: str) -> tuple[str, str]:
+    """WikDict escribe «d’accord»; los subtítulos, muchas veces «d'accord»."""
+    t = term.strip().lower()
+    return t.replace("’", "'"), t.replace("'", "’")
+
+
 def lookup(term: str, limit: int = 6) -> list[tuple[str, str]]:
     """[(glosa, pos)] para el término, en el idioma base activo."""
     if not term:
@@ -299,8 +305,8 @@ def lookup(term: str, limit: int = 6) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     for con in _cons():
         rs = con.execute(
-            "SELECT gloss, pos FROM glosses WHERE word=? LIMIT ?",
-            (term.strip().lower(), limit - len(out))).fetchall()
+            "SELECT gloss, pos FROM glosses WHERE word IN (?,?) LIMIT ?",
+            (*_apostrophes(term), limit - len(out))).fetchall()
         out += [(r[0], r[1]) for r in rs]
         if len(out) >= limit:
             break
@@ -321,8 +327,8 @@ def translations(term: str) -> list[tuple[str, str]]:
     con = _WD.get((languages.active_code(), languages.base_code()))
     if con is None:
         return []
-    rows = con.execute("SELECT gloss, pos FROM glosses WHERE word=?",
-                       (term.strip().lower(),)).fetchall()
+    rows = con.execute("SELECT gloss, pos FROM glosses WHERE word IN (?,?)",
+                       _apostrophes(term)).fetchall()
     out: list[tuple[str, str]] = []
     seen: set[str] = set()
     for gloss, pos in rows:

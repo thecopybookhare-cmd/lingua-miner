@@ -109,6 +109,10 @@ language, plus where it came from and how common the word is.
   For French with a Spanish base there is also **slang**: *vénère*, *relou*,
   *galère*… come labelled (slang, verlan, informal) from the English Wiktionary,
   translated on your computer (one 59 MB download).
+- 🧩 **Expressions**: click *semblant* in *il fait toujours semblant* and the popup leads with
+  *faire semblant: fingir, simular*; **Q** makes the card for the whole expression. It works
+  offline with the expressions each language's dictionary has: about 23,000 for French to
+  Spanish, a few thousand for Catalan and German, under a thousand for English
 - 🍎 **Your Mac's own translator**: on macOS 26 or later, sentences are translated by macOS,
   free and offline, once you download the languages in System Settings → General →
   Language & Region → Translation Languages. Otherwise the app's own model does it

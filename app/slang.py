@@ -273,3 +273,10 @@ def infinitive(form: str) -> str:
                               " FROM slang WHERE word=verb AND refl) DESC, length(verb)",
                               (form.strip().lower(),)).fetchone()
     return row[0] if row else ""
+
+
+def infinitives(form: str) -> list[str]:
+    """Todos los verbos de los que puede ser la forma: «suis» → être y suivre."""
+    con = _con()
+    return [r[0] for r in con.execute("SELECT verb FROM verbs WHERE form=?",
+                                      (form.strip().lower(),))] if con else []

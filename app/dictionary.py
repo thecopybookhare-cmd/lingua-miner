@@ -72,6 +72,10 @@ class Dictionary:
     def lookup(self, term: str) -> list[tuple[str, str]]:
         return self._index.get(term.strip().lower(), [])
 
+    def phrases(self) -> list[tuple[str, str]]:
+        """[(entrada, categoría)] de las que tienen varias palabras."""
+        return [(k, v[0][1]) for k, v in self._index.items() if " " in k]
+
 
 def load() -> Dictionary:
     """Load from disk cache, downloading the bidix on first use."""

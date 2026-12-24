@@ -345,6 +345,39 @@ def other_lemmas(word: str, context: str = "") -> list[tuple[str, str]]:
     return out
 
 
+_FR_CLITICS = (r"(?:(?:ne|me|te|se|nous|vous|le|la|les|lui|leur|y|en)\s+|[nmtsl]['’]\s*)*")
+_FR_INFINITIVE = ("er", "ir", "re", "ïr")
+
+
+def after_subject(word: str, sentence: str) -> bool:
+    """¿Va detrás de su sujeto, y es por tanto un verbo? «Il dupe», «je t'en
+    veux», «elle se lave». Solo francés."""
+    from . import languages
+    return languages.active_code() == "fr" and bool(re.search(
+        rf"(?<![\w-])(?:(?:je|tu|il|elle|on|ils|elles)\s+|j['’]\s*){_FR_CLITICS}"
+        rf"{re.escape(word.strip())}\b", sentence, re.I))
+
+
+def misread_verbs(word: str, sentence: str, lemma: str, pos: str) -> list[str]:
+    """Infinitivos de una forma en -e, -es, -ent… que spaCy no ha visto.
+
+    «Il dupe personne» sale adverbio, con el lema «dupe»; «ce qui se trame»,
+    verbo, pero con el lema «trame»: su tabla de infinitivos trae los dos por
+    error. Es un verbo si spaCy lo dice y el lema no es un infinitivo, o si va
+    detrás de su sujeto. Solo francés; quien llama mira cuál existe."""
+    from . import languages
+    w = word.strip().lower()
+    if languages.active_code() != "fr" or not w.isalpha():
+        return []
+    if pos in ("VERB", "AUX"):
+        if lemma.endswith(_FR_INFINITIVE):
+            return []
+    elif not after_subject(w, sentence):
+        return []
+    return [w[:-len(end)] + "er" for end in ("ent", "ons", "ez", "es", "e")
+            if w.endswith(end) and len(w) > len(end) + 1]
+
+
 def analyze_selection(text: str, context: str = "") -> tuple[str, str]:
     """Return (lemma, pos) for a selected word/expression."""
     i = selection_info(text, context)

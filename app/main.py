@@ -31,6 +31,7 @@ from . import (
     deepl,
     dictionary,
     examples,
+    expressions,
     failures,
     forms,
     imgsize,
@@ -320,19 +321,28 @@ def _book_senses(selection: str, info: dict,
     frase traducida también lo dice; si no, la palabra pasa a ser la
     acepción que usa la frase (o la primera). Es lo que va a la tarjeta."""
     lemma, key, word_es = info["lemma"], info["gloss_key"], info["word_es"]
-    if info.get("reflexive"):
+    info["book_first"] = False
+    words = set(re.findall(r"[^\W\d_]+", sentence_es.lower(), re.UNICODE))
+    if info.get("other") and languages.spanish_sources_active():
+        def said(term):
+            return any(expressions.echoes(es, words) for es, _ in
+                       _dict().lookup(term) + wikdict.translations(term))
+        if said(lemma) and not said(key):
+            info.update(info["other"])
+            key = info["gloss_key"]
+    if info.get("as_verb"):
         selection = lemma = key          # «je me barre»: barrer, no la barra
+    senses = []
     if languages.spanish_sources_active():
         senses = _senses(selection, lemma) or (
             _senses(selection, key) if key != lemma else [])
-        if senses:
-            return senses, word_es, False
     tr = next((t for term in dict.fromkeys((key, lemma, selection))
                if (t := wikdict.translations(term))), [])
+    if senses:
+        return _both_books(senses, tr, info, words, sentence_es)
     if not tr:
         return [], word_es, False
     mt = word_es.strip()
-    words = set(re.findall(r"[^\W\d_]+", sentence_es.lower(), re.UNICODE))
     if (mt and mt.lower() != selection.strip().lower()
             and mt.lower() not in {es.lower() for es, _ in tr}
             and set(re.findall(r"[^\W\d_]+", mt.lower(), re.UNICODE)) <= words):
@@ -340,6 +350,29 @@ def _book_senses(selection: str, info: dict,
     if info.get("mt"):
         word_es = tr[max(_active_sense(tr[:8], sentence_es, ""), 0)][0]
     return tr, word_es, True
+
+
+def _both_books(senses: list, tr: list, info: dict, words: set[str],
+                sentence_es: str) -> tuple[list[tuple[str, str]], str, bool]:
+    """Las del bidix y las que añade WikDict.
+
+    El bidix trae pocas («dupe» → ingenuo, y nada más), y las de WikDict
+    («engañado») quedaban escondidas en «Más sobre esta palabra». Van detrás
+    hasta tener tres; pero si la frase traducida dice una de ellas y ninguna
+    del bidix, esa es la buena: va la primera, y a la tarjeta."""
+    word_es = info["word_es"]
+    if info.get("as_verb"):              # el traductor la lee como otra palabra
+        word_es = senses[max(_active_sense(senses[:8], sentence_es, ""), 0)][0]
+    have = {_bare(es) for es, _ in senses}
+    new = [x for x in tr if _bare(x[0]) not in have]
+    if not new or info["pos"] in _GRAMMAR:
+        return senses, word_es, False
+    if not any(expressions.echoes(es, words) for es, _ in senses):
+        said = next((x for x in new if expressions.echoes(x[0], words)), None)
+        if said:
+            info["book_first"] = True
+            return [said, *senses], said[0], True
+    return senses + new[:max(0, 3 - len(senses))], word_es, True
 
 
 # spaCy (NOUN), Apertium (n) y el Wikcionario (noun) dicen lo mismo
@@ -435,7 +468,32 @@ def _sense_rows(senses: list, info: dict) -> list[dict]:
 
 
 def _active(senses: list, info: dict, sentence_es: str, word_es: str) -> int:
-    return 0 if info.get("slang_first") else _active_sense(senses[:8], sentence_es, word_es)
+    if info.get("slang_first") or info.get("book_first"):
+        return 0
+    return _active_sense(senses[:8], sentence_es, word_es)
+
+
+def _expression(selection: str, sentence: str, senses: list, sentence_es: str) -> dict | None:
+    """La expresión de la frase en la que entra la palabra, o None.
+
+    first: va delante de la palabra, y a la tarjeta. Va detrás si la frase
+    traducida dice la palabra y no la expresión («c'est pas possible» → «no
+    es posible», y no «imposible»)."""
+    if len(expressions.split(selection)) != 1:
+        return None                          # la ventana ya es la de la expresión
+    try:
+        found = expressions.find(selection, sentence, _dict())
+    except Exception as e:                              # noqa: BLE001
+        failures.warn_once("expressions", "sin expresiones en la ventana", e)
+        return None
+    words = set(re.findall(r"[^\W\d_]+", sentence_es.lower(), re.UNICODE))
+    said = [any(expressions.echoes(es, words) for es in x["es"].split(", ")) for x in found]
+    best = next((n for n, x in enumerate(found) if said[n] or not x["doubtful"]), None)
+    if best is None:
+        return None
+    word_said = any(expressions.echoes(es, words) for es, _ in senses[:5])
+    first = not word_said or (said[best] and not found[best]["doubtful"])
+    return {**{k: found[best][k] for k in ("entry", "es", "label", "en")}, "first": first}
 
 
 def _word_es(selection: str, lemma: str) -> str:
@@ -463,6 +521,9 @@ def _word_info(selection: str, sentence: str) -> dict:
     es «captura», y la tarjeta enseñaba eso."""
     si = nlp.selection_info(selection, sentence)
     lemma, pos = si["lemma"], si["pos"]
+    phrase = _phrase_info(selection, sentence)
+    if phrase:
+        return phrase
     headword, key, word_es = "", lemma, ""
     prof = languages.profile()
     if pos == "NOUN" and prof.get("noun_articles"):
@@ -477,10 +538,23 @@ def _word_info(selection: str, sentence: str) -> dict:
             headword = lemma
         word_es = _verb_es(lemma, si["separable"])
     itself = slang.reflexive(selection, sentence) and slang.infinitive(selection)
+    reflexive, other = bool(itself), None
     if itself:
         # «je me barre»: spaCy dice «barre», y salía «barra»
         key, pos = itself, "VERB"
         headword = "" if itself == selection.strip().lower() else itself
+    if not itself:
+        # «il dupe personne»: spaCy dice adverbio, y salía «ingenuo»
+        verb = next((v for v in nlp.misread_verbs(selection, sentence, lemma, pos)
+                     if _is_verb(v)), "")
+        if verb:
+            if not nlp.after_subject(selection, sentence):
+                # «une confiance aveugle»: spaCy se equivoca al revés. Si la
+                # frase dice «ciega», _book_senses vuelve a esto
+                other = {"pos": pos, "headword": "", "gloss_key": lemma,
+                         "as_verb": False, "other": None}
+            itself, headword, key, pos = verb, verb, verb, "VERB"
+            reflexive = False
     if not word_es and not itself:
         # «Adeu» por «adéu»: la glosa y la traducción salen de la entrada con
         # acento. La clave del estado de la palabra sigue siendo el lema.
@@ -497,7 +571,34 @@ def _word_info(selection: str, sentence: str) -> dict:
     mt = not word_es
     word_es = word_es or _word_es(selection, key if headword == key else lemma)
     return {"lemma": lemma, "pos": pos, "headword": headword,
-            "gloss_key": key, "word_es": word_es, "mt": mt, "reflexive": bool(itself)}
+            "gloss_key": key, "word_es": word_es, "mt": mt,
+            "reflexive": reflexive, "as_verb": bool(itself), "other": other}
+
+
+def _phrase_info(selection: str, sentence: str) -> dict | None:
+    """_word_info de varias palabras que son una expresión del diccionario:
+    «fait semblant» → faire semblant, «fingir, simular»."""
+    if len(expressions.split(selection)) < 2:
+        return None
+    try:
+        x = next(iter(expressions.find(selection, sentence, _dict())), None)
+    except Exception as e:                              # noqa: BLE001
+        failures.warn_once("expressions", "sin expresiones en la tarjeta", e)
+        return None
+    if not x:
+        return None
+    entry = x["entry"]
+    same = entry == selection.strip().lower().replace("’", "'")
+    return {"lemma": entry, "pos": "EXPR", "headword": "" if same else entry,
+            "gloss_key": entry, "word_es": x["es"], "mt": False,
+            "reflexive": False, "as_verb": False}
+
+
+def _is_verb(word: str) -> bool:
+    """¿Lo trae algún diccionario como verbo?"""
+    rows = _dict().lookup(word) + wikdict.lookup(word) + wikdict.translations(word)
+    return (any(_kind(p) == "verb" for _, p in rows)
+            or any(x["pos"] == "verb" for x in slang.lookup(word)))
 
 
 def _respelled(pos: str, *terms: str, only_one: bool = False) -> str:
@@ -1886,6 +1987,7 @@ def lookup(req: LookupReq):
         "grammar": nlp.grammar(req.selection, req.sentence),
         "senses": _sense_rows(senses, info),
         "active": _active(senses, info, sentence_es, word_es),
+        "expression": _expression(req.selection, req.sentence, senses, sentence_es),
         "glosses": [{"es": g, "pos": p} for g, p in glosses[:4]],
         "userdefs": [{"text": d, "source": s} for d, s in userdefs[:4]],
         "word_es": word_es,
@@ -2199,7 +2301,8 @@ def _build_preview(s: dict, segment_index: int, selection: str,
         "frase": frase,
         "frase_es": frase_es,
         # la de vénérer no es la de «vénère»
-        "definicio": "" if info["own_form"] else _definition_text(selection, lemma, pos),
+        "definicio": "" if info["own_form"] else _definition_text(
+            selection, info["gloss_key"], pos),
         "exemples": "\n".join(_examples_for(lemma, s["id"], frase)),
         "freq_zipf": z, "freq_rank": nlp.freq_badge(z),
         "audio_file": audio_name if audio_ok else "",
@@ -2250,7 +2353,8 @@ def _text_preview(s: dict, segs: list, idx: int, selection: str,
         "frase": frase,
         "frase_es": frase_es,
         # la de vénérer no es la de «vénère»
-        "definicio": "" if info["own_form"] else _definition_text(selection, lemma, pos),
+        "definicio": "" if info["own_form"] else _definition_text(
+            selection, info["gloss_key"], pos),
         "exemples": "\n".join(_examples_for(lemma, s["id"], frase)),
         "freq_zipf": z, "freq_rank": nlp.freq_badge(z),
         "audio_file": audio_name,
@@ -2523,7 +2627,8 @@ def _enrich_note(note: dict) -> dict | None:
                     default=info["word_es"])
             f["ParaulaES"] = esc(_card_word(info))
         if empty("Definicio"):
-            f["Definicio"] = _guarded(_definition, word, lemma, pos)
+            f["Definicio"] = _guarded(
+                _definition, word, info.get("gloss_key") or lemma, pos)
         if empty("Exemples"):
             ex = _guarded(_examples_for, lemma, _ASB_SESSION, frase, default=[])
             f["Exemples"] = _html_lines("\n".join(ex))

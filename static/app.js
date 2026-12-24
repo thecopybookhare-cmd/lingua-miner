@@ -1817,17 +1817,21 @@ function renderPopupLookup(r) {
   // Sin acepciones valen las glosas (el alemán no tiene otra cosa) o la
   // traducción suelta, que es todo lo que hay con una base que no es español.
   const gl = (r.glosses || []).slice(0, 4).map((g) => ({ es: g.es, pos: "" }));
+  const x = r.expression;                    // «faire semblant»: fingir
   const senses = r.senses.length ? r.senses
     : r.word_es ? [{ es: r.word_es, pos: "" }, ...gl.filter((g) => g.es !== r.word_es)] : gl;
-  $("wp-senses").innerHTML = senses.slice(0, 5).map((s, i) => {
+  const xRow = !x ? "" : `<button type="button" class="sense expr${x.first ? " active" : ""}" data-es="${esc(x.es)}" data-word="${esc(x.entry)}"><span><b>${esc(x.entry)}</b> ${
+    esc(x.es)} <small>${esc([slangLabel(x), t("wp.expression")].filter(Boolean).join(", "))}</small></span></button>`;
+  const rows = senses.slice(0, 5).map((s, i) => {
     const p = [slangLabel(s), posLabel(s.pos) === pos ? "" : posLabel(s.pos)].filter(Boolean).join(", ");
-    return `<button type="button" class="sense${i === r.active ? " active" : ""}" data-es="${esc(s.es)}"><i>${i + 1}.</i><span>${esc(s.es)}${
+    return `<button type="button" class="sense${i === r.active && !x?.first ? " active" : ""}" data-es="${esc(s.es)}"><i>${i + 1}.</i><span>${esc(s.es)}${
       p ? ` <small>${esc(p)}</small>` : ""}</span></button>`;
-  }).join("") || `<p class="dim">${esc(t("wp.no_senses"))}</p>`;
+  }).join("");
+  $("wp-senses").innerHTML = (x?.first ? xRow + rows : rows + xRow) || `<p class="dim">${esc(t("wp.no_senses"))}</p>`;
   if (r.pending) $("wp-senses").insertAdjacentHTML("beforeend", `<p class="dim">${esc(t("wp.pending"))}</p>`);
   for (const sp of $("wp-senses").querySelectorAll(".sense")) {
-    sp.title = t("wp.sense_tip");
-    sp.onclick = () => { POP.chosen = sp.dataset.es; mineFromPopup(); };
+    sp.title = t(sp.dataset.word ? "wp.expression_tip" : "wp.sense_tip");
+    sp.onclick = () => { POP.chosen = sp.dataset.es; POP.word = sp.dataset.word || POP.selection; mineFromPopup(); };
   }
   if (r.senses.length && r.active >= 0) POP.active_es = r.senses[r.active].es;
   const uds = (r.userdefs || []).slice(0, 4);
@@ -1837,8 +1841,8 @@ function renderPopupLookup(r) {
   voiceButtons(r);
   // lo demás va plegado
   // la definición original del argot: la traducción es automática
-  const orig = r.senses.slice(0, 5).filter((s) => s.en && s.en !== s.es);
-  $("wp-gloss").hidden = !(r.senses.length && (gl.length || orig.length));
+  const orig = [...(x ? [x] : []), ...r.senses.slice(0, 5)].filter((s) => s.en && s.en !== s.es);
+  $("wp-gloss").hidden = !((r.senses.length && gl.length) || orig.length);
   $("wp-gloss").innerHTML = gl.map((g) => `<div class="wp-gl">${esc(g.es)}</div>`).join("")
     + orig.map((s) => `<div class="wp-gl">${esc(s.en)} <small class="dim">${esc(slangLabel(s))}</small></div>`).join("");
   $("wp-dict").hidden = !(SETTINGS?.online_enabled);
@@ -2042,18 +2046,26 @@ $("wp-dict").onclick = async () => {
   const r = await api("/api/define?word=" + encodeURIComponent(POP.lemma || POP.selection));
   $("wp-def").textContent = r.text || t("wp.no_dict");
 };
+// De qué se hace la tarjeta: lo que pulsaste o, si la ventana enseña delante
+// una expresión («faire semblant»), la expresión entera y no la palabra suelta
+function popCard() {
+  const x = POP.lookup?.expression;
+  if (!POP.chosen && x?.first) return [x.entry, x.es];
+  return [POP.word || POP.selection, POP.chosen || ""];
+}
+
 function mineFromPopup() {
   if (!POP) return;
-  const { segIndex, selection, chosen } = POP;
+  const { segIndex } = POP, [word, es] = popCard();
   closePopup();
-  mineQuick(segIndex, selection, chosen || "");
+  mineQuick(segIndex, word, es);
 }
 
 function editFromPopup() {
   if (!POP) return;
-  const { segIndex, selection } = POP;
+  const { segIndex } = POP, [word] = popCard();
   closePopup();
-  mine(segIndex, selection);
+  mine(segIndex, word);
 }
 
 // minado en segundo plano: crea + envía a Anki sin panel ni pausa
@@ -2242,9 +2254,8 @@ document.addEventListener("keydown", (e) => {
   else if (act === "mine") {
     const inPop = POP && !$("word-pop").hidden;
     const seg = inPop ? POP.segIndex : HOVER?.segIndex;
-    const sel = inPop ? POP.selection : HOVER?.text;
+    const [sel, chosen] = inPop ? popCard() : [HOVER?.text, ""];
     if (sel === undefined) { lineToast(t("ts.hover", (SETTINGS?.keymap?.mine || "Q").toUpperCase()), "err"); return; }
-    const chosen = inPop ? (POP.chosen || "") : "";
     if (inPop) closePopup();
     if (e.shiftKey) mine(seg, sel);
     else mineQuick(seg, sel, chosen);
@@ -2967,12 +2978,11 @@ function readerKey(e) {
   else if (act === "mine") {
     const inPop = POP && !$("word-pop").hidden;
     const seg = inPop ? POP.segIndex : HOVER?.segIndex;
-    const sel = inPop ? POP.selection : HOVER?.text;
+    const [sel, chosen] = inPop ? popCard() : [HOVER?.text, ""];
     if (sel === undefined) {
       lineToast(t("ts.hover", (SETTINGS?.keymap?.mine || "Q").toUpperCase()), "err");
       return;
     }
-    const chosen = inPop ? (POP.chosen || "") : "";
     if (inPop) closePopup();
     if (e.shiftKey) mine(seg, sel);
     else mineQuick(seg, sel, chosen);

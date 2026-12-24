@@ -525,6 +525,7 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 #wp-senses .sense i { flex: none; min-width: 16px; font-style: normal; color: var(--dim); }
 #wp-senses .sense:hover { background: var(--sel); }
 #wp-senses .sense.active { font-weight: 600; }
+#wp-senses .sense.expr b { font-weight: 600; margin-right: 6px; }
 #wp-senses p { margin: 0; padding: 0 8px; font-size: 13px; }
 /* «Crear tarjeta» (button.primary) es la única acción violeta; «Editar antes»
    es secundaria, con borde. Cada una enseña su tecla */

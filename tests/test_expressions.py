@@ -1,0 +1,331 @@
+"""Expresiones que se entienden juntas, y verbos que el analizador no ve.
+
+Caso real (23-dic-2026, Netflix, «¿Juego limpio o sucio?» T1E5): en «Il dupe
+personne» la ventana decía «dupe, adverbio → 1. ingenuo»; es el verbo duper,
+engañar. Y «faire semblant» (fingir) se buscaba como «faire» y «semblant» por
+separado, aunque WikDict trae la expresión.
+"""
+import json
+import re
+import sqlite3
+
+import pytest
+from fastapi.testclient import TestClient
+
+import app.main as main
+from app import config, expressions, languages, slang, wikdict
+from tests.fakebrowser import needs_node, run_page
+
+WIKDICT = [
+    ("verbe", "faire semblant", "fingir | simular"),
+    ("verbe", "se rendre compte", "darse cuenta"),
+    ("verbe", "rendre compte", "rendir cuentas"),
+    ("verbe", "se rendre", "abandonar"),
+    ("verbe", "s’appeler", "llamarse"),
+    ("verbe", "poser un lapin", "dar un plantón | dejar plantado"),
+    ("verbe", "en vouloir", "guardar rencor"),
+    ("verbe", "prendre son temps", "tomarse su tiempo"),
+    ("contraction", "c’est", "es"),
+    ("locution_phrase", "ça va", "qué tal"),
+    ("locution_phrase", "d’accord", "de acuerdo"),
+    ("adverbe", "à l’heure", "a la hora"),
+    ("adverbe", "tout à l’heure", "hace un rato | luego"),
+    ("adjectif", "pas possible", "imposible"),
+    ("nom", "petit ami", "novio"),
+    ("nom_propre", "le Havre", "El Havre"),
+    ("nom", "dupe", "engañado"),
+    ("verbe", "duper", "engañar | embaucar"),
+    ("verbe", "tramer", "tramar"),
+    ("nom", "trame", "trama"),
+    ("nom", "semblant", "apariencia"),
+    ("locution_phrase", "est-ce que", "¿"),
+    ("locution_phrase", "il y a", "hace"),
+    ("verbe", "aller bien", "convenir"),
+    ("locution_phrase", "s'appeler", "llamarse"),
+    ("adverbe", "la nuit", "por la noche"),
+    ("verbe", "aveugler", "cegar"),
+]
+BIDIX = {"aveugle": [("ciego", "adj")], "dupe": [("ingenuo", "adj")], "possible": [("posible", "adj")], "ami": [("amigo", "n")]}
+
+# Lo que dice spaCy (el modelo no está en las pruebas), fallos incluidos.
+LEMMAS = {
+    "fait": ("faire", "VERB"), "semblant": ("sembler", "VERB"), "toujours": ("toujours", "ADV"),
+    "rends": ("rendre", "VERB"), "rendu": ("rendre", "VERB"), "suis": ("être", "AUX"),
+    "pas": ("pas", "ADV"), "en": ("en", "PRON"), "compte": ("compte", "NOUN"),
+    "posé": ("poser", "VERB"), "veux": ("vouloir", "VERB"), "appelle": ("appeler", "VERB"),
+    "petits": ("petit", "ADJ"), "amis": ("ami", "NOUN"), "prends": ("prendre", "VERB"),
+    "dupe": ("dupe", "ADV"), "personne": ("personn", "ADJ"), "trame": ("trame", "VERB"),
+    "va": ("aller", "VERB"), "aveugle": ("aveugle", "VERB"), "bien": ("bien", "ADV"), "il": ("il", "PRON"), "je": ("je", "PRON"), "dort": ("dormir", "VERB"),
+}
+
+
+def _tokenize(text: str) -> list[dict]:
+    out = []
+    for m in re.finditer(r"[^\W_]+['’]|[^\W_]+|[^\w\s]", text):
+        w = m.group(0)
+        word = w[0].isalpha()
+        lemma, pos = LEMMAS.get(w.lower(), (w.lower(), "NOUN")) if word else ("", "")
+        out.append({"t": w, "lemma": lemma, "pos": pos, "is_word": word, "zipf": 4.0,
+                    "ws": " " if text[m.end():m.end() + 1] == " " else ""})
+    return out
+
+
+@pytest.fixture
+def fr(tmp_path, monkeypatch):
+    config.SETTINGS_PATH.write_text(
+        json.dumps({"language": "fr", "base_language": "es"}), encoding="utf-8")
+    src, wd = tmp_path / "fr-es.sqlite3", tmp_path / "wikdict-fr-wd.sqlite"
+    con = sqlite3.connect(src)
+    con.execute("CREATE TABLE translation_grouped (lexentry TEXT, written_rep TEXT,"
+                " min_sense_num TEXT, sense_list TEXT, trans_list TEXT, score REAL, importance REAL)")
+    con.executemany("INSERT INTO translation_grouped VALUES (?,?,'','',?,0,1)",
+                    [(f"fra/{w}__{p}__1", w, t) for p, w, t in WIKDICT])
+    con.commit()
+    con.close()
+    wikdict.build_from_wikdict(src, wd)
+    key = (languages.active_code(), languages.base_code())
+    w_con = sqlite3.connect(str(wd), check_same_thread=False)
+    monkeypatch.setitem(wikdict._CONS, key, [w_con])
+    monkeypatch.setitem(wikdict._WD, key, w_con)
+    monkeypatch.setattr(slang, "_con", lambda: None)
+    monkeypatch.setattr(expressions, "_INDEX", {})
+    monkeypatch.setattr(main, "_dict", lambda: main.dictionary.Dictionary(BIDIX))
+    monkeypatch.setattr(main.translate, "translate", lambda t: t)
+    monkeypatch.setattr(main.ipa, "ipa", lambda w: "")
+    monkeypatch.setattr(main.nlp, "tokenize", _tokenize)
+    monkeypatch.setattr(main.nlp, "other_lemmas", lambda sel, ctx="": [])
+    monkeypatch.setattr(main, "CON", main.db.connect(tmp_path / "t.db"))
+    return monkeypatch
+
+
+def _look(fr, word, sentence, es=""):
+    fr.setattr(main.translate, "sentence", lambda t: es)
+    return TestClient(main.app).post("/api/lookup", json={
+        "selection": word, "sentence": sentence}).json()
+
+
+# ---------- encontrarlas ----------
+
+@pytest.mark.parametrize("word, sentence, entry", [
+    ("semblant", "Il fait semblant.", "faire semblant"),
+    ("fait", "Il fait semblant.", "faire semblant"),
+    ("semblant", "Il fait toujours semblant.", "faire semblant"),
+    ("compte", "Je m'en suis pas rendu compte.", "se rendre compte"),
+    ("lapin", "Il a posé un lapin.", "poser un lapin"),
+    ("temps", "Je prends mon temps.", "prendre son temps"),
+    ("accord", "D’accord.", "d'accord"),
+    ("accord", "D'accord.", "d'accord"),
+    ("heure", "Je dort tout à l'heure.", "tout à l'heure"),       # la larga, no «à l'heure»
+    ("amis", "Les petits amis.", "petit ami"),
+])
+def test_the_expression_of_the_word(fr, word, sentence, entry):
+    assert _look(fr, word, sentence)["expression"]["entry"] == entry
+
+
+@pytest.mark.parametrize("word, sentence", [
+    ("est", "C'est posé."),                    # una contracción no es una expresión
+    ("appelle", "Je t'appelle."),              # llamarse no: te llamo
+    ("rends", "Je te rends un livre."),
+    ("Havre", "Le Havre."),
+    ("il", "Il fait semblant."),               # la palabra está fuera de la expresión
+    ("semblant", "Il fait. Un semblant."),     # otra frase en medio
+    ("semblant", "Un semblant."),
+    ("dort", "Il dort."),
+    ("est", "C'est ce que je veux."),          # no es la pregunta «est-ce que»
+    ("a", "Il y a un livre."),
+    ("va", "Elle va bien."),                   # «está bien», no «convenir»
+    ("la", "Elle dort la nuit."),              # el artículo de siempre
+])
+def test_no_expression(fr, word, sentence):
+    assert _look(fr, word, sentence)["expression"] is None
+
+
+def test_a_doubtful_one_needs_the_translation_to_say_it(fr):
+    """«J'en veux» casi siempre es «quiero», y «ça va être dur» no saluda."""
+    assert _look(fr, "veux", "Je t'en veux.", "Quiero más.")["expression"] is None
+    assert _look(fr, "va", "Ça va être long.", "Va a ser largo.")["expression"] is None
+    x = _look(fr, "veux", "Je t'en veux.", "Te guardo rencor.")["expression"]
+    assert x["entry"] == "en vouloir" and x["first"]
+
+
+def test_it_goes_first_with_its_translations(fr):
+    r = _look(fr, "semblant", "Il fait semblant.", "Está fingiendo.")
+    assert r["expression"] == {"entry": "faire semblant", "es": "fingir, simular",
+                               "label": "", "en": "", "first": True}
+
+
+def test_the_word_stays_first_if_the_line_says_the_word(fr):
+    x = _look(fr, "possible", "C'est pas possible.", "No es posible.")["expression"]
+    assert x["entry"] == "pas possible" and x["first"] is False
+
+
+def test_without_dictionaries_nothing_breaks(fr):
+    fr.setattr(wikdict, "_cons", lambda: [])
+    assert _look(fr, "semblant", "Il fait semblant.")["expression"] is None
+
+
+def test_a_failure_does_not_take_the_popup_down(fr):
+    def boom(*a):
+        raise sqlite3.DatabaseError("malformed")
+    fr.setattr(expressions, "in_sentence", boom)
+    r = _look(fr, "semblant", "Il fait semblant.")
+    assert r["expression"] is None and r["selection"] == "semblant"
+
+
+# ---------- la tarjeta ----------
+
+def _mine(fr, selection, line, es):
+    fr.setattr(main.translate, "sentence", lambda t: es)
+    fr.setattr(main.piper_tts, "speak", lambda t: "")
+    fr.setattr(main, "_flush", lambda: 0)
+    sid = main.db.create_session(
+        main.CON, language="fr", title="t", source_type="text", media_path="",
+        srt_source="text", model_size="-", duration_secs=1.0, transcript_json=json.dumps(
+            [{"start": 0.0, "end": 1.0, "text": line, "words": [], "tokens": []}]))
+    r = TestClient(main.app).post("/api/cards/mine", json={
+        "session_id": sid, "segment_index": 0, "seg_start": 0.0, "selection": selection})
+    assert r.status_code == 200, r.text
+    return main.db.pending_cards(main.CON)[-1]
+
+
+def test_the_card_of_an_expression(fr):
+    c = _mine(fr, "faire semblant", "Il fait toujours semblant.", "Siempre finge.")
+    assert (c["paraula"], c["lema"]) == ("faire semblant", "faire semblant")
+    assert c["paraula_es"] == "fingir, simular"
+    assert "fingir" in c["definicio"]
+
+
+def test_selecting_it_by_hand_gives_the_dictionary_form(fr):
+    c = _mine(fr, "fait semblant", "Il fait semblant.", "Finge.")
+    assert c["paraula"] == "fait semblant"
+    assert c["paraula_es"] == "faire semblant — fingir, simular"
+
+
+def test_several_words_that_are_no_expression_are_as_before(fr):
+    c = _mine(fr, "un livre", "Je te rends un livre.", "Te devuelvo un libro.")
+    assert c["paraula"] == "un livre" and c["lema"] == "un livre"
+
+
+# ---------- «il dupe» es un verbo ----------
+
+def test_il_dupe_is_duper(fr):
+    r = _look(fr, "dupe", "Je sais ce qui se trame. Il dupe personne.",
+              "Sé lo que se está tramando. No engaña a nadie.")
+    assert (r["headword"], r["pos"]) == ("duper", "VERB")
+    assert [s["es"] for s in r["senses"]] == ["engañar", "embaucar"] and r["active"] == 0
+
+
+def test_an_adjective_taken_for_a_verb_stays_an_adjective(fr):
+    """«Une confiance aveugle»: spaCy dice verbo; la frase dice «ciega»."""
+    r = _look(fr, "aveugle", "Une confiance aveugle.", "Una confianza ciega.")
+    assert r["headword"] == "" and r["senses"][0]["es"] == "ciego"
+    r = _look(fr, "aveugle", "Il aveugle personne.", "No ciega a nadie.")
+    assert r["headword"] == "aveugler"         # con su sujeto delante, es verbo
+
+
+def test_the_card_of_il_dupe(fr):
+    c = _mine(fr, "dupe", "Il dupe personne.", "No engaña a nadie.")
+    assert c["paraula_es"] == "duper — engañar" and "engañar" in c["definicio"]
+
+
+def test_a_verb_whose_lemma_is_no_infinitive(fr):
+    r = _look(fr, "trame", "Je sais ce qui se trame.", "Sé lo que se trama.")
+    assert r["headword"] == "tramer" and r["senses"][0]["es"] == "tramar"
+
+
+def test_without_a_subject_it_is_not_a_verb(fr):
+    r = _look(fr, "dupe", "Je suis pas dupe.", "No me dejo engañar.")
+    assert r["headword"] == "" and r["pos"] == "ADV"
+
+
+def test_the_other_dictionary_goes_first_if_the_line_says_it(fr):
+    """El bidix solo trae «ingenuo»; «engañado» quedaba escondido debajo."""
+    r = _look(fr, "dupe", "Je suis pas dupe.", "No me han engañado.")
+    assert [s["es"] for s in r["senses"]] == ["engañado", "ingenuo"] and r["active"] == 0
+    r = _look(fr, "dupe", "Je suis pas dupe.", "No soy ingenuo.")
+    assert [s["es"] for s in r["senses"]] == ["ingenuo", "engañado"] and r["active"] == 0
+
+
+# ---------- otros idiomas, con lo que traiga su diccionario ----------
+
+@pytest.mark.parametrize("code, rows, lemmas, word, sentence, entry, es", [
+    ("en", [("give up", "phrase", "Rendirse.")], {"gave": ("give", "VERB")},
+     "up", "He gave up.", "give up", "rendirse"),
+    ("en", [("turn off", "verb", "Apagar₂.")], {"it": ("it", "PRON")},
+     "Turn", "Turn it off.", "turn off", "apagar"),
+    ("de", [("recht haben", "phrase", "tener razón")], {"hat": ("haben", "VERB")},
+     "hat", "Er hat recht.", "recht haben", "tener razón"),
+    ("de", [("zum Beispiel", "adv", "por ejemplo")], {},
+     "Beispiel", "Zum Beispiel morgen.", "zum Beispiel", "por ejemplo"),
+    ("ca", [("fer servir", "verb", "usar")], {"fa": ("fer", "VERB")},
+     "servir", "Fa servir el cotxe.", "fer servir", "usar"),
+])
+def test_other_languages(monkeypatch, code, rows, lemmas, word, sentence, entry, es):
+    con = sqlite3.connect(":memory:")
+    con.execute("CREATE TABLE glosses (word TEXT, pos TEXT, gloss TEXT)")
+    con.executemany("INSERT INTO glosses VALUES (?,?,?)", [(w.lower(), p, g) for w, p, g in rows])
+    monkeypatch.setattr(languages, "active_code", lambda: code)
+    monkeypatch.setattr(languages, "base_code", lambda: "es")
+    monkeypatch.setattr(wikdict, "_cons", lambda: [con])
+    monkeypatch.setattr(slang, "_con", lambda: None)
+    monkeypatch.setattr(expressions, "_INDEX", {})
+
+    def tokenize(text):
+        toks = _tokenize(text)
+        for t in toks:
+            low = t["t"].lower()
+            t["lemma"], t["pos"] = lemmas.get(low, (low, "NOUN"))
+        return toks
+    monkeypatch.setattr(expressions.nlp, "tokenize", tokenize)
+    x = expressions.find(word, sentence)[0]
+    assert (x["entry"], x["es"]) == (entry.lower(), es)
+
+
+# ---------- la ventana ----------
+
+LOOKUP = {
+    "selection": "semblant", "lemma": "semblant", "pos": "NOUN", "headword": "", "zipf": 4.0,
+    "freq_rank": "common", "active": 0, "senses": [{"es": "apariencia", "pos": "n"}],
+    "glosses": [], "userdefs": [], "word_es": "apariencia", "sentence_es": "Finge.", "ipa": "", "tts": False,
+    "expression": {"entry": "faire semblant", "es": "fingir, simular", "label": "", "en": "", "first": True},
+}
+
+
+def _pop(tmp_path, lookup, act):
+    """La ventana con esa respuesta; `act` pulsa algo. Devuelve las filas y lo pedido."""
+    out = run_page(tmp_path, steps=[{"eval": (
+        'setUILang("es"); SESSION = {id: "s1"}; const made = [];'
+        "mineQuick = (i, w, es) => made.push([i, w, es]); mine = (i, w) => made.push([i, w]);"
+        'closePopup = () => {}; POP = {segIndex: 3, selection: "semblant"};'
+        f"POP.lookup = {json.dumps(lookup)}; renderPopupLookup(POP.lookup); {act};"
+        ' return [$("wp-senses").innerHTML, made];')}])
+    assert out["errors"] == [], out["errors"]
+    html, made = out["results"][0]
+    return re.findall(r'class="(sense[^"]*)"[^>]*data-es="([^"]*)"', html), made
+
+
+@needs_node
+def test_the_popup_shows_the_expression_first_and_makes_its_card(tmp_path):
+    rows, made = _pop(tmp_path, LOOKUP, "mineFromPopup(); editFromPopup()")
+    assert rows == [("sense expr active", "fingir, simular"), ("sense", "apariencia")]
+    assert made == [[3, "faire semblant", "fingir, simular"], [3, "faire semblant"]]
+
+
+@needs_node
+def test_the_word_can_still_be_chosen(tmp_path):
+    _, made = _pop(tmp_path, LOOKUP, 'POP.chosen = "apariencia"; POP.word = "semblant"; mineFromPopup()')
+    assert made == [[3, "semblant", "apariencia"]]
+
+
+@needs_node
+def test_an_expression_behind_does_not_take_the_card(tmp_path):
+    later = dict(LOOKUP, expression=dict(LOOKUP["expression"], first=False))
+    rows, made = _pop(tmp_path, later, "mineFromPopup()")
+    assert rows == [("sense active", "apariencia"), ("sense expr", "fingir, simular")]
+    assert made == [[3, "semblant", ""]]
+
+
+@needs_node
+def test_without_expression_the_popup_is_the_usual_one(tmp_path):
+    rows, made = _pop(tmp_path, {k: v for k, v in LOOKUP.items() if k != "expression"}, "mineFromPopup()")
+    assert rows == [("sense active", "apariencia")] and made == [[3, "semblant", ""]]
