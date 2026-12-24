@@ -373,9 +373,12 @@ async function refreshOnboarding() {
   if (!s) { syncLibraryPrimary(); return; }
   const allReady = ONB_ORDER.every((k) => s.checks[k] || ONB_OPTIONAL.has(k));
   // mostrar mientras no esté todo listo, o si la biblioteca está vacía
-  const show = !ONB_DISMISSED && (!allReady || !s.has_sessions);
+  const show = !ONB_DISMISSED && (GUIDE.open || !allReady || !s.has_sessions);
   $("onboarding").hidden = !show;
-  if (!show) { syncLibraryPrimary(); return; }
+  if (!show) { guideShow(false); syncLibraryPrimary(); return; }
+  const guided = await syncGuide(s);      // la primera vez, un paso por pantalla
+  $("onb-list").hidden = guided;
+  if (guided) { syncLibraryPrimary(); return; }
   // los 3 pasos solo mientras no haya minado nada; luego sobran
   $("onb-steps").hidden = !!s.has_sessions;
   $("onb-need").hidden = !!s.has_sessions;
@@ -396,21 +399,25 @@ async function refreshOnboarding() {
   syncLibraryPrimary();
 }
 
-$("onb-download").onclick = async () => {
+async function setupDownload() {
   const r = await api("/api/setup/download", { method: "POST" });
   const res = await pollJob(r.job_id, "Descargando…");
   if (res) { toast(t("ts.dl_done"), "ok"); refreshOnboarding(); }
-};
+}
+$("onb-download").onclick = setupDownload;
 $("onb-recheck").onclick = () => { refreshAnki(); refreshOnboarding(); };
-$("onb-language").onchange = async () => {
-  await saveSettings({ language: $("onb-language").value });
+async function changeStudyLang(code) {
+  await saveSettings({ language: code });
   toast(t("set.lang_changed"));
   loadSessions();
   refreshOnboarding();   // traductor y diccionarios son por idioma
-};
+}
+$("onb-language").onchange = () => changeStudyLang($("onb-language").value);
 $("onb-dismiss").onclick = () => {
   ONB_DISMISSED = true; $("onboarding").hidden = true; syncLibraryPrimary();
+  GUIDE.open = false; guideShow(false);
 };
+initGuide();
 
 $("file-input").onchange = async (e) => {
   const f = e.target.files[0];

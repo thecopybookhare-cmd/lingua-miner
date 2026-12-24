@@ -988,6 +988,78 @@ button.kv:hover span { text-decoration: underline; text-underline-offset: .2em; 
 #onb-checks li.ok { color: var(--dim); }
 #onb-checks li small { color: var(--dim); font-size: 12px; margin-left: 24px; }
 .onb-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* ---------- la guía de instalación: un paso por pantalla ---------- */
+#app[data-guide="on"] #home > :not(#onboarding) { display: none; }
+#gd-nav { list-style: none; margin: 14px 0 0; padding: 0 0 14px; display: flex; flex-wrap: wrap;
+  gap: 4px 6px; border-bottom: 1px solid var(--line); }
+#gd-nav button { display: flex; align-items: center; gap: 7px; padding: 6px 10px 6px 6px; font-size: 13px;
+  border-color: transparent; background: transparent; color: var(--dim); }
+#gd-nav button:hover { color: var(--ink); }
+#gd-nav button[aria-current] { background: var(--sel); color: var(--ink); font-weight: 600; }
+#gd-nav .nfg-mark { width: 18px; height: 18px; border-width: 1.5px; }
+#gd-nav .nfg-mark .ic { width: 11px; height: 11px; }
+.gd-main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px;
+  align-items: center; min-height: 340px; padding: 24px 4px; }
+#gd-pic { background: var(--well); border-radius: 10px; min-height: 260px; padding: 20px;
+  display: grid; place-items: center; font-size: 13px; }
+#gd-title { font-size: 24px; font-weight: 700; margin: 0 0 8px; outline: none; }
+#gd-lead { margin: 0 0 14px; line-height: 1.55; max-width: 62ch; }
+#gd-body { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+#gd-body > p { margin: 0; font-size: 13px; }
+#gd-body code { font-size: 13px; padding: 2px 6px; background: var(--well); border-radius: 4px; user-select: all; }
+.gd-list { margin: 0; padding-left: 22px; display: grid; gap: 12px; line-height: 1.6; flex-basis: 100%; }
+.gd-link { color: var(--acc); }
+.gd-choice { display: grid; gap: 3px; text-align: left; padding: 14px 16px; flex: 1 1 210px; }
+.gd-choice small { color: var(--dim); font-size: 12.5px; font-weight: 400; line-height: 1.4; }
+.gd-choice[aria-pressed="true"] { border-color: var(--acc); }
+#gd-state { margin: 16px 0 0; min-height: 20px; font-size: 13.5px; color: var(--dim); }
+#gd-state.ok { color: var(--ink); font-weight: 600; }
+#gd-state.ok:not(:empty)::before { content: "✓ "; }
+.gd-foot { display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--line);
+  padding-top: 14px; }
+/* los dibujos: ventanas en pequeño, y con borde violeta lo que hay que pulsar */
+.gd-flow { display: flex; align-items: stretch; justify-content: center; gap: 6px; width: 100%; }
+.gd-piece { display: grid; justify-items: center; align-content: start; gap: 5px; flex: 1 1 0; min-width: 0; padding: 16px 4px;
+  text-align: center; background: var(--surf); border: 1px solid var(--line); border-radius: 10px; }
+.gd-piece .ic { width: 28px; height: 28px; color: var(--acc); }
+.gd-piece small { color: var(--dim); font-size: 12px; }
+.gd-arrow { color: var(--dim); display: grid; align-items: center; }
+.gd-arrow .ic { width: 14px; height: 14px; }
+.gd-win { width: min(100%, 340px); background: var(--surf); border: 1px solid var(--line);
+  border-radius: 10px; overflow: hidden; }
+.gd-bar { display: flex; align-items: center; gap: 5px; padding: 8px 10px; background: var(--side);
+  border-bottom: 1px solid var(--line); color: var(--dim); font-size: 12px; }
+.gd-bar i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.gd-bar span { margin-left: 6px; }
+.gd-in { display: grid; gap: 14px; justify-items: start; padding: 16px; }
+.gd-in > .gd-row { justify-self: stretch; }
+.gd-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.gd-menu span { padding: 3px 8px; border-radius: 4px; }
+.gd-dialog { justify-self: stretch; display: grid; gap: 8px; justify-items: end; padding: 12px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.gd-dialog small { justify-self: start; color: var(--dim); font-size: 12px; }
+.gd-field { justify-self: stretch; padding: 6px 8px; border: 1px solid var(--btn-line); border-radius: 4px; font-size: 14px; }
+.gd-btn { display: inline-block; padding: 6px 12px; border: 1px solid var(--btn-line); border-radius: 6px; }
+.gd-tabs { display: flex; gap: 14px; color: var(--dim); }
+.gd-tabs .on { color: var(--ink); font-weight: 600; }
+.gd-switch { width: 34px; height: 20px; border-radius: 10px; background: var(--acc-fill); position: relative; }
+.gd-switch::after { content: ""; position: absolute; right: 3px; top: 3px; width: 14px; height: 14px;
+  border-radius: 50%; background: var(--on-acc); }
+.gd-hit { outline: 2px solid var(--acc); outline-offset: 2px; }
+.gd-scene { position: relative; width: 100%; min-height: 210px; border-radius: 10px; background: var(--video-bg);
+  color: var(--on-video); display: grid; align-content: end; justify-items: center; gap: 12px; padding: 16px; }
+.gd-scene p { margin: 0; font-size: 17px; text-align: center; }
+.gd-scene mark { background: transparent; color: inherit; border-bottom: 2px solid var(--w-new); }
+.gd-pop { display: grid; gap: 2px; padding: 10px 14px; background: var(--pop); color: var(--ink);
+  border: 1px solid var(--pop-line); border-radius: 10px; }
+.gd-pop small { color: var(--dim); }
+.gd-scene kbd { padding: 3px 9px; border: 1px solid var(--btn-line); border-radius: 4px; font-size: 13px; }
+@media (max-width: 860px) {
+  .gd-main { grid-template-columns: 1fr; gap: 18px; min-height: 0; }
+  #gd-pic { min-height: 190px; }
+}
+
 #library-empty { text-align: center; padding: 30px 10px; font-size: 15px; }
 
 /* Modo compartir (📡) */
@@ -1218,7 +1290,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 /* icono de glosa alineado con respiro */
 
 /* controles de formulario del tema (los nativos blancos rompían el modo oscuro) */
-.modal-box select, .onb-lang select, .modal-box input[type="number"], .modal-box input[type="text"],
+.modal-box select, .onb-lang select, #gd-body select, .modal-box input[type="number"], .modal-box input[type="text"],
 .modal-box input[type="url"], .page-body select, .page-body input[type="number"],
 .page-body input[type="text"], .page-body input[type="url"], .page-body input[type="password"] {
   background: var(--bg); color: var(--ink); border: 1px solid var(--btn-line);

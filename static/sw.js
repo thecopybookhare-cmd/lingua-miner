@@ -12,6 +12,7 @@ const SHELL = [
   "/segmap.js",
   "/charts.js",
   "/pages.js",
+  "/guide.js",
   "/style.css",
   "/favicon.png",
   "/manifest.webmanifest",

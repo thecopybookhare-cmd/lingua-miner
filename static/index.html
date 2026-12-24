@@ -123,6 +123,23 @@
         <h3 data-i18n="onb.title">Primeros pasos</h3>
         <button id="onb-dismiss" class="small close-btn" title="Ocultar" data-i18n-title="tip.hide" aria-label="Ocultar"><svg class="ic"><use href="#i-x"/></svg></button>
       </div>
+      <div id="guide" hidden>
+        <ol id="gd-nav"></ol>
+        <div class="gd-main">
+          <div id="gd-pic" aria-hidden="true"></div>
+          <div class="gd-text">
+            <h2 id="gd-title" tabindex="-1"></h2>
+            <p id="gd-lead"></p>
+            <div id="gd-body"></div>
+            <p id="gd-state" role="status"></p>
+          </div>
+        </div>
+        <div class="gd-foot">
+          <button id="gd-back" type="button" data-i18n="gd.back">Atrás</button>
+          <button id="gd-next" type="button" data-i18n="gd.next">Siguiente</button>
+        </div>
+      </div>
+      <div id="onb-list">
       <ol id="onb-steps" hidden>
         <li><b data-i18n="onb.s1t">Trae un vídeo</b>
           <small data-i18n="onb.s1">Abre un archivo tuyo, o pega un enlace de YouTube y pulsa «Ver online». Abajo tienes fuentes públicas de tu idioma.</small></li>
@@ -141,6 +158,7 @@
       <div class="onb-actions">
         <button id="onb-download" class="primary" hidden><svg class="ic"><use href="#i-download"/></svg><span data-i18n="onb.download">Descargar traductor y diccionarios</span></button>
         <button id="onb-recheck" class="small"><svg class="ic"><use href="#i-refresh"/></svg><span data-i18n="onb.recheck">Volver a comprobar</span></button>
+      </div>
       </div>
     </div>
   </section>
@@ -530,6 +548,7 @@
       <h2 class="page-h" data-i18n="tut.first_h">Haz tu primera tarjeta en un minuto</h2>
       <p class="dim" id="tut-first-p"></p>
       <button id="tut-sample" class="primary"><svg class="ic"><use href="#i-star"/></svg><span data-i18n="tut.try">Probar el ejemplo</span></button>
+      <button id="tut-setup" type="button" data-i18n="gd.open">Abrir la guía de instalación</button>
     </div>
     <h3 data-i18n="tut.guide">La guía, paso a paso</h3>
     <div id="tut-chapters"></div>
@@ -785,6 +804,7 @@
 <script src="/segmap.js?v=1.46.0"></script>
 <script src="/charts.js?v=1.46.0"></script>
 <script src="/pages.js?v=1.46.0"></script>
+<script src="/guide.js?v=1.46.0"></script>
 <script src="/app.js?v=1.46.0"></script>
 </body>
 </html>
