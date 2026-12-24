@@ -2352,6 +2352,8 @@ function applySettings() {
   $("set-speed").value = String(SETTINGS.speed_default);
   $("set-ipa").checked = SETTINGS.ipa_enabled;
   $("set-online").checked = SETTINGS.online_enabled;
+  $("set-update-notice").checked = SETTINGS.update_notice;
+  renderUpdateNotice();
   $("set-audio-trim").checked = SETTINGS.audio_trim;
   $("set-port").value = SETTINGS.anki_port ?? "";
   // puente con asbplayer: siempre 127.0.0.1 (el /ankiconnect solo atiende al equipo anfitrión)
@@ -2681,6 +2683,26 @@ $("update-apply").onclick = async () => {
   finally { $("update-apply").disabled = false; }
 };
 
+// The weekly notice, at the foot of the sidebar
+let NEW_VERSION = "";
+function renderUpdateNotice() {
+  $("update-notice").hidden = !NEW_VERSION;
+  $("update-notice").lastElementChild.textContent = NEW_VERSION && t("nav.update", NEW_VERSION);
+}
+async function refreshUpdateNotice() {
+  try { NEW_VERSION = (await api("/api/update/notice")).latest || ""; } catch {}
+  renderUpdateNotice();
+}
+$("update-notice").onclick = () => {
+  showPage("ajustes", { push: true });
+  $("update-section").scrollIntoView({ block: "start" });
+  $("update-check").onclick();
+};
+$("set-update-notice").onchange = async () => {
+  await saveSettings({ update_notice: $("set-update-notice").checked });
+  refreshUpdateNotice();
+};
+
 $("set-deck").onchange = async () => {
   await api("/api/anki/deck", { method: "POST", body: JSON.stringify({ deck: $("set-deck").value }) });
   toast(t("ts.deck", $("set-deck").value), "ok");
@@ -2712,7 +2734,7 @@ $("set-ipa").onchange = () => saveSettings({ ipa_enabled: $("set-ipa").checked }
 $("set-online").onchange = () => saveSettings({ online_enabled: $("set-online").checked });
 $("set-ui-lang").onchange = async () => {
   await saveSettings({ ui_lang: $("set-ui-lang").value });
-  refreshAnki(); loadSessions(); refreshOnboarding();     // lo que no se pinta al entrar en su página
+  refreshAnki(); loadSessions(); refreshOnboarding(); refreshShare();     // lo que no se pinta al entrar en su página
 };
 $("set-card-layout").onchange = () => saveSettings({ card_layout: $("set-card-layout").value });
 $("set-card-sentences").onchange = () => saveSettings({ card_sentences: parseInt($("set-card-sentences").value, 10) });
@@ -3418,6 +3440,7 @@ function initNav() {
 // de que llegaran salía en español, con la app en inglés.
 loadSettings().catch(() => {}).then(() => {
   if (!EMBED) loadSessions();           // incrustada no hay biblioteca que pintar
+  if (!EMBED) refreshUpdateNotice();
   refreshAnki();
 });
 
