@@ -81,7 +81,7 @@ def _named_by(manifest: dict) -> list[str]:
 def problems(ext: Path = EXT, version: str | None = None) -> list[str]:
     """Lo que impide empaquetarla. Vacío si está bien."""
     version = version or app_version()
-    out = [f"falta {name}" for name in FILES if not (ext / name).is_file()]
+    out = [f"{name} is missing" for name in FILES if not (ext / name).is_file()]
     if out:
         return out
     try:
@@ -89,31 +89,31 @@ def problems(ext: Path = EXT, version: str | None = None) -> list[str]:
         locales = {p.parent.name: json.loads(p.read_text(encoding="utf-8"))
                    for p in sorted(ext.glob("_locales/*/messages.json"))}
     except ValueError as e:
-        return [f"un archivo no es JSON válido: {e}"]
+        return [f"a file is not valid JSON: {e}"]
 
     if man.get("manifest_version") != 3:
-        out.append("el manifiesto tiene que ser MV3")
+        out.append("the manifest has to be MV3")
     if man.get("version") != version:
-        out.append(f"el manifiesto dice {man.get('version')} y la app es la {version}")
-    out += [f"el manifiesto lleva «{k}»: la tienda lo pone ella"
+        out.append(f"the manifest says {man.get('version')} and the app is {version}")
+    out += [f"the manifest has '{k}': the store adds it itself"
             for k in ("key", "update_url") if k in man]
-    out += [f"el manifiesto nombra {n}, que no va en el paquete"
+    out += [f"the manifest names {n}, which is not in the package"
             for n in _named_by(store_manifest(man)) if n not in FILES]
     for page in ("overlay.html", "options.html"):
         html = (ext / page).read_text(encoding="utf-8")
-        out += [f"{page} carga {src}, que no va en el paquete"
+        out += [f"{page} loads {src}, which is not in the package"
                 for src in re.findall(r'<script[^>]*\ssrc="([^"]+)"', html) if src not in FILES]
 
     keys = set(_MSG.findall(json.dumps(man)))
     for lang, messages in locales.items():
         missing = sorted(keys - set(messages))
-        out += [f"falta el texto «{k}» en _locales/{lang}" for k in missing]
+        out += [f"the text '{k}' is missing in _locales/{lang}" for k in missing]
         if missing:
             continue
         for field, limit in LIMITS.items():
             text = _MSG.sub(lambda m, t=messages: t[m[1]]["message"], man.get(field, ""))
             if not text or len(text) > limit:
-                out.append(f"«{field}» en {lang} mide {len(text)} (máximo {limit})")
+                out.append(f"'{field}' in {lang} is {len(text)} long (maximum {limit})")
     return out
 
 
@@ -166,15 +166,15 @@ def store_problem(manifest_version: str, fp: str, store: dict[str, str]) -> str 
     """Regla 6: un número que la tienda publicó significa siempre los mismos archivos."""
     v = store["version"]
     if v and fp != store["fingerprint"] and version_key(manifest_version) <= version_key(v):
-        return (f"la extensión cambió desde la {v} de la tienda con el mismo número: sube la "
-                "versión (regla 6, docs/specs/2026-12-08-chrome-web-store-design.md)")
+        return (f"the extension changed since {v}, the one in the store, with the same number: raise "
+                "the version (see \"The extension and the Chrome store\" in CONTRIBUTING.md)")
     return None
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="El paquete de la extensión para la Chrome Web Store.")
+    ap = argparse.ArgumentParser(description="The extension package for the Chrome Web Store.")
     ap.add_argument("--changed", action="store_true",
-                    help="di si cambió desde la versión de la tienda, sin empaquetar")
+                    help="say whether it changed since the store version, without packaging")
     args = ap.parse_args(argv)
 
     probs = problems()
@@ -189,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
         data = zip_bytes(files)
         path = DIST / f"linguaminer-extension-{version}.zip"
         path.write_bytes(data)
-        print(f"{path}\n{len(data) / 1024:.0f} KB\nsha256 {hashlib.sha256(data).hexdigest()}\nhuella {fp}")
+        print(f"{path}\n{len(data) / 1024:.0f} KB\nsha256 {hashlib.sha256(data).hexdigest()}\nfingerprint {fp}")
         return 0
 
     store = store_info()
@@ -199,11 +199,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     changed = needs_upload(fp, store)
     if not store["version"]:
-        print("aún no hay versión en la tienda")
+        print("no version in the store yet")
     elif changed:
-        print(f"cambió desde la {store['version']} de la tienda: hay que subir la {version}")
+        print(f"changed since {store['version']}, the one in the store: {version} has to be uploaded")
     else:
-        print(f"sin cambios desde la {store['version']} de la tienda: no hace falta subirla")
+        print(f"no changes since {store['version']}, the one in the store: nothing to upload")
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
             f.write(f"changed={str(changed).lower()}\nversion={version}\nfingerprint={fp}\n")

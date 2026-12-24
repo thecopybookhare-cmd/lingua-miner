@@ -36,7 +36,7 @@ if [ -z "${UV_BIN:-}" ]; then
   [ -f "$TGZ" ] || curl -fLsS -o "$TGZ" \
     "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-aarch64-apple-darwin.tar.gz"
   GOT="$(shasum -a 256 "$TGZ" | cut -d' ' -f1)"
-  [ "$GOT" = "$UV_SHA256" ] || { echo "uv no es el esperado: $GOT" >&2; exit 1; }
+  [ "$GOT" = "$UV_SHA256" ] || { echo "unexpected uv: $GOT" >&2; exit 1; }
   tar xzf "$TGZ" -C build/mac
   UV_BIN=build/mac/uv-aarch64-apple-darwin/uv
 fi

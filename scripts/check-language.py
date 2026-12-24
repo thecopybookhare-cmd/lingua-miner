@@ -82,21 +82,21 @@ NLLB = {"yue": "yue_Hant", "bn": "ben_Beng", "te": "tel_Telu", "kk": "kaz_Cyrl",
 
 def verdict(w: bool, tr: dict, wf: bool, sp: list[str], code: str = "") -> str:
     if not w:
-        return "NO — Whisper no transcribe este idioma"
+        return "NO: Whisper does not transcribe this language"
     if not any(tr.values()):
         if code in NLLB:
-            return (f"SIN OPUS-MT, pero NLLB-200 lo cubre como {NLLB[code]} — "
-                    "así se añadió el cantonés (ver translate_bases con clave nllb)")
-        return "NO — no hay traductor OPUS-MT ni a español ni a inglés"
+            return (f"NO OPUS-MT, but NLLB-200 covers it as {NLLB[code]}: "
+                    "Cantonese was added this way (see translate_bases, key nllb)")
+        return "NO: there is no OPUS-MT translator into Spanish or English"
     if not wf and not sp:
-        return "MUY LIMITADO — sin frecuencia ni lemas: la recomendación i+1 no funciona"
+        return "VERY LIMITED: no frequency and no lemmas, so the i+1 recommendation does not work"
     if not wf:
-        return "LIMITADO — sin frecuencia: no puede priorizar palabras que valgan la pena"
+        return "LIMITED: no frequency, so it cannot put the words worth learning first"
     if not sp:
-        return "LIMITADO — sin lemas ni categoría: las formas no se agrupan y colará algún nombre propio"
-    base = "español e inglés" if tr["→es"] and tr["→en"] else (
-        "español" if tr["→es"] else "inglés")
-    return f"SÍ — completo, con base en {base}"
+        return "LIMITED: no lemmas or parts of speech, so forms are not grouped and some names slip in"
+    base = "Spanish and English" if tr["→es"] and tr["→en"] else (
+        "Spanish" if tr["→es"] else "English")
+    return f"YES: complete, translated into {base}"
 
 
 def main(codes: list[str]) -> int:
@@ -108,19 +108,19 @@ def main(codes: list[str]) -> int:
             tr, sp = translators(code), spacy_models(code, cache)
             pv = piper_ok(code, cache)
         except Exception as e:                     # noqa: BLE001
-            print(f"\n=== {code} ===\n  no se pudo comprobar: {e}")
+            print(f"\n=== {code} ===\n  could not be checked: {e}")
             worst = 2
             continue
         print(f"\n=== {code} ===")
-        print(f"  Whisper      {'sí' if w else 'NO'}")
-        print(f"  traductor    →es {'sí' if tr['→es'] else 'no'} · "
-              f"→en {'sí' if tr['→en'] else 'no'}")
-        print(f"  wordfreq     {'sí' if wf else 'NO'}")
-        print(f"  spaCy        {sp[0] if sp else 'NINGUNO'}")
-        print(f"  voz Piper    {'sí' if pv else 'no'} (opcional)")
+        print(f"  Whisper      {'yes' if w else 'NO'}")
+        print(f"  translator   →es {'yes' if tr['→es'] else 'no'} · "
+              f"→en {'yes' if tr['→en'] else 'no'}")
+        print(f"  wordfreq     {'yes' if wf else 'NO'}")
+        print(f"  spaCy        {sp[0] if sp else 'NONE'}")
+        print(f"  Piper voice  {'yes' if pv else 'no'} (optional)")
         v = verdict(w, tr, wf, sp, code)
         print(f"  → {v}")
-        worst = max(worst, 0 if v.startswith("SÍ") else 1)
+        worst = max(worst, 0 if v.startswith("YES") else 1)
     return worst
 
 

@@ -45,4 +45,4 @@ cd "$REPO"
 exec "$REPO/.venv/bin/python" -m app.desktop
 LAUNCH
 chmod +x "$APP/Contents/MacOS/launcher"
-echo "✅ Creada $APP — ábrela con ⌘ Espacio, escribiendo su nombre."
+echo "Created $APP. Open it with Command-Space and its name."

@@ -24,7 +24,7 @@ if (-not (Test-Path $Zip)) {
   Invoke-WebRequest "https://github.com/astral-sh/uv/releases/download/$UvVersion/uv-x86_64-pc-windows-msvc.zip" -OutFile $Zip
 }
 $Got = (Get-FileHash $Zip -Algorithm SHA256).Hash.ToLower()
-if ($Got -ne $UvSha256) { throw "uv no es el esperado: $Got" }
+if ($Got -ne $UvSha256) { throw "unexpected uv: $Got" }
 Expand-Archive $Zip build\uv -Force
 Copy-Item build\uv\uv.exe $Stage
 

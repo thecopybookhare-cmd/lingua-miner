@@ -90,7 +90,7 @@ A guide inside the app sets everything up step by step: https://thecopybookhare-
 Today it works on Netflix.
 
 PRIVACY
-Everything stays on your computer: the extension only talks to the app on the same machine. No accounts, no ads, no tracking. It does not record, download or decrypt any video.
+The extension only talks to the app on the same computer, and what you watch and look up stays there. If you choose to translate with DeepL, using your own key, the app sends those lines to DeepL. No accounts, no ads, no tracking. It does not record, download or decrypt any video.
 
 LinguaMiner is open source (MIT): https://github.com/thecopybookhare-cmd/lingua-miner
 
@@ -119,7 +119,7 @@ Una guía dentro de la app te lo deja listo paso a paso: https://thecopybookhare
 Hoy funciona en Netflix.
 
 PRIVACIDAD
-Todo se queda en tu ordenador: la extensión solo habla con la app, en el mismo equipo. Sin cuentas, sin anuncios y sin rastreo. No graba, no descarga y no descifra ningún vídeo.
+La extensión solo habla con la app, en el mismo ordenador, y lo que ves y lo que buscas se queda ahí. Si eliges traducir con DeepL, con tu propia clave, la app envía esas frases a DeepL. Sin cuentas, sin anuncios y sin rastreo. No graba, no descarga y no descifra ningún vídeo.
 
 LinguaMiner es de código abierto (MIT): https://github.com/thecopybookhare-cmd/lingua-miner
 
@@ -247,13 +247,13 @@ más de tres, se les puede escribir desde el panel.
 
 ## 9. Cuando la publiquen
 
-Te llega un correo. Dile a Claude **la dirección de la ficha y la versión
+Te llega un correo. Apunta **la dirección de la ficha y la versión
 publicada**, y la app enseñará el botón para instalarla desde la tienda.
 
 ## 10. Si la rechazan
 
-No se pierde nada: ni la cuenta ni la ficha. El correo dice el motivo; pásaselo a
-Claude, se corrige y se vuelve a enviar.
+No se pierde nada: ni la cuenta ni la ficha. El correo dice el motivo: se
+corrige y se vuelve a enviar.
 
 ## 11. Cada versión nueva
 
@@ -262,7 +262,8 @@ Claude, se corrige y se vuelve a enviar.
 2. Descarga su .zip.
 3. En el panel, abre LinguaMiner → **Package → Upload New Package** → elige el
    .zip → **Submit for Review**.
-4. Cuando Google la publique, dile a Claude la versión.
+4. Cuando Google la publique, se apunta la versión en `app/config.py`, como dice
+   [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 La app puede actualizarse sin que cambie la extensión: entonces no llega correo y
 no hay nada que subir.
