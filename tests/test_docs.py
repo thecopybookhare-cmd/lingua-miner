@@ -5,6 +5,7 @@ llega de Reddit. Una imagen que no existe sale como un icono roto, y un ancla
 mal escrita lleva a la nada — las dos cosas pasan solas al renumerar secciones
 o al renombrar una captura, y ningún test las veía.
 """
+import json
 import re
 from pathlib import Path
 
@@ -142,3 +143,13 @@ def test_harness_readme_lists_its_switches():
     txt = (ROOT / "scripts/netflix_harness/README.md").read_text(encoding="utf-8")
     for must in ("clean=1", "store=1", "store=err", "dup=1"):
         assert must in txt, must
+
+
+def test_the_privacy_policy_names_every_site_the_extension_runs_on():
+    """La copia que va con la app funciona en más webs que la de la tienda, y la
+    página decía «solo Netflix»."""
+    man = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
+    hosts = {u.split("/")[2] for c in man["content_scripts"] for u in c["matches"]}
+    english, spanish = (ROOT / "docs" / "privacy.md").read_text(encoding="utf-8").split("## Español")
+    for text in (english, spanish):
+        assert hosts and all(h in text for h in hosts), hosts

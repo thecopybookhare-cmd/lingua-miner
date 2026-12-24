@@ -17,8 +17,9 @@ tracking, and the developer receives nothing.
 
 ### What the extension reads
 
-Only on Netflix's watch pages (`www.netflix.com/watch/…`), and only while it is
-turned on:
+Only while you watch something on Netflix (`www.netflix.com/watch/…`), and only while
+it is turned on. The copy that comes with the app also works on Disney+
+(`www.disneyplus.com/…/play/…`); the one in the Chrome Web Store, only on Netflix:
 
 - the video's time, length, speed, and whether it is playing;
 - the episode's number in the page address, and its title;
@@ -42,7 +43,7 @@ One setting, the app's port, in Chrome's storage on your computer.
 
 - It has no accounts, analytics, ads, cookies or tracking.
 - It doesn't sell or share data.
-- It doesn't record, download or decrypt Netflix.
+- It doesn't record, download or decrypt Netflix or Disney+.
 
 ### The clipboard
 
@@ -64,9 +65,9 @@ computer. It uses the internet only to:
   Without a key it sends nothing. The key is stored only on your computer, and you can
   remove it in Settings. DeepL has its own [privacy policy](https://www.deepl.com/en/privacy).
 
-Apart from that, it doesn't send what you watch on Netflix, your words or your cards anywhere.
+Apart from that, it doesn't send what you watch, your words or your cards anywhere.
 
-Netflix, asbplayer and Anki are separate products, with their own privacy policies.
+Netflix, Disney+, asbplayer and Anki are separate products, with their own privacy policies.
 
 ### Limited Use
 
@@ -92,8 +93,9 @@ desarrollador no recibe nada.
 
 ### Qué lee la extensión
 
-Solo en las páginas de reproducción de Netflix (`www.netflix.com/watch/…`) y solo
-mientras está encendida:
+Solo mientras ves algo en Netflix (`www.netflix.com/watch/…`) y solo si está
+encendida. La copia que viene con la app funciona también en Disney+
+(`www.disneyplus.com/…/play/…`); la de la Chrome Web Store, solo en Netflix:
 
 - el tiempo del vídeo, su duración, su velocidad y si se está reproduciendo;
 - el número del episodio, que va en la dirección de la página, y su título;
@@ -117,7 +119,7 @@ Un solo ajuste, el puerto de la app, en el almacenamiento de Chrome de tu ordena
 
 - No tiene cuentas, analítica, anuncios, cookies ni rastreo.
 - No vende ni comparte datos.
-- No graba, descarga ni descifra Netflix.
+- No graba, descarga ni descifra Netflix ni Disney+.
 
 ### El portapapeles
 
@@ -138,9 +140,9 @@ ordenador. Usa internet solo para:
   Sin clave no envía nada. La clave se guarda solo en tu ordenador y puedes quitarla en
   Ajustes. DeepL tiene su propia [política de privacidad](https://www.deepl.com/es/privacy).
 
-Fuera de eso, no envía a ningún sitio lo que ves en Netflix, tus palabras ni tus tarjetas.
+Fuera de eso, no envía a ningún sitio lo que ves, tus palabras ni tus tarjetas.
 
-Netflix, asbplayer y Anki son productos aparte, con sus propias políticas.
+Netflix, Disney+, asbplayer y Anki son productos aparte, con sus propias políticas.
 
 ### Uso limitado
 

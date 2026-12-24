@@ -7,7 +7,7 @@ Qué queda, en orden, y quién lo hace. Los pasos técnicos del día están en
 
 | Quién | Qué | Por qué |
 |---|---|---|
-| El usuario | Usar la 1.46.0 unos días con Netflix | Cambia casi todo lo de los significados |
+| El usuario | Usar la 1.46.0 unos días con Netflix. **Disney+: probado el 24-dic, funciona** | Cambia casi todo lo de los significados |
 | Alguien con Windows | Instalar en Windows el `LinguaMiner-Setup.exe` de prueba (caduca el 31-dic) | Es el primer instalador; nadie lo ha abierto en un Windows de verdad |
 | El CI | **Hecho el 24-dic:** la 1.46.0 en un Mac y un Windows limpios | Instalar, abrir, actualizar, usar y desinstalar; Defender no encontró nada |
 | Alguien con otro Mac | Pegar la línea de instalar | El aviso de macOS no se puede reproducir en el CI |
@@ -27,15 +27,21 @@ gratis en otro sitio. Mirar dónde se atascan antes de ir a foros grandes.
 
 - Se dice: gratis, código abierto, traduce en tu ordenador, tarjetas con la voz y
   la escena, catalán con 3Cat. Netflix, YouTube, 3Cat, RTVE Play, archivos y libros.
-- No se dice: «el Migaku gratis» (ya hay varios), ni Disney+ o Prime Video.
+- No se dice: «el Migaku gratis» (ya hay varios), ni Prime Video. Disney+, como novedad
+  que todavía pide cargar la extensión desde la carpeta.
 
 ## 4. Después
 
-1. Prime Video y HBO Max; Disney+ en pruebas. Antes, la prueba a mano: con la app de
-   hoy, página Netflix → «Abrir aquí», que sale arriba cuando asbplayer tiene los subtítulos.
-2. Firma de Windows (SignPath, gratis para código abierto) y de Apple (99 USD al
+1. La capa sobre YouTube, en youtube.com. Hoy YouTube funciona pegando el enlace; con
+   la capa no haría falta, y quien no tiene Netflix (también el revisor de Google)
+   podría probar la extensión gratis. asbplayer ya detecta sus subtítulos; falta saber
+   si también los automáticos.
+2. Prime Video y HBO Max. Antes, la prueba a mano: página Streaming → «Abrir aquí», que
+   sale arriba cuando asbplayer tiene los subtítulos. Cada web nueva en la copia de la
+   tienda pide otra revisión: mejor juntar Disney+, YouTube y Prime en una.
+3. Firma de Windows (SignPath, gratis para código abierto) y de Apple (99 USD al
    año), si hay gente que la use.
-3. Mac con Intel, y frases nuevas de inglés para medir.
+4. Mac con Intel, y frases nuevas de inglés para medir.
 
 ## Cómo están las traducciones
 
