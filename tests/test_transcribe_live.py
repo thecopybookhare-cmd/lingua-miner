@@ -2,6 +2,7 @@
 
 Whisper y ffmpeg van siempre falseados: no se descarga ni se oye nada."""
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -776,6 +777,7 @@ def test_startup_sweeps_only_whisper_wavs(tmp_path, monkeypatch):
     monkeypatch.setattr(main.config, "DL_DIR", tmp_path)
     for n in ("whisper-ab-0.wav", "whisper-ab.wav", "other.wav", "whisper-x.mp3"):
         (tmp_path / n).write_bytes(b"x")
+        os.utime(tmp_path / n, (time.time() - 7200,) * 2)
     main._sweep_whisper_wavs()
     left = {p.name for p in tmp_path.iterdir()}
     assert {"other.wav", "whisper-x.mp3"} <= left
@@ -850,3 +852,20 @@ def test_transcribe_during_the_dying_job_is_refused_with_a_key(tmp_path, monkeyp
         gate.set()
         _wait(jid)
     assert _run(c, sid)["status"] in ("done", "error")
+
+
+def test_starting_the_server_again_does_not_break_a_running_transcription(tmp_path, monkeypatch):
+    """Share mode starts a second server of the same app, and somebody can open
+    the app twice: both run the startup sweep while Whisper works."""
+    c = _client(tmp_path, monkeypatch)
+    sid = _file_session(dur=700.0)
+    fake = _Fake(monkeypatch)
+    extract = fake.extract
+
+    def cut(src, out, *a, **k):
+        extract(src, out, *a, **k)
+        with TestClient(main.app):       # runs the app's startup, as uvicorn does
+            pass
+    monkeypatch.setattr(main.media, "extract_audio", cut)
+    j = _run(c, sid)
+    assert j["status"] == "done", j["message"]

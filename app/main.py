@@ -119,7 +119,10 @@ def _sweep_whisper_wavs():
     DL_DIR son de una ventana que se cortó al cerrar la app (≈10 MB cada uno)."""
     try:
         for f in config.DL_DIR.glob("whisper-*.wav"):
-            f.unlink(missing_ok=True)
+            # A recent one may be in use: share mode starts a second server, which
+            # comes through here too, and the app can be open twice.
+            if time.time() - f.stat().st_mtime > 3600:
+                f.unlink(missing_ok=True)
     except OSError:
         pass
 
