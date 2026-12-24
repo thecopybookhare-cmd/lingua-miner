@@ -3696,14 +3696,22 @@ def vocab_ranks():
     return {"ranks": vocab.ranks()}
 
 
+@app.get("/api/vocab/words")
+def vocab_words():
+    """Las palabras más frecuentes, de más a menos: [lema, cómo se enseña, estado]."""
+    status = db.word_statuses(CON, _lang())
+    return {"language": _lang(), "words": [[w, shown, status.get(w, "")] for w, shown in vocab.words()]}
+
+
 class BulkKnownReq(BaseModel):
     top_n: int
+    skip: list[str] = []          # las que has dicho que no conoces
 
 
 @app.post("/api/words/bulk-known")
 def words_bulk_known(req: BulkKnownReq):
     n = max(0, min(5000, req.top_n))
-    return {"marked": vocab.bulk_known(CON, n, _lang())}
+    return vocab.bulk_known(CON, n, _lang(), req.skip)
 
 
 class PageKnownReq(BaseModel):
@@ -3721,22 +3729,12 @@ def words_page_known(req: PageKnownReq):
     fiar — que es la queja de siempre con el contador de LingQ.
     """
     actuales = db.word_statuses(CON, _lang())
-    hechas = []
-    for bruto in req.lemmas[:2000]:
-        lm = str(bruto).strip().lower()
-        if not lm:
-            continue
-        if req.undo:
-            if actuales.get(lm) != "known":
-                continue          # la cambiaste después: no es nuestra
-            db.set_word_status(CON, lm, "unknown", _lang())
-            actuales.pop(lm, None)
-        else:
-            if lm in actuales:
-                continue          # ya tenía estado tuyo
-            db.set_word_status(CON, lm, "known", _lang())
-            actuales[lm] = "known"
-        hechas.append(lm)
+    pedidas = dict.fromkeys(str(w).strip().lower() for w in req.lemmas[:5000])
+    if req.undo:                  # la que cambiaste después no es nuestra
+        hechas = [lm for lm in pedidas if lm and actuales.get(lm) == "known"]
+    else:                         # la que ya tenía estado tuyo se queda como está
+        hechas = [lm for lm in pedidas if lm and lm not in actuales]
+    db.set_word_statuses(CON, hechas, "unknown" if req.undo else "known", _lang())
     return {"marked": len(hechas), "lemmas": hechas}
 
 

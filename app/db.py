@@ -311,6 +311,26 @@ def set_word_status(con, lemma: str, status: str, lang: str = "ca",
         con.commit()
 
 
+def set_word_statuses(con, lemmas, status: str, lang: str = "ca", by_hand: bool = False):
+    """Lo mismo con miles de palabras, en una sola escritura."""
+    keys = [(w, lang) for w in dict.fromkeys(str(x).strip().lower() for x in lemmas) if w]
+    if not keys:
+        return
+    with LOCK:
+        con.executemany("INSERT OR IGNORE INTO word_by_hand VALUES (?,?)" if by_hand else
+                        "DELETE FROM word_by_hand WHERE lemma=? AND language=?", keys)
+        if status == "unknown":
+            con.executemany("DELETE FROM word_status WHERE lemma=? AND language=?", keys)
+        else:
+            now = _now()
+            con.executemany(
+                "INSERT INTO word_status VALUES (?,?,?,?) "
+                "ON CONFLICT(lemma, language) DO UPDATE SET "
+                "status=excluded.status, updated_at=excluded.updated_at",
+                [(*k, status, now) for k in keys])
+        con.commit()
+
+
 def word_statuses(con, lang: str = "ca") -> dict[str, str]:
     rs = con.execute("SELECT lemma, status FROM word_status "
                      "WHERE language=?", (lang,)).fetchall()

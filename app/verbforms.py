@@ -149,6 +149,31 @@ def _catalan(word: str, sentence: str, lemma: str, pos: str, capital: bool) -> l
     return []
 
 
+# Terminaciones de los verbos en -er, de la más larga a la más corta
+_FR_ENDS = ("eraient", "aient", "erais", "erait", "erons", "erez", "eront", "erai", "eras", "ions", "iez", "era", "ais", "ait",
+            "ant", "ées", "ent", "ons", "ée", "és", "ez", "es", "ai", "a", "é", "e")
+
+
+def infinitives(form: str) -> list[str]:
+    """Los infinitivos de los que puede ser una forma suelta, sin frase: los
+    del cuadro y, en francés, los en -er («espère» → «espérer»). Quien llama
+    comprueba cuáles existen."""
+    w, code = form.strip().lower(), languages.active_code()
+    table = {"fr": _FR_WORDS, "de": _DE_WORDS, "ca": _CA}.get(code, {})
+    if w in table and not (code == "fr" and w in _FR_OTHER):
+        return [table[w]]
+    out = []
+    if code == "fr":
+        for end in _FR_ENDS:
+            stem = w[:-len(end)]
+            if w.endswith(end) and len(stem) > 1:
+                stems = [stem, re.sub(r"è(?=[^è]+$)", "é", stem), re.sub(r"è(?=[^è]+$)", "e", stem),
+                         re.sub(r"([lt])\1$", r"\1", stem), re.sub(r"ge$", "g", stem), re.sub(r"ç$", "c", stem),
+                         re.sub(r"i$", "y", stem)]
+                out += [s + "er" for s in stems]
+    return list(dict.fromkeys(out))
+
+
 def sure(word: str) -> bool:
     """Formas que no son otra cosa («mets», «weißt», «vols»): valen aunque la
     línea traducida diga lo contrario, porque su traductor se equivoca igual."""

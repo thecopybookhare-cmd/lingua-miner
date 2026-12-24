@@ -620,6 +620,28 @@ dialog::backdrop { background: var(--video-shade); }
 dialog h3 { margin: 0 0 8px; }
 dialog input { width: 100%; margin: 10px 0; }
 
+/* ---------- tu nivel, lista a lista ---------- */
+#level-dlg { width: min(640px, 94vw); }
+#level-dlg p.dim { margin: 0 0 14px; font-size: 13.5px; }
+/* la escala: un tramo por lista; los que ya conoces, llenos */
+#lv-bands { display: flex; gap: 3px; min-height: 24px; }
+#lv-bands button { flex: 1; min-width: 0; min-height: 0; height: 24px; padding: 8px 0; border: 0; border-radius: 4px;
+  background: var(--track); background-clip: content-box; }
+#lv-bands button:hover { background-color: var(--btn-line); }
+#lv-bands button.done { background-color: var(--acc); }
+#lv-bands button.on { background-color: var(--ink); }
+#lv-range { margin: 10px 0 8px; font-size: 15px; min-height: 1.3em; }
+#lv-words { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; height: min(300px, 40vh); overflow: auto;
+  padding: 2px; margin-bottom: 12px; }
+#lv-words .w { min-height: 0; font-size: 14px; font-weight: 400; padding: 4px 9px; border-radius: 8px; color: var(--ink);
+  background: var(--bg); border: 1px solid transparent; }
+#lv-words .w:hover:not(:disabled) { background: var(--sel); }
+#lv-words .w.no { border-color: var(--w-new); text-decoration: line-through; color: var(--dim); }
+#lv-words .w.st-learning { background: var(--w-learn-bg); opacity: 1; }
+#lv-end { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px;
+  margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+#lv-sum { font-size: 14px; flex: 1 1 220px; }
+
 /* ---------- estadisticas ---------- */
 .stats-head { display: flex; justify-content: space-between; align-items: center; }
 .stats-head button { background: transparent; border-color: transparent; font-size: 15px; }

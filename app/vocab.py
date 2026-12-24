@@ -1,41 +1,134 @@
-"""Rangos de frecuencia del corpus (wordfreq) lematizados, y marcado en
-masa de vocabulario conocido (estilo Language Reactor)."""
+"""Las palabras más frecuentes del idioma (wordfreq), una por entrada del
+diccionario, y marcado en masa de las conocidas (estilo Language Reactor)."""
+import json
+import re
+import threading
+import unicodedata
 
-_RANKS: dict = {}   # {idioma: {lema: rango}}
-_N = 5000
+_WORDS: dict = {}   # {idioma: (de qué se hizo, [(lema, cómo se enseña)])}
+_LOCK = threading.Lock()
+_N = 5000           # palabras de la lista
+_FORMS = 12_000     # formas de wordfreq de las que salen: «is», «was» y «are» son una
+_VERSION = 1        # súbelo si cambia cómo se hace la lista
+# Las palabras de una letra. Las demás letras sueltas son trozos («l'», «'s»)
+_ONE = {"en": "ai", "fr": "aàyô", "ca": "aio", "es": "aeouy", "pt": "aàeéoó", "it": "aeèio", "nl": "u"}
+_NAMES = {"name", "np", "PROPN"}
 
 
-def ranks(n: int = _N) -> dict[str, int]:
-    """{lema: rango} para las n palabras más frecuentes del idioma activo.
-    Las formas se lematizan con el diccionario de formas; la primera
-    aparición (rango más alto) gana."""
-    from . import languages
+def words() -> list[tuple[str, str]]:
+    """[(lema, cómo se enseña)] de las 5.000 más frecuentes, de más a menos.
+
+    El lema es el de los subtítulos, que es con el que se guarda si la conoces.
+    Hacer la lista cuesta un par de segundos: se guarda en el disco, y se
+    vuelve a hacer si llega el modelo del idioma o un diccionario."""
+    from . import config, failures, languages, nlp, wikdict
     code = languages.active_code()
-    if code not in _RANKS:
-        from wordfreq import top_n_list
+    with _LOCK:
+        made_of = [_VERSION, languages.PROFILES[code]["spacy"] if nlp._spacy() else "", *wikdict.signature()]
+        have = _WORDS.get(code)
+        if have and have[0] == made_of:
+            return have[1]
+        path = config.APP_DIR / f"words-{code}.json"
+        try:
+            old, rows = json.loads(path.read_text(encoding="utf-8"))
+            rows = [(lemma, shown) for lemma, shown in rows]
+        except (OSError, ValueError, TypeError):
+            old, rows = None, []
+        if old != made_of:
+            rows = _make(code)
+            try:
+                path.write_text(json.dumps([made_of, rows], ensure_ascii=False), encoding="utf-8")
+            except OSError as e:
+                failures.warn_once("vocab-list", "no se pudo guardar la lista de palabras", e)
+        _WORDS[code] = (made_of, rows)
+        return rows
 
-        from . import forms
-        out: dict[str, int] = {}
-        for i, w in enumerate(
-                top_n_list(languages.PROFILES[code]["wordfreq"], n), start=1):
-            cands = forms.lookup(w)
-            lemma = (cands[0][0] if cands else w).lower()
-            out.setdefault(lemma, i)
-        _RANKS[code] = out
-    return _RANKS[code]
+
+def _plain(lemma: str) -> str:
+    """La palabra de un lema: «clau1» es «clau», y «de+el», «de»."""
+    return re.sub(r"(?<=\D)\d+$", "", lemma.split("+")[0])
 
 
-def bulk_known(con, top_n: int, lang: str = "ca") -> int:
-    """Marca como 'known' los lemas de rango <= top_n que aún no tienen
-    estado (nunca pisa learning/ignored/tracking)."""
+def _bare(word: str) -> str:
+    """Sin acentos: «gràcies» → «gracies»."""
+    return "".join(c for c in unicodedata.normalize("NFD", word) if not unicodedata.combining(c))
+
+
+def _make(code: str) -> list[tuple[str, str]]:
+    from wordfreq import top_n_list, zipf_frequency
+
+    from . import forms, languages, nlp, verbforms, wikdict
+    wf = languages.PROFILES[code]["wordfreq"]
+    top = top_n_list(wf, _FORMS)
+    lemmas = nlp.base_forms(top)
+    verbs = {form: verbforms.infinitives(form) for form in top}
+    cats = wikdict.categories({*top, *map(_plain, lemmas), *(v for vs in verbs.values() for v in vs)})
+
+    def lemma_of(form: str, lemma: str) -> str:
+        """El lema que lleva en los subtítulos. Con la palabra suelta el modelo
+        a veces se lo inventa: «pèr» de «père», «pense» de «pense»."""
+        word, mine = _plain(lemma), cats.get(form, set())
+        if not cats or not lemma:
+            return lemma
+        real = [v for v in verbs[form] if "verb" in cats.get(v, ())]
+        if real and verbforms.sure(form):
+            return real[0]           # «muss» también es un sustantivo, pero casi nunca
+        known, odd = cats.get(word), rarer(form, word) > 2
+        if word != form and known and not odd:
+            return lemma
+        if real and mine <= {"verb"}:
+            return max(real, key=lambda v: zipf_frequency(v, wf))
+        if odd:                      # «copa» no es de «copar»; «lui» sí sale como «luire»
+            return form if not known or mine & {"noun", "adj"} else lemma
+        return form if mine - {"verb"} else lemma
+
+    def rarer(form: str, word: str) -> float:
+        return zipf_frequency(form, wf) - zipf_frequency(word, wf)
+
+    accents = {_bare(w): w for w in reversed(top) if _bare(w) != w}
+    out: dict[str, str] = {}
+    for form, lemma in zip(top, lemmas, strict=True):
+        if cats and form in accents and form not in cats and rarer(accents[form], form) > 0:
+            continue                 # «gracies» es «gràcies» mal escrito
+        lemma = lemma_of(form, lemma)
+        word = _plain(lemma)
+        if not lemma or lemma in out:
+            continue
+        if len(word) == 1 and word.isascii() and word not in _ONE.get(code, "") and "+" not in lemma:
+            continue
+        mine = cats.get(form, set())
+        kinds = mine | cats.get(word, set()) | {p for _, p in forms.lookup(form)}
+        if cats and (not kinds or kinds <= _NAMES):
+            continue                 # «xx», «etc», «Chicago»
+        if rarer(form, word) > 1 and mine & _NAMES:
+            continue                 # «Paris» no es el plural de «pari»
+        # spaCy dice que «lui» es «luire»: se guarda así, pero no se enseña
+        shown = form if rarer(form, word) > 2 or "+" in lemma else word
+        if code == "de" and cats.get(word) and "noun" in cats[word] <= {"noun", "name", ""}:
+            shown = shown[:1].upper() + shown[1:]
+        out[lemma] = shown
+        if len(out) == _N:
+            break
+    return list(out.items())
+
+
+def ranks() -> dict[str, int]:
+    """{lema: rango} de las palabras más frecuentes del idioma activo."""
+    return {lemma: i for i, (lemma, _) in enumerate(words(), start=1)}
+
+
+def bulk_known(con, top_n: int, lang: str = "ca", skip=()) -> dict:
+    """Marca como conocidas las top_n primeras que aún no tienen estado (nunca
+    pisa learning/ignored/tracking), salvo las de skip: las que el usuario ha
+    dicho que no conoce, que si estaban en conocidas dejan de estarlo."""
     from . import db
-    current = db.word_statuses(con, lang)
-    marked = 0
-    for lemma, rank in ranks().items():
-        if rank <= top_n and lemma not in current:
-            db.set_word_status(con, lemma, "known", lang)
-            marked += 1
-    return marked
+    current, skip = db.word_statuses(con, lang), {str(w).strip().lower() for w in skip}
+    first = [lemma for lemma, _ in words()[:top_n]]
+    new = [w for w in first if w not in current and w not in skip]
+    forgotten = [w for w in first if w in skip and current.get(w) == "known"]
+    db.set_word_statuses(con, new, "known", lang)
+    db.set_word_statuses(con, forgotten, "unknown", lang, by_hand=True)
+    return {"marked": len(new), "lemmas": new, "forgotten": forgotten}
 
 
 def _lemma_of(w: str, forms, nlp) -> str:

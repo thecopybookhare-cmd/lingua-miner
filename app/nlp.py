@@ -262,6 +262,29 @@ def tokenize(text: str) -> list[dict]:
     return toks
 
 
+def base_forms(words: list[str]) -> list[str]:
+    """El lema de cada palabra suelta, o "" si no es una palabra: un número, o
+    lo que los subtítulos parten en dos («don't»). Para las listas de
+    frecuencia: miles de una vez."""
+    from . import forms, languages
+    model, prof = _spacy(), languages.profile()
+    if model is None:
+        return [(c[0][0].lower() if (c := forms.lookup(w)) else w.lower()) if is_wordlike(w) else "" for w in words]
+    out = []
+    for w, doc in zip(words, model.pipe(words, batch_size=256), strict=True):
+        tok = next(iter(doc)) if len(doc) == 1 else None
+        if tok is None or tok.is_punct or not is_wordlike(w):
+            out.append("")
+            continue
+        lemma, pos = _correct(tok.text, tok.lemma_.lower(), tok.pos_)
+        lemma = _head_morpheme(lemma or w.lower())
+        if prof.get("verb_infinitive_check") and pos in ("VERB", "AUX"):
+            lemma = _checked_infinitive(tok.text, lemma, prof["wordfreq"])
+        # el alemán pone «--» de lema a lo que no conoce
+        out.append(lemma if any(c.isalpha() for c in lemma) else w.lower())
+    return out
+
+
 def selection_info(text: str, context: str = "") -> dict:
     """{lemma, pos, separable} de una palabra o expresión seleccionada
     (separable: la partícula si es un verbo separable, «an»; si no, "").

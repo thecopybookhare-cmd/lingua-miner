@@ -225,10 +225,12 @@ the language — rank 1–100, 101–300, and so on.
 Left-click a word for its dictionary entry. Right-click flips it between known
 and new.
 
-**Set vocabulary level** is the big one for a new user. It marks the N most
-frequent words of the language as known in one go, so the app stops
-highlighting *the*, *and* and *because* on day one. Pick the band that matches
-roughly where you are and adjust later.
+**Set vocabulary level** is the big one for a new user. It shows you the most
+used words of the language in lists: 1–100, 101–200 and so on. Tap the ones you
+don't know and move on, until a list is mostly new to you. Then mark the ones
+you passed as known, so the app stops highlighting *the*, *and* and *because* on
+day one. It also tells you roughly how many words you know. You can undo it, and
+next time it opens where you left off.
 
 ## 8. Condensed audio
 
@@ -262,9 +264,9 @@ become known. Words you mine in the app keep syncing from your Anki reviews on
 their own, but words from an imported deck only update when you import it
 again. If you set a word's status by hand, that sync leaves it as you put it.
 
-Rather start from frequency? The same section has **Set vocabulary level**: it
-marks the most frequent words of the language as known, up to where you choose
-(the player's *Words* tab has it too). Coming from Migaku, jpdb or LingQ?
+Rather start from frequency? The same section has **By frequency → Choose…**: go
+through lists of the most used words until you stop knowing them (the player's
+*Words* tab has it too, as **Set vocabulary level**). Coming from Migaku, jpdb or LingQ?
 **Import a word list** takes their vocabulary export.
 
 ## 10. Settings worth knowing

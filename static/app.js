@@ -2752,10 +2752,14 @@ $("set-import").onchange = async (e) => {
 };
 
 // ---------- panel de palabras (Language Reactor) ----------
-let RANKS = null, PANEL_TAB = "subs", PANEL_MODE = "subs", REDO = false;
+let RANKS = null, RANKS_LANG = "", PANEL_TAB = "subs", PANEL_MODE = "subs", REDO = false;
 
 async function loadRanks() {
-  if (!RANKS) RANKS = (await api("/api/vocab/ranks")).ranks || {};
+  const lang = SETTINGS?.language || "";
+  if (!RANKS || RANKS_LANG !== lang) {      // cada idioma tiene los suyos
+    RANKS = (await api("/api/vocab/ranks")).ranks || {};
+    RANKS_LANG = lang;
+  }
   return RANKS;
 }
 
@@ -2835,22 +2839,116 @@ async function renderWords() {
   }
 }
 
-// el mismo diálogo desde el panel Palabras y desde Ajustes
-$("vocab-level-btn").onclick = () => $("level-dlg").showModal();
-$("set-level-btn").onclick = () => $("level-dlg").showModal();
-$("level-n").oninput = () => { $("level-val").textContent = $("level-n").value; };
-$("level-dlg").addEventListener("close", async () => {
-  if ($("level-dlg").returnValue !== "ok") return;
+// ---------- tu nivel, lista a lista ----------
+// Como en Language Reactor: se enseñan las palabras y tú dices hasta dónde las
+// conoces todas. Las listas son cortas al principio, donde cada una cuenta más.
+const LV_ENDS = [100, 200, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000];
+// words: [lema, cómo se enseña, estado]; at: la lista que se ve (las de antes
+// son las que conoces); skip: las que has dicho que no conoces
+let LV = { words: [], ends: [], at: 0, skip: new Set() };
+
+const lvFrom = (i) => (i ? LV.ends[i - 1] : 0);
+const lvBand = (i) => LV.words.slice(lvFrom(i), LV.ends[i]);
+const lvFixed = (w) => w[2] && w[2] !== "known";       // aprendiendo, ignorada…: no se toca
+
+async function openLevel() {
+  LV = { words: [], ends: [], at: 0, skip: new Set() };
+  $("lv-words").innerHTML = `<p class="dim">${esc(t("lvl.loading"))}</p>`;
+  renderLevel();
+  $("level-dlg").showModal();
+  const r = await api("/api/vocab/words").catch(() => null);
+  if (!r?.words?.length) {
+    $("lv-words").innerHTML = `<p class="dim">${esc(t("lvl.fail"))}</p>`;
+    return;
+  }
+  LV.words = r.words;
+  LV.ends = LV_ENDS.filter((n, i) => (LV_ENDS[i - 1] || 0) < r.words.length).map((n) => Math.min(n, r.words.length));
+  // las listas que ya pasaste otro día no se repiten; lo que en ellas sigue
+  // sin marcar es lo que dijiste que no conocías
+  while (LV.at < LV.ends.length && lvBand(LV.at).filter((w) => w[2]).length > lvBand(LV.at).length / 2) {
+    for (const w of lvBand(LV.at)) if (!w[2]) LV.skip.add(w[0]);
+    LV.at++;
+  }
+  renderLevel();
+  $("lv-next").focus();
+}
+
+function renderLevel() {
+  const n = LV.ends.length, end = LV.at >= n, seen = Math.min(LV.at, n - 1);
+  const passed = LV.words.slice(0, lvFrom(LV.at));
+  const known = passed.filter((w) => !LV.skip.has(w[0]) && !lvFixed(w));
+  const fresh = known.filter((w) => !w[2]);
+  const lost = passed.filter((w) => w[2] === "known" && LV.skip.has(w[0]));
+  const num = (x) => x.toLocaleString(UILANG);
+  $("lv-bands").innerHTML = LV.ends.map((to, i) =>
+    `<button type="button" class="${i < LV.at ? "done" : i === seen ? "on" : ""}" data-i="${i}"${i === seen ? ' aria-current="true"' : ""}` +
+    ` title="${esc(t("lvl.band", num(lvFrom(i) + 1), num(to)))}" aria-label="${esc(t("lvl.band", num(lvFrom(i) + 1), num(to)))}"></button>`).join("");
+  for (const b of $("lv-bands").querySelectorAll("button")) b.onclick = () => levelGo(+b.dataset.i);
+  $("lv-back").disabled = !LV.at;
+  $("lv-next").disabled = !n;
+  $("lv-next").hidden = n > 0 && end;
+  $("lv-sum").textContent = LV.at ? t("lvl.sum", num(known.length), activeLangName()) : "";
+  $("lv-save").textContent = fresh.length || !lost.length ? t("lvl.mark", num(fresh.length)) : t("lvl.save");
+  $("lv-save").disabled = !fresh.length && !lost.length;
+  $("lv-range").textContent = n ? t("lvl.band", num(lvFrom(seen) + 1), num(LV.ends[seen])) : "";
+  $("lv-next").textContent = t("lvl.all");
+  if (!n) return;
+  const band = lvBand(seen);
+  if (band.some((w) => LV.skip.has(w[0]))) $("lv-next").textContent = t("lvl.rest");
+  $("lv-words").innerHTML = band.map((w) => {
+    const no = LV.skip.has(w[0]);
+    return `<button type="button" class="w st-${w[2] || "new"}${no ? " no" : ""}"${lvFixed(w) ? " disabled" : ""}` +
+      ` aria-pressed="${no}" data-l="${esc(w[0])}">${esc(w[1])}</button>`;
+  }).join("");
+  for (const b of $("lv-words").querySelectorAll("button")) b.onclick = () => levelTap(b.dataset.l, b);
+}
+
+function levelTap(lemma, el) {
+  if (!LV.skip.delete(lemma)) LV.skip.add(lemma);
+  const top = $("lv-words").scrollTop;
+  renderLevel();
+  $("lv-words").scrollTop = top;                       // la lista larga no salta al tocar
+  if (el) [...$("lv-words").querySelectorAll("button")].find((b) => b.dataset.l === lemma)?.focus({ preventScroll: true });
+}
+
+function levelGo(i) {
+  LV.at = Math.max(0, Math.min(i, LV.ends.length));
+  renderLevel();
+  $("lv-words").scrollTop = 0;
+}
+
+async function levelSave() {
+  const top = lvFrom(LV.at), skip = LV.words.slice(0, top).map((w) => w[0]).filter((l) => LV.skip.has(l));
+  $("level-dlg").close();
   toast(t("ts.marking"));
-  const r = await api("/api/words/bulk-known", {
-    method: "POST",
-    body: JSON.stringify({ top_n: parseInt($("level-n").value, 10) }),
-  });
-  toast(t("ts.marked", r.marked), "ok");
+  const r = await api("/api/words/bulk-known", { method: "POST", body: JSON.stringify({ top_n: top, skip }) })
+    .catch(() => null);
+  if (!r || r.error) { toast(errMsg(r), "err"); return; }
+  toast(t("ts.marked", r.marked), "ok",
+        { label: t("rd.undo"), fn: () => undoLevel(r) });
   $("set-level-status").textContent = t("ts.marked", r.marked);
   await refreshStatuses();
   refreshLevel();
-});
+}
+
+async function undoLevel(r) {
+  const send = (lemmas, undo) => lemmas.length && api("/api/words/page-known",
+    { method: "POST", body: JSON.stringify({ lemmas, undo }) }).catch(() => null);
+  await send(r.lemmas || [], true);
+  await send(r.forgotten || [], false);
+  toast(t("rd.undone", r.marked), "ok");
+  $("set-level-status").textContent = "";
+  await refreshStatuses();
+  refreshLevel();
+}
+
+// la misma ventana desde el panel Palabras y desde Tu nivel
+$("vocab-level-btn").onclick = openLevel;
+$("set-level-btn").onclick = openLevel;
+$("lv-back").onclick = () => levelGo(Math.min(LV.at, LV.ends.length) - 1);
+$("lv-next").onclick = () => { levelGo(LV.at + 1); };
+$("lv-cancel").onclick = () => $("level-dlg").close();
+$("lv-save").onclick = levelSave;
 
 // ---------- lector (sesiones de texto) ----------
 // Reutiliza tokenHtml() y bindTokenEvents() del reproductor: mismos colores,

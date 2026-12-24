@@ -71,8 +71,10 @@ The short version is in the [README](../README.md). This is the whole list.
   phone — the immersion-method staple.
 - 🎙️ **Podcasts & radio too**: audio-only sources work as sessions, not just
   video.
-- 📋 **Words panel**: every lemma in the video grouped by frequency band;
-  bulk-mark the N most frequent words of the language as known.
+- 📋 **Words panel**: every lemma in the video grouped by frequency band.
+- 📏 **Set your level by looking at words, not at a number**: go through lists
+  of the most used words (1–100, 101–200…) until you stop knowing them. The
+  app marks the ones you passed as known and tells you roughly how many you know.
 - 📖 **Dictionaries, four layers deep**: Wiktionary glosses in your base
   language (Spanish *or* English), Apertium bilingual senses, the neural
   translation of the word in context, and **your own dictionaries** — import

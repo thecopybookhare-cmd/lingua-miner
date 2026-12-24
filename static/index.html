@@ -517,7 +517,7 @@
         <div class="lvl-row">
           <div class="lvl-txt">
             <div class="lvl-t" data-i18n="level.by_freq">Por frecuencia</div>
-            <div class="lvl-n" data-i18n="level.by_freq_note">Las más frecuentes, hasta donde elijas</div>
+            <div class="lvl-n" data-i18n="level.by_freq_note">Mira listas de palabras y di hasta cuál las conoces</div>
           </div>
           <div class="lvl-ctl">
             <button id="set-level-btn" class="small" data-i18n="level.choose">Elegir…</button>
@@ -763,15 +763,23 @@
   <button id="gp-close" class="close-btn" hidden title="Cerrar" data-i18n-title="tip.close" aria-label="Cerrar" data-i18n-aria="tip.close"><svg class="ic"><use href="#i-x"/></svg></button>
 </div>
 
-<dialog id="level-dlg">
+<dialog id="level-dlg" aria-labelledby="lv-title">
   <form method="dialog">
-    <h3 data-i18n="lvl.title">Nivel de vocabulario</h3>
-    <p class="dim" data-i18n="lvl.note">Marca de una vez como conocidas las palabras más frecuentes del idioma que estudias. No toca las que ya marcaste: aprendiendo e ignoradas se respetan.</p>
-    <div class="set-row"><label><span data-i18n="lvl.top">Top</span> <b><span id="level-val">1000</span></b> <span data-i18n="lvl.words">palabras</span></label>
-      <input id="level-n" type="range" min="500" max="5000" step="100" value="1000"></div>
-    <div class="row actions">
-      <button value="cancel" type="submit" data-i18n="btn.cancel">Cancelar</button>
-      <button value="ok" type="submit" class="primary" data-i18n="lvl.mark">Marcar como conocidas</button>
+    <h3 id="lv-title" data-i18n="lvl.title">Nivel de vocabulario</h3>
+    <p class="dim" data-i18n="lvl.note">Pasa listas, de las palabras más usadas a las menos, hasta que ya no las conozcas. Toca las que no sepas. Las que ya tenías en aprendiendo o ignoradas no cambian.</p>
+    <div id="lv-bands"></div>
+    <h4 id="lv-range" aria-live="polite"></h4>
+    <div id="lv-words" tabindex="-1"></div>
+    <div class="actions">
+      <button id="lv-back" type="button" data-i18n="lvl.back">Atrás</button>
+      <button id="lv-next" type="button" class="primary"></button>
+    </div>
+    <div id="lv-end">
+      <span id="lv-sum" aria-live="polite"></span>
+      <div class="actions">
+        <button id="lv-cancel" type="button" data-i18n="btn.cancel">Cancelar</button>
+        <button id="lv-save" type="button"></button>
+      </div>
     </div>
   </form>
 </dialog>

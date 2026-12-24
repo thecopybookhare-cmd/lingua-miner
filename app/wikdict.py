@@ -366,6 +366,27 @@ def translations(term: str, pos: str = "") -> list[tuple[str, str]]:
     return out
 
 
+def categories(words) -> dict[str, set[str]]:
+    """{palabra: sus categorías} de las que estén en algún diccionario."""
+    out: dict[str, set[str]] = {}
+    words = list(words)
+    for con in _cons():
+        for i in range(0, len(words), 500):
+            part = words[i:i + 500]
+            for w, p in con.execute(f"SELECT DISTINCT word, pos FROM glosses WHERE word IN ({','.join('?' * len(part))})", part):
+                out.setdefault(w, set()).add(p or "")
+    return out
+
+
+def signature() -> list:
+    """Qué diccionarios hay abiertos: cambia cuando llega uno."""
+    out = []
+    for con in _cons():
+        file = Path(con.execute("PRAGMA database_list").fetchone()[2] or "")
+        out.append([file.name, file.stat().st_size if file.is_file() else 0])
+    return out
+
+
 # Letras latinas con diacrítico (Latin-1, Extended-A/B y Extended Additional):
 # solo las entradas que llevan alguna van al índice sin acentos.
 _ACCENTED = "*[À-ɏḀ-ỿ]*"
