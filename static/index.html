@@ -71,6 +71,7 @@
   <a href="#estadisticas" data-page="estadisticas"><svg class="ic"><use href="#i-chart"/></svg><span data-i18n="nav.stats">Estadísticas</span></a>
   <a href="#nivel" data-page="nivel"><svg class="ic"><use href="#i-gauge"/></svg><span data-i18n="nav.level">Tu nivel</span></a>
   <div class="side-foot">
+    <button id="update-notice" type="button" hidden><svg class="ic"><use href="#i-download"/></svg><span></span></button>
     <a href="#tutoriales" data-page="tutoriales"><svg class="ic"><use href="#i-help"/></svg><span data-i18n="nav.tutorials">Tutoriales</span></a>
     <a href="#ajustes" data-page="ajustes"><svg class="ic"><use href="#i-gear"/></svg><span data-i18n="nav.settings">Ajustes</span></a>
     <button id="anki-badge" type="button" data-state="wait"><i class="dot"></i><span class="anki-label">Anki…</span><small class="anki-sub" hidden></small></button>
@@ -719,6 +720,9 @@
           <button id="update-apply" class="small primary" hidden data-i18n="set.upd_apply">Actualizar ahora</button>
         </span>
       </div>
+      <div class="set-row"><label for="set-update-notice" data-i18n="set.upd_notice">Avisarme de las versiones nuevas</label>
+        <input id="set-update-notice" type="checkbox" aria-describedby="set-update-notice-hint"></div>
+      <p id="set-update-notice-hint" class="dim" data-i18n="set.upd_notice_hint">La app lo mira en GitHub una vez por semana. No envía nada tuyo.</p>
     </section>
     <section id="report-section">
       <h3 data-i18n="set.sec_report">Reportar un problema</h3>

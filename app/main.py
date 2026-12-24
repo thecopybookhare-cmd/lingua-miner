@@ -1009,6 +1009,8 @@ DEFAULT_SETTINGS = {
     "deck_by_lang": {},
     "sub_scale": 1.0, "dual_default": False, "autopause_default": False,
     "speed_default": 1.0, "ipa_enabled": True, "online_enabled": False,
+    # looks on GitHub for a new version, once a week
+    "update_notice": True,
     # "auto" = el navegador decide (i18n.js); quien ya tenga un idioma guardado
     # lo conserva, esto solo afecta a instalaciones nuevas
     # "auto" = el navegador decide (i18n.js); quien ya tenga un idioma guardado
@@ -3952,6 +3954,15 @@ def update_check():
     return update.check()
 
 
+@app.get("/api/update/notice")
+def update_notice(request: Request):
+    """For the sidebar. A guest on the network can't update, so isn't told."""
+    if not _is_local_client(request) or not _settings()["update_notice"]:
+        return {}
+    from . import update
+    return update.notice()
+
+
 @app.post("/api/update/apply")
 def update_apply():
     from . import update
@@ -4031,7 +4042,7 @@ _SETTING_TYPES = {
     "card_examples": int,
     "base_language": str, "rec_min_zipf": (int, float),
     "reader_mark_known": bool, "card_layout": str, "deck_by_lang": dict,
-    "language_chosen": bool, "guide": str, "guide_where": str,
+    "language_chosen": bool, "update_notice": bool, "guide": str, "guide_where": str,
 }
 _SETTING_VALUES = {"guide": ("", "on", "done"), "guide_where": ("", "own", "netflix")}
 _SETTING_RANGES = {"sub_scale": (0.3, 3.0), "speed_default": (0.25, 3.0),

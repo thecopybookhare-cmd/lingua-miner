@@ -7,6 +7,7 @@ instala su lanzador (installer/mac/launcher.swift). Si no es ninguna (zip
 suelto), se informa y no se toca nada.
 """
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -18,6 +19,8 @@ import time
 from pathlib import Path
 
 import requests
+
+from . import config
 
 REPO_DIR = Path(__file__).resolve().parent.parent
 LATEST = "https://api.github.com/repos/thecopybookhare-cmd/lingua-miner/releases/latest"
@@ -225,6 +228,56 @@ def check() -> dict:
         "behind": 0 if remote == local else 1,   # hay algo nuevo, sí o no
         "latest": remote[:7],
     }
+
+
+# ---------- the weekly notice ----------
+WEEK = 7 * 86400
+_NOTICE_LOCK = threading.Lock()
+
+
+def _published() -> str | None:
+    """The latest version this copy could update to. None: ask again later."""
+    if is_installed():
+        latest, asset = _latest_setup()
+        return latest if asset else None
+    release = _mac_release()            # the same file serves a git clone
+    return release[0] if release else None
+
+
+def _follows_releases() -> bool:
+    """A clone on another branch belongs to someone working on the app, or
+    trying a version that isn't out: nothing to announce there."""
+    if is_installed() or is_mac_app():
+        return True
+    return is_git_checkout() and _git("branch", "--show-current").stdout.strip() == "main"
+
+
+def notice() -> dict:
+    """{"latest": "1.47.0"} if there is a newer version, {} if there isn't.
+
+    It asks GitHub once a week and remembers the answer. A failure is silent and
+    isn't remembered: the next time the app opens, it asks again."""
+    from . import diagnostics
+    if not _follows_releases():
+        return {}
+    path = config.APP_DIR / "update-check.json"
+    with _NOTICE_LOCK:                  # two windows: one question
+        try:
+            note = json.loads(path.read_text(encoding="utf-8"))
+            checked, latest = float(note["checked"]), str(note["latest"])
+        except (OSError, ValueError, TypeError, KeyError):
+            checked, latest = 0.0, ""
+        # a clock set back would leave `checked` in the future
+        if not 0 <= time.time() - checked < WEEK:
+            try:
+                found = _published()
+                if found:
+                    latest = found
+                    path.write_text(json.dumps({"checked": time.time(), "latest": latest}),
+                                    encoding="utf-8")
+            except (requests.RequestException, OSError, KeyError, ValueError):
+                pass
+    return {"latest": latest} if _numbers(latest) > _numbers(diagnostics._version()) else {}
 
 
 def apply() -> dict:
