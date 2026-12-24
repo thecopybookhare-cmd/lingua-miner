@@ -1,4 +1,41 @@
+import atexit
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
 import pytest
+
+
+def _own_data_folder():
+    """Una carpeta de datos nueva para esta tanda de pruebas, antes de que nada
+    importe `app`: importar app.main abre la base, la migra y hace la copia del
+    día, y así las pruebas llegaron a migrar la base real de quien las lanzaba.
+
+    De la carpeta de siempre (o la de LINGUAMINER_DIR) solo se enlazan los
+    modelos, para no volver a bajar cientos de MB en cada tanda."""
+    given = os.environ.pop("LINGUAMINER_DIR", "") or os.environ.pop("CATALAMINER_DIR", "")
+    os.environ.pop("CATALAMINER_DIR", None)
+    d = Path(tempfile.mkdtemp(prefix="linguaminer-tests-")).resolve()
+    os.environ["LINGUAMINER_DIR"] = str(d)
+    from app import config
+    models = (Path(given) if given else config.default_app_dir()) / "models"
+    link = d / "models"
+    if models.is_dir():
+        shutil.rmtree(link, ignore_errors=True)    # la vacía que acaba de crear config
+        try:
+            link.symlink_to(models.resolve(), target_is_directory=True)
+        except OSError:
+            link.mkdir(exist_ok=True)   # Windows sin permiso para enlaces: se bajan
+
+    def clean():
+        if link.is_symlink():
+            link.unlink()           # el enlace, nunca los modelos
+        shutil.rmtree(d, ignore_errors=True)
+    atexit.register(clean)
+
+
+_own_data_folder()
 
 
 @pytest.fixture(autouse=True)
