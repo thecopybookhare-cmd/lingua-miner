@@ -4,7 +4,8 @@ A walkthrough of everything the app does, in the order you'll meet it. Each
 section has a clip, so you can skim the pictures and only read what you need.
 
 **Prefer video?** The same tour, narrated, in three minutes:
-[youtu.be/_Iu7WcnNXAo](https://youtu.be/_Iu7WcnNXAo)
+[youtu.be/_Iu7WcnNXAo](https://youtu.be/_Iu7WcnNXAo). It was recorded on an
+earlier version, so some buttons have moved since.
 
 Haven't installed it yet? Start with the
 [step-by-step install guide](install-guide.md), then come back.
@@ -25,9 +26,9 @@ Haven't installed it yet? Start with the
 
 ## 1. Getting a video in
 
-![The library](tutorial/01-library.gif)
+![The library](tutorial/01-library.webp)
 
-Three ways, all from the front page:
+Three ways, all from **Library**:
 
 **Open file** takes an mp4, mkv, mp3 or a subtitle file from your disk.
 
@@ -57,7 +58,8 @@ If there are none, or the ones you got are rubbish, hit **Transcribe**.
 
 - Pick **small** for a quick test. It's noticeably worse but finishes fast.
 - **large-v3** is the good one. Catalan additionally gets a fine-tuned model.
-- The first run downloads the model (~3 GB). After that it's local.
+- The first run downloads the model: about 0.5 GB for small and 3 GB for
+  large-v3. After that it's local.
 
 **Transcribing replaces whatever subtitles were there.** That's deliberate — if
 the auto-captions are useless, you don't have to delete the video and start
@@ -71,13 +73,13 @@ re-transcribing never costs you vocabulary you'd already marked.
 > jump ahead, it follows you. Closing the video doesn't lose anything: pressing
 > Transcribe again resumes where it left off.
 
-You can also attach your own `.srt` at any time with the paperclip button,
+You can also attach your own `.srt` at any time with **⋯ → Attach subtitles…**,
 which is what you want when you find a better subtitle file than the site ships.
 Attaching your own subtitles stops a transcription that is running: yours win.
 
 ## 3. Reading the colours
 
-![Word states and recommendations](tutorial/02-colors.gif)
+![Word states and recommendations](tutorial/02-colors.webp)
 
 Every word in the subtitle is coloured by what you know:
 
@@ -107,16 +109,19 @@ how many new words are left.
 
 ## 4. Making a card
 
-![Mining a word](tutorial/03-mining.gif)
+![Mining a word](tutorial/03-mining.webp)
 
-Click any word. You get a popup with the dictionary entry, how common the word
-is, its part of speech, the sentence translated, and example sentences from
-other videos in your own library.
+Point at a word, or click it. You get a popup with what it means, its part of
+speech, how common it is and the sentence translated. If it's part of a whole
+expression, that comes first. **More about this word** has example sentences
+from your own videos, and its conjugation if it's a verb.
 
 From there:
 
-- **⏎** sends the card straight to Anki.
-- **⇧Q** or the pencil opens the editor first, if you want to fix a field.
+- **Q** or **Make card** sends it straight to Anki.
+- Clicking one of the meanings makes the card with that one.
+- **⇧Q** or **Edit first** opens the editor, if you want to fix a field. There,
+  **⏎** sends it.
 - The **1–5** keys set the word's status without making a card, for when you
   realise you already know it.
 - Drag across several words to mine a whole expression instead of one word.
@@ -131,7 +136,7 @@ themselves the next time the app sees Anki running.
 
 ### What lands in Anki
 
-![The card: word, sentence, animated clip, audio, then translations](screenshots/anki-card.gif)
+![The card: word, sentence, the scene and the voice in front, the translation behind](screenshots/anki-card.webp)
 
 The front has the sentence, an **animated clip** of the moment (not a
 still) and the audio of that line. The back adds the word and sentence
@@ -140,9 +145,9 @@ common the word is.
 
 ## 5. Reading books and articles
 
-![Reading a book, with the same word colours as the subtitles](screenshots/reader.png)
+![Reading a book, with the same word colours as the subtitles](screenshots/reader.webp)
 
-Everything above works on text too. **Open a book** on the front page takes a
+Everything above works on text too. **Open a book**, on the **Reader** page, takes a
 `.txt` or an `.epub` and turns it into a session like any other — the same
 colours from section 3, the same popup from section 4, the same cards into
 Anki.
@@ -164,7 +169,7 @@ sentence number instead of a timestamp.
 
 ### Sentence mode
 
-![Sentence mode: one sentence, with its audio](screenshots/reader-sentence.png)
+![Sentence mode: one sentence, with its audio](screenshots/reader-sentence.webp)
 
 The speech-bubble button puts one sentence in front of you at a time, and the
 speaker button next to it reads it aloud. Useful when a paragraph is dense and
@@ -201,7 +206,7 @@ text into a `.txt` first.
 
 ## 6. Jumping around with the transcript
 
-![The subtitle browser](tutorial/04-transcript.gif)
+![The subtitle browser](tutorial/04-transcript.webp)
 
 Press **G** for the full transcript in a side panel. Click any line to jump
 straight there. Lines with a recommended word are marked, so you can scroll and
@@ -215,7 +220,7 @@ replays the current one, **P** auto-pauses at the end of each line.
 
 ## 7. The words panel and your level
 
-![The words panel](tutorial/05-words.gif)
+![The words panel](tutorial/05-words.webp)
 
 The **Words** tab lists every word in the video, grouped by how common it is in
 the language — rank 1–100, 101–300, and so on.
@@ -267,7 +272,7 @@ marks the most frequent words of the language as known, up to where you choose
 
 ## 10. Settings worth knowing
 
-![Settings](tutorial/06-settings.gif)
+![Settings](tutorial/06-settings.webp)
 
 **Interface language** follows your system by default. English, Spanish and
 Catalan are available.

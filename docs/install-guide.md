@@ -109,13 +109,17 @@ open it — you never need the Terminal again.
 
 ## First launch
 
-The app opens on **Your library**, with a *Getting started* card that walks you
-through the three steps and shows what is still downloading. Two things worth
-knowing:
+The app opens on **Library** with a guide. It explains what each piece does, asks
+which language you're learning, connects Anki and, if you want Netflix, sets up
+the two extensions. Each step ticks itself when it's done.
+
+![The guide: how it works, your language, Anki, Netflix and your first card](tutorial/00-guide.webp)
+
+You can close it and open it again from **Tutorials**. Worth knowing:
 
 - **The interface picks your system language** (English, Spanish or Catalan).
   You can change it any time under **Settings → Language → Interface language**.
-- **Pick the language you're learning first**, in the *Getting started* card.
+- **Pick the language you're learning first**, in the guide.
   The app downloads what that language needs, and nothing else.
 - **The first transcription downloads its model** (about 0.5 GB) the first time
   you press *Transcribe*. The default is the fast one: a 45-minute episode takes

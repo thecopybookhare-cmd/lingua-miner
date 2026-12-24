@@ -7,7 +7,10 @@ it becomes an Anki card, with the scene and the speaker's voice.**
 [![version](https://img.shields.io/github/v/release/thecopybookhare-cmd/lingua-miner?color=6f5cf0&label=version)](https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
-![Click a word, read what it means, get the card](docs/screenshots/demo.gif)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/demo-light.webp">
+  <img src="docs/screenshots/demo.webp" alt="Click a word, read what it means, get the card" width="100%">
+</picture>
 
 Free and open source, for Windows, Mac and Linux. It runs on your own computer:
 no account and no subscription.
@@ -37,7 +40,7 @@ First time doing something like this? The
 4. **Press Q.** The card goes to [Anki](https://apps.ankiweb.net), the free
    flashcard app that decides when you review it.
 
-![The card: the sentence, the scene and the voice in front, the translation behind](docs/screenshots/anki-card.gif)
+![The card: the sentence, the scene and the voice in front, the translation behind](docs/screenshots/anki-card.webp)
 
 ## What you get
 

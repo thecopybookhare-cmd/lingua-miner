@@ -8,7 +8,7 @@ title: Learn languages from the videos you love
 your own machine — no accounts, no subscriptions, no API keys, and nothing you
 watch is ever uploaded anywhere.
 
-![Click a word, read the dictionary, get the card](screenshots/demo.gif)
+![Click a word, read the dictionary, get the card](screenshots/demo.webp)
 
 You open a video — a local file, a YouTube link or an HLS stream — and it plays
 with word-by-word clickable subtitles. Click a word you don't know and you get

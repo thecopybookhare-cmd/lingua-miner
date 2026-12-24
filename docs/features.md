@@ -100,13 +100,13 @@ The short version is in the [README](../README.md). This is the whole list.
 
 ## The same thing, on books
 
-![Reading a book, with the same word colours as the subtitles](screenshots/reader.png)
+![Reading a book, with the same word colours as the subtitles](screenshots/reader.webp)
 
 Import a `.txt` or `.epub` and it becomes a reading session: same colours, same
 popup, same cards — with the sentence read aloud by a neural voice instead of
 cut from a soundtrack.
 
-![Sentence mode: one sentence at a time, with its audio](screenshots/reader-sentence.png)
+![Sentence mode: one sentence at a time, with its audio](screenshots/reader-sentence.webp)
 
 *Sentence mode puts one sentence in front of you, and reads it out loud.*
 
