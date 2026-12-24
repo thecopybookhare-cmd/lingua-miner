@@ -1,7 +1,7 @@
 # Adding a language
 
 Short version: adding a language is mostly one entry in
-[`app/languages.py`](../app/languages.py). Whether that entry can exist at all
+[`app/languages.py`](https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/app/languages.py). Whether that entry can exist at all
 depends on whether five open datasets cover your language, and I can't will
 them into being.
 
@@ -61,6 +61,7 @@ Measured August 2026 with the script above.
 | Language | Whisper | →es | →en | wordfreq | spaCy | Verdict |
 |---|---|---|---|---|---|---|
 | Italian | yes | yes | yes | yes | yes | **shipped** |
+| Portuguese | yes | yes | not tried yet | yes | yes | **shipped**, Spanish base only |
 | Spanish | yes | — | yes | yes | yes | **shipped**, English base (glosses from WikDict, 11 MB) |
 | Japanese | yes | no | yes | needs MeCab | yes | **shipped**, English base only |
 | Korean | yes | no | yes | needs MeCab | yes | **shipped**, English base only |

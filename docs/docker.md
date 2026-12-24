@@ -11,7 +11,7 @@ docker run -d --name linguaminer --restart unless-stopped \
   ghcr.io/thecopybookhare-cmd/lingua-miner:latest
 ```
 
-Or `docker compose up -d` with the [`compose.yaml`](../compose.yaml) in this repo.
+Or `docker compose up -d` with the [`compose.yaml`](https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/compose.yaml) in this repo.
 Built for both Intel/AMD and ARM (Apple Silicon, Raspberry Pi).
 
 - **Your data** — library, queued cards, downloaded models — lives in the
