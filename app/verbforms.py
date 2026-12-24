@@ -149,6 +149,14 @@ def _catalan(word: str, sentence: str, lemma: str, pos: str, capital: bool) -> l
     return []
 
 
+def sure(word: str) -> bool:
+    """Formas que no son otra cosa («mets», «weißt», «vols»): valen aunque la
+    línea traducida diga lo contrario, porque su traductor se equivoca igual."""
+    w = word.strip().lower()
+    return {"fr": w in _FR_WORDS and w not in _FR_OTHER, "de": w in _DE_WORDS,
+            "ca": w in _CA}.get(languages.active_code(), False)
+
+
 def misread(word: str, sentence: str, lemma: str, pos: str) -> list[str]:
     """Infinitivos que puede ser la palabra si el analizador se ha equivocado; []
     si no hay por qué dudar."""

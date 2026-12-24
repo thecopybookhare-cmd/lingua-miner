@@ -20,6 +20,8 @@ hein = eh, ¿no?
 ben = pues, bueno
 euh = eh
 chuis = estoy, soy
+pourri = podrido, malo
+rebeu = árabe, magrebí
 """,
         "verb": """
 être = ser, estar
@@ -41,6 +43,7 @@ emmener = llevar
 entendre = oír, entender
 falloir = hacer falta, haber que
 foutre = hacer, meter, joder
+garer = aparcar, estacionar
 gêner = molestar
 jeter = tirar, lanzar
 manquer = faltar, echar de menos
@@ -72,6 +75,7 @@ affaire = asunto, caso
 bordel = desastre, lío
 boîte = caja, empresa, discoteca
 bout = final, trozo
+bourre = prisa, borra
 bureau = oficina, despacho, escritorio
 copain = amigo, novio
 copine = amiga, novia
@@ -86,6 +90,8 @@ mec = tipo, tío
 prix = precio, premio
 sœur = hermana
 soir = noche, tarde
+ouf = loco, uf
+taf = trabajo, curro
 truc = cosa, truco
 voiture = coche
 œil = ojo
@@ -106,6 +112,7 @@ méchant = malo
 mignon = mono, lindo
 moche = feo
 nul = malo, inútil
+ouf = loco
 pareil = igual
 prêt = listo
 propre = limpio, propio
@@ -460,5 +467,8 @@ _WORDS = {code: {kind: _read(text) for kind, text in kinds.items()} for code, ki
 def senses(code: str, word: str, kind: str) -> list[tuple[str, str]]:
     """[(español, categoría)] de la palabra, o [] si el orden del diccionario vale."""
     book, word = _WORDS.get(code, {}), word.lower().replace("’", "'")
-    row = book.get(kind, {}).get(word) or book.get("", {}).get(word, [])
+    kinds = [kind, ""]
+    if code == "de" and kind in ("adj", "adv"):       # «er ist stinksauer»: el analizador dice adverbio
+        kinds = [kind, "adj", "adv", ""]
+    row = next((r for k in kinds if (r := book.get(k, {}).get(word))), [])
     return [(es, kind) for es in row]

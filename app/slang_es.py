@@ -34,7 +34,7 @@ borracho: drunkard, drunk
 loco: nutter, nutcase, nut
 bicho raro: weirdo
 fracasado: loser
-inútil: good-for-nothing
+inútil: good-for-nothing, completely unskilled person
 primo: sucker
 gallina: wimp, coward, wet blanket
 chivato: snitch
@@ -51,7 +51,17 @@ desastre: shambles
 tontería: nonsense, bullshit, crap, trifle
 mierda: shit, piece of shit
 cárcel: prison, jail
-cara: face
+cara: face, mug
+viejo: old man
+pueblucho: village, backwater, podunk
+país de origen: old country
+desastre: bloody mess, goddamn mess
+negro: black person
+ropa: piece of clothing
+libro: any book
+médico: medic, doc
+fulano: what's-his-face
+árabe, magrebí: synonym of beur, man of maghrebi descent born and living in france
 cabeza: head, noggin
 boca: mouth, gob
 barriga: belly
@@ -84,13 +94,13 @@ morreo: french kiss
 mamada: blowjob
 peli porno: skin flick, porn movie, blue movie, porno
 bici: bike
-coche: car
+coche: car, ride, whip, wheels
 zapato: shoe
 paraguas: umbrella
 pantalones: pants, trousers
 navaja: knife
 cotilleo: gossip
-paleto: yokel
+paleto: yokel, rube, hick
 hermano: brother
 año: year
 problema: problem
@@ -100,7 +110,7 @@ discoteca: ellipsis of boîte de nuit, nightclub
 """,
     "verb": """
 irse: leave, go away
-largarse: get lost, clear off, fuck off, skidaddle, bail out, beat it
+largarse: get out of here, get lost, clear off, fuck off, skidaddle, bail out, beat it
 callarse: shut up
 morir: die
 palmarla: snuff it, kick the bucket, croak
@@ -119,7 +129,18 @@ meter la pata: mess up, goof up
 fallar: fail
 pasarse: overdo it
 presumir: show off
-molestar: annoy
+molestar: annoy, bug, bother, irritate, get on someone's nerves
+despedir, echar: fire
+vomitar: puke, throw up
+pillar: arrest, catch, nab, bust
+entender: understand
+echar la bronca: give a roasting
+ligar: chat up, cruise for sexual partners
+estar colocado: be high
+ir sobre ruedas: be going well
+quedarse a dormir: flop
+tirarse un pedo: blow off
+recoger a alguien: pick up
 cabrear: piss off
 estar harto: be fed up, be sick and tired
 rayarse: freak out
@@ -154,7 +175,7 @@ borracho: drunk, very drunk, hammered
 divertido: funny
 desternillante: hilarious, side-splitting
 aburrido: boring, dull
-pesado: annoying, pesky
+pesado: annoying, pesky, irritating, frustrating
 agotado: exhausted
 hecho polvo: knackered
 agotador: exhausting
@@ -169,7 +190,7 @@ pésimo: lousy
 de mierda: shitty, shit, crap
 asqueroso: yucky, bloody disgusting
 hortera: tacky, cheesy
-raro: weird
+raro: weird, strange, unusual
 turbio: dodgy
 gruñón: grumpy
 tacaño: stingy
@@ -188,6 +209,8 @@ vale: ok
     "adv": """
 muy: very, bloody, extremely
 de verdad: really
+directamente: straight out, bluntly
+justo, de lleno: slap-bang, smack-dab
 rápido: quickly
 en un periquete: in a flash, in two shakes
 mucho: much, a lot, lot
@@ -197,6 +220,7 @@ joder: fuck, fucking hell, bloody hell
 mierda: shit
 sí: yeah, synonym of oui
 hola: hi, hello
+eh: stresses or emphasizes a fact or event
 """,
 }
 

@@ -27,6 +27,7 @@ from . import (
     apple_translate,
     asbws,
     basics,
+    colloquial,
     config,
     db,
     deepl,
@@ -663,7 +664,8 @@ def _word_info(selection: str, sentence: str) -> dict:
     phrase = _phrase_info(selection, sentence)
     if phrase:
         return phrase
-    headword, key, word_es = "", lemma, ""
+    # «clau1»: el diccionario de formas numera los homógrafos
+    headword, key, word_es = "", re.sub(r"(?<=[^\W\d_])\d+$", "", lemma), ""
     prof = languages.profile()
     if pos == "NOUN" and prof.get("noun_articles"):
         hw = nouns.headword(selection, lemma)
@@ -688,7 +690,7 @@ def _word_info(selection: str, sentence: str) -> dict:
         verb = next((v for v in verbforms.misread(selection, sentence, lemma, pos)
                      if _is_verb(v)), "")
         if verb:
-            if not nlp.after_subject(selection, sentence):
+            if not (nlp.after_subject(selection, sentence) or verbforms.sure(selection)):
                 # «une confiance aveugle»: spaCy se equivoca al revés. Si la
                 # frase dice «ciega», _book_senses vuelve a esto
                 other = {"pos": pos, "headword": headword, "gloss_key": key,
@@ -741,7 +743,8 @@ def _phrase_info(selection: str, sentence: str) -> dict | None:
 def _is_verb(word: str) -> bool:
     """¿Lo trae algún diccionario como verbo?"""
     rows = _dict().lookup(word) + wikdict.lookup(word) + wikdict.translations(word)
-    return (any(_kind(p) == "verb" for _, p in rows)
+    return (bool(basics.senses(languages.active_code(), word, "verb"))
+            or any(_kind(p) == "verb" for _, p in rows)
             or any(x["pos"] == "verb" for x in slang.lookup(word)))
 
 
@@ -819,7 +822,7 @@ def _respell_text(text: str) -> str:
 def _sentence_es(text: str) -> str:
     """translate.sentence() con las palabras escritas sin sus acentos ya
     corregidas (ver _respell_text). La línea original no cambia."""
-    return translate.sentence(_respell_text(text))
+    return translate.sentence(colloquial.plain(_respell_text(text)))
 
 
 def _card_es(text: str, context: str = "") -> str:

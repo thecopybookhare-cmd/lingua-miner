@@ -177,7 +177,7 @@ def test_every_lemma_of_the_form_counts(glosses, forms_dict):
     # «salva» es también una forma de «salvar», y Softcatalà numera los
     # homógrafos: «angles» → «angle1» («angle» en el bidix)
     assert _info("salva")["gloss_key"] == "salva"
-    assert _info("angles", lemma="angle1")["gloss_key"] == "angle1"
+    assert _info("angles", lemma="angle1")["gloss_key"] == "angle"
     assert _info("Adeu", lemma="adeu")["gloss_key"] == "adéu"       # «adeu» no existe
 
 

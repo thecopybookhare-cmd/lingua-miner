@@ -69,3 +69,11 @@ def test_it_is_not(lang, code, word, line, lemma, pos):
 def test_other_languages_are_left_alone(lang):
     lang("en")
     assert verbforms.misread("Run", "Run!", "run", "NOUN") == []
+
+
+def test_some_forms_are_nothing_else(lang):
+    """«Què vols per sopar?» salía «¿Qué vuelos…?»: la línea no puede decidir."""
+    lang("ca")
+    assert verbforms.sure("vols") and not verbforms.sure("compra")
+    lang("fr")
+    assert verbforms.sure("mets") and not verbforms.sure("cours") and not verbforms.sure("ferme")

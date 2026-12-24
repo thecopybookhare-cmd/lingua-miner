@@ -65,7 +65,7 @@ ENTRIES = [
 # Lo que contesta el traductor inglés → español de verdad a cada frase corta.
 EN_ES = {
     "He is pissed off.": "Está cabreado.",
-    "He is irritating, frustrating.": "Es irritante, frustrante.",
+    "He is irritating, frustrating.": "Es pesado.",
     "This is a woman.": "Esta es una mujer.",
     "This is a guy, fellow, bloke.": "Este es un tipo, amigo, tipo.",
     "He is sour.": "Es agrio.",
@@ -132,7 +132,7 @@ def test_quebec_goes_after_france(index):
 def test_the_english_definition_is_kept_too(index):
     assert slang.lookup("relou")[0]["en"] == (
         "irritating, frustrating, especially to describe a person")
-    assert _es("relou") == [("irritante, frustrante", "adj", "verlan")]
+    assert _es("relou") == [("pesado", "adj", "verlan")]
 
 
 def test_everyday_words_have_a_fixed_translation(index):
@@ -241,7 +241,7 @@ def test_a_plural_the_dictionary_does_not_list_counts_as_verlan(popup):
     # el Wikcionario no trae «relous»; «vénères» solo como forma del verbo
     r = popup("relous", "relouer", "VERB", "Ils sont relous.", "Son realquilados.",
               book=[("realquilar", "verb")])
-    assert _rows(r)[0] == ("irritante, frustrante", "verlan") and r["pos"] == "ADJ"
+    assert _rows(r)[0] == ("pesado", "verlan") and r["pos"] == "ADJ"
 
 
 def test_a_plain_verb_is_not_taken_for_slang(popup):
@@ -296,8 +296,8 @@ def test_the_same_word_with_exclamation_marks_is_not_repeated(popup):
 
 def test_slang_is_the_answer_when_nothing_else_has_the_word(popup):
     r = popup("relou", "relou", "ADJ", "T'es relou.", "Eres relou.")
-    assert _rows(r) == [("irritante, frustrante", "verlan")]
-    assert r["word_es"] == "irritante, frustrante"
+    assert _rows(r) == [("pesado", "verlan")]
+    assert r["word_es"] == "pesado"
     assert r["senses"][0]["en"].startswith("irritating")
 
 
