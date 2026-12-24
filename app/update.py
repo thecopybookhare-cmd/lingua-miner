@@ -1,8 +1,9 @@
 """Actualización de la app: git fetch/pull sobre el propio checkout.
 
-El bootstrap instala clonando el repo, así que actualizar = git pull. La
-instalada en Windows con LinguaMiner-Setup.exe no lleva git: baja el
-instalador de la versión nueva y lo ejecuta. Si no es ninguna de las dos (zip
+En Linux, y en los Mac de antes, el bootstrap clona el repo: actualizar = git
+pull. Las otras dos no llevan git. La de Windows (LinguaMiner-Setup.exe) baja el
+instalador de la versión nueva y lo ejecuta; la de Mac baja el código nuevo y lo
+instala su lanzador (installer/mac/launcher.swift). Si no es ninguna (zip
 suelto), se informa y no se toca nada.
 """
 import hashlib
@@ -21,6 +22,10 @@ import requests
 REPO_DIR = Path(__file__).resolve().parent.parent
 LATEST = "https://api.github.com/repos/thecopybookhare-cmd/lingua-miner/releases/latest"
 SETUP_EXE = "LinguaMiner-Setup.exe"
+# Para el Mac, sin la API: tiene un límite por hora y por conexión.
+MAC_RELEASE = (os.environ.get("LINGUAMINER_RELEASE")          # solo para pruebas
+               or "https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download")
+MAC_SRC = "LinguaMiner-src.tar.gz"
 
 
 def _git(*args: str, timeout: int = 30) -> subprocess.CompletedProcess:
@@ -37,6 +42,12 @@ def is_installed() -> bool:
     return sys.platform.startswith("win") and (REPO_DIR / "unins000.exe").exists()
 
 
+def is_mac_app() -> bool:
+    """¿La instaló LinguaMiner.app? Su lanzador deja esta marca, con la versión,
+    cuando el código y las librerías están completos."""
+    return sys.platform == "darwin" and (REPO_DIR / ".mac-app").exists()
+
+
 def _numbers(version: str) -> tuple[int, ...]:
     return tuple(int(n) for n in re.findall(r"\d+", version))
 
@@ -49,6 +60,21 @@ def _latest_setup() -> tuple[str, dict | None]:
     data = r.json()
     asset = next((a for a in data.get("assets", []) if a["name"] == SETUP_EXE), None)
     return data["tag_name"].lstrip("v"), asset
+
+
+def _download(url: str, sha256: str, dest: Path) -> bool:
+    """Baja `url` a `dest`. Si no es el archivo publicado, lo borra y da False."""
+    got = hashlib.sha256()
+    r = requests.get(url, stream=True, timeout=60)
+    r.raise_for_status()
+    with dest.open("wb") as f:
+        for chunk in r.iter_content(1 << 20):
+            got.update(chunk)
+            f.write(chunk)
+    if got.hexdigest() == sha256.lower():
+        return True
+    dest.unlink()
+    return False
 
 
 def _check_installed() -> dict:
@@ -75,18 +101,65 @@ def _apply_installed() -> dict:
         if kind != "sha256" or not want:
             return {"error": "GitHub no da la huella del instalador"}
         exe = Path(tempfile.mkdtemp(prefix="linguaminer-")) / SETUP_EXE
-        got = hashlib.sha256()
-        r = requests.get(asset["browser_download_url"], stream=True, timeout=60)
-        r.raise_for_status()
-        with exe.open("wb") as f:
-            for chunk in r.iter_content(1 << 20):
-                got.update(chunk)
-                f.write(chunk)
-        if got.hexdigest() != want.lower():
-            exe.unlink()
+        if not _download(asset["browser_download_url"], want, exe):
             return {"error": "el instalador llegó dañado; vuelve a intentarlo"}
         subprocess.Popen([str(exe), "/SILENT", "/NORESTART", "/UPDATE=1"])
     except (requests.RequestException, OSError, KeyError, ValueError) as e:
+        return {"error": str(e)[:300]}
+    close_app()
+    return {"ok": True, "closing": True, "deps_changed": False, "deps_installed": False,
+            "deps_error": None, "current": latest}
+
+
+def _mac_release() -> tuple[str, str] | None:
+    """(versión publicada, huella de su código), o None si la última versión no
+    trae los archivos del Mac: se adjuntan unos minutos después de publicar."""
+    r = requests.get(f"{MAC_RELEASE}/SHA256SUMS", timeout=30)
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    version = re.search(r"^# LinguaMiner (\d[\d.]*)$", r.text, re.M)
+    sha = re.search(rf"^([0-9a-f]{{64}})  {re.escape(MAC_SRC)}$", r.text, re.M)
+    return (version[1], sha[1]) if version and sha else None
+
+
+def _check_mac() -> dict:
+    from . import diagnostics
+    current = diagnostics._version()
+    try:
+        release = _mac_release()
+    except requests.RequestException as e:
+        return {"git": True, "error": str(e)[:200]}
+    latest = release[0] if release else current
+    return {"git": True, "current": current,
+            "behind": int(_numbers(latest) > _numbers(current)), "latest": latest}
+
+
+def _apply_mac() -> dict:
+    """Baja el código nuevo, comprueba que es el publicado y se cierra. Lo
+    instala el lanzador al volver a abrirse la app, con su ventana de progreso:
+    prepara la versión nueva aparte, y si algo falla la de ahora sigue entera."""
+    from . import diagnostics
+    app = os.environ.get("LINGUAMINER_APP", "")         # la pone el lanzador
+    if not app or not Path(app, "Contents").is_dir():
+        return {"error": "abre LinguaMiner desde su icono y vuelve a intentarlo"}
+    try:
+        release = _mac_release()
+        if release is None:
+            return {"error": "la última versión aún no trae la app para Mac"}
+        latest, sha = release
+        if _numbers(latest) <= _numbers(diagnostics._version()):
+            return {"error": "ya tienes la última versión"}
+        folder = REPO_DIR.parent / "update"
+        folder.mkdir(exist_ok=True)
+        part = folder / "descarga"
+        if not _download(f"{MAC_RELEASE}/{MAC_SRC}", sha, part):
+            return {"error": "el archivo llegó dañado; vuelve a intentarlo"}
+        part.rename(folder / f"{latest}.tar.gz")        # el lanzador busca este nombre
+        # Mientras la app siga abierta, `open` solo la pondría delante
+        subprocess.Popen(["/bin/sh", "-c", 'while kill -0 "$1" 2>/dev/null; do sleep 0.3; done; '
+                          'exec open "$2"', "sh", str(os.getpid()), app], start_new_session=True)
+    except (requests.RequestException, OSError) as e:
         return {"error": str(e)[:300]}
     close_app()
     return {"ok": True, "closing": True, "deps_changed": False, "deps_installed": False,
@@ -128,6 +201,8 @@ def check() -> dict:
     """
     if is_installed():
         return _check_installed()
+    if is_mac_app():
+        return _check_mac()
     if not is_git_checkout():
         return {"git": False}
     head = _git("rev-parse", "HEAD")
@@ -154,6 +229,8 @@ def apply() -> dict:
     """git pull --ff-only. Avisa si cambiaron las dependencias (reinstalar)."""
     if is_installed():
         return _apply_installed()
+    if is_mac_app():
+        return _apply_mac()
     if not is_git_checkout():
         return {"error": "la instalación no es un checkout de git"}
     # Un clon superficial no puede hacer fast-forward contra una historia que
@@ -184,10 +261,12 @@ def apply() -> dict:
 def _uv() -> str | None:
     """uv, aunque no esté en el PATH: abierta con doble clic, la app no hereda
     el de la terminal, y los instaladores lo dejan en ~/.local/bin. La
-    instalada con el .exe trae el suyo en su carpeta."""
-    own = REPO_DIR / "uv.exe"
-    if own.exists():
-        return str(own)
+    instalada con el .exe trae el suyo en su carpeta, y la de Mac dentro de la
+    .app."""
+    for own in (REPO_DIR / "uv.exe",
+                Path(os.environ.get("LINGUAMINER_APP", ""), "Contents", "MacOS", "uv")):
+        if own.is_file():
+            return str(own)
     found = shutil.which("uv")
     if found:
         return found

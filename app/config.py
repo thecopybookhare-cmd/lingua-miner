@@ -3,7 +3,8 @@ import re
 import sys
 from pathlib import Path
 
-PORT = 8977
+# Otro puerto, solo para pruebas: la extensión y asbplayer buscan el 8977.
+PORT = int(os.environ.get("LINGUAMINER_PORT") or 8977)
 # AnkiConnect default port is 8765, but on this machine another local
 # service can squat it — we probe candidates and remember the winner.
 ANKI_PORTS = (8765, 8766, 8767)
