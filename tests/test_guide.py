@@ -126,6 +126,13 @@ def test_other_steps_keep_ticking_while_the_language_downloads(tmp_path):
     assert asked == 1
 
 
+def test_the_drawings_make_room_for_their_words():
+    """Con la ventana pequeña, «LinguaMiner» se salía de su caja: con min-width 0
+    las tres miden lo mismo aunque una palabra no quepa."""
+    piece = re.search(r"^\.gd-piece \{(.+?)\}", CSS, re.M | re.S)[1]
+    assert "min-width: min-content" in piece
+
+
 def test_only_the_guide_is_on_screen():
     assert re.search(r'#app\[data-guide="on"\] #home > :not\(#onboarding\) \{ display: none; \}', CSS)
 

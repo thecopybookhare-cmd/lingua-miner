@@ -321,6 +321,7 @@ final class Setup: NSObject, NSApplicationDelegate {
         window.title = "LinguaMiner"
         window.contentView = stack
         working()
+        window.setContentSize(stack.fittingSize)    // sin tamaño, centraba su borde izquierdo
         window.center()
     }
 
@@ -388,6 +389,8 @@ if args.first == "--snapshot", args.count > 1 {
     let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
     view.cacheDisplay(in: view.bounds, to: image)
     try! image.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[args.startIndex + 1]))
+    let w = s.window.frame, screen = NSScreen.main?.visibleFrame ?? w
+    print(w.minX, w.width, screen.minX, screen.width)
     exit(0)
 }
 

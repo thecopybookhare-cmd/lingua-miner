@@ -289,6 +289,15 @@ def test_a_change_cut_in_half_is_finished_the_next_time(bundle):
     assert bundle.opened().startswith("1.46.0 ")
 
 
+def test_the_window_opens_in_the_middle_of_the_screen(bundle, tmp_path):
+    """Se centraba antes de saber su tamaño, y salía cortada por la derecha."""
+    r = bundle.run("--snapshot", str(tmp_path / "ventana.png"))
+    assert r.returncode == 0, r.stderr
+    x, width, screen_x, screen_width = map(float, r.stdout.split())
+    assert width == 520
+    assert abs((x + width / 2) - (screen_x + screen_width / 2)) <= 1
+
+
 def test_the_window_says_the_same_as_the_windows_installer():
     """Mismos textos, en los tres idiomas."""
     iss = (ROOT / "installer" / "windows" / "LinguaMiner.iss").read_text(encoding="utf-8-sig")

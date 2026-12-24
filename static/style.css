@@ -1017,7 +1017,7 @@ button.kv:hover span { text-decoration: underline; text-underline-offset: .2em; 
   padding: 14px 0 16px; margin-bottom: -16px; position: sticky; bottom: 0; background: var(--surf); }
 /* los dibujos: ventanas en pequeño, y con borde violeta lo que hay que pulsar */
 .gd-flow { display: flex; align-items: stretch; justify-content: center; gap: 6px; width: 100%; }
-.gd-piece { display: grid; justify-items: center; align-content: start; gap: 5px; flex: 1 1 0; min-width: 0; padding: 16px 4px;
+.gd-piece { display: grid; justify-items: center; align-content: start; gap: 5px; flex: 1 1 0; min-width: min-content; padding: 16px 4px;
   text-align: center; background: var(--surf); border: 1px solid var(--line); border-radius: 10px; }
 .gd-piece .ic { width: 28px; height: 28px; color: var(--acc); }
 .gd-piece small { color: var(--dim); font-size: 12px; }

@@ -106,10 +106,19 @@ mkdir -p "$DATA"
 echo '{"anki_port": 65023}' > "$DATA/settings.json"        # nunca un Anki de verdad
 start=$SECONDS
 bash < "$ROOT/bootstrap.sh" | tee "$WORK/bootstrap.log" || fail "bootstrap.sh"
-for n in 5 15 40; do [ -z "${CI:-}" ] || { sleep "$n"; shot "1-instalando-$n"; }; done
-wait_app 900 || fail "la app se abre sola y responde"
+for n in $(seq 900); do
+  health && break
+  case "$n" in 5|15|40) shot "1-instalando-$n" ;; esac
+  sleep 1
+done
+health || fail "la app se abre sola y responde"
 ok "la app se abre sola y responde, a los $((SECONDS - start)) s"
-sleep 8
+for n in 1 2 3; do sleep 1; shot "2-abriendo-$n"; done
+sleep 5
+# cuánto está en blanco la ventana: de que arranca a que pide la página y los datos
+for what in "starting LinguaMiner" "GET /style.css" "GET /api/setup-status"; do
+  grep -m1 "$what" "$DATA/desktop.log" | cut -c1-110 || true
+done
 shot 2-la-app
 ps -axo command= | grep "^$PROGRAM/code/.venv/bin/python -m app.desktop" >/dev/null || fail "con su propio Python"
 grep -q "clean shutdown\|browser mode\|webview unavailable" "$DATA/desktop.log" && fail "en su propia ventana"
