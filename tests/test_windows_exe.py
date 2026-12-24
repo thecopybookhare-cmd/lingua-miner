@@ -1,0 +1,135 @@
+"""La app instalada con LinguaMiner-Setup.exe: sin ventanas negras y se
+actualiza bajando el instalador nuevo.
+
+Las otras instalaciones son un clon de git y se actualizan con git pull. El
+.exe no lleva git: quien lo usa no lo tiene.
+"""
+import hashlib
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+from app import desktop, diagnostics, update
+
+SETUP = b"MZ instalador nuevo"
+DIGEST = "sha256:" + hashlib.sha256(SETUP).hexdigest()
+
+
+def _release(tag="v9.0.0", name="LinguaMiner-Setup.exe", digest=DIGEST):
+    return {"tag_name": tag, "assets": [
+        {"name": "LinguaMiner-Setup.cmd", "digest": "sha256:0", "browser_download_url": "https://x/cmd"},
+        {"name": name, "digest": digest, "browser_download_url": "https://x/exe"}]}
+
+
+@pytest.fixture
+def installed(tmp_path, monkeypatch):
+    """Una instalación del .exe; devuelve lo que lanza y si pidió cerrar."""
+    (tmp_path / "unins000.exe").write_bytes(b"")
+    monkeypatch.setattr(update, "REPO_DIR", tmp_path)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(diagnostics, "_version", lambda: "1.45.2")
+    seen = SimpleNamespace(release=_release(), body=SETUP, ran=[], closed=[])
+
+    def get(url, **k):
+        if url == update.LATEST:
+            return SimpleNamespace(raise_for_status=lambda: None, json=lambda: seen.release)
+        return SimpleNamespace(raise_for_status=lambda: None,
+                               iter_content=lambda n: iter([seen.body]))
+    monkeypatch.setattr(update.requests, "get", get)
+    monkeypatch.setattr(update.subprocess, "Popen", lambda cmd, **k: seen.ran.append(cmd))
+    monkeypatch.setattr(update, "close_app", lambda: seen.closed.append(True))
+    return seen
+
+
+# ---------- actualizar ----------
+
+def test_a_new_version_is_offered(installed):
+    assert update.check() == {"git": True, "current": "1.45.2", "behind": 1, "latest": "9.0.0"}
+
+
+@pytest.mark.parametrize("tag", ["v1.45.2", "v1.45.1", "v1.9.0"])
+def test_same_or_older_is_up_to_date(installed, tag):
+    installed.release = _release(tag)
+    assert update.check()["behind"] == 0
+
+
+def test_a_release_without_the_exe_is_not_offered(installed):
+    """El .exe se adjunta minutos después de publicar la versión."""
+    installed.release = _release(name="otra-cosa.zip")
+    assert update.check()["behind"] == 0
+
+
+def test_no_connection_is_an_error_not_up_to_date(installed, monkeypatch):
+    def boom(*a, **k):
+        raise update.requests.ConnectionError("sin red")
+    monkeypatch.setattr(update.requests, "get", boom)
+    assert "error" in update.check() and "error" in update.apply()
+
+
+def test_apply_runs_the_new_installer_and_closes_the_app(installed):
+    r = update.apply()
+    assert r["ok"] and r["closing"] and r["current"] == "9.0.0"
+    (cmd,) = installed.ran
+    assert cmd[0].endswith("LinguaMiner-Setup.exe") and "/SILENT" in cmd and "/UPDATE=1" in cmd
+    assert open(cmd[0], "rb").read() == SETUP
+    assert installed.closed == [True]
+
+
+@pytest.mark.parametrize("digest", ["sha256:" + "0" * 64, None, ""])
+def test_a_file_that_is_not_the_published_one_never_runs(installed, digest):
+    installed.release = _release(digest=digest)
+    assert "error" in update.apply()
+    assert installed.ran == [] and installed.closed == []
+
+
+def test_a_git_copy_on_windows_still_uses_git(tmp_path, monkeypatch):
+    monkeypatch.setattr(update, "REPO_DIR", tmp_path)
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert update.is_installed() is False
+    assert update.check() == {"git": False}
+
+
+def test_the_uv_it_ships_with_is_the_one_it_uses(installed, monkeypatch, tmp_path):
+    (tmp_path / "uv.exe").write_bytes(b"")
+    monkeypatch.setattr(update.shutil, "which", lambda n: "C:/otro/uv.exe")
+    assert update._uv() == str(tmp_path / "uv.exe")
+
+
+# ---------- la ventana ----------
+
+def test_no_black_windows(monkeypatch):
+    """Sin consola propia (pythonw), cada ffmpeg abría una ventana negra."""
+    flags = []
+    monkeypatch.setattr(subprocess.Popen, "__init__",
+                        lambda self, *a, creationflags=0, **k: flags.append(creationflags))
+    monkeypatch.setattr(subprocess.Popen, "__del__", lambda self, **k: None)
+    monkeypatch.setattr(sys, "platform", "win32")
+    desktop._hide_consoles()
+    subprocess.Popen(["ffmpeg"])
+    subprocess.Popen(["ffmpeg"], creationflags=0x00000008)       # DETACHED_PROCESS
+    assert flags == [0x08000000, 0x00000008]
+
+
+def test_other_systems_keep_their_popen(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    before = subprocess.Popen.__init__
+    desktop._hide_consoles()
+    assert subprocess.Popen.__init__ is before
+
+
+def test_without_a_console_print_does_not_break(monkeypatch):
+    """pythonw deja sys.stdout y sys.stderr en None: la barra de descarga de
+    un modelo escribe ahí."""
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    desktop._need_output()
+    sys.stdout.write("x")
+    sys.stderr.write("x")
+
+
+def test_both_happen_before_the_server_starts():
+    import inspect
+    src = inspect.getsource(desktop.main)
+    assert src.index("_need_output()") < src.index("_hide_consoles()") < src.index("_serve")

@@ -1,0 +1,244 @@
+﻿; LinguaMiner-Setup.exe: el instalador de Windows, con Inno Setup.
+;
+; Lleva dentro el código de la app y uv. Python y las librerías se bajan
+; durante la instalación, con las versiones exactas de uv.lock: así pesa poco,
+; y no hay que repartir copias de lo que publican otros (piper-tts y pyglossary
+; son GPL). Se instala para el usuario, sin permisos de administrador, y no usa
+; Git, winget ni PowerShell.
+;
+; Lo compila installer/windows/build.ps1. Con BOM: Inno lee sin él los acentos
+; como ANSI.
+
+#define AppName "LinguaMiner"
+#define Repo "https://github.com/thecopybookhare-cmd/lingua-miner"
+#define Mutex "LinguaMinerApp"
+#ifndef AppVersion
+  #error Falta la version: usa build.ps1
+#endif
+
+[Setup]
+; No cambiar nunca: es como Windows sabe que es la misma app al actualizar
+AppId={{7C1E0B52-3B7E-4C55-9C0E-5A7A1D3B9F46}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+AppPublisher={#AppName} (open source)
+AppPublisherURL={#Repo}
+AppSupportURL={#Repo}/issues
+VersionInfoVersion={#AppVersion}
+DefaultDirName={localappdata}\Programs\{#AppName}
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+DisableReadyPage=yes
+DisableWelcomePage=no
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.17763
+CloseApplications=no
+SetupLogging=yes
+ExtraDiskSpaceRequired=1300000000
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+ShowLanguageDialog=auto
+SetupIconFile=..\..\assets\AppIcon.ico
+UninstallDisplayIcon={app}\assets\AppIcon.ico
+UninstallDisplayName={#AppName}
+OutputDir=..\..\dist
+OutputBaseFilename={#AppName}-Setup
+
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "ca"; MessagesFile: "compiler:Languages\Catalan.isl"
+
+[Messages]
+en.WelcomeLabel2=This installs {#AppName} {#AppVersion} on your computer.%n%nIt downloads what it needs, so stay connected to the internet. It usually takes a few minutes and you don't have to do anything meanwhile.
+es.WelcomeLabel2=Se va a instalar {#AppName} {#AppVersion} en tu equipo.%n%nDescarga lo que necesita, así que mantén la conexión a internet. Suele tardar unos minutos y mientras tanto no tienes que hacer nada.
+ca.WelcomeLabel2=S'instal·larà {#AppName} {#AppVersion} al teu equip.%n%nBaixa el que necessita, així que mantén la connexió a internet. Sol trigar uns minuts i mentrestant no has de fer res.
+
+[CustomMessages]
+en.Downloading=Downloading what {#AppName} needs. This takes a few minutes.
+es.Downloading=Descargando lo que {#AppName} necesita. Tarda unos minutos.
+ca.Downloading=Baixant el que {#AppName} necessita. Triga uns minuts.
+en.Checking=Checking that everything works. Almost done.
+es.Checking=Comprobando que todo funciona. Ya casi está.
+ca.Checking=Comprovant que tot funciona. Ja gairebé està.
+en.CloseApp={#AppName} is open. Close its window and press OK.
+es.CloseApp={#AppName} está abierta. Cierra su ventana y pulsa Aceptar.
+ca.CloseApp={#AppName} està oberta. Tanca la seva finestra i prem D'acord.
+en.Failed=The download didn't finish.%n%n%1%n%nCheck your internet connection and try again.
+es.Failed=La descarga no terminó.%n%n%1%n%nComprueba la conexión a internet e inténtalo de nuevo.
+ca.Failed=La baixada no s'ha acabat.%n%n%1%n%nComprova la connexió a internet i torna-ho a provar.
+en.NotReady={#AppName} is not ready yet: the download didn't finish. Open this installer again when you have a connection; it continues where it left off.%n%nIf it keeps failing, tell us at {#Repo}/issues
+es.NotReady={#AppName} aún no está lista: la descarga no terminó. Vuelve a abrir este instalador cuando tengas conexión; sigue donde se quedó.%n%nSi continúa fallando, cuéntanoslo en {#Repo}/issues
+ca.NotReady={#AppName} encara no està a punt: la baixada no s'ha acabat. Torna a obrir aquest instal·lador quan tinguis connexió; continua on s'ha quedat.%n%nSi continua fallant, explica'ns-ho a {#Repo}/issues
+en.DeleteData=Do you also want to delete your words, cards and videos, and the downloaded models?%n%nThis can't be undone. What you already sent to Anki stays in Anki.
+es.DeleteData=¿Quieres borrar también tus palabras, tarjetas y vídeos, y los modelos descargados?%n%nNo se puede deshacer. Lo que ya enviaste a Anki se queda en Anki.
+ca.DeleteData=Vols esborrar també les teves paraules, targetes i vídeos, i els models baixats?%n%nNo es pot desfer. El que ja has enviat a l'Anki es queda a l'Anki.
+
+[InstallDelete]
+; lo que una versión nueva ya no trae no puede quedarse a medias con lo nuevo
+Type: filesandordirs; Name: "{app}\app"
+Type: filesandordirs; Name: "{app}\static"
+
+[Files]
+Source: "..\..\build\stage\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{userprograms}\{#AppName}"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m app.desktop"; WorkingDir: "{app}"; IconFilename: "{app}\assets\AppIcon.ico"; AppUserModelID: "app.linguaminer.desktop"
+Name: "{userdesktop}\{#AppName}"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m app.desktop"; WorkingDir: "{app}"; IconFilename: "{app}\assets\AppIcon.ico"; AppUserModelID: "app.linguaminer.desktop"
+
+[Run]
+Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m app.desktop"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall; Check: Ready
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\.venv"
+Type: filesandordirs; Name: "{app}\python"
+Type: filesandordirs; Name: "{app}\uv-cache"
+Type: filesandordirs; Name: "{app}\app"
+Type: dirifempty; Name: "{app}"
+
+[Code]
+var
+  Failed: Boolean;
+  LastLine: String;
+
+function SetEnv(Name, Value: String): Boolean;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+function UnsetEnv(Name: String; Value: LongWord): Boolean;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+
+function Ready: Boolean;
+begin
+  Result := not Failed;
+end;
+
+{ Con la app abierta no se pueden cambiar sus archivos. Al actualizarse, es
+  ella quien lanza esto y se cierra: se le da un minuto. }
+function AppIsClosed: Boolean;
+var
+  Tries: Integer;
+begin
+  Tries := 0;
+  if ExpandConstant('{param:UPDATE|0}') = '1' then
+    while CheckForMutexes('{#Mutex}') and (Tries < 120) do begin
+      Sleep(500);
+      Tries := Tries + 1;
+    end;
+  Result := True;
+  while Result and CheckForMutexes('{#Mutex}') do
+    Result := SuppressibleMsgBox(CustomMessage('CloseApp'), mbError, MB_OKCANCEL, IDCANCEL) = IDOK;
+end;
+
+function InitializeSetup: Boolean;
+begin
+  Result := AppIsClosed;
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := AppIsClosed;
+end;
+
+procedure OnLine(const S: String; const Error, FirstLine: Boolean);
+begin
+  Log(S);
+  if Trim(S) <> '' then begin
+    LastLine := Trim(S);
+    WizardForm.FilenameLabel.Caption := LastLine;
+  end;
+end;
+
+function RunHidden(Exe, Params: String): Boolean;
+var
+  Code: Integer;
+begin
+  Result := False;
+  try
+    Result := ExecAndLogOutput(ExpandConstant(Exe), Params, ExpandConstant('{app}'),
+      SW_SHOWNORMAL, ewWaitUntilTerminated, Code, @OnLine) and (Code = 0);
+  except
+    LastLine := GetExceptionMessage;
+    Log(LastLine);
+  end;
+end;
+
+{ Todo queda en la carpeta de la app: ni PATH, ni registro, ni otro Python }
+function DownloadEverything: Boolean;
+begin
+  SetEnv('UV_PYTHON_INSTALL_DIR', ExpandConstant('{app}\python'));
+  SetEnv('UV_CACHE_DIR', ExpandConstant('{app}\uv-cache'));
+  SetEnv('UV_PYTHON_PREFERENCE', 'only-managed');
+  SetEnv('UV_PYTHON_INSTALL_REGISTRY', '0');
+  SetEnv('UV_PYTHON_INSTALL_BIN', '0');
+  SetEnv('UV_HTTP_TIMEOUT', '120');
+  SetEnv('PYTHONUTF8', '1');
+  WizardForm.StatusLabel.Caption := CustomMessage('Downloading');
+  Result := RunHidden('{app}\uv.exe',
+    'sync --frozen --inexact --no-dev --no-install-project --python 3.12 --no-progress');
+  if Result then begin
+    WizardForm.StatusLabel.Caption := CustomMessage('Checking');
+    WizardForm.FilenameLabel.Caption := '';
+    Result := RunHidden('{app}\.venv\Scripts\python.exe', '-c "from app.main import app"');
+  end;
+  UnsetEnv('UV_PYTHON_INSTALL_DIR', 0);
+  UnsetEnv('UV_CACHE_DIR', 0);
+  UnsetEnv('UV_PYTHON_PREFERENCE', 0);
+  UnsetEnv('UV_PYTHON_INSTALL_REGISTRY', 0);
+  UnsetEnv('UV_PYTHON_INSTALL_BIN', 0);
+  UnsetEnv('UV_HTTP_TIMEOUT', 0);
+  UnsetEnv('PYTHONUTF8', 0);
+end;
+
+{ Con los archivos ya copiados: bajar Python y las librerías }
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep <> ssPostInstall then
+    Exit;
+  WizardForm.ProgressGauge.Style := npbstMarquee;
+  Failed := not DownloadEverything;
+  while Failed and (SuppressibleMsgBox(FmtMessage(CustomMessage('Failed'), [LastLine]),
+      mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY) do
+    Failed := not DownloadEverything;
+  if Failed then begin
+    { nada de iconos que no abren; lo descargado se guarda para seguir }
+    DeleteFile(ExpandConstant('{userprograms}\{#AppName}.lnk'));
+    DeleteFile(ExpandConstant('{userdesktop}\{#AppName}.lnk'));
+  end else
+    DelTree(ExpandConstant('{app}\uv-cache'), True, True, True);
+  WizardForm.ProgressGauge.Style := npbstNormal;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpWelcome then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall)
+  else if CurPageID = wpFinished then begin
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonFinish);
+    if Failed then
+      WizardForm.FinishedLabel.Caption := CustomMessage('NotReady');
+  end;
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  Result := 0;
+  if Failed then
+    Result := 20;
+end;
+
+{ Los modelos ocupan gigas, pero las palabras y las tarjetas son del usuario:
+  se pregunta, y sin respuesta se quedan. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Data: String;
+begin
+  if CurUninstallStep <> usPostUninstall then
+    Exit;
+  Data := ExpandConstant('{userappdata}\{#AppName}');
+  if DirExists(Data) and (SuppressibleMsgBox(CustomMessage('DeleteData'), mbConfirmation,
+      MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
+    DelTree(Data, True, True, True);
+end;

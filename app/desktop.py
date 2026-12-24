@@ -5,6 +5,7 @@ import html as _html
 import logging
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -85,6 +86,57 @@ def _name_the_app() -> None:
         NSProcessInfo.processInfo().setProcessName_("LinguaMiner")
     except Exception:                                # noqa: BLE001
         logging.getLogger("desktop").exception("could not set the app name")
+
+
+def _need_output() -> None:
+    """pythonw (el icono de Windows) deja sys.stdout y sys.stderr en None, y
+    quien escriba ahí revienta: la barra de descarga de un modelo, un print."""
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))  # noqa: SIM115
+
+
+_NO_WINDOW, _DETACHED, _NEW_CONSOLE = 0x08000000, 0x00000008, 0x00000010
+
+
+def _hide_consoles() -> None:
+    """Sin consola propia, Windows le abre una ventana negra a cada programa
+    que lanza la app: ffmpeg al hacer una tarjeta, yt-dlp, espeak-ng… Se
+    arregla en Popen y no llamada a llamada porque también los lanzan las
+    librerías."""
+    if sys.platform != "win32":
+        return
+    init = subprocess.Popen.__init__
+
+    def quiet(self, *args, creationflags=0, **kwargs):
+        if not creationflags & (_DETACHED | _NEW_CONSOLE):
+            creationflags |= _NO_WINDOW
+        init(self, *args, creationflags=creationflags, **kwargs)
+    subprocess.Popen.__init__ = quiet
+
+
+_MUTEX = None
+
+
+def _tell_windows() -> None:
+    """El instalador sabe por este mutex que la app está abierta, y con el
+    identificador la barra de tareas la junta con su icono, no con Python."""
+    global _MUTEX
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        _MUTEX = ctypes.windll.kernel32.CreateMutexW(None, False, "LinguaMinerApp")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            "app.linguaminer.desktop")
+    except Exception:                                # noqa: BLE001
+        logging.getLogger("desktop").exception("could not register with Windows")
+
+
+def _window_icon() -> str | None:
+    """En Windows la ventana cogía el icono de Python; en el Mac lo pone la .app."""
+    ico = config.EXTENSION_DIR.parent / "assets" / "AppIcon.ico"
+    return str(ico) if sys.platform == "win32" and ico.exists() else None
 
 
 def _configure_webview(webview) -> None:
@@ -186,7 +238,10 @@ def _reload_when_ready(window, url: str):
 
 
 def main():
+    _need_output()
     _setup_logging()
+    _hide_consoles()
+    _tell_windows()
     log = logging.getLogger("desktop")
     log.info("starting LinguaMiner desktop, log at %s", LOG_PATH)
     url = f"http://127.0.0.1:{config.PORT}"
@@ -216,7 +271,7 @@ def main():
                                           width=1080, height=760, min_size=(720, 520))
                 threading.Thread(target=_reload_when_ready, args=(w, url),
                                  daemon=True).start()
-            webview.start()
+            webview.start(icon=_window_icon())
             log.info("clean shutdown")
             return
         except Exception:
