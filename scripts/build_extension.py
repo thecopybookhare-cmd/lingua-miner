@@ -167,7 +167,7 @@ def store_problem(manifest_version: str, fp: str, store: dict[str, str]) -> str 
     v = store["version"]
     if v and fp != store["fingerprint"] and version_key(manifest_version) <= version_key(v):
         return (f"la extensión cambió desde la {v} de la tienda con el mismo número: sube la "
-                "versión (regla 6, docs/specs/2026-12-08-chrome-web-store-design.md)")
+                "versión (ver «The extension and the Chrome store» en CONTRIBUTING.md)")
     return None
 
 

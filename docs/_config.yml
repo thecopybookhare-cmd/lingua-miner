@@ -7,8 +7,6 @@ lang: en
 
 # Notas internas: no forman parte del sitio.
 exclude:
-  - plans/
-  - specs/
   - roadmap.md
   - reader.md
   - store/
