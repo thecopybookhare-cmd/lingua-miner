@@ -1,8 +1,9 @@
+# Blank issues stay on: "Report a problem" in the app opens one, already filled in.
 blank_issues_enabled: true
 contact_links:
-  - name: Question or idea
-    url: https://github.com/thecopybookhare-cmd/lingua-miner/discussions
-    about: Ask how to do something, or suggest something.
-  - name: Security problem
+  - name: A question
+    url: https://github.com/thecopybookhare-cmd/lingua-miner/discussions/categories/q-a
+    about: How to do something, or whether it can be done.
+  - name: A security problem
     url: https://github.com/thecopybookhare-cmd/lingua-miner/security/advisories/new
-    about: Report it privately. Please don't open a public issue.
+    about: Please report it in private, not in a public issue.

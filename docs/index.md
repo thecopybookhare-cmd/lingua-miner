@@ -63,13 +63,32 @@ It runs on your own computer, with no account and no subscription. What you watc
 and the words you look up are not sent to the developer. Translating with DeepL is
 optional, with your own key. [Privacy policy](privacy.html)
 
-## Read more
+## All the pages
 
-- [How to use it](tutorial.html), with a clip for each part.
-- [Everything it does](https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/features.md)
+### Using it
+
+- [Install it, step by step](install-guide.html) ([en español](es/install-guide.html))
+- [How to use it](tutorial.html), with a clip for each part
+- [Everything it does](features.html)
+- [Netflix and Disney+](netflix.html) ([en español](es/netflix.html)), and
+  [what the browser extension does](extension.html)
+- [Docker](docker.html)
+- [Privacy policy](privacy.html) and [code signing policy](code-signing.html)
+- [3-minute video](https://youtu.be/_Iu7WcnNXAo), recorded on an earlier version
+
+### Helping, or building on it
+
+- [Ways to help](https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/CONTRIBUTING.md),
+  most of them without writing code
+- [Roadmap](roadmap.html): what comes next, and where a hand would matter most
 - [Adding a language](adding-a-language.html)
-- [3-minute video](https://youtu.be/_Iu7WcnNXAo), recorded on an earlier version.
-- [Source code](https://github.com/thecopybookhare-cmd/lingua-miner),
-  [report a problem](https://github.com/thecopybookhare-cmd/lingua-miner/issues),
-  [discussions](https://github.com/thecopybookhare-cmd/lingua-miner/discussions) or
-  [linguaminer@gmail.com](mailto:linguaminer@gmail.com)
+- [How it is built](architecture.html)
+- [The local API](api.html), to use it from a script of yours
+- [Source code](https://github.com/thecopybookhare-cmd/lingua-miner)
+
+### Getting an answer
+
+- [If something goes wrong while installing](install-guide.html#if-something-goes-wrong)
+- [Ask a question](https://github.com/thecopybookhare-cmd/lingua-miner/discussions), or
+  [report a problem](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new/choose)
+- [linguaminer@gmail.com](mailto:linguaminer@gmail.com)

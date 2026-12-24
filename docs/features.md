@@ -1,6 +1,6 @@
 # Everything LinguaMiner does
 
-The short version is in the [README](../README.md). This is the whole list.
+The short version is in the [README](https://github.com/thecopybookhare-cmd/lingua-miner#readme). This is the whole list.
 
 - 🎙️ **Transcription** with Whisper (fine-tuned Catalan model, or generic
   large-v3 / small) — or use the video's own `.srt` / YouTube subtitles.
@@ -16,7 +16,7 @@ The short version is in the [README](../README.md). This is the whole list.
   whatever you want to remember.
 - 🍿 **Netflix and Disney+ with LinguaMiner's subtitles**: they can't be downloaded
   (DRM), so LinguaMiner works on top of them, like Language Reactor. The
-  *LinguaMiner: Interactive Subtitles* extension (in [`extension/`](../extension)) shows
+  *LinguaMiner: Interactive Subtitles* extension (in [`extension/`](https://github.com/thecopybookhare-cmd/lingua-miner/tree/main/extension)) shows
   LinguaMiner's line over the video, with the usual popup, colours and player
   keys, and the free [asbplayer](https://github.com/asbplayer/asbplayer)
   extension records each line's audio and image for the cards.
@@ -29,10 +29,10 @@ The short version is in the [README](../README.md). This is the whole list.
   **Japanese** and **Korean**. Neural
   translation runs offline via CTranslate2 (OPUS-MT, or NLLB-200 for pairs
   OPUS doesn't cover) into **Spanish or English** — pick the base under
-  **Settings → Language → Translate to**. Catalan, French, German, Portuguese, Italian and
-  English translate into either; the rest are English-base only, since no →es
-  model exists for them (or, for Spanish, because it would be translating
-  Spanish into itself). German gets extra help: nouns come with article and
+  **Settings → Language → Translate to**. Catalan, French, German and Italian
+  translate into either. English and, for now, Portuguese translate only into
+  Spanish. The rest translate only into English: no →es model exists for them (or,
+  for Spanish, it would be translating Spanish into itself). German gets extra help: nouns come with article and
   plural (*Handschuhe* → *der Handschuh (pl. Handschuhe)*), verbs in the
   infinitive (*weiß* → *wissen*), and separable verbs are joined back
   (*fängt … an* → *anfangen*). Each language downloads its own translator, spaCy model, Wiktionary

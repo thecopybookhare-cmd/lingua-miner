@@ -1,6 +1,6 @@
 ## What changes
 
-<!-- What somebody using the app will notice, and why. English, Spanish or Catalan. -->
+<!-- What somebody using the app will notice, and why. If it closes an issue, say "Closes #12". -->
 
 ## How you checked it
 

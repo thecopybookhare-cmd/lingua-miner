@@ -1,19 +1,53 @@
 # Contributing to LinguaMiner
 
-Thank you for your interest. This is a small MIT project, looked after by one
-person. English, Spanish and Catalan are all fine, in issues, pull requests and
-commits.
+LinguaMiner is a free app looked after by one person, and it teaches thirteen
+languages. Nobody speaks them all, so a good part of what is wrong with it can only
+be seen by somebody else. This page is for that somebody.
 
-Found a bug, or have an idea? An [issue](https://github.com/thecopybookhare-cmd/lingua-miner/issues)
-or a [discussion](https://github.com/thecopybookhare-cmd/lingua-miner/discussions)
-is already a contribution. For a big change, ask before writing it.
-Security problems go [in private](SECURITY.md). Everybody follows the
-[code of conduct](CODE_OF_CONDUCT.md).
+## Without writing code
 
-## Setting it up
+**Tell us when a meaning is wrong.** If you speak or study one of the languages,
+you will run into a word whose translation doesn't fit the sentence. Send us
+[the word, the sentence and what it should say](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new?template=wrong_meaning.yml).
+One word is enough. French, German, Catalan and English have been checked against
+a list of sentences; the other nine have not.
 
-You need [uv](https://docs.astral.sh/uv/), ffmpeg, and Node for the interface
-tests.
+**Try it on Windows or Linux.** It is developed on a Mac. GitHub installs it on
+clean machines with all three systems, but a machine doesn't notice that a window
+opens too small or that a message makes no sense. If the installation goes badly,
+or just oddly, [say so](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new?template=bug_report.yml).
+
+**Report a site that doesn't work.** Video sites change without warning.
+[A link and what happened](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new?template=site.yml)
+is all we need.
+
+**Translate.** The interface is in Spanish, Catalan and English, and its texts are
+all in one file, `static/i18n.js`. The [install guide](docs/es/install-guide.md)
+and the [Netflix guide](docs/es/netflix.md) are also in Spanish; the
+[tutorial](docs/tutorial.md) is only in English. If you'd rather not use git, say
+which one you want to do and we'll sort out the rest.
+
+Questions, ideas and things you made with it go in the
+[discussions](https://github.com/thecopybookhare-cmd/lingua-miner/discussions).
+
+## What happens after you write
+
+The maintainer reads everything and answers, usually within a week. A pull request
+can take two, because it gets tried in the app before it goes in. If you've heard
+nothing after that, write again in the same place: it was missed, not ignored.
+
+When something is fixed, the issue says in which version. If it was your report or
+your code, the release notes say so too.
+
+Please write issues, commits and code comments in English, so that anybody can
+follow them. If a report comes more easily in Spanish or Catalan, send it like
+that; it's as welcome. Security problems go [in private](SECURITY.md), and
+everybody follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Setting up the code
+
+You need [git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/), which
+brings the right Python with it.
 
 ```bash
 git clone https://github.com/thecopybookhare-cmd/lingua-miner.git
@@ -23,24 +57,58 @@ uv run ruff check app/ tests/
 uv run pytest tests/
 ```
 
-The tests download nothing and don't touch your words: they use their own data
-folder. To run the app with a separate one too:
+`uv sync` takes a little under 1 GB of disk. With
+[Node](https://nodejs.org/) and ffmpeg installed, the tests for the interface and
+for cutting audio run too; without them they are skipped.
+
+The tests use a data folder of their own, so they never touch your words or your
+cards. If LinguaMiner isn't installed on this computer, a few of them download the
+Catalan translator and dictionary, about 80 MB, every time you run them. To avoid
+that, download Catalan once in the app as shown below, and put the same
+`LINGUAMINER_DIR` in front of `pytest`: the tests take the models from there and
+nothing else.
+
+To run the app from the code:
 
 ```bash
-LINGUAMINER_DIR=/tmp/lm-dev uv run uvicorn app.main:app --port 8979
+LINGUAMINER_DIR=/tmp/lm-dev LINGUAMINER_ANKI_HOST=127.0.0.2 uv run uvicorn app.main:app --port 8979
 ```
 
-[How it is built](docs/architecture.md) explains the pieces, and
-[adding a language](docs/adding-a-language.md) is mostly one entry in a file.
+In PowerShell:
+
+```powershell
+$env:LINGUAMINER_DIR = "$env:TEMP\lm-dev"
+$env:LINGUAMINER_ANKI_HOST = "127.0.0.2"
+uv run uvicorn app.main:app --port 8979
+```
+
+Then open <http://127.0.0.1:8979>. The first setting keeps its words apart from
+those of an installed LinguaMiner. The second is an address where there is no Anki:
+without it, the cards you make while testing go into your real collection. Leave it
+out when Anki is what you want to test, with another Anki profile open.
+
+[How it is built](docs/architecture.md) shows you around the code.
+[Adding a language](docs/adding-a-language.md) is mostly one entry in a file, when
+the pieces for that language exist. Issues marked
+[good first issue](https://github.com/thecopybookhare-cmd/lingua-miner/labels/good%20first%20issue)
+can be done without knowing the rest of the app.
 
 ## Before a pull request
+
+If it's a big change, ask first, so you don't spend a weekend on something that
+won't go in.
 
 - `ruff` and `pytest` pass. GitHub runs them again.
 - A change in behaviour comes with a test that failed before it.
 - Follow the style around your change. Please don't run `ruff format` on the
   whole repository: the layout is by hand on purpose.
-- Anything the user reads goes in `static/i18n.js`, in the three languages.
+- Anything the user reads goes in `static/i18n.js`, in the three languages. If you
+  don't speak one of them, write it in English and say so in the pull request.
 - One thing per commit, and a message that says why.
+
+The maintainer writes much of the code with an AI assistant, and reviews it and
+tries it before it goes out. You can use one too, as long as you understand what
+you send and have tried it yourself.
 
 ## The extension and the Chrome store
 

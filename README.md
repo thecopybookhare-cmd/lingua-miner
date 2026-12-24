@@ -13,7 +13,8 @@ it becomes an Anki card, with the scene and the speaker's voice.**
 </picture>
 
 Free and open source, for Windows, Mac and Linux. It runs on your own computer:
-no account and no subscription.
+no account and no subscription. One person looks after it, and
+[help is welcome](#want-to-help).
 
 ## Install
 
@@ -64,7 +65,7 @@ First time doing something like this? The
 
 What you watch and the words you look up stay on your computer. Nothing is sent
 to the developer. Translating with DeepL is optional, with your own key.
-[Privacy policy](docs/privacy.md) · [Report a security problem](SECURITY.md)
+[Privacy policy](docs/privacy.md) · [Code signing policy](docs/code-signing.md) · [Report a security problem](SECURITY.md)
 
 ## Help
 
@@ -73,11 +74,27 @@ to the developer. Translating with DeepL is optional, with your own key.
   it and decide whether to send it.
 - Questions and ideas: [Discussions](https://github.com/thecopybookhare-cmd/lingua-miner/discussions)
 
-## For developers
+## Want to help?
 
-FastAPI, SQLite and plain JavaScript. See
-[CONTRIBUTING.md](CONTRIBUTING.md), [the pieces it is built from](docs/architecture.md)
-and [how to add a language](docs/adding-a-language.md).
+Nobody can check thirteen languages alone. If you speak one of them, the most
+useful thing you can do is [tell us when a meaning is wrong](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new?template=wrong_meaning.yml).
+Trying the app on Windows or Linux and saying what went badly helps nearly as
+much. Neither needs any code.
+
+If you do write code, it's FastAPI, SQLite and plain JavaScript, with no build
+step. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup,
+[How it is built](docs/architecture.md) shows you around, and the
+[roadmap](docs/roadmap.md) says where a hand would make a difference.
+
+Thank you to [ihonomic](https://github.com/ihonomic), who wrote the listening
+cards and fixed five bugs, and to [brimalval](https://github.com/brimalval), who
+found a security hole and closed it. And to
+[huwhowell](https://github.com/huwhowell),
+[Programmedtokill](https://github.com/Programmedtokill),
+[Rene-V](https://github.com/Rene-V) and
+[ansidalia-lansi](https://github.com/ansidalia-lansi): dictionaries, the Windows
+installer, YouTube and transcription work today because they wrote to say they
+didn't.
 
 ## Licence and fair use
 
