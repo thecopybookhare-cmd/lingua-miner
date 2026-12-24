@@ -244,7 +244,12 @@ def _cross_site(request) -> bool:
     app; sin Origin (curl, programas de escritorio) se aceptan, como hasta
     ahora."""
     if request.method in ("GET", "HEAD", "OPTIONS"):
-        return False
+        # Another page can't read the answer, but it can ask thousands of times
+        # with an <img>, and some answers leave a file or save a setting. The
+        # browser says where the request comes from. "/" stays open: the
+        # extension frames it.
+        return (request.headers.get("sec-fetch-site") == "cross-site"
+                and request.url.path.startswith(("/api/", "/media")))
     if request.url.path in _OWN_ORIGIN_CHECK:
         return False
     origin = request.headers.get("origin")
