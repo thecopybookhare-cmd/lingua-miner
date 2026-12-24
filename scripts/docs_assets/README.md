@@ -14,6 +14,7 @@ public domain.
 | `card.html` | The Anki window around that card. |
 | `clips.js` | Moves a drawn mouse through the app and saves the frames. |
 | `to_webp.py` | Turns each folder of frames into an animated WebP. |
+| `social.html` | The image people see when the link is shared. |
 
 Never point this at your real LinguaMiner (8977) or your real Anki: it marks
 words and creates cards.
@@ -56,3 +57,10 @@ python scripts/docs_assets/to_webp.py /tmp/lm-docs/frames docs/tutorial 00-guide
 
 It needs `img2webp` and `cwebp` (`brew install webp`, `apt install webp`).
 Look at every clip before committing it.
+
+## The sharing image
+
+`python3 -m http.server 8997` in the root of the repository, open
+`http://127.0.0.1:8997/scripts/docs_assets/social.html` at 1280×640 and save it as
+`docs/screenshots/social.png`. The website uses it on its own; on GitHub it is
+uploaded by hand, in *Settings → General → Social preview*.

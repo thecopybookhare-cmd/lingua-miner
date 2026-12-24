@@ -1,7 +1,7 @@
 title: LinguaMiner
 description: >-
   Turn the videos you already watch into Anki flashcards. Word-by-word
-  subtitles, one-click mining, twelve languages, and everything runs on
+  subtitles, one-click mining, thirteen languages, and everything runs on
   your own machine.
 theme: jekyll-theme-primer
 lang: en
@@ -16,4 +16,4 @@ exclude:
 
 defaults:
   - scope: { path: "" }
-    values: { layout: default }
+    values: { layout: default, image: /screenshots/social.png }
