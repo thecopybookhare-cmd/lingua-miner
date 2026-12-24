@@ -32,6 +32,13 @@ function Stop-App {
   Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$App\*" } | Stop-Process -Force
 }
 
+Write-Host "-- Sin internet: avisa, y no deja iconos que no abren --"
+$env:HTTPS_PROXY = "http://127.0.0.1:9"
+$p = Start-Process $Setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$Shots\sin-internet.log" -PassThru -Wait
+Remove-Item Env:\HTTPS_PROXY
+Assert ($p.ExitCode -eq 20) "codigo de salida 20 (dio $($p.ExitCode))"
+foreach ($l in $Links) { Assert (-not (Test-Path $l)) "no crea $l" }
+
 Write-Host "-- Instalar con el asistente, como lo haria una persona --"
 $t = Get-Date
 $p = Start-Process $Setup -ArgumentList "/LANG=es", "/LOG=$Shots\instalar.log" -PassThru
@@ -82,7 +89,7 @@ Start-Sleep 2
 
 Write-Host "-- El primer minuto de uso --"
 New-Item -ItemType Directory -Force "$App\scripts" | Out-Null
-Copy-Item scripts\smoke_install.py "$App\scripts"
+Copy-Item scripts\smoke_install.py, scripts\youtube_canary.py "$App\scripts"
 Push-Location $App
 $env:LINGUAMINER_DIR = "$env:RUNNER_TEMP\lm-data"; $env:PYTHONUTF8 = "1"
 .\.venv\Scripts\python.exe scripts\smoke_install.py
