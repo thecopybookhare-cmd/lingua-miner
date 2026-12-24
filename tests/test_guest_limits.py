@@ -59,3 +59,37 @@ def test_an_old_card_with_such_a_name_does_not_send_the_file_to_anki(tmp_path, m
     anki.send_card({"paraula": "gos", "paraula_es": "", "frase": "", "frase_es": "",
                     "audio_file": "cm-1.mp3", "image_file": "../secret.json"}, "Deck")
     assert [p["filename"] for a, p in calls if a == "storeMediaFile"] == ["cm-1.mp3"]
+
+
+# ---------- every route that changes something says whether guests may use it ----------
+
+# Studying: look words up, make cards, mark words, remember the position. Share
+# mode has a single set of words and cards, so what a guest does here is done in
+# the host's. If you add a route, put it here or in main._ADMIN_POSTS.
+GUESTS_MAY = {
+    "/api/sessions/{sid}/position", "/api/sessions/{sid}/condensed",
+    "/api/sessions/{sid}/segments/{idx}/translate",
+    "/api/lookup", "/api/cards", "/api/cards/preview", "/api/cards/mine",
+    "/api/words/status", "/api/words/bulk-known", "/api/words/page-known",
+    "/api/anki/flush", "/api/anki/sync-statuses",
+}
+
+
+def _changing_routes():
+    from fastapi.routing import APIRoute
+    return sorted((m, r.path) for r in main.app.routes if isinstance(r, APIRoute)
+                  for m in r.methods - {"GET", "HEAD", "OPTIONS"})
+
+
+@pytest.mark.parametrize("method,path", _changing_routes())
+def test_guests_only_reach_the_routes_listed_for_them(guest, method, path):
+    if path in GUESTS_MAY:
+        assert path not in main._ADMIN_POSTS
+        return
+    r = guest.request(method, path.replace("{sid}", "nope").replace("{idx}", "0"))
+    assert r.status_code == 403, f"{method} {path}: decide whether guests may use it"
+    assert r.json()["error_key"] == "err.host_only"
+
+
+def test_the_guest_list_has_no_leftovers():
+    assert GUESTS_MAY <= {p for _m, p in _changing_routes()}

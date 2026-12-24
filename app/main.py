@@ -176,7 +176,7 @@ _ADMIN_POSTS = {
     "/api/settings", "/api/anki/deck", "/api/anki/port",
     "/api/setup/download", "/api/words/import", "/api/words/import-list",
     "/api/sessions/upload", "/api/sessions/youtube", "/api/sessions/stream",
-    "/api/sessions/text",
+    "/api/sessions/text", "/api/sessions/url",
     "/api/sessions/sample",
     "/api/update/apply", "/api/words/seed-anki",
     # el puente de asbplayer llega a tu colección de Anki entera
@@ -264,7 +264,9 @@ async def guest_gate(request, call_next):
         gated = ((request.method == "POST"
                   and (p in _ADMIN_POSTS or p.endswith("/transcribe")
                        # mover el salto de la transcripción es cosa del anfitrión
-                       or p.endswith("/transcribe/focus")))
+                       or p.endswith("/transcribe/focus")
+                       # replaces the transcript, and there is no way back
+                       or p.endswith("/subtitles")))
                  or request.method == "DELETE")
         if gated:
             return _err("err.host_only",
