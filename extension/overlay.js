@@ -8,6 +8,8 @@
   const port = (/[#&]port=(\d+)/.exec(location.hash) || [])[1] || "8977";
   const SITE = (/[#&]site=(netflix|disney)(?:&|$)/.exec(location.hash) || [])[1] || "netflix";
   const LM = `http://127.0.0.1:${port}`;
+  // what this extension does on its own on that site; for the rest, asbplayer
+  const CAN = SITE === "netflix" ? ["subs", "record"] : ["record"];
   // the app warns if the extension is old: after updating LinguaMiner you have to
   // reload it in chrome://extensions, or what is new in content.js doesn't arrive
   const EXT = (() => {
@@ -51,7 +53,7 @@
       clearTimeout(timer);
       frame.style.visibility = "visible";
       INSTALL.then((install) => {
-        frame.contentWindow.postMessage({ type: "hello", ext: EXT, install }, LM);
+        frame.contentWindow.postMessage({ type: "hello", ext: EXT, install, can: CAN }, LM);
         alive = true;        // now, and not earlier: hello arrives first
         toApp.splice(0).forEach((m) => frame.contentWindow.postMessage(m, LM));
       });

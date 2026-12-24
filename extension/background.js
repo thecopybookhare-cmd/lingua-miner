@@ -1,19 +1,95 @@
-// The LinguaMiner extension: the extension icon turns the LinguaMiner subtitles
-// on and off in that tab. The badge says "off" when they are off. And on install
-// it opens the page that tells you what is missing: without the LinguaMiner app,
-// the extension shows nothing on its own.
+// The LinguaMiner extension: what the icon does, and permission to record.
+//
+// The icon turns the LinguaMiner subtitles on and off in that tab; the badge says
+// "off" when they are off. When a card is waiting to record its line, that same
+// click is what lets it: Chrome only allows recording a tab after a click on the
+// icon (or its shortcut), once per visit to the site.
+//
+// On install it opens the page that tells you what is missing: without the
+// LinguaMiner app, the extension shows nothing on its own.
 const WELCOME = "https://thecopybookhare-cmd.github.io/lingua-miner/extension.html";
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === "install") chrome.tabs.create({ url: WELCOME });   // on update, no
 });
 
-chrome.action.onClicked.addListener(async (tab) => {
+const waiting = new Set();         // tabs where a card is waiting for the click
+
+function badge(tabId, text) {
+  chrome.action.setBadgeText({ tabId, text }).catch(() => {});
+}
+function wait(tabId, on) {
+  if (on) waiting.add(tabId); else waiting.delete(tabId);
+  badge(tabId, on ? "!" : "");
+}
+chrome.tabs.onRemoved.addListener((tabId) => waiting.delete(tabId));
+
+chrome.action.onClicked.addListener((tab) => {
   if (!tab || tab.id === undefined) return;
+  if (waiting.has(tab.id)) allow(tab.id); else toggle(tab.id);
+});
+
+async function toggle(tabId) {
   try {
-    const r = await chrome.tabs.sendMessage(tab.id, { type: "toggle" });
-    await chrome.action.setBadgeText({ tabId: tab.id, text: r && r.enabled === false ? "off" : "" });
+    const r = await chrome.tabs.sendMessage(tabId, { type: "toggle" });
+    badge(tabId, r && r.enabled === false ? "off" : "");
   } catch (e) {
     // not a Netflix or Disney+ tab: there is nothing to turn on
   }
+}
+
+// The first time ever, Chrome also asks whether LinguaMiner may record. It is an
+// optional permission so that installing doesn't ask for more than it needs.
+async function allow(tabId) {
+  // nothing before this line: Chrome only takes it from the click itself
+  const yes = await chrome.permissions.request({ permissions: ["tabCapture"] }).catch(() => false);
+  const ready = yes && !!(await streamId(tabId));
+  // a click from before having the permission doesn't count for Chrome: one more
+  if (ready || !yes) wait(tabId, false);
+  chrome.tabs.sendMessage(tabId, { type: "record-allowed", ready, again: yes && !ready }).catch(() => {});
+}
+
+// "" if Chrome doesn't allow it yet. Each one is good for a single recording.
+function streamId(tabId) {
+  return new Promise((ok) => {
+    if (!chrome.tabCapture) { ok(""); return; }
+    chrome.tabCapture.getMediaStreamId({ targetTabId: tabId }, (id) => {
+      ok(chrome.runtime.lastError ? "" : id || "");
+    });
+  });
+}
+
+const recorderOpen = async () =>
+  (await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] })).length > 0;
+
+// ---------- what record.js asks for ----------
+const ASKED = {
+  async can(tabId, m) {
+    const ready = !!(await streamId(tabId));
+    if (!ready && m.wait) wait(tabId, true);
+    return { ready };
+  },
+  async "stop-waiting"(tabId) { wait(tabId, false); return {}; },
+  async open(tabId, m) {
+    if (!(await recorderOpen())) {
+      await chrome.offscreen.createDocument({ url: "recorder.html", reasons: ["USER_MEDIA"],
+        justification: "Record the sentence of the card being made" });
+    }
+    // the last thing: it expires in a few seconds
+    const id = await streamId(tabId);
+    if (!id) return { error: "not-allowed" };
+    return chrome.runtime.sendMessage({ dest: "recorder", type: "open", streamId: id, crop: m.crop });
+  },
+  async close(_tabId, m) {
+    try {
+      return await chrome.runtime.sendMessage({ ...m, dest: "recorder" });
+    } finally {
+      await chrome.offscreen.closeDocument().catch(() => {});
+    }
+  },
+};
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (!m || m.dest !== "background" || !sender.tab || !Object.hasOwn(ASKED, m.type)) return;
+  ASKED[m.type](sender.tab.id, m).then(reply, (e) => reply({ error: String((e && e.message) || e) }));
+  return true;
 });

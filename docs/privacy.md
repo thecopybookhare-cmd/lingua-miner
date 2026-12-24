@@ -24,7 +24,13 @@ it is turned on. The copy that comes with the app also works on Disney+
 - the video's time, length, speed, and whether it is playing;
 - the episode's number in the page address, and its title;
 - the keys LinguaMiner uses, and clicks on LinguaMiner's line and windows;
-- whether the mouse is near the top of the video, to show a bar there.
+- whether the mouse is near the top of the video, to show a bar there;
+- on Netflix, the list of subtitle tracks and the text of the one in the language you
+  study. It downloads that text from Netflix, the same file its player uses.
+
+When you make a card, it also records that sentence: the sound of the tab and a small
+moving picture of the video, only while the sentence plays (45 seconds at most). Chrome
+asks you the first time, and you have to click the extension's icon once per visit.
 
 It reads nothing else on the page, and nothing on other websites. It also adds its
 own version and how it was installed, so the app can tell you when it is out of date.
@@ -43,7 +49,8 @@ One setting, the app's port, in Chrome's storage on your computer.
 
 - It has no accounts, analytics, ads, cookies or tracking.
 - It doesn't sell or share data.
-- It doesn't record, download or decrypt Netflix or Disney+.
+- It doesn't download or decrypt the video or the sound of Netflix or Disney+, and it
+  records nothing but the sentence of a card, when you make it.
 
 ### The clipboard
 
@@ -103,7 +110,14 @@ encendida. La copia que viene con la app funciona también en Disney+
 - el tiempo del vídeo, su duración, su velocidad y si se está reproduciendo;
 - el número del episodio, que va en la dirección de la página, y su título;
 - las teclas que usa LinguaMiner y los clics en su línea y en sus ventanas;
-- si el ratón está cerca de la parte de arriba del vídeo, para enseñar ahí una barra.
+- si el ratón está cerca de la parte de arriba del vídeo, para enseñar ahí una barra;
+- en Netflix, la lista de pistas de subtítulos y el texto de la del idioma que estudias.
+  Descarga ese texto de Netflix, el mismo archivo que usa su reproductor.
+
+Cuando haces una tarjeta, además graba esa frase: el sonido de la pestaña y una imagen
+pequeña del vídeo en movimiento, solo mientras suena la frase (45 segundos como mucho).
+Chrome te pregunta la primera vez, y hay que pulsar el icono de la extensión una vez en
+cada visita.
 
 No lee nada más de la página, ni nada de otras webs. Añade también su propia versión y
 cómo se instaló, para que la app te avise si se ha quedado vieja.
@@ -122,7 +136,8 @@ Un solo ajuste, el puerto de la app, en el almacenamiento de Chrome de tu ordena
 
 - No tiene cuentas, analítica, anuncios, cookies ni rastreo.
 - No vende ni comparte datos.
-- No graba, descarga ni descifra Netflix ni Disney+.
+- No descarga ni descifra el vídeo ni el sonido de Netflix ni de Disney+, y no graba nada
+  más que la frase de una tarjeta, cuando la haces.
 
 ### El portapapeles
 

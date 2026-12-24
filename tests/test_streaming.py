@@ -1,130 +1,218 @@
-"""The "Streaming" page: Netflix and Disney+, each with its status, its button and
-what is needed to turn it on. It was called "Netflix" when it was only that one."""
+"""The extension on its own, without asbplayer: it brings the episode's subtitles
+(/api/streaming/open) and the recording of a line (/api/streaming/clip)."""
 import json
-import re
+import shutil
+import struct
+import subprocess
 
 import pytest
+from fastapi.testclient import TestClient
 
-import app.main as main
-from tests.fakebrowser import needs_node, run_page
-from tests.test_guide import NF, READY, STORE, page
-from tests.test_netflix_guide import _anki_closed, _client, _guide, _hub
-from tests.test_netflix_page import _runs, _state
-from tests.test_shell import I18N_JS, _by_id
+from app import anki, config, main, media
 
-DISNEY = "https://www.disneyplus.com/"
+VTT = """WEBVTT
 
+1
+00:00:01.000 --> 00:00:03.000 position:50%
+<c.white>Bon dia, Maria.</c>
 
-# ---------- the server ----------
-
-def test_open_disney_in_chrome(monkeypatch):
-    calls = _runs(monkeypatch, installed=("Google Chrome",))
-    assert _client().post("/api/netflix/open", json={"site": "disney"}).json()["ok"]
-    assert _client().post("/api/netflix/open", json={"site": "netflix"}).json()["ok"]
-    assert [c[-1] for c in calls] == [DISNEY, "https://www.netflix.com/browse"]
-
-
-@pytest.mark.parametrize("site", ["", "prime", "https://malo.example"])
-def test_only_the_sites_on_the_list_open(monkeypatch, site):
-    calls = _runs(monkeypatch, installed=("Google Chrome",))
-    assert _client().post("/api/netflix/open", json={"site": site}).status_code == 404
-    assert calls == []
+2
+00:00:04.000 --> 00:00:06.000
+Avui plou molt.
+"""
+TTML = ('<tt xmlns="http://www.w3.org/ns/ttml"><body><div>'
+        '<p begin="1s" end="3s">Bon dia, Maria.</p></div></body></tt>')
+WEBP = b"RIFF" + struct.pack("<I", 22) + b"WEBPVP8X" + struct.pack("<I", 10) + bytes(
+    [2, 0, 0, 0, 163, 1, 0, 235, 0, 0])                    # 420 × 236
 
 
-def test_the_guide_says_where_the_extension_has_worked(monkeypatch):
-    _anki_closed(monkeypatch)
-    _hub(monkeypatch)
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "MEDIA_DIR", tmp_path / "media")
+    config.MEDIA_DIR.mkdir()
+    main.CON = main.db.connect(tmp_path / "t.db")
+    c = TestClient(main.app)
+    c.post("/api/settings", json={"language": "ca"})
+    monkeypatch.setattr(anki, "find_port", lambda p=None: (None, {}))
     main._nf_reset()
-    assert _guide()["sites"] == []
-    c = _client()
-    c.get("/?embed=disney")
-    assert _guide()["sites"] == ["disney"] and _guide()["ext"]
-    monkeypatch.setattr(main, "_asb_open", lambda name=None, site=None, title=None: "s1")
-    c.post("/api/asbplayer/open", json={"site": "netflix"})
-    assert _guide()["sites"] == ["disney", "netflix"]
+    return c
 
 
-# ---------- the page ----------
-
-def _rows(tmp_path, *states):
-    code = f"const states = {json.dumps(states)};" + """setUILang("es"); showPage("netflix"); const seen = [], marks = new Map();
-        nfMark = (li, state) => marks.set(li, state);      // el navegador falso no guarda clases
-        for (const st of states) { renderNfGuide(st); seen.push(["netflix", "disney"].map((s) =>
-          [$("nfp-" + s).textContent, marks.get($("nfp-row-" + s)) === "done"])
-          .concat([$("nfg-ext-store").hidden, $("nfg-s3-disney").textContent])); }
-        return seen;"""
-    out = run_page(tmp_path, [{"eval": code}],
-                   responses={"/api/netflix/guide": _state(sites=[]), "/api/sessions": []})
-    assert out["errors"] == [], out["errors"]
-    return out["results"][0]
+def _open(env, **kw):
+    body = {"site": "netflix", "episode": "81234567", "title": "Harness E1 Episodi 1",
+            "lang": "ca", "format": "vtt", "text": VTT} | kw
+    return env.post("/api/streaming/open", json=body)
 
 
-@needs_node
-def test_each_site_has_its_row_and_its_state(tmp_path):
-    none, disney = _rows(tmp_path, _state(sites=[]), _state(sites=["disney"], ext=True))
-    assert none[0] == ["Se marca al abrir un episodio", False]
-    assert none[1] == ["Si ya tenías la extensión, recárgala antes: está en la guía", False]
-    assert disney[0] == ["Se marca al abrir un episodio", False]
-    assert disney[1] == ["Los subtítulos ya salen aquí", True]
+def _segs(sid):
+    return json.loads(main.db.get_session(main.CON, sid)["transcript_json"])
 
 
-@needs_node
-def test_the_store_copy_only_covers_netflix_and_it_says_so(tmp_path):
-    """The store one asks only for Netflix (STORE_SITES): anyone who wants Disney+
-    needs the folder one."""
-    folder, store = _rows(tmp_path, _state(sites=[], ext_store_url=""), _state(sites=[], ext_store_url=STORE))
-    assert folder[2] and "Netflix y Disney+" in folder[3]
-    assert not store[2] and "solo" in store[1][0] and "carpeta" in store[1][0]
-    assert "Para Disney+" in store[3] and "Cargar descomprimida" in store[3]
+# ---------- the subtitles ----------
+
+def test_the_episode_opens_with_its_lines(env):
+    sid = _open(env).json()["session_id"]
+    s = env.get(f"/api/sessions/{sid}").json()
+    assert s["title"] == "Harness E1 Episodi 1"
+    assert [(x["start"], x["text"]) for x in _segs(sid)] == [
+        (1.0, "Bon dia, Maria."), (4.0, "Avui plou molt.")]
+    assert all(x["tokens"] for x in _segs(sid))
+    row = main.db.get_session(main.CON, sid)
+    assert (row["source_type"], row["srt_source"], row["language"]) == ("asbplayer", "netflix", "ca")
+    assert row["duration_secs"] == 6.0
 
 
-@needs_node
-def test_each_button_opens_its_site(tmp_path):
-    out = run_page(tmp_path, [{"eval": """
-        const sent = [], real = fetch;
-        fetch = (u, o) => { if (u === "/api/netflix/open") sent.push(JSON.parse(o.body).site); return real(u, o); };
-        await $("nfp-open").onclick(); await $("nfp-open-disney").onclick(); return sent;"""}],
-                   responses={"POST /api/netflix/open": {"ok": True}})
-    assert out["errors"] == [] and out["results"][0] == ["netflix", "disney"]
+def test_ttml_opens_too(env):
+    sid = _open(env, format="ttml", text=TTML).json()["session_id"]
+    assert [x["text"] for x in _segs(sid)] == ["Bon dia, Maria."]
 
 
-def test_the_sites_come_before_what_they_need():
-    page_, rows = _by_id("page-netflix"), [_by_id("nfp-row-netflix"), _by_id("nfp-row-disney"), _by_id("nfp-row-ext")]
-    nodes = list(page_.walk())
-    assert [nodes.index(r) for r in rows] == sorted(nodes.index(r) for r in rows)
+def test_opening_it_again_is_the_same_session_and_keeps_what_was_recorded(env):
+    sid = _open(env).json()["session_id"]
+    segs = _segs(sid)
+    segs[0]["audio_file"] = "asb-1.mp3"
+    main.db.update_transcript(main.CON, sid, json.dumps(segs), "-", "netflix", "t")
+    assert _open(env).json()["session_id"] == sid
+    assert _segs(sid)[0]["audio_file"] == "asb-1.mp3"
+    assert _open(env, episode="999").json()["session_id"] != sid
 
 
-# ---------- the texts ----------
-
-def _texts():
-    return re.findall(r'"([a-z_.0-9A-Z]+)": "((?:[^"\\]|\\.)*)"', I18N_JS)
-
-
-def test_the_page_is_called_streaming():
-    assert [v for k, v in _texts() if k == "nav.netflix"] == ["Streaming"] * 3
-    for k, v in _texts():
-        for old in ("LinguaMiner → Netflix", "Netflix → asbplayer", "página Netflix", "pàgina Netflix",
-                    "Netflix page", "Netflix en LinguaMiner", "Netflix a LinguaMiner", "Netflix in LinguaMiner"):
-            assert old not in v, k
+def test_the_same_episode_in_another_language_is_another_session(env):
+    sid = _open(env).json()["session_id"]
+    env.post("/api/settings", json={"language": "fr"})
+    assert _open(env, lang="fr").json()["session_id"] != sid
 
 
-def test_whoever_names_netflix_names_disney_too():
-    """A text that only talks about Netflix makes people think it only works there."""
-    alone = {"nfp.open"}                         # each one's button
-    assert [k for k, v in _texts() if "Netflix" in v and "Disney+" not in v and k not in alone] == []
+@pytest.mark.parametrize("kw,code", [
+    ({"text": "nothing"}, 422), ({"site": "evil"}, 422), ({"episode": "../x"}, 422),
+    ({"format": "exe"}, 422), ({"text": "x" * 6_000_000}, 422)])
+def test_what_is_not_an_episode_is_refused(env, kw, code):
+    assert _open(env, **kw).status_code == code
+    assert main.db.count_sessions(main.CON, "asbplayer") == 0
 
 
-# ---------- the first-day guide ----------
+def test_a_track_in_another_language_is_refused(env):
+    """The study language changed while the file was on its way: it would be saved
+    under the wrong language."""
+    r = _open(env, lang="fr")
+    assert r.status_code == 409 and r.json()["error_key"] == "err.subs_lang"
 
-@needs_node
-def test_the_first_day_offers_both(tmp_path):
-    code = """GUIDE.where = "netflix"; guideGo("ext"); await refreshOnboarding(); const ext = $("gd-body").innerHTML;
-        guideGo("first"); return [ext, $("gd-body").innerHTML, t("gd.where_netflix")];"""
-    ext, first, name = page(tmp_path, code, READY)
-    assert name == "Netflix o Disney+"
-    for body in (ext, first):
-        assert 'data-gd="netflix"' in body and 'data-gd="disney"' in body
-    ext, first, _ = page(tmp_path, code, READY, **{"/api/netflix/guide": {**NF, "ext_store_url": STORE}})
-    for body in (ext, first):                    # with the store one, Disney+ wouldn't show up
-        assert 'data-gd="netflix"' in body and 'data-gd="disney"' not in body
-    assert "Disney+" in ext and "Streaming" in ext
+
+def test_the_guide_knows_the_extension_works(env):
+    _open(env)
+    g = env.get("/api/netflix/guide").json()
+    assert g["ext"] is True and g["sites"] == ["netflix"]
+
+
+def test_guests_cannot_use_them():
+    assert {"/api/streaming/open", "/api/streaming/clip"} <= main._ADMIN_POSTS
+
+
+# ---------- the recording ----------
+
+def _clip(env, sid, audio=b"webm", image=WEBP, **kw):
+    data = {"session_id": sid, "segment_index": 0, "seg_start": 1.0, "start": 0.4, "end": 2.4} | kw
+    files = {}
+    if audio is not None:
+        files["audio"] = ("a.webm", audio, "audio/webm")
+    if image is not None:
+        files["image"] = ("i.webp", image, "image/webp")
+    return env.post("/api/streaming/clip", data=data, files=files)
+
+
+@pytest.fixture
+def cuts(monkeypatch):
+    done = []
+
+    def cut(src, start, end, out):
+        done.append((open(src, "rb").read(), start, end))
+        open(out, "wb").write(b"MP3")
+    monkeypatch.setattr(media, "cut_recording", cut)
+    return done
+
+
+def test_the_line_keeps_its_sound_and_image(env, cuts):
+    sid = _open(env).json()["session_id"]
+    r = _clip(env, sid).json()
+    assert cuts == [(b"webm", 0.4, 2.4)]
+    assert r["segment_index"] == 0 and r["image_warning"] is None
+    seg = _segs(sid)[0]
+    assert (seg["audio_file"], seg["image_file"]) == (r["audio_file"], r["image_file"])
+    assert (config.MEDIA_DIR / r["audio_file"]).read_bytes() == b"MP3"
+    assert (config.MEDIA_DIR / r["image_file"]).read_bytes() == WEBP
+    assert r["audio_file"].endswith(".mp3") and r["image_file"].endswith(".webp")
+    assert sorted(p.name for p in config.MEDIA_DIR.iterdir()) == sorted(
+        [r["audio_file"], r["image_file"]])               # the recording itself is not kept
+
+
+def test_the_line_is_the_one_that_starts_there(env, cuts):
+    """The list was replaced while it was recording: the index is an old one."""
+    sid = _open(env).json()["session_id"]
+    assert _clip(env, sid, segment_index=0, seg_start=4.0).json()["segment_index"] == 1
+    assert _clip(env, sid, segment_index=0, seg_start=77.0).status_code == 400
+
+
+def test_only_sound_or_only_image(env, cuts):
+    sid = _open(env).json()["session_id"]
+    r = _clip(env, sid, image=None).json()
+    assert r["audio_file"] and r["image_file"] == ""
+    r = _clip(env, sid, audio=None, segment_index=1, seg_start=4.0).json()
+    assert r["audio_file"] == "" and r["image_file"]
+
+
+def test_a_recording_that_cannot_be_read_says_so(env, monkeypatch):
+    sid = _open(env).json()["session_id"]
+
+    def cut(*a):
+        raise subprocess.CalledProcessError(1, "ffmpeg")
+    monkeypatch.setattr(media, "cut_recording", cut)
+    r = _clip(env, sid, image=None)
+    assert r.status_code == 502 and r.json()["error_key"] == "err.clip"
+    assert not list(config.MEDIA_DIR.iterdir())
+
+
+@pytest.mark.parametrize("kw", [
+    {"image": b"GIF89a", "audio": None}, {"start": 3.0, "end": 2.0}, {"end": 500.0},
+    {"audio": None, "image": None}])
+def test_a_wrong_recording_is_refused(env, cuts, kw):
+    sid = _open(env).json()["session_id"]
+    assert _clip(env, sid, **kw).status_code in (400, 422)
+    assert not list(config.MEDIA_DIR.iterdir()) and not cuts
+
+
+def test_only_for_streaming_sessions(env, cuts):
+    sid = main.db.create_session(main.CON, title="t", source_type="local", media_path="/x",
+                                 srt_source="srt", model_size="-", duration_secs=1.0,
+                                 transcript_json="[]", language="ca")
+    assert _clip(env, sid).status_code == 404
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="sin ffmpeg")
+def test_a_real_recording_becomes_an_mp3_of_that_length(tmp_path):
+    """The browser's webm has no index: jumping into it before opening it failed."""
+    src, out = tmp_path / "a.webm", tmp_path / "a.mp3"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=4", "-c:a",
+                    "libopus", "-live", "1", "-f", "webm", str(src)], check=True)
+    media.cut_recording(str(src), 1.0, 3.0, str(out))
+    assert media.duration(str(out)) == pytest.approx(2.5, abs=0.15)     # with 0.25 s on each side
+
+
+# ---------- with asbplayer as well ----------
+
+@pytest.mark.parametrize("site, other", [("netflix", "disney"), ("disney", "netflix")])
+def test_asbplayer_records_in_the_tab_of_that_site(env, monkeypatch, site, other):
+    """These sessions are called by their number, not by the name of the subtitles
+    asbplayer knows: without this, the order went to any tab."""
+    tabs = {"netflix": "https://www.netflix.com/watch/1", "disney": "https://www.disneyplus.com/play/1"}
+
+    def media_of(*sites):
+        return {"media": [{"id": w, "url": tabs[w], "title": "x", "type": "streaming",
+                           "loadedSubtitles": [{"fileName": "Harness"}]} for w in sites]}
+    s = main.db.get_session(main.CON, _open(env, site=site).json()["session_id"])
+    monkeypatch.setattr(main, "_asb_site", lambda m: next(
+        (w for w, url in tabs.items() if m and m.get("url") == url), None))
+    monkeypatch.setattr(main.asbws.HUB, "call", lambda *a, **k: media_of(other, site))
+    assert main._asb_tab(dict(s))["id"] == site
+    monkeypatch.setattr(main.asbws.HUB, "call", lambda *a, **k: media_of(other))
+    with pytest.raises(main.asbws.AsbError):
+        main._asb_tab(dict(s))

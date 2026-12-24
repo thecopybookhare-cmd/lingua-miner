@@ -2,14 +2,17 @@
 
 LinguaMiner's subtitles on top of Netflix and Disney+, in Chrome. Hover or click a word
 for its meaning, and mine cards with the same keys as LinguaMiner's player.
-The cards get the actor's audio and the scene, recorded by
-[asbplayer](https://github.com/asbplayer/asbplayer).
+The cards get the actor's audio and the scene.
+
+On Netflix it works on its own. On Disney+ it still needs
+[asbplayer](https://github.com/asbplayer/asbplayer) for the subtitles.
 
 This folder works on both. The store's package asks for Netflix only for now (`STORE_SITES` in `scripts/build_extension.py`).
 
-Nothing here downloads or decrypts Netflix or Disney+. The extension reads the
-`<video>` element's time, plays, pauses and seeks it, and shows LinguaMiner
-in a transparent layer over it.
+Nothing here downloads or decrypts the video of Netflix or Disney+. The extension reads
+the `<video>` element's time, plays, pauses and seeks it, and shows LinguaMiner in a
+transparent layer over it. It reads the text of Netflix's subtitles, and when you make a
+card it records the tab while that sentence plays.
 
 ## Install
 
@@ -45,6 +48,9 @@ them works.
 | `content.js` | Mounts the layer while an episode is open, sends the video's state and the keys, runs LinguaMiner's commands. What each site does its own way is in `NETFLIX` and `DISNEY`, at the top. |
 | `page.js` | Runs inside the page to seek with Netflix's own player (setting `currentTime` crashes Netflix). |
 | `page-disney.js` | The same for Disney+, whose `<video>` doesn't know the film's time: its player gives the time, seeks, plays and pauses. |
+| `page-subs.js` | Finds Netflix's subtitles in the language being studied, and reads their text. |
+| `record.js` | Takes the video to the line of a card, records it, and leaves the video as it was. |
+| `recorder.html`, `recorder.js`, `webp.js` | The page nobody sees that does the recording, and the moving picture it makes. |
 | `overlay.html`, `overlay.js` | The extension page inside the layer. It loads LinguaMiner (`http://127.0.0.1:8977/?embed=netflix`) and passes the messages. |
-| `background.js` | The toolbar icon turns the layer on and off. |
+| `background.js` | The toolbar icon turns the layer on and off, and lets a card record its line. |
 | `options.html` | LinguaMiner's port, 8977 unless you changed it. |

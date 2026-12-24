@@ -239,6 +239,15 @@ def cut_audio(src, start, end, out, pad=0.25, trim=False):
     _run(audio_cmd(src, start, end, out, pad, trim))
 
 
+def cut_recording(src, start, end, out, pad=0.25):
+    """The line's sound out of what the extension recorded. The browser writes a
+    webm with no index and no length: -ss goes after -i, reading from the start
+    (it is a few seconds long) instead of jumping."""
+    s = max(0.0, start - pad)
+    _run([_exe("ffmpeg"), "-y", "-i", str(src), "-ss", str(round(s, 3)),
+          "-t", str(round(end + pad - s, 3)), "-vn", "-c:a", "libmp3lame", "-q:a", "4", str(out)])
+
+
 def snapshot(src, ts, out):
     _run(frame_cmd(src, ts, out), timeout=45)
 

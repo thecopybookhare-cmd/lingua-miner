@@ -30,18 +30,23 @@ def test_manifest_version_matches_app():
 
 def test_permissions_are_minimal():
     m = _manifest()
-    assert m["permissions"] == ["storage"]
-    assert "host_permissions" not in m and "optional_permissions" not in m
+    # neither of these two shows a warning on install
+    assert m["permissions"] == ["storage", "offscreen"]
+    # this one says "read and change all your data on all websites": it is asked for
+    # with the first card, not on install
+    assert m["optional_permissions"] == ["tabCapture"]
+    assert "host_permissions" not in m and "optional_host_permissions" not in m
 
 
 def test_scripts_only_where_the_series_plays():
     scripts = {tuple(cs["js"]): cs for cs in _manifest()["content_scripts"]}
     assert {js: cs["matches"] for js, cs in scripts.items()} == {
-        ("content.js",): NETFLIX + DISNEY, ("page.js",): NETFLIX, ("page-disney.js",): DISNEY}
+        ("record.js", "content.js"): NETFLIX + DISNEY, ("page.js", "page-subs.js"): NETFLIX,
+        ("page-disney.js",): DISNEY}
     for cs in scripts.values():
         assert cs["run_at"] == "document_start"      # the keys, before Netflix
-    assert scripts[("page.js",)]["world"] == scripts[("page-disney.js",)]["world"] == "MAIN"
-    assert scripts[("content.js",)].get("world", "ISOLATED") == "ISOLATED"
+    assert scripts[("page.js", "page-subs.js")]["world"] == scripts[("page-disney.js",)]["world"] == "MAIN"
+    assert scripts[("record.js", "content.js")].get("world", "ISOLATED") == "ISOLATED"
 
 
 def test_only_the_overlay_page_is_web_accessible():
@@ -59,16 +64,38 @@ def test_every_file_the_manifest_names_exists():
     assert not missing, f"faltan: {missing}"
 
 
-def test_never_records_or_grabs_netflix_media():
-    """No capturing Netflix video or audio: asbplayer does that, from the tab, as
-    always. And never `video.currentTime =`: Netflix hangs (M7375) and Disney+
-    ignores it; seeking is done with their own player (page.js and
-    page-disney.js)."""
-    code = "\n".join(p.read_text(encoding="utf-8") for p in EXT.glob("*.js"))
-    for banned in ("captureStream", "MediaRecorder", "getDisplayMedia", "tabCapture",
-                   "drawImage", "chrome.downloads"):
+def _code(*names) -> str:
+    return "\n".join(p.read_text(encoding="utf-8") for p in sorted(EXT.glob("*.js"))
+                     if not names or p.name in names)
+
+
+def test_never_grabs_netflix_media():
+    """Only the tab as it looks and sounds is recorded, one line at a time, and only
+    in recorder.js: never the site's files or its <video>. And never
+    `video.currentTime =`: Netflix hangs (M7375) and Disney+ ignores it; seeking is
+    done with their own player (page.js and page-disney.js)."""
+    code = _code()
+    for banned in ("captureStream", "getDisplayMedia", "chrome.downloads",
+                   "requestMediaKeySystemAccess", "new MediaSource"):
         assert banned not in code, banned
     assert not re.search(r"currentTime\s*=(?!=)", code)
+    in_the_page = _code(*(js for cs in _manifest()["content_scripts"] for js in cs["js"]))
+    for banned in ("MediaRecorder", "getUserMedia", "drawImage", "tabCapture"):
+        assert banned not in in_the_page, banned
+
+
+def test_what_it_records_goes_nowhere_but_the_app():
+    """The only request it makes is for the subtitle file, to Netflix itself."""
+    assert "fetch(" not in _code("background.js", "recorder.js", "record.js", "webp.js", "content.js")
+    for banned in ("XMLHttpRequest", "WebSocket", "sendBeacon", "eval(", "new Function"):
+        assert banned not in _code(), banned
+
+
+def test_a_recording_stops_by_itself():
+    code = _code("recorder.js")
+    limit = int(re.search(r"const MAX_MS = (\d+)", code)[1])
+    assert limit <= 60000
+    assert re.search(r"setTimeout\(\(\) => \{ if \(rec === r\) stop\(\); \}, MAX_MS\)", code)
 
 
 # ---------- the listing's name and languages ----------

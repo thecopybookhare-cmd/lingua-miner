@@ -1130,7 +1130,7 @@ def _dark_token(name):
 
 
 def _note_css():
-    m = re.search(r"function note\(text\) \{.*?cssText = (.*?);\n", CONTENT_JS, re.S)
+    m = re.search(r"function note\(text, ms = 4000\) \{.*?cssText = (.*?);\n", CONTENT_JS, re.S)
     assert m, "note() no encontrada"
     return "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1)))
 

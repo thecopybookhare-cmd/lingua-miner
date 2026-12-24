@@ -83,14 +83,13 @@ WHAT YOU GET
 WHAT YOU NEED
 This extension is the browser half of LinguaMiner and does nothing on its own. You also need:
 1. LinguaMiner, a free and open source app for Windows, macOS and Linux. It runs on your computer and has to be open while you watch.
-2. asbplayer, a free extension that reads the subtitles of the episode and records the audio and the image of your cards.
-3. Chrome or another Chromium browser, and your own Netflix account.
+2. Chrome or another Chromium browser, and your own Netflix account.
 A guide inside the app sets everything up step by step: https://thecopybookhare-cmd.github.io/lingua-miner/extension.html
 
 Today it works on Netflix.
 
 PRIVACY
-The extension only talks to the app on the same computer, and what you watch and look up stays there. If you choose to translate with DeepL, using your own key, the app sends those lines to DeepL. No accounts, no ads, no tracking. It does not record, download or decrypt any video.
+The extension only talks to the app on the same computer, and what you watch and look up stays there. If you choose to translate with DeepL, using your own key, the app sends those lines to DeepL. No accounts, no ads, no tracking. It records only the sentence of a card, when you make it, and never downloads or decrypts any video.
 
 LinguaMiner is open source (MIT): https://github.com/thecopybookhare-cmd/lingua-miner
 
@@ -112,14 +111,13 @@ QUÉ HACE
 QUÉ HACE FALTA
 Esta extensión es la mitad de navegador de LinguaMiner y sola no hace nada. También necesitas:
 1. LinguaMiner, una app gratuita y de código abierto para Windows, macOS y Linux. Funciona en tu ordenador y tiene que estar abierta mientras ves la serie.
-2. asbplayer, una extensión gratuita que lee los subtítulos del episodio y graba el audio y la imagen de tus tarjetas.
-3. Chrome u otro navegador Chromium, y tu cuenta de Netflix.
+2. Chrome u otro navegador Chromium, y tu cuenta de Netflix.
 Una guía dentro de la app te lo deja listo paso a paso: https://thecopybookhare-cmd.github.io/lingua-miner/extension.html
 
 Hoy funciona en Netflix.
 
 PRIVACIDAD
-La extensión solo habla con la app, en el mismo ordenador, y lo que ves y lo que buscas se queda ahí. Si eliges traducir con DeepL, con tu propia clave, la app envía esas frases a DeepL. Sin cuentas, sin anuncios y sin rastreo. No graba, no descarga y no descifra ningún vídeo.
+La extensión solo habla con la app, en el mismo ordenador, y lo que ves y lo que buscas se queda ahí. Si eliges traducir con DeepL, con tu propia clave, la app envía esas frases a DeepL. Sin cuentas, sin anuncios y sin rastreo. Solo graba la frase de una tarjeta, cuando la haces, y nunca descarga ni descifra ningún vídeo.
 
 LinguaMiner es de código abierto (MIT): https://github.com/thecopybookhare-cmd/lingua-miner
 
@@ -180,15 +178,32 @@ It stores one setting: the port of the LinguaMiner app on the user's computer (8
 
 > Guarda un solo ajuste: el puerto de la app en tu ordenador.
 
+**Permissions justification: `offscreen`**
+
+```text
+Chrome doesn't let a service worker record. When the user makes a flashcard, the extension opens an offscreen document (reason USER_MEDIA) that records that one sentence, a few seconds, and closes it right after.
+```
+
+> La página invisible donde se graba la frase de una tarjeta. Se cierra al acabar.
+
+**Permissions justification: `tabCapture`** (opcional: se pide con la primera tarjeta)
+
+```text
+It is optional and requested only when the user makes their first flashcard and clicks the extension's icon. It records the current tab while one sentence plays, to put the actor's voice and a small moving picture of the scene on the user's own card. The recording goes to the LinguaMiner app on the same computer and nowhere else.
+```
+
+> Graba la pestaña mientras suena una frase, para la voz y la imagen de la tarjeta.
+
 **Host permission justification: `netflix.com`**
 
 ```text
-The content scripts run only on https://www.netflix.com/*. On watch pages they read the time and state of the <video> element to show the right subtitle line, hide Netflix's own subtitles while LinguaMiner's are on screen, pass LinguaMiner's keys and the clicks on its line to the app, and play, pause, change the speed or jump to a line when the user asks. Jumping goes through Netflix's own player (page.js, in the MAIN world), because changing currentTime from outside stops Netflix with error M7375. Nothing is recorded, downloaded or decrypted.
+The content scripts run only on https://www.netflix.com/*. On watch pages they read the time and state of the <video> element to show the right subtitle line, hide Netflix's own subtitles while LinguaMiner's are on screen, pass LinguaMiner's keys and the clicks on its line to the app, and play, pause, change the speed or jump to a line when the user asks. Jumping goes through Netflix's own player (page.js, in the MAIN world), because changing currentTime from outside stops Netflix with error M7375. page-subs.js reads the list of subtitle tracks and the text file of the one in the user's language. No video or audio is downloaded or decrypted.
 ```
 
 > Solo corre en netflix.com. Lee el tiempo del vídeo, esconde los subtítulos de
 > Netflix mientras se ven los de LinguaMiner, pasa las teclas a la app y mueve el
-> vídeo cuando lo pides. No graba, no descarga y no descifra nada.
+> vídeo cuando lo pides. Lee el texto de los subtítulos en tu idioma. No descarga ni
+> descifra vídeo ni sonido.
 
 **Remote code:** marca **No, I am not using remote code**. Si aun así pide una
 explicación:
@@ -204,7 +219,8 @@ pone su clave), y es mejor declarar de más que de menos:
 - el historial de navegación (*Web history*): el número y el título del episodio;
 - la actividad del usuario (*User activity*): las teclas y los clics que usa la
   capa;
-- el contenido de la web (*Website content*): el título y el tiempo del vídeo.
+- el contenido de la web (*Website content*): el título y el tiempo del vídeo, el texto
+  de los subtítulos y la frase grabada de cada tarjeta.
 
 En la segunda lista, marca todas las casillas: que no vendes los datos, que no los
 usas para otra cosa y que no sirven para decidir créditos. Las tres son verdad.
@@ -228,7 +244,7 @@ Usuario y contraseña: vacíos. **No pongas los tuyos de Netflix.** En las
 instrucciones:
 
 ```text
-Browser half of LinguaMiner, a free open source desktop app. To test it: 1) install and open the app (https://github.com/thecopybookhare-cmd/lingua-miner, docs/install-guide.md); 2) install asbplayer; 3) open a Netflix episode with subtitles (needs a subscription). The app's Streaming page guides you. Without the app, the extension only shows a note asking to open it: that is expected.
+Browser half of LinguaMiner, a free open source desktop app. To test it: 1) install and open the app (https://github.com/thecopybookhare-cmd/lingua-miner, docs/install-guide.md); 2) open a Netflix episode with subtitles in the language chosen in the app (needs a subscription); 3) press Q to make a card, and click the extension's icon when it asks. The app's Streaming page guides you. Without the app, the extension only shows a note asking to open it: that is expected.
 ```
 
 Si la casilla deja escribir más, añade esto:

@@ -1,4 +1,5 @@
 import re
+import xml.etree.ElementTree as ET
 
 _TS = re.compile(
     r"(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})\s*-->\s*"
@@ -76,6 +77,88 @@ def parse_subtitles(text: str) -> list[dict]:
     # and "previous" go by list order, so the list is in time order
     out.sort(key=lambda x: x["start"])
     return out
+
+
+# ---------- TTML: what the Netflix player reads (dfxp, imsc, simplesdh) ----------
+_CLOCK = re.compile(r"^(\d+):(\d{1,2}):(\d{1,2})(?:([.:])(\d+))?$")
+_OFFSET = re.compile(r"^(\d+(?:\.\d+)?)(h|ms|m|s|f|t)$")
+
+
+def _local(name: str) -> str:
+    """«{http://www.w3.org/ns/ttml#styling}ruby» → «ruby»: the namespace changes
+    from one profile to another, the names don't."""
+    return name.rsplit("}", 1)[-1]
+
+
+def _attr(el, name: str) -> str:
+    return next((v for k, v in el.attrib.items() if _local(k) == name), "")
+
+
+def _ttml_time(value: str, fps: float, tick: float) -> float | None:
+    value = (value or "").strip()
+    m = _CLOCK.match(value)
+    if m:
+        secs = int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3])
+        if m[4] == ":":
+            return secs + int(m[5]) / fps
+        return secs + float(f"0.{m[5] or 0}")
+    m = _OFFSET.match(value)
+    if not m:
+        return None
+    unit = {"h": 3600, "m": 60, "s": 1, "ms": 0.001, "f": 1 / fps, "t": 1 / tick}
+    return float(m[1]) * unit[m[2]]
+
+
+def _rate(root, name: str, default: float) -> float:
+    try:
+        return float(_attr(root, name)) or default
+    except ValueError:
+        return default
+
+
+def parse_ttml(text: str) -> list[dict]:
+    """TTML → [{start, end, text}], like parse_subtitles. [] if it isn't one.
+
+    Two people speaking at once come as two paragraphs with the same times: here
+    they are one line, which is how they are seen and how they are studied. The
+    reading over Japanese characters (ruby) is left out: it would say each word
+    twice."""
+    # a subtitle file declares no entities: one that does is not a subtitle file
+    if "<!DOCTYPE" in text or "<!ENTITY" in text:
+        return []
+    try:
+        root = ET.fromstring(text.encode("utf-8"))
+    except ET.ParseError:
+        return []
+    if _local(root.tag) != "tt":
+        return []
+    fps = _rate(root, "frameRate", 30.0)
+    tick = _rate(root, "tickRate", fps)
+    readings = {_attr(el, "id") for el in root.iter()
+                if _local(el.tag) == "style" and _attr(el, "ruby").startswith("text")}
+
+    def words(el) -> str:
+        if _local(el.tag) == "br":
+            return " "
+        if _attr(el, "ruby").startswith("text") or readings & set(_attr(el, "style").split()):
+            return ""
+        return (el.text or "") + "".join(words(c) + (c.tail or "") for c in el)
+
+    lines: dict[tuple[float, float], list[str]] = {}
+    for p in root.iter():
+        if _local(p.tag) != "p":
+            continue
+        start = _ttml_time(_attr(p, "begin"), fps, tick)
+        end = _ttml_time(_attr(p, "end"), fps, tick)
+        dur = _ttml_time(_attr(p, "dur"), fps, tick)
+        if end is None and start is not None and dur is not None:
+            end = start + dur
+        if start is None or end is None:
+            continue
+        lines.setdefault((round(start, 3), round(end, 3)), []).append(" ".join(words(p).split()))
+    out = [{"start": a, "end": b, "text": strip_annotations(" ".join(t))}
+           for (a, b), t in sorted(lines.items())]
+    return [x for x in out if x["text"]]
 
 
 def merge_split_cues(segs: list[dict]) -> list[dict]:

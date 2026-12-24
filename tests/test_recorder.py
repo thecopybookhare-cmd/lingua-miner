@@ -1,0 +1,235 @@
+"""The extension's recording: record.js (in the show's page), background.js and
+recorder.js talking to each other, with a fake Chrome and a fake film."""
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+EXT = Path(__file__).resolve().parent.parent / "extension"
+needs_node = pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+
+# The three scripts share one message bus, as in Chrome. The clock runs 20 times
+# faster than the real one, so that waiting costs nothing.
+CHROME = r"""
+const fs = require("fs"), vm = require("vm");
+const [ext, plan] = [process.argv[2], JSON.parse(process.argv[3])];
+const FAST = 20, t0 = Date.now();
+const now = () => t0 + (Date.now() - t0) * FAST;
+const later = (f, ms) => setTimeout(f, (ms || 0) / FAST);
+const log = [], listeners = [], clicks = [];
+let granted = !!plan.granted, recorder = false, streaming = false, api = plan.api !== false;
+
+const send = (from, m) => new Promise((ok, no) => {
+  let open = false, done = false;
+  const reply = (r) => { if (!done) { done = true; ok(r === undefined ? undefined : JSON.parse(JSON.stringify(r))); } };
+  for (const [who, f] of listeners) {
+    if (who === from || (who === "recorder" && !recorder)) continue;
+    if (f(m, from === "page" ? { tab: { id: 7 } } : {}, reply) === true) open = true;
+  }
+  if (!open) later(() => reply(undefined), 1);
+});
+const runtime = (who) => ({
+  sendMessage: (m) => send(who, m), lastError: null, onInstalled: { addListener() {} },
+  onMessage: { addListener: (f) => listeners.push([who, f]) },
+  getContexts: async () => (recorder ? [{}] : []) });
+const base = { console, setTimeout: later, clearTimeout, Promise, Object, JSON, Math, Uint8Array, DataView,
+  Date: class extends Date { static now() { return now(); } } };
+const run = (who, files, extra) => {
+  const box = vm.createContext({ ...base, ...extra });
+  box.globalThis = box;
+  for (const f of files) vm.runInContext(fs.readFileSync(`${ext}/${f}`, "utf8"), box, { filename: f });
+  return box;
+};
+
+// ---------- background ----------
+const bg = { runtime: runtime("background"),
+  tabs: { create() {}, onRemoved: { addListener() {} },
+          sendMessage: async (id, m) => send("background", m) },
+  action: { setBadgeText: async ({ text }) => { log.push("badge " + text); },
+            onClicked: { addListener: (f) => clicks.push(f) } },
+  permissions: { request: async () => { log.push("asked"); api = plan.answer !== false; return api; } },
+  offscreen: { createDocument: async () => { recorder = true; log.push("open"); },
+               closeDocument: async () => { recorder = streaming = false; log.push("closed"); } } };
+Object.defineProperty(bg, "tabCapture", { get: () => (api ? {
+  getMediaStreamId(_o, cb) {
+    const ok = granted && !streaming;
+    bg.runtime.lastError = ok ? null : { message: "Extension has not been invoked" };
+    cb(ok ? "stream-1" : undefined);
+    bg.runtime.lastError = null;
+  } } : undefined) });
+run("background", ["background.js"], { chrome: bg });
+const click = () => { if (api || !plan.lateGrant) granted = true; clicks.forEach((f) => f({ id: 7 })); };
+
+// ---------- recorder: what it gets, without a real recording ----------
+listeners.push(["recorder", (m, _s, reply) => {
+  if (!m || m.dest !== "recorder") return;
+  log.push(m.type + (m.cancel ? " cancel" : ""));
+  if (m.type === "open") { streaming = true; reply({ at: now() }); }
+  else reply(m.cancel ? { cancelled: true } : { audio: "QQ==", image: "", got: [m.from, m.until] });
+  return true;
+}]);
+
+// ---------- the page: a film that runs with the clock ----------
+const film = { t: plan.at ?? 50, paused: !!plan.paused, rate: plan.rate || 1, last: now(), stuck: !!plan.stuck };
+const tick = () => { const n = now(); if (!film.paused) film.t += ((n - film.last) / 1000) * film.rate; film.last = n; };
+const io = {
+  clock: () => { tick(); return { t: film.t }; }, ready: () => true,
+  paused: () => film.paused, play: () => { tick(); film.paused = false; }, pause: () => { tick(); film.paused = true; },
+  seek: (t) => { log.push("seek " + t.toFixed(1)); if (!film.stuck) later(() => { tick(); film.t = t; }, 200); },
+  rate: (r) => { tick(); const b = film.rate; film.rate = r; return b; },
+  crop: () => ({ x: 0, y: 0, w: 1, h: 1 }),
+  ask: (s) => log.push("sign " + s + (s ? (film.paused ? " paused" : " running") : "")) };
+const page = run("page", ["record.js"], { chrome: { runtime: runtime("page") } });
+page.io = io;
+(async () => {
+  const out = [], took = [];
+  for (const [start, end, wait] of plan.lines) {
+    (plan.clicks || []).forEach((ms) => later(click, ms));
+    const at = now();
+    out.push(await vm.runInContext(`LMRecord.line(io, ${start}, ${end}, ${!!wait})`, page));
+    took.push((now() - at) / 1000);
+  }
+  tick();
+  console.log(JSON.stringify({ out, log, took, film: { ...film, last: 0 } }));
+  process.exit(0);
+})();
+"""
+
+
+def record(tmp_path, **plan):
+    script = tmp_path / "chrome.js"
+    script.write_text(CHROME, encoding="utf-8")
+    r = subprocess.run(["node", str(script), str(EXT), json.dumps(plan)],
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+@needs_node
+def test_records_the_line_and_leaves_the_film_as_it_was(tmp_path):
+    r = record(tmp_path, granted=True, rate=1.5, lines=[[10, 12.5]])
+    got = r["out"][0]
+    assert "error" not in got, got
+    # where the line is inside the recording: after the bit of air before it
+    assert 0 <= got["from"] < 1.5
+    assert abs((got["until"] - got["from"]) - 2.5) < 0.2
+    assert got["got"] == [got["from"], got["until"]], "the recorder has to receive the same cut"
+    assert r["log"] == ["seek 9.8", "open", "open", "close", "closed"]
+    assert r["film"]["rate"] == 1.5 and not r["film"]["paused"]
+
+
+@needs_node
+def test_a_second_line_can_be_recorded_right_after(tmp_path):
+    """Chrome doesn't record a tab that is already being recorded: the first one has
+    to be closed."""
+    r = record(tmp_path, granted=True, paused=True, lines=[[10, 12], [20, 23]])
+    assert [o.get("error") for o in r["out"]] == [None, None]
+    assert r["log"].count("closed") == 2
+    assert r["film"]["paused"], "it was paused before"
+
+
+@needs_node
+def test_waits_for_the_click_with_the_film_paused(tmp_path):
+    r = record(tmp_path, lines=[[10, 12, True]], clicks=[3000])
+    assert "error" not in r["out"][0], r
+    assert "sign click paused" in r["log"]
+    assert r["log"].index("sign ") < r["log"].index("open"), "the notice can't be in the image"
+    assert not r["film"]["paused"]
+
+
+@needs_node
+def test_without_permission_it_does_not_ask_unless_told_to(tmp_path):
+    """Whoever uses asbplayer isn't asked for anything."""
+    r = record(tmp_path, lines=[[10, 12]])
+    assert r["out"] == [{"error": "not-allowed"}]
+    assert not [x for x in r["log"] if x.startswith(("sign", "seek", "badge", "asked"))]
+
+
+@needs_node
+def test_the_first_time_chrome_asks_and_may_need_another_click(tmp_path):
+    r = record(tmp_path, api=False, lateGrant=True, lines=[[10, 12, True]], clicks=[2000, 6000])
+    assert "error" not in r["out"][0], r
+    signs = [x for x in r["log"] if x.startswith("sign ")]
+    assert signs == ["sign click paused", "sign again paused", "sign "]
+
+
+@needs_node
+@pytest.mark.parametrize("plan", [{"api": False, "answer": False, "clicks": [2000]}, {"clicks": []}])
+def test_if_it_is_not_allowed_the_film_goes_on(tmp_path, plan):
+    r = record(tmp_path, lines=[[10, 12, True]], **plan)
+    assert r["out"] == [{"error": "not-allowed"}]
+    assert "open" not in r["log"] and r["log"][-1] in ("sign ", "badge ")
+    assert not r["film"]["paused"] and r["film"]["t"] >= 50
+
+
+@needs_node
+def test_an_ignored_notice_waits_less_the_next_time(tmp_path):
+    """The film is paused meanwhile."""
+    r = record(tmp_path, lines=[[10, 12, True], [20, 22, True]])
+    assert 24 < r["took"][0] < 29 and 7 < r["took"][1] < 11
+
+
+@needs_node
+def test_a_video_that_does_not_arrive_is_not_recorded(tmp_path):
+    r = record(tmp_path, granted=True, stuck=True, lines=[[10, 12]])
+    assert r["out"] == [{"error": "slow"}]
+    assert "open" not in r["log"]
+
+
+@needs_node
+def test_animated_webp(tmp_path):
+    """Two pictures, one after the other, in the container the format describes."""
+    js = f"""
+      const {{ animatedWebp }} = require({json.dumps(str(EXT / 'webp.js'))});
+      const vp8 = (n) => {{ const b = Buffer.alloc(8 + n + (n % 2)); b.write('VP8 '); b.writeUInt32LE(n, 4); b.fill(n, 8, 8 + n); return b; }};
+      const file = (n) => {{ const c = vp8(n), h = Buffer.alloc(12); h.write('RIFF'); h.writeUInt32LE(4 + c.length, 4); h.write('WEBP', 8); return new Uint8Array(Buffer.concat([h, c])); }};
+      process.stdout.write(Buffer.from(animatedWebp([{{bytes: file(5), ms: 40}}, {{bytes: file(6), ms: 1200}}], 420, 176)).toString('hex'));
+    """
+    data = bytes.fromhex(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert int.from_bytes(data[4:8], "little") == len(data) - 8
+    chunks, at = [], 12
+    while at < len(data):
+        n = int.from_bytes(data[at + 4:at + 8], "little")
+        chunks.append((data[at:at + 4], data[at + 8:at + 8 + n]))
+        at += 8 + n + n % 2
+    assert [c[0] for c in chunks] == [b"VP8X", b"ANIM", b"ANMF", b"ANMF"]
+    assert chunks[0][1][0] == 2, "marked as an animation"
+    for (_, frame), ms, n in zip(chunks[2:], (40, 1200), (5, 6), strict=True):
+        assert int.from_bytes(frame[6:9], "little") + 1 == 420
+        assert int.from_bytes(frame[9:12], "little") + 1 == 176
+        assert int.from_bytes(frame[12:15], "little") == ms
+        assert frame[16:20] == b"VP8 " and frame[24:24 + n] == bytes([n]) * n
+
+
+def test_messages_do_not_reuse_the_name_of_their_address():
+    """`to` was both who a message was for and where the line ended, and the second
+    erased the first: no recording was ever closed."""
+    for name in ("record.js", "background.js", "recorder.js"):
+        code = (EXT / name).read_text(encoding="utf-8")
+        assert not re.search(r"\bto: \"", code), name
+
+
+@needs_node
+@pytest.mark.parametrize("frame, box", [
+    ((1280, 720), (0, 92, 1280, 536)),        # the tab with bars around it, to fill 16:9
+    ((1280, 657), (0, 60.5, 1280, 536)),      # the tab as it is
+    ((720, 720), (0, 209.25, 720, 301.5)),    # and with the bars above and below
+])
+def test_the_picture_has_no_bars(frame, box):
+    """Chrome fits the tab into the size of the recording. In a window of 1280 × 657
+    the image came out with a strip of the bars above and below."""
+    js = f"""
+      const vm = require("vm"), fs = require("fs");
+      const c = vm.createContext({{ chrome: {{ runtime: {{ onMessage: {{ addListener() {{}} }} }} }} }});
+      vm.runInContext(fs.readFileSync({json.dumps(str(EXT / 'recorder.js'))}, "utf8"), c);
+      const crop = {{ x: 0, y: 60.5 / 657, w: 1, h: 536 / 657, ratio: 1280 / 657 }};
+      console.log(JSON.stringify(c.cut({frame[0]}, {frame[1]}, crop)));
+    """
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    got = json.loads(r.stdout)
+    assert [round(got[k], 1) for k in "xywh"] == pytest.approx(box, abs=0.6)

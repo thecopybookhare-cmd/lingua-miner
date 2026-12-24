@@ -98,5 +98,9 @@ def test_store_guide_describes_the_permissions_the_extension_has():
     """If the extension asks for another permission or website, the guide has to
     explain it."""
     m = json.loads(be.read_files()["manifest.json"])        # what goes in the package
-    assert m["permissions"] == ["storage"] and "host_permissions" not in m
+    assert m["permissions"] == ["storage", "offscreen"] and "host_permissions" not in m
+    assert m["optional_permissions"] == ["tabCapture"]
+    txt = (ROOT / "docs/store/README.md").read_text(encoding="utf-8")
+    for p in m["permissions"] + m["optional_permissions"]:
+        assert f"**Permissions justification: `{p}`**" in txt, p
     assert {u for c in m["content_scripts"] for u in c["matches"]} == {"https://www.netflix.com/*"}

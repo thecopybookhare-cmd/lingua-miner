@@ -5,7 +5,7 @@
   "version": "1.46.0",
   "description": "__MSG_description__",
   "default_locale": "en",
-  "minimum_chrome_version": "111",
+  "minimum_chrome_version": "116",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": {
     "default_title": "__MSG_action_title__",
@@ -13,16 +13,20 @@
   },
   "background": { "service_worker": "background.js" },
   "options_page": "options.html",
-  "permissions": ["storage"],
+  "permissions": ["storage", "offscreen"],
+  "optional_permissions": ["tabCapture"],
+  "commands": {
+    "_execute_action": { "suggested_key": { "default": "Alt+Shift+L" } }
+  },
   "content_scripts": [
     {
       "matches": ["https://www.netflix.com/*", "https://www.disneyplus.com/*"],
-      "js": ["content.js"],
+      "js": ["record.js", "content.js"],
       "run_at": "document_start"
     },
     {
       "matches": ["https://www.netflix.com/*"],
-      "js": ["page.js"],
+      "js": ["page.js", "page-subs.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },

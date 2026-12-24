@@ -29,7 +29,8 @@ DIST = ROOT / "dist"
 FILES = (
     "manifest.json",
     "_locales/en/messages.json", "_locales/es/messages.json",
-    "background.js", "content.js", "page.js",
+    "background.js", "content.js", "page.js", "page-subs.js",
+    "record.js", "recorder.html", "recorder.js", "webp.js",
     "overlay.html", "overlay.js", "options.html", "options.js",
     "icons/16.png", "icons/48.png", "icons/128.png",
 )

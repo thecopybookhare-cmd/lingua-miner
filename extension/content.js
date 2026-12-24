@@ -3,9 +3,9 @@
 //
 // It mounts a transparent iframe with LinguaMiner over the player (through
 // overlay.html, an extension page), passes it the state of the <video> and the
-// keys, and carries out its commands: play, pause, seek, fullscreen, copy. It
-// doesn't touch the video beyond that: the card audio and image are recorded by
-// asbplayer.
+// keys, and carries out its commands: play, pause, seek, fullscreen, copy, and
+// recording the line of a card (record.js). On Netflix it also passes it the
+// subtitles that page-subs.js reads.
 (() => {
   // with two copies installed (the folder one and the store one) the first to
   // arrive stays: otherwise there would be two overlays and each key would count
@@ -46,6 +46,7 @@
     play: (v) => { v.play().catch(() => {}); },
     pause: (v) => v.pause(),
     subsCss: ".player-timedtext { display: none !important; }",
+    reads: true,                   // page-subs.js brings its subtitles
     home: outermost,
     fullscreen: '[data-uia="control-fullscreen-enter"]',
     ad: () => false,
@@ -88,11 +89,17 @@
 
   const STR = {
     es: { offline: `Abre LinguaMiner para ver sus subtítulos sobre ${SITE.name}`,
-          on: "LinguaMiner: subtítulos visibles", off: "LinguaMiner: subtítulos ocultos" },
+          on: "LinguaMiner: subtítulos visibles", off: "LinguaMiner: subtítulos ocultos",
+          click: "Para guardar la voz y la imagen de esta frase, pulsa el icono de LinguaMiner en la barra de Chrome, o {key} (en pantalla completa). Solo hace falta una vez cada vez que entras.",
+          again: "Permiso dado. Pulsa el icono de LinguaMiner una vez más para empezar." },
     ca: { offline: `Obre LinguaMiner per veure'n els subtítols sobre ${SITE.name}`,
-          on: "LinguaMiner: subtítols visibles", off: "LinguaMiner: subtítols amagats" },
+          on: "LinguaMiner: subtítols visibles", off: "LinguaMiner: subtítols amagats",
+          click: "Per desar la veu i la imatge d'aquesta frase, prem la icona de LinguaMiner a la barra del Chrome, o {key} (a pantalla completa). Només cal una vegada cada cop que hi entres.",
+          again: "Permís donat. Prem la icona de LinguaMiner una vegada més per començar." },
     en: { offline: `Open LinguaMiner to see its subtitles on ${SITE.name}`,
-          on: "LinguaMiner: subtitles shown", off: "LinguaMiner: subtitles hidden" },
+          on: "LinguaMiner: subtitles shown", off: "LinguaMiner: subtitles hidden",
+          click: "To save this line's voice and picture, click the LinguaMiner icon in Chrome's toolbar, or press {key} (in full screen). You only need to do it once per visit.",
+          again: "Allowed. Click the LinguaMiner icon once more to start." },
   };
   const LANG = (navigator.language || "en").slice(0, 2);
   const S = STR[LANG] || STR.en;
@@ -119,7 +126,8 @@
     e.stopImmediatePropagation();
   }
 
-  function note(text) {
+  // ms: 0, until whoever asked for it takes it away
+  function note(text, ms = 4000) {
     const el = document.createElement("div");
     el.textContent = text;
     // Look of what floats in the app (dark block of tokens from static/style.css:
@@ -132,7 +140,8 @@
       + "font:600 13px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;"
       + "box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:none";
     (document.fullscreenElement || document.body || document.documentElement).appendChild(el);
-    setTimeout(() => el.remove(), 4000);
+    if (ms) setTimeout(() => el.remove(), ms);
+    return el;
   }
 
   function hideSiteSubs(on) {
@@ -213,13 +222,75 @@
         // it retries every 15 s, but says so only once
         if (!offlineShown) { offlineShown = true; note(S.offline); }
         break;
+      case "want":
+        if (d.lang !== lang) { lang = String(d.lang || ""); subsKey = ""; }
+        askSubs();
+        break;
       case "cmd":
         command(d);
         break;
     }
   }
 
+  // ---------- the subtitles page-subs.js reads ----------
+  let lang = "";                // the language being studied: the app says it
+  let film = "", oldFilm = "";  // what page-subs.js says is playing, now and before
+  let subsKey = "";             // its last answer, so that it doesn't repeat it
+  function askSubs() {
+    if (SITE.reads && lang) ask("want-subs", JSON.stringify({ lang, have: subsKey }));
+  }
+  document.addEventListener("linguaminer:subs", (e) => {
+    let d;
+    try { d = JSON.parse(e.detail); } catch (err) { return; }
+    // The address changes before the player does: for a moment, what is playing is
+    // still the previous episode. (It can also never match: the address of a show.)
+    if (!port || d.lang !== lang || (d.film === oldFilm && d.film !== watchId)) return;
+    film = d.film;
+    subsKey = d.key;
+    post({ type: "subs", id: watchId, lang, state: d.state, label: d.label,
+           format: d.format, text: d.text });
+  });
+
+  // ---------- the line of a card ----------
+  // where the picture is in the window, without the black bars, from 0 to 1, and the
+  // shape of the window
+  function picture() {
+    const b = video.getBoundingClientRect();
+    const k = video.videoWidth && video.videoHeight
+      ? Math.min(b.width / video.videoWidth, b.height / video.videoHeight) : 0;
+    const w = k ? video.videoWidth * k : b.width, h = k ? video.videoHeight * k : b.height;
+    const cut = (n) => Math.min(1, Math.max(0, n));
+    const x = cut((b.left + (b.width - w) / 2) / innerWidth), y = cut((b.top + (b.height - h) / 2) / innerHeight);
+    return { x, y, w: cut(w / innerWidth + x) - x || 1, h: cut(h / innerHeight + y) - y || 1,
+             ratio: innerWidth / innerHeight };
+  }
+
+  async function record(d) {
+    const v = video;
+    let sign = null;
+    const io = {
+      clock: () => (ad || video !== v ? null : SITE.clock(v)),
+      ready: () => v.readyState >= 3 && !v.seeking,
+      paused: () => v.paused,
+      play: () => SITE.play(v),
+      pause: () => SITE.pause(v),
+      seek: (t) => ask("seek", Math.round(t * 1000)),
+      rate(r) { const before = v.playbackRate; v.playbackRate = r; return before; },
+      crop: picture,
+      ask(state) {
+        if (sign) sign.remove();
+        // the shortcut in manifest.json, as each keyboard names it
+        const key = /Mac/.test(navigator.platform) ? "⌥⇧L" : "Alt+Shift+L";
+        sign = state ? note(S[state].replace("{key}", key), 0) : null;
+      },
+    };
+    const got = v && !ad ? await LMRecord.line(io, Number(d.start) || 0, Number(d.end) || 0, !!d.wait)
+      : { error: "no-video" };
+    post({ type: "recorded", id: d.id, ...got });
+  }
+
   function command(d) {
+    if (d.op === "record") { record(d); return; }
     if (d.op === "fullscreen") { toggleFullscreen(); return; }
     if (d.op === "copy") { navigator.clipboard.writeText(String(d.text || "")).catch(() => {}); return; }
     if (!video) return;
@@ -271,6 +342,7 @@
     frame.addEventListener("load", () => {
       if (port) port.close();
       live = false;
+      subsKey = "";                      // the new page knows nothing yet
       const ch = new MessageChannel();
       port = ch.port1;
       port.onmessage = (e) => onApp(e.data);
@@ -287,6 +359,7 @@
     if (frame) { frame.remove(); frame = null; }
     clocked = moved = false;
     zones = []; modal = false; keys = new Set(); live = false; watchId = "";
+    film = oldFilm = subsKey = "";
     hideSiteSubs(false);
   }
 
@@ -316,7 +389,8 @@
     const fs = fullscreenEl();
     if (fs && !within(fs, frame)) { moveFrame(fs); moved = true; }
     else if (!fs && moved) { moveFrame(SITE.home(v)); moved = false; }
-    if (id !== watchId) { watchId = id; sendEpisode(); }
+    if (id !== watchId) { watchId = id; oldFilm = film; subsKey = ""; sendEpisode(); }
+    askSubs();
   }, 500);
 
   // the time, 10 times a second while playing; paused, every second

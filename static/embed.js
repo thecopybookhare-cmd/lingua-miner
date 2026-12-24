@@ -149,6 +149,10 @@ let EMBED_RECTS = [], EMBED_LAST_ZONES = "", EMBED_LAST_KEYS = "", EMBED_RELEASE
 let EMBED_PX = -1, EMBED_PY = -1;      // last pointer position inside the overlay
 let EMBED_EP = "", EMBED_TITLE = "", EMBED_RETRY = null;
 let EMBED_OLD = null, EMBED_OLD_UNTIL = 0;   // previous episode's session
+let EMBED_CAN = new Set();             // what the extension does on its own: "subs", "record"
+let EMBED_SUBS = null, EMBED_SUBS_UNTIL = 0;  // the subtitles it read, and until when to wait for them
+let EMBED_LAST_LANG = "";
+let NF_RECORDING = null;               // {id, done}: the line it is recording
 
 function embedNote(key, ...args) {
   const el = document.getElementById("embed-note");
@@ -157,21 +161,64 @@ function embedNote(key, ...args) {
   el.hidden = !key;
 }
 
-// Before a card: asbplayer records the line (plays it once) and returns its
-// audio and image. null if it couldn't; the card is made anyway.
-// asbplayer records the tab as it looks: while it records, the whole overlay is
-// hidden (class nf-rec). In the real test, the line with the marked words and
-// the "Recording…" notice ended up in the card's image.
+// Before a card: the extension records the line (plays it once), or asbplayer if
+// the extension can't, and the audio and image come back. null if neither could;
+// the card is made anyway.
+// The tab is recorded as it looks: meanwhile the whole overlay is hidden (class
+// nf-rec). In the real test, the line with the marked words and the
+// "Recording…" notice ended up in the card's image.
+const nfAsb = (i) => api("/api/asbplayer/capture", {
+  method: "POST",
+  body: JSON.stringify({ session_id: SESSION.id, segment_index: i }),
+});
+
+// the extension's own recording: {audio, image, from, until} or {error}.
+// wait: if Chrome doesn't allow it yet, ask for the click on the icon
+function nfOwn(seg, wait) {
+  const id = String(performance.now());
+  return new Promise((done) => {
+    // the click (25 s), the seek (10 s) and the line: past that, it isn't coming
+    const late = setTimeout(() => done({ error: "slow" }), 60000 + (seg.end - seg.start) * 1000);
+    NF_RECORDING = { id, done: (r) => { clearTimeout(late); done(r); } };
+    embedPost({ type: "cmd", op: "record", id, wait, start: seg.start + OFFSET, end: seg.end + OFFSET });
+  }).finally(() => { NF_RECORDING = null; });
+}
+
+// Whoever uses asbplayer and hasn't allowed the extension to record goes on as
+// before, without being asked anything.
+async function nfRecord(i) {
+  if (!EMBED_CAN.has("record")) return nfAsb(i);
+  const seg = SEGS[i], sid = SESSION.id;
+  let got = await nfOwn(seg, false);
+  if (got.error === "not-allowed") {
+    const r = await nfAsb(i);
+    if (r && r.error_key !== "err.asb_offline") return r;
+    got = await nfOwn(seg, true);
+  }
+  if (got.error) {
+    const key = { "not-allowed": "err.rec_allow", slow: "err.rec_slow" }[got.error] || "err.rec_failed";
+    return { error: t(key), error_key: key };
+  }
+  const form = new FormData();
+  for (const [k, v] of Object.entries({ session_id: sid, segment_index: i, seg_start: seg.start,
+    start: got.from, end: got.until })) form.append(k, v);
+  if (got.audio) form.append("audio", embedFile(got.audio, "audio/webm"), "line.webm");
+  if (got.image) form.append("image", embedFile(got.image, "image/webp"), "line.webp");
+  return api("/api/streaming/clip", { method: "POST", body: form });
+}
+
+function embedFile(base64, type) {
+  const raw = atob(base64);
+  return new Blob([Uint8Array.from(raw, (c) => c.charCodeAt(0))], { type });
+}
+
 async function nfCapture(i) {
   if (!SESSION) return null;
   NF_CAPTURING = true;
   document.documentElement.classList.add("nf-rec");
   embedReport();                  // releases the pointer: what's seen is Netflix
   try {
-    const r = await api("/api/asbplayer/capture", {
-      method: "POST",
-      body: JSON.stringify({ session_id: SESSION.id, segment_index: i }),
-    });
+    const r = await nfRecord(i);
     if (!r || r.error) { toast(errMsg(r, t("err.asb_offline")), "err"); return null; }
     const seg = SEGS[r.segment_index];
     if (seg) { seg.audio_file = r.audio_file; seg.image_file = r.image_file; }
@@ -188,10 +235,60 @@ async function nfCapture(i) {
   }
 }
 
+// The subtitles the extension read, turned into this episode's session.
+// undefined: it didn't bring them, and asbplayer is asked.
+async function embedOwnSubs() {
+  const d = EMBED_SUBS;
+  const r = await api("/api/streaming/open", {
+    method: "POST",
+    body: JSON.stringify({ site: EMBED_ID, episode: EMBED_EP, title: EMBED_TITLE,
+      lang: d.lang, format: d.format, text: d.text }),
+  });
+  if (r.error_key === "err.subs_lang") {      // the language changed in another window
+    SETTINGS = await api("/api/settings");
+    EMBED_SUBS = null;
+  }
+  return r.error ? undefined : r;
+}
+
+function embedSubs(d) {
+  if (String(d.id || "") !== EMBED_EP) return;         // the previous episode's
+  EMBED_SUBS = d;
+  embedOpen();
+}
+
+// what to say when there are no lines and asbplayer isn't there either
+function embedWhy() {
+  if (!EMBED_CAN.has("subs")) return ["embed.asb_offline", ASB_PICK, EMBED_SITE.name];
+  const code = SETTINGS?.language;
+  const name = (SETTINGS?.languages || []).find((l) => l.code === code)?.name || code || "";
+  const key = { none: "embed.subs_none", pictures: "embed.subs_pictures" }[EMBED_SUBS?.state];
+  return [key || "embed.subs_failed", name, EMBED_SITE.name];
+}
+
 async function embedOpen() {
   clearTimeout(EMBED_RETRY);
   const again = (ms) => { EMBED_RETRY = setTimeout(embedOpen, ms); };
+  const ep = EMBED_EP;
   let r = null;
+  if (EMBED_CAN.has("subs")) {
+    if (!EMBED_SUBS && Date.now() < EMBED_SUBS_UNTIL) {
+      embedNote("embed.reading_subs", EMBED_SITE.name);
+      again(1000);
+      return;
+    }
+    if (EMBED_SUBS?.state === "ok") {
+      try {
+        r = await embedOwnSubs();
+      } catch (e) {
+        embedNote("embed.lm_offline");
+        again(3000);
+        return;
+      }
+      if (EMBED_EP !== ep) return;            // another episode started meanwhile
+      if (r) { await embedShow(r.session_id); return; }
+    }
+  }
   try {
     r = await api("/api/asbplayer/open", {
       method: "POST",
@@ -204,7 +301,7 @@ async function embedOpen() {
   }
   if (!r || r.error) {
     const offline = !r || r.error_key === "err.asb_offline";
-    embedNote(offline ? "embed.asb_offline" : "embed.waiting_subs", ASB_PICK, EMBED_SITE.name);
+    embedNote(...(offline ? embedWhy() : ["embed.waiting_subs", ASB_PICK, EMBED_SITE.name]));
     again(offline ? 3000 : 2000);
     return;
   }
@@ -215,8 +312,12 @@ async function embedOpen() {
     return;
   }
   EMBED_OLD = null;
+  await embedShow(r.session_id);
+}
+
+async function embedShow(sid) {
   embedNote("");
-  if (SESSION?.id !== r.session_id || !SEGS.length) await openSession(r.session_id);
+  if (SESSION?.id !== sid || !SEGS.length) await openSession(sid);
   // the line where Netflix is now: with the video paused no other timeupdate
   // would arrive until playing or seeking
   V.dispatchEvent(new Event("timeupdate"));
@@ -229,6 +330,8 @@ function embedEpisode(d) {
   const first = !EMBED_EP;
   EMBED_EP = id;
   EMBED_TITLE = String(d.title || "");
+  EMBED_SUBS = null;
+  EMBED_SUBS_UNTIL = Date.now() + 12000;
   if (!first && SESSION) {
     EMBED_OLD = SESSION.id;
     // On Disney+ the track is chosen by hand, at leisure, and its file carries the
@@ -331,6 +434,12 @@ function embedReport() {
   const k = embedKeys();
   const ks = JSON.stringify(k);
   if (ks !== EMBED_LAST_KEYS) { EMBED_LAST_KEYS = ks; embedPost({ type: "keys", ...k }); }
+  // the extension looks for the subtitles in the language being studied
+  const lang = SETTINGS?.language || "";
+  if (EMBED_CAN.has("subs") && lang && lang !== EMBED_LAST_LANG) {
+    EMBED_LAST_LANG = lang;
+    embedPost({ type: "want", lang });
+  }
 }
 
 function embedInside(x, y) {
@@ -385,7 +494,8 @@ function embedOnMessage(e) {
   if (!d || typeof d !== "object") return;
   if (d.type === "hello") {
     EMBED_ORIGIN = e.origin;                 // from here on, only to that origin
-    EMBED_LAST_ZONES = EMBED_LAST_KEYS = "";
+    EMBED_LAST_ZONES = EMBED_LAST_KEYS = EMBED_LAST_LANG = "";
+    EMBED_CAN = new Set(Array.isArray(d.can) ? d.can : []);
     embedReport();
     embedCheckExt(String(d.ext || ""), String(d.install || ""));
     return;
@@ -404,6 +514,12 @@ function embedOnMessage(e) {
       break;
     case "episode":
       embedEpisode(d);
+      break;
+    case "subs":
+      embedSubs(d);
+      break;
+    case "recorded":
+      if (NF_RECORDING && d.id === NF_RECORDING.id) NF_RECORDING.done(d);
       break;
     case "click-at": {
       // a click that landed on Netflix but was on the line (see content.js)

@@ -1,0 +1,96 @@
+// The LinguaMiner extension: the recording of one line, seen from the show's page.
+// content.js uses it (same isolated world). It takes the video to the start of the
+// line, records the tab while it plays, and leaves things as they were.
+//
+// io is what content.js lends: clock() → {t} or null, ready(), paused(), play(),
+// pause(), seek(t), rate(r) → the previous one, crop() and ask(state).
+const LMRecord = (() => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const tell = (type, more) => chrome.runtime.sendMessage({ ...more, dest: "background", type })
+    .then((r) => r || { error: "no-answer" }, (e) => ({ error: String((e && e.message) || e) }));
+
+  const WAIT_MS = 25000;           // for the click on the icon
+  const WAIT_AGAIN_MS = 8000;      // if the first notice got no click, don't insist as much
+  const SEEK_MS = 10000;           // Disney+ may load again
+  const LEAD = 0.2, TAIL = 0.3;    // seconds of air around the line
+  let busy = false;
+  let allowed = null;              // who is waiting for the click
+  let ignored = false;
+
+  chrome.runtime.onMessage.addListener((m) => {
+    if (m && m.type === "record-allowed" && allowed) allowed(m);
+  });
+
+  // waits for the click on the icon; true if it can record now
+  async function permission(io, wait) {
+    const now = await tell("can", { wait });
+    if (now.ready || !wait) return !!now.ready;
+    io.pause();                      // so that the line doesn't go by meanwhile
+    io.ask("click");
+    const limit = Date.now() + (ignored ? WAIT_AGAIN_MS : WAIT_MS);
+    ignored = true;
+    try {
+      while (Date.now() < limit) {
+        const m = await Promise.race([new Promise((ok) => { allowed = ok; }),
+                                      sleep(limit - Date.now())]);
+        if (!m) return false;                        // time ran out
+        if (m.ready) { ignored = false; return true; }
+        if (!m.again) return false;                  // Chrome asked, and the answer was no
+        io.ask("again");
+      }
+      return false;
+    } finally {
+      allowed = null;
+      io.ask("");
+      tell("stop-waiting");
+    }
+  }
+
+  async function arrive(io, t) {
+    const limit = Date.now() + SEEK_MS;
+    io.seek(t);
+    while (Date.now() < limit) {
+      await sleep(60);
+      const now = io.clock();
+      if (now && Math.abs(now.t - t) < 0.5 && io.ready()) return true;
+    }
+    return false;
+  }
+
+  // → {audio, image, from, until} (base64; from and until, the line inside the
+  // audio, in seconds) or {error}
+  async function line(io, start, end, wait) {
+    if (busy) return { error: "busy" };
+    busy = true;
+    const wasPaused = io.paused();
+    let rate = 1;
+    try {
+      if (!(await permission(io, wait))) return { error: "not-allowed" };
+      io.pause();
+      rate = io.rate(1);
+      if (!(await arrive(io, Math.max(0, start - LEAD)))) return { error: "slow" };
+      const open = await tell("open", { crop: io.crop() });
+      if (open.error) return open;
+      io.play();
+      const limit = Date.now() + (end - start + LEAD + TAIL) * 1000 + 8000;
+      let zero = null;                               // second of the film at second 0 of the recording
+      for (;;) {
+        await sleep(40);
+        const now = io.clock();
+        const at = (Date.now() - open.at) / 1000;
+        if (now && now.t >= start && !io.paused()) zero = now.t - at;
+        if (now && zero !== null && now.t >= end + TAIL) break;
+        if (Date.now() > limit) { await tell("close", { cancel: true }); return { error: "slow" }; }
+      }
+      const from = Math.max(0, start - zero), until = end - zero;
+      const got = await tell("close", { from, until });
+      return got.error ? got : { ...got, from, until };
+    } finally {
+      busy = false;
+      io.rate(rate);
+      if (wasPaused) io.pause(); else io.play();
+    }
+  }
+
+  return { line };
+})();

@@ -13,14 +13,15 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 from urllib.parse import unquote as url_unquote
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, File, Request, UploadFile, WebSocket
+from fastapi import FastAPI, File, Form, Request, UploadFile, WebSocket
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import (
     anki,
@@ -186,6 +187,7 @@ _ADMIN_POSTS = {
     "/ankiconnect",
     # creating sessions and moving the host's Netflix
     "/api/asbplayer/open", "/api/asbplayer/seek", "/api/asbplayer/capture",
+    "/api/streaming/open", "/api/streaming/clip",
     # opens a Finder / Explorer window on the host
     "/api/netflix/reveal-extension", "/api/netflix/open", "/api/chrome/open",
 }
@@ -3321,6 +3323,11 @@ def _asb_tab(s: dict) -> dict | None:
     subtitles and the command goes without a target, to whichever asbplayer
     chooses. Not so with Disney+ involved: it would move or record the other
     site."""
+    if s.get("srt_source") in STREAMING_NAMES:        # the extension read them itself
+        m = _asb_media(None, s["srt_source"], s["title"])
+        if m is None:
+            raise asbws.AsbError("no-media")
+        return m
     m = _asb_media(s["media_path"].split(":", 1)[1] if ":" in s["media_path"] else None)
     if m is None and (s.get("srt_source") == "asbplayer-disney" or _asb_media(None, "disney")):
         raise asbws.AsbError("no-media")
@@ -3554,6 +3561,7 @@ def netflix_reveal_extension():
     return {"ok": True, "path": str(folder)}
 
 
+STREAMING_NAMES = {"netflix": "Netflix", "disney": "Disney+"}
 STREAMING_URLS = {"netflix": "https://www.netflix.com/browse",
                   "disney": "https://www.disneyplus.com/"}
 
@@ -3733,6 +3741,106 @@ def asb_events(after: int = -1):
         after = 0
     return {"last": n, "events": [e for e in list(_ASB_EVENTS) if e["n"] > after],
             "connected": asbws.HUB.connected, "image_warning": warn}
+
+
+# ---------- streaming with the extension alone ----------
+# Without asbplayer: the extension reads the episode's subtitles in its page and
+# records the line of the card. The session is of the same kind (source_type
+# "asbplayer", from when there was no other way): everything that comes after,
+# the cards, the library, the statistics, doesn't care who brought it.
+
+_CLIP_MAX = 60.0                    # seconds: the extension cuts itself off before
+
+
+class StreamingOpenReq(BaseModel):
+    site: Literal["netflix", "disney"]
+    episode: str = Field(pattern=r"^[\w-]{1,80}$")
+    title: str = Field("", max_length=300)
+    lang: str = Field(max_length=20)
+    format: Literal["vtt", "ttml"]
+    text: str = Field(max_length=5_000_000)
+
+
+@app.post("/api/streaming/open")
+def streaming_open(req: StreamingOpenReq):
+    """The episode the overlay is on, with the subtitle file the extension read:
+    creates its session, or updates it keeping what was already recorded."""
+    if req.lang != _lang():
+        return _err("err.subs_lang", "esos subtítulos son de otro idioma", 409)
+    cues = (subs.parse_ttml if req.format == "ttml" else subs.parse_subtitles)(req.text)
+    if not cues:
+        return _err("err.no_subs", "ese archivo no tiene subtítulos", 422)
+    from .transcribe import tokens_for_existing
+    segs = tokens_for_existing(cues)
+    for i, seg in enumerate(segs):
+        seg["para"] = i                  # one line, one paragraph: they're subtitles
+    key = f"{req.site}:{req.episode}"
+    with _ASB_LOCK:
+        s = db.find_session_by_media(CON, key, "asbplayer", _lang())
+        if s:
+            _asb_merge_media(json.loads(s["transcript_json"]), segs)
+            db.update_transcript(CON, s["id"], json.dumps(segs), "-", req.site, nlp.TOK_VERSION)
+            sid = s["id"]
+        else:
+            sid = db.create_session(
+                CON, title=" ".join(req.title.split()) or STREAMING_NAMES[req.site],
+                source_type="asbplayer", media_path=key, srt_source=req.site, model_size="-",
+                duration_secs=segs[-1]["end"], transcript_json=json.dumps(segs),
+                language=_lang())
+    with _NF_LOCK:
+        _NF_STATE["layer"].add(req.site)
+    _nf_ext_seen(req.site)               # the guide: the extension works
+    return {"session_id": sid}
+
+
+@app.post("/api/streaming/clip")
+def streaming_clip(session_id: str = Form(), segment_index: int = Form(),
+                   seg_start: float = Form(), start: float = Form(0.0, ge=0),
+                   end: float = Form(0.0, le=_CLIP_MAX),
+                   audio: UploadFile | None = File(None), image: UploadFile | None = File(None)):
+    """What the extension recorded of a line: the sound (webm; the line goes from
+    `start` to `end`) and the image (animated WebP). They stay in the line, as when
+    asbplayer records it, and the card takes them from there."""
+    s = db.get_session(CON, session_id)
+    if not s or s.get("source_type") != "asbplayer":
+        return JSONResponse({"error": "not found"}, status_code=404)
+    idx = _resolve_index(s, segment_index, seg_start)
+    bad = _bad_index(s, idx, seg_start)
+    if bad:
+        return bad
+    picture = image.file.read() if image else b""
+    if (not audio and not picture) or (audio and end <= start) or (
+            picture and not (picture[:4] == b"RIFF" and picture[8:12] == b"WEBP")):
+        return _err("err.clip", "la grabación no llegó bien", 400)
+    audio_name = image_name = ""
+    if audio:
+        audio_name = f"asb-{uuid.uuid4().hex[:12]}.mp3"
+        raw = config.MEDIA_DIR / f"{audio_name}.webm"
+        try:
+            with raw.open("wb") as f:
+                shutil.copyfileobj(audio.file, f)
+            media.cut_recording(str(raw), start, end, str(config.MEDIA_DIR / audio_name))
+        except (OSError, subprocess.SubprocessError) as e:
+            _log.warning("grabación de la línea: %s", e)
+            (config.MEDIA_DIR / audio_name).unlink(missing_ok=True)
+            return _err("err.clip", "la grabación no llegó bien", 502)
+        finally:
+            raw.unlink(missing_ok=True)
+    if picture:
+        image_name = f"asb-{uuid.uuid4().hex[:12]}.webp"
+        (config.MEDIA_DIR / image_name).write_bytes(picture)
+    with _ASB_LOCK:
+        segs = json.loads(db.get_session(CON, session_id)["transcript_json"])
+        idx = _seg_index(segs, segment_index, seg_start)
+        if idx < 0:
+            return _bad_index(s, idx, seg_start)
+        for key, name in (("audio_file", audio_name), ("image_file", image_name)):
+            if name:
+                segs[idx][key] = name
+        db.update_transcript(CON, session_id, json.dumps(segs), "-", s["srt_source"],
+                             nlp.TOK_VERSION)
+    return {"segment_index": idx, "audio_file": segs[idx].get("audio_file", ""),
+            "image_file": segs[idx].get("image_file", ""), "image_warning": None}
 
 
 # ---------- vocabulary (Language Reactor) ----------

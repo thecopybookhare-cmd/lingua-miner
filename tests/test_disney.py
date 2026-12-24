@@ -669,5 +669,5 @@ def test_the_store_package_only_asks_for_netflix():
     files = b.read_files()
     m = json.loads(files["manifest.json"])
     assert "disney" not in json.dumps(m)
-    assert [c["js"] for c in m["content_scripts"]] == [["content.js"], ["page.js"]]
+    assert [c["js"] for c in m["content_scripts"]] == [["record.js", "content.js"], ["page.js", "page-subs.js"]]
     assert "page-disney.js" not in files
