@@ -58,3 +58,9 @@ def test_a_word_is_not_a_form_of_itself(tmp_path, selection, headword, plural, s
         f'setUILang("en"); return whatIsIt({json.dumps(r)}, "noun");')}])
     assert out["errors"] == [], out["errors"]
     assert out["results"][0].startswith(said)
+
+
+def test_the_spanish_texts_are_not_in_catalan():
+    js = (STATIC / "i18n.js").read_text(encoding="utf-8")
+    es = js[js.index("es: {"):js.index("ca: {")]
+    assert '"conj.btn": "Conjugación"' in es and "ció\"" not in es

@@ -490,7 +490,7 @@ const I18N = {
     "card.sentence": "Frase", "card.sentence_es": "Frase ES",
     "card.definition": "Definición", "card.examples": "Ejemplos de tus vídeos", "card.examples_ph": "Ninguno todavía: salen cuando la palabra aparece en otros vídeos", "card.notes": "Notas", "card.notes_ph": "Lo que quieras recordar. ⇧Intro para otra línea",
     "card.cancel": "Cancelar", "card.create": "Crear tarjeta (⏎)",
-    "conj.btn": "Conjugació",
+    "conj.btn": "Conjugación",
     "st.unknown": "Nueva", "st.learning": "Aprendiendo", "st.known": "Conocida",
     "st.ignored": "Ignorar",
     "wp.plural_of": "plural de {0}", "wp.form_of": "forma de {0}",

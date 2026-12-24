@@ -106,7 +106,6 @@ _ALLOWED = {
     # nombres de idioma: van en su propio idioma a propósito
     "Español", "Català", "English",
     # título de la vista de conjugación, lo pone JS con t("conj.btn")
-    "Conjugació",
     # etiquetas de la tarjeta y tooltip del dual: los reescribe applySettings()
     # con el nombre del idioma base activo
     "Palabra ES", "Frase ES", "Subtítulo dual en español (E)",
