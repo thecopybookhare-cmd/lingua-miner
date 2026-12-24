@@ -1911,6 +1911,29 @@ _GLOSS_POS = {
 _CLOSED_POS = {"ADP", "CCONJ", "SCONJ", "PRON", "DET", "AUX", "PART"}
 
 
+# «plural of Klemme», «Participio pasado de vergehen»: gramática, no significado.
+# «inflection of wellen:» trae además sus casos en las glosas siguientes.
+_GRAM_EN = ("plural|singular|genitive|dative|accusative|nominative|gerund|participle|imperative|"
+            "infinitive|subjunctive|preterite|comparative|superlative|feminine|masculine|neuter")
+_FORM_OF = re.compile(
+    rf"(?:inflection of .+|(?:[\w/-]+ ){{0,4}}(?:{_GRAM_EN})(?: [\w/]+){{0,3}} of [^,;]+"
+    r"|(?:Forma del|Participio|Gerundio|Plural|Singular|Femenino|Masculino|Infinitivo|"
+    r"(?:Primera|Segunda|Tercera)(?: y \w+)? persona)\b.* de(?:l verbo)? \S+)", re.I)
+_FORM_CASE = re.compile(rf"(?:(?:first|second|third|strong|weak|mixed|past|present)[/ -].*)?\b(?:{_GRAM_EN})\b", re.I)
+
+
+def _meanings(glosses: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Sin las notas gramaticales, si queda algún significado."""
+    out, listing = [], None                 # listing: categoría de «inflection of X:»
+    for g, p in glosses:
+        if _FORM_OF.fullmatch(g):
+            listing = p if g.endswith(":") else None
+        elif listing != p or not _FORM_CASE.match(g):
+            listing = None
+            out.append((g, p))
+    return out or glosses
+
+
 def _rank_glosses(glosses: list[tuple[str, str]], pos: str,
                   words: tuple[str, ...] = ()) -> list[tuple[str, str]]:
     """Ordena las glosas por la categoría que spaCy le da a la palabra.
@@ -1925,6 +1948,10 @@ def _rank_glosses(glosses: list[tuple[str, str]], pos: str,
     glosses = [(g, p) for g, p in glosses
                if not (g[:1].isupper() and g.strip().lower() in low)]
     want = _GLOSS_POS.get(pos or "")
+    # «été» verbo solo tiene «Participio pasado de être»: «Verano» no lo sustituye
+    real = _meanings(glosses)
+    if not want or any(p in want for _, p in real):
+        glosses = real
     if not want:
         return glosses
     match = [x for x in glosses if x[1] in want]

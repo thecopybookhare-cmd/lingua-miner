@@ -63,3 +63,39 @@ def test_popup_for_pero_does_not_say_apple(_an, _tr, _sen, _ipa, tmp_path, monke
         "/api/lookup", json={"selection": "pero", "sentence": "Pero no quiero."}).json()
     assert r["glosses"] == []
     assert seen["limit"] > 6, "se piden más para poder ordenar y quedarse con 4"
+
+
+# Lo que de verdad traen los extractos (Wikcionario inglés y español)
+WELLE = [("wave (of water)", "noun"), ("shaft (mechanical component)", "noun"),
+         ("inflection of wellen:", "verb"), ("first-person singular present", "verb"),
+         ("first/third-person singular subjunctive I", "verb"), ("singular imperative", "verb")]
+
+
+def test_grammar_notes_are_dropped_when_there_is_a_meaning():
+    """El reverso de «Wellen» decía «inflection of wellen: first-person singular…»."""
+    assert _rank_glosses(WELLE, "NOUN", ("welle",)) == WELLE[:2]
+    besuchen = [("to visit, to see", "verb"), ("gerund of besuchen", "noun"),
+                ("dative plural of Besuch", "noun")]
+    assert _rank_glosses(besuchen, "VERB", ("besuchen",)) == besuchen[:1]
+    marche = [("Paso, manera de andar.", "noun"),
+              ("Tercera persona del singular (elle, on, il) del presente de indicativo de marcher.", "verb"),
+              ("Participio pasado de marcher.", "verb")]
+    assert _rank_glosses(marche, "NOUN", ("marche",)) == marche[:1]
+
+
+def test_grammar_notes_stay_when_they_are_all_there_is():
+    only = [("inflection of kompliziert:", "adj"), ("strong nominative plural", "adj")]
+    assert _rank_glosses(only, "ADJ", ("komplizierte",)) == only
+
+
+def test_a_note_about_this_use_of_the_word_stays():
+    ete = [("Verano.", "noun"), ("Participio pasado de être.", "verb")]
+    assert _rank_glosses(ete, "VERB", ("été",)) == ete[::-1]
+    assert _rank_glosses(ete, "NOUN", ("été",)) == ete[:1]
+
+
+def test_meanings_that_sound_like_grammar_stay():
+    real = [("form of address", "noun"), ("present, gift", "noun"), ("part of a whole", "noun"),
+            ("comparative degree of gut; better", "adj"), ("clipping of Handspiel", "noun"),
+            ("Forma de dibujar o manera en que se dibuja algo.", "noun"), ("first-aid kit", "noun")]
+    assert _rank_glosses(real, "", ()) == real
