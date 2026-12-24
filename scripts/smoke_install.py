@@ -53,20 +53,20 @@ def server():
                         break
                     time.sleep(1)
             else:
-                raise TimeoutError("no respondió en 120 s" + _tail(log))
+                raise TimeoutError("no answer in 120 s" + _tail(log))
             if p.poll() is not None:
-                raise RuntimeError(f"uvicorn terminó con código {p.returncode}" + _tail(log))
+                raise RuntimeError(f"uvicorn ended with code {p.returncode}" + _tail(log))
             ready = time.time() - t
             with urllib.request.urlopen(f"{base}/", timeout=5) as r:
                 assert r.status == 200
-            return f"responde a los {ready:.0f}s y sirve la interfaz"
+            return f"answers after {ready:.0f}s and serves the interface"
         finally:
             p.terminate()
 
 
 def _tail(log: Path) -> str:
     lines = log.read_text(encoding="utf-8", errors="replace").splitlines()[-25:]
-    return "\n      " + "\n      ".join(lines) if lines else " (sin salida)"
+    return "\n      " + "\n      ".join(lines) if lines else " (no output)"
 
 
 SPEECH = {}
@@ -75,7 +75,7 @@ SPEECH = {}
 def voice():
     from app import config, piper_tts
     name = piper_tts.speak("Quan vivia a Girona volia aprendre català mirant sèries.")
-    assert name, "Piper no sintetizó nada (speak() devolvió '')"
+    assert name, "Piper made no sound (speak() returned '')"
     SPEECH["path"] = str(config.MEDIA_DIR / name)
     return name
 
@@ -91,7 +91,7 @@ def transcription():
     # la voz de Piper es de baja calidad y Whisper small no es perfecto: se
     # oyó «xirona» por «Girona». Lo que importa es que reconozca el habla.
     heard = [w for w in ("quan", "vivia", "girona", "aprendre", "català", "sèries") if w in text]
-    assert len(heard) >= 3, f"solo reconoció {heard} en: {text!r}"
+    assert len(heard) >= 3, f"only recognised {heard} in: {text!r}"
     return f"«{text[:60]}»"
 
 
@@ -103,7 +103,7 @@ def youtube():
     status, detail = canary.check(canary.VIDEOS[0])
     if status == "broken":
         raise RuntimeError(detail)
-    return detail if status == "ok" else f"no concluyente: {detail}"
+    return detail if status == "ok" else f"inconclusive: {detail}"
 
 
 def closed_port():
@@ -123,14 +123,14 @@ def closed_port():
     t = time.time()
     assert anki.probe(port) == "down"
     ours = time.time() - t
-    assert ours < 1, f"probe() tardó {ours:.1f}s en un puerto cerrado"
-    return f"el sistema tarda {raw:.2f}s en rechazar; probe() {ours:.2f}s"
+    assert ours < 1, f"probe() took {ours:.1f}s on a closed port"
+    return f"the system takes {raw:.2f}s to refuse; probe() {ours:.2f}s"
 
 
-step("puerto de Anki cerrado", closed_port)
-step("servidor", server)
-step("voz (Piper)", voice)
+step("Anki port closed", closed_port)
+step("server", server)
+step("voice (Piper)", voice)
 if "path" in SPEECH:
-    step("transcripción (Whisper small)", transcription)
-step("YouTube (ver online)", youtube)
+    step("transcription (Whisper small)", transcription)
+step("YouTube (Watch online)", youtube)
 sys.exit(1 if FAILS else 0)
