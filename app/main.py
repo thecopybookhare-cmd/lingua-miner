@@ -619,8 +619,9 @@ def _expression(selection: str, sentence: str, senses: list, sentence_es: str) -
 
     first: va delante de la palabra, y a la tarjeta. Va detrás si la frase
     traducida dice la palabra y no la expresión («c'est pas possible» → «no
-    es posible», y no «imposible»), salvo que sea un modismo de idioms.py:
-    esos los traduce al pie de la letra."""
+    es posible», y no «imposible»), salvo que sea un modismo de idioms.py
+    (esos los traduce al pie de la letra) o vaya unida con guiones: el «peut»
+    de «peut-être» nunca es «puede»."""
     if len(expressions.split(selection)) != 1:
         return None                          # la ventana ya es la de la expresión
     try:
@@ -638,7 +639,7 @@ def _expression(selection: str, sentence: str, senses: list, sentence_es: str) -
     if best is None:
         return None
     word_said = any(expressions.echoes(es, words) for es, _ in senses[:5])
-    first = found[best]["sure"] or not word_said or (said[best] and not found[best]["doubtful"])
+    first = found[best]["sure"] or found[best]["joined"] or not word_said or (said[best] and not found[best]["doubtful"])
     x = found[best]
     es = x["es"]
     if x.get("all"):

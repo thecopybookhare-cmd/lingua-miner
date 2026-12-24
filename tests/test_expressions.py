@@ -409,3 +409,103 @@ def test_clicking_the_word_under_the_mouse_keeps_its_popup(tmp_path):
         '  await openPopup(0, "llaves", a, pin); out.push(at()); } return out;')}])
     assert out["errors"] == [], out["errors"]
     assert out["results"][0] == [[True, False], [True, True], [False, False]]
+
+
+# ---------- con guion: «coming-of-age» ----------
+#
+# Caso real (24-dic-2026, Disney+): en «this whole teenager coming-of-age
+# thing» la ventana de «coming» solo decía «venir, conllevar, correrse». WikDict
+# trae la entrada, pero solo se guardaban las que llevan espacio, y además el
+# guion cortaba la frase en dos.
+
+_HYPHENS = {
+    "en": [("come of age", "verb", "madurar"), ("top notch", "adj", "de primera"), ("-in-law", "adj", "político"),
+           ("deal breaker", "noun", "motivo de ruptura"), ("go-to", "adj", "de confianza"), ("make-up", "noun", "maquillaje"),
+           ("band-aid", "noun", "tirita"), ("stand-by", "noun", "espera"), ("guinea-bissau", "name", "Guinea-Bisáu"),
+           ("year-old", "adj", "anual"), ("old boy", "noun", "anciano"), ("let 's", "verb", "ir"), ("i'm fine", "", "estoy bien"),
+           ("stick up", "verb", "atracar"), ("stuck up", "adj", "creído")],
+    "fr": [("peut-être", "adv", "quizás, tal vez"), ("là-bas", "adv", "allá"), ("c'est-à-dire", "", "es decir"),
+           ("allez-y", "intj", "destruir"), ("est-ce que", "phrase", "¿"), ("rendez-vous", "noun", "cita"),
+           ("faire taire", "verb", "acallar")],
+}
+
+
+def _hyphens(monkeypatch, code, pieces=None):
+    """spaCy parte por los guiones: «coming», «-», «of»; en francés, a veces
+    «donne», «-moi», y a veces nada. pieces: cómo parte esta frase."""
+    con = sqlite3.connect(":memory:")
+    con.execute("CREATE TABLE glosses (word TEXT, pos TEXT, gloss TEXT)")
+    con.executemany("INSERT INTO glosses VALUES (?,?,?)", _HYPHENS[code])
+    monkeypatch.setattr(languages, "active_code", lambda: code)
+    monkeypatch.setattr(languages, "base_code", lambda: "es")
+    monkeypatch.setattr(wikdict, "_cons", lambda: [con])
+    monkeypatch.setitem(wikdict._WD, (code, "es"), con)
+    monkeypatch.setattr(slang, "_con", lambda: None)
+    monkeypatch.setattr(slang, "infinitives", lambda w: ["taire"] if w == "tu" else [])
+    monkeypatch.setattr(expressions, "_INDEX", {})
+    lemmas = {"coming": "come", "stuck": "stick", "fais": "faire", "aids": "aid", "breakers": "breaker", "made": "make"}
+
+    def tokenize(text):
+        out, at = [], 0
+        for w in pieces or re.findall(r"[^\W_]+['’]|[^\W_]+|[^\w\s]", text):
+            at = text.index(w, at) + len(w)
+            word = any(c.isalpha() for c in w) and w[0] != "-"          # «-moi» no cuenta como palabra
+            out.append({"t": w, "lemma": lemmas.get(w.lower(), w.lower()) if word else "", "pos": "NOUN" if word else "",
+                        "is_word": word, "zipf": 4.0, "ws": " " if text[at:at + 1] == " " else ""})
+        return out
+    monkeypatch.setattr(expressions.nlp, "tokenize", tokenize)
+
+
+@pytest.mark.parametrize("code, word, sentence, entry, es", [
+    ("en", "coming", "You know, this whole teenager coming-of-age thing,", "coming-of-age", "paso a la edad adulta"),
+    ("en", "age", "You know, this whole teenager coming-of-age thing,", "coming-of-age", "paso a la edad adulta"),
+    ("en", "coming-of-age", "A coming-of-age story.", "coming-of-age", "paso a la edad adulta"),
+    ("en", "top", "It was top-notch.", "top-notch", "de primera"),       # el diccionario la trae sin guion
+    ("en", "top", "It was top notch.", "top notch", "de primera"),
+    ("en", "breakers", "Those are deal-breakers.", "deal-breaker", "motivo de ruptura"),
+    ("en", "Aids", "I need Band-Aids.", "Band-Aid", "tirita"),
+    ("en", "go", "My go-to place.", "go-to", "de confianza"),            # sin palabra que distinga: basta el guion
+    ("en", "Stuck", "Stuck-up girls.", "stuck-up", "creído"),            # y no el verbo «stick up»
+    ("en", "fine", "I-I'm fine.", "I'm fine", "estoy bien"),             # un tartamudeo no une palabras
+    ("fr", "peut", "Il est peut-être là.", "peut-être", "quizás, tal vez"),
+    ("fr", "Là", "Là-bas, demain.", "là-bas", "allá"),
+    ("fr", "dire", "C'est-à-dire ?", "c'est-à-dire", "es decir"),
+    ("fr", "Allez", "Allez-y !", "allez-y", "adelante, vamos"),          # WikDict dice «destruir»
+])
+def test_a_word_with_hyphens_is_one_expression(monkeypatch, code, word, sentence, entry, es):
+    _hyphens(monkeypatch, code)
+    x = expressions.find(word, sentence)[0]
+    assert (x["entry"], x["es"].split(", ")[0]) == (entry, es.split(", ")[0])
+    assert x["joined"] is ("-" in entry)
+
+
+@pytest.mark.parametrize("code, word, sentence, pieces", [
+    ("en", "go", "I have to go to work.", None),                 # sin guion es otra cosa
+    ("en", "make", "They made up a story.", None),
+    ("en", "law", "He is in law school.", None),                 # «-in-law» es un trozo, no una palabra
+    ("en", "stand", "I stand by you.", None),
+    ("en", "top", "On top - notch it.", None),                   # una raya con espacios no une nada
+    ("en", "Guinea", "Guinea-Bissau.", None),
+    ("en", "old", "No 18-year-old boys.", None),                 # «year-old» a medias: «anual»
+    ("en", "let", "Let's go.", ["Let", "'s", "go", "."]),
+    ("fr", "fais", "De quoi fais-tu l'éloge ?", ["De", "quoi", "fais", "-tu", "l'", "éloge", "?"]),    # tu no es taire
+    ("fr", "peut", "Il peut être là.", None),                    # «puede ser», y no «quizás»
+    ("fr", "Est", "Est-ce lui ?", ["Est", "-ce", "lui", "?"]),
+])
+def test_hyphens_that_say_nothing(monkeypatch, code, word, sentence, pieces):
+    _hyphens(monkeypatch, code, pieces)
+    assert expressions.find(word, sentence) == []
+
+
+@pytest.mark.parametrize("pieces", [["Allez", "-", "y", "!"], ["Allez", "-y", "!"], ["Allez-y", "!"]])
+def test_however_the_analyser_splits_it(monkeypatch, pieces):
+    _hyphens(monkeypatch, "fr", pieces)
+    assert expressions.find("Allez", "Allez-y !")[0]["entry"] == "allez-y"
+
+
+def test_joined_by_hyphens_it_goes_first_even_if_the_line_says_the_word(monkeypatch):
+    """«Peut» dentro de «peut-être» nunca es «puede», diga lo que diga la línea."""
+    _hyphens(monkeypatch, "fr")
+    monkeypatch.setattr(main, "_book", lambda: None)
+    x = main._expression("peut", "Il est peut-être là.", [("poder", "verb")], "Puede que esté ahí.")
+    assert (x["entry"], x["first"]) == ("peut-être", True)

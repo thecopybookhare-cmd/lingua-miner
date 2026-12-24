@@ -18,6 +18,7 @@ from . import idioms, nlp, slang, spanish, wikdict
 _INDEX: dict = {}          # (idioma, base) -> (fuentes, {palabra: [Entry]})
 _LOCK = threading.Lock()
 _SPLIT = re.compile(r"[^\W_]+['’]|[^\W_]+", re.UNICODE)
+_HYPHENS = "-‐‑"
 _MAX_WORDS = 7
 _MAX_GAP = 3
 _VERB_LAST = {"de", "nl"}      # «Angst haben», y en la frase «ich habe Angst»
@@ -68,6 +69,8 @@ _BETWEEN = {
           "te se le la les y en ça été eu suis es est sommes êtes sont ai as a avons avez ont",
     "en": "not n't really always never just it him her them me you us this that",
 }
+# Lo que se une al verbo con un guion: «fais-tu», «laisse-moi»
+_AFTER_VERB = {"fr": "je tu il elle on nous vous ils elles ce moi toi le la les lui leur y en t"}
 _GAP_POS = {"ADV", "PRON", "AUX", "PART"}
 # El Wikcionario también lista formas de otras entradas: no son traducciones
 _NOT_A_SENSE = re.compile(r"^(?:contracción|variante|grafía|forma|plural|participio|abreviatura|"
@@ -87,6 +90,11 @@ def _norm(word: str) -> str:
 def split(entry: str) -> tuple[str, ...]:
     """«se rendre compte» → sus palabras; el apóstrofo se queda con la suya."""
     return tuple(_norm(w) for w in _SPLIT.findall(entry))
+
+
+def _joints(entry: str) -> tuple[bool, ...]:
+    """¿Va cada palabra unida a la anterior con un guion? «c'est-à-dire»: no, no, sí, sí."""
+    return tuple(m.start() > 0 and entry[m.start() - 1] in _HYPHENS for m in _SPLIT.finditer(entry))
 
 
 def _set(table: dict, code: str) -> set[str]:
@@ -119,17 +127,21 @@ def _entry(word: str, pos: str, code: str, light: set[str], sure: bool = False) 
     doubtful: sus palabras se juntan a menudo sin ser la expresión («j'en
     veux» no es «en vouloir», ni «ça va être dur» un saludo). Solo se enseña
     si la frase traducida la dice. sure: es de la lista a mano (idioms.py), y
-    aquí no se duda."""
-    words = split(word)
+    aquí no se duda. Con guion tampoco: «go-to» son dos palabras de cada
+    frase, pero solo vale si en la frase también va unida."""
+    words, joints = split(word), _joints(word)
     if not 2 <= len(words) <= _MAX_WORDS or pos in ("name", "np", "contraction"):
         return None
-    keys = [w for w in words if w not in light]
+    if word[0] in _HYPHENS or word[-1] in _HYPHENS:
+        return None                  # «-in-law» es un trozo, no una palabra
+    hyphen = any(joints)
+    keys = [w for w in words if w not in light] or list(words if hyphen else ())
     if sure:                         # «s'en faire»: todas son palabras de cada frase
         keys = keys or [w for w in words if w not in _CLITICS]
     if not keys:
         return None
     head = next((w for w in words if w not in _CLITICS), "")
-    verb = pos in ("verb", "vblex") or (pos in ("", "phrase") and (
+    verb = pos in ("verb", "vblex") or (pos in ("", "phrase") and not hyphen and (
         code == "fr" and head.endswith(("er", "ir", "re"))
         or code == "de" and words[-1] in _DE_VERBS
         or code == "en" and len(words) == 2 and words[1] in _EN_PARTICLES))
@@ -145,14 +157,16 @@ def _entry(word: str, pos: str, code: str, light: set[str], sure: bool = False) 
         doubtful = (words[0] in _SUBJECTS or words[0] in _DETERMINERS
                     or len(words) == 2 and words[1] in light)      # «histoire de»
     return {"entry": word.replace("’", "'"), "raw": word, "pos": "verb" if verb else pos, "words": words,
-            "verb": verb, "doubtful": doubtful and not sure, "sure": sure, "content": len(keys), "key": max(keys, key=len)}
+            "verb": verb, "doubtful": doubtful and not sure and not hyphen, "sure": sure, "content": len(keys),
+            "key": max(keys, key=len), "joints": joints, "hyphen": hyphen}
 
 
 def _build(code: str, sources: list, book) -> dict:
     """{palabra que la distingue: [expresión]}, en el orden de las fuentes."""
     light = _set(_LIGHT, code)
     rows = [(n, w, p) for n, (con, table) in enumerate(sources) for w, p in con.execute(
-        f"SELECT word, pos FROM {table} WHERE word LIKE '% %' OR word LIKE '%''%' OR word LIKE '%’%'")]
+        f"SELECT word, pos FROM {table} WHERE word LIKE '% %' OR word LIKE '%''%' OR word LIKE '%’%'"
+        " OR word LIKE '%-%'")]
     rows += [(len(sources), w, p) for w, p in book.phrases()] if book else []
     if _spanish():                   # delante: con la misma entrada, ganan a los diccionarios
         rows = [(-1, w, p) for w, p, _ in idioms.entries(code)] + rows
@@ -160,8 +174,8 @@ def _build(code: str, sources: list, book) -> dict:
     seen = set()
     for n, word, pos in rows:
         x = _entry(word, pos or "", code, light, sure=n < 0)
-        if x and (x["words"], x["verb"]) not in seen:
-            seen.add((x["words"], x["verb"]))
+        if x and (x["words"], x["verb"], x["joints"]) not in seen:
+            seen.add((x["words"], x["verb"], x["joints"]))
             index.setdefault(x["key"], []).append({**x, "source": n})
     return index
 
@@ -190,7 +204,9 @@ def _entries(book=None) -> dict:
 def _forms(tok: dict, code: str) -> set[str]:
     """Las palabras del diccionario que puede ser esta de la frase."""
     w = _norm(tok["t"])
-    out = {w, _norm(tok.get("lemma") or w)} | set(slang.infinitives(w))
+    out = {w}
+    if not (tok.get("hy") and w in _set(_AFTER_VERB, code)):      # el «tu» de «fais-tu» no es «taire»
+        out |= {_norm(tok.get("lemma") or w)} | set(slang.infinitives(w))
     for canon, variants in _SAME.get(code, ()):
         if w in variants.split():
             out |= set(canon.split())
@@ -247,15 +263,41 @@ def _match(x: dict, forms: list, toks: list, code: str, light: set, between: set
 
 
 def _split_tokens(toks: list) -> list:
-    """«d'accord» puede venir en un trozo o en dos, según el analizador."""
-    out = []
-    for t in toks:
-        parts = _SPLIT.findall(t["t"]) if t["is_word"] else []
-        if len(parts) > 1:
-            out += [{**t, "t": p, "lemma": _norm(p)} for p in parts]
-        else:
-            out.append(t)
+    """«d'accord» puede venir en un trozo o en dos, según el analizador, y
+    «allez-y», en uno, en dos («allez», «-y») o en tres. Aquí, siempre una
+    palabra por trozo, sin el guion: hy dice que va unida a la anterior.
+    Un tartamudeo no une nada: «I-I'm fine», «m-maybe»."""
+    out, joined = [], False
+    for n, t in enumerate(toks):
+        glued = bool(out) and out[-1]["t"][-1:].isalnum() and not toks[n - 1]["ws"]      # y «18-year-old»
+        if t["t"] in _HYPHENS and glued and not t["ws"] and n + 1 < len(toks) and toks[n + 1]["is_word"]:
+            joined = True
+            continue
+        parts = list(_SPLIT.finditer(t["t"])) if t["is_word"] or glued and t["t"][0] in _HYPHENS else []     # «-moi»
+        for m in parts:
+            hy = m.start() > 0 and t["t"][m.start() - 1] in _HYPHENS and (m is not parts[0] or glued)
+            hy = hy or joined and m is parts[0]
+            stutter = hy and len(out[-1]["t"]) == 1 and _norm(m.group()).startswith(_norm(out[-1]["t"]))
+            word = m.group() if len(parts) > 1 or t["t"][0] in _HYPHENS else t["t"]
+            out.append({**t, "t": word, "is_word": True, "hy": hy and not stutter,
+                        "lemma": _norm(word) if len(parts) > 1 else t.get("lemma")})
+        if not parts:
+            out.append({**t, "hy": False})
+        joined = False
     return out
+
+
+def _unit(x: dict, each: list[int], toks: list) -> bool | None:
+    """¿Va en la frase unida con guiones, como una sola palabra? None si por
+    los guiones no puede ser: le faltan («peut être» no es «peut-être») o la
+    cortan («of age» en «coming-of-age»)."""
+    if any(j and not (toks[i]["hy"] and each[n] == i - 1) for n, (i, j) in enumerate(zip(each[1:], x["joints"][1:], strict=True))):
+        return None
+    after = toks[each[-1] + 1] if each[-1] + 1 < len(toks) else {"hy": False}
+    if not x["verb"] and (toks[each[0]]["hy"] or after["hy"] and _norm(after["t"]) not in ("là", "ci")):
+        return None
+    inside = [toks[i]["hy"] or toks[i - 1]["t"][-1] in "'’" for i in each[1:]]
+    return all(inside) and any(toks[i]["hy"] for i in each[1:]) and each[-1] - each[0] == len(each) - 1
 
 
 def _spelled(entry: str, each: list[int], toks: list, code: str) -> str:
@@ -295,16 +337,25 @@ def in_sentence(sentence: str, book=None) -> list[dict]:
     for f in set().union(*forms):
         for x in index.get(f, ()):
             each = _match(x, forms, toks, code, light, between)
-            if each:
+            joined = _unit(x, each, toks) if each else None
+            if joined is not None:
                 idx = sorted(each)
                 after = toks[idx[-1] + 1]["t"] if idx[-1] + 1 < len(toks) else ""
                 if x["sure"] and idioms.spoiled(code, x["raw"], _norm(after)):
                     continue
-                out.append({**x, "spelled": _spelled(x["entry"], each, toks, code), "found": tuple(_norm(toks[i]["t"]) for i in idx),
+                spelled = _spelled(x["entry"], each, toks, code)
+                if joined and not x["verb"]:         # el diccionario trae «top notch», y la frase dice «top-notch»
+                    spelled = spelled.replace(" ", "-")
+                out.append({**x, "spelled": spelled, "joined": joined, "doubtful": x["doubtful"] and not joined, "found": tuple(_norm(toks[i]["t"]) for i in idx),
                             "span": tuple(_norm(t["t"]) for t in toks[idx[0]:idx[-1] + 1])})
-    # a igualdad, el modismo escrito tal cual: «tinc ganes» es «tenir ganes», no «tenir gana»
-    return sorted(out, key=lambda x: (not x["sure"], -x["content"], x["source"], -len(x["words"]),
-                                      -len(set(x["words"]) & set(x["found"])) if x["sure"] else 0, x["entry"]))
+
+    def order(x):
+        # a igualdad, el modismo escrito tal cual: «tinc ganes» es «tenir ganes», no «tenir gana»
+        same = -len(set(x["words"]) & set(x["found"])) if x["sure"] or x["joined"] else 0
+        # y con guion antes que nada: «stuck-up» no es el verbo «stick up»
+        return (not x["sure"], not x["joined"], same if x["joined"] else 0, x["joined"] and x["verb"],
+                -x["content"], x["source"], -len(x["words"]), same, x["entry"])
+    return sorted(out, key=order)
 
 
 def _several(rows: list) -> dict:
@@ -358,5 +409,6 @@ def find(selection: str, sentence: str, book=None) -> list[dict]:
         fits = (sel in (x["words"], x["found"], x["span"]) if len(sel) > 1
                 else sel[0] in x["found"])
         if fits and (m := _meaning(x, book)):
-            out.append({"entry": x["spelled"], "pos": x["pos"], "doubtful": x["doubtful"], "sure": x["sure"]} | m)
+            out.append({"entry": x["spelled"], "pos": x["pos"], "doubtful": x["doubtful"], "sure": x["sure"],
+                        "joined": x["joined"]} | m)
     return out
