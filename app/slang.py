@@ -14,6 +14,7 @@ import json
 import re
 import sqlite3
 import threading
+import time
 from pathlib import Path
 
 import requests
@@ -23,6 +24,7 @@ from .slang_es import FIXED
 
 _CONS: dict = {}          # (code, base) -> conexión sqlite (o None: no hay o falló)
 _THREADS: dict = {}       # (code, base) -> hilo que lo está bajando
+_FAILED_AT: dict = {}      # (code, base) -> cuándo falló la última descarga
 _LOCK = threading.Lock()
 _ES: dict = {}            # (definición, categoría) -> español
 
@@ -138,7 +140,7 @@ def _con():
     from . import languages
     key = _key()
     with _LOCK:
-        if key in _CONS or key in _THREADS:
+        if key in _THREADS or (key in _CONS and not failures.retry_due(_FAILED_AT, _THREADS, key)):
             return _CONS.get(key)
         url = (languages.profile().get("slang_url") or {}).get(key[1])
         dbp = config.MODELS_DIR / f"slang-{key[0]}.sqlite"
@@ -162,6 +164,7 @@ def _fetch(key: tuple, url: str, dbp: Path):
                 r.raise_for_status()
                 build(r.iter_lines(chunk_size=1 << 16), dbp)
         con = sqlshare.connect(dbp)
+        failures.forget(f"slang-{key}")
     except Exception as e:                             # noqa: BLE001
         failures.warn_once(f"slang-{key}", "sin diccionario de argot: las palabras "
                            "coloquiales saldrán como las da el diccionario normal", e)
@@ -169,6 +172,10 @@ def _fetch(key: tuple, url: str, dbp: Path):
         translate.prepare_english()
     with _LOCK:
         _CONS[key] = con
+        if con is None:
+            _FAILED_AT[key] = time.time()
+        else:
+            _FAILED_AT.pop(key, None)
         _THREADS.pop(key, None)
 
 
@@ -179,6 +186,8 @@ def pending() -> bool:
 
 def prepare():
     """Lo deja listo, esperando a la descarga si hace falta."""
+    if _key() in _FAILED_AT:
+        _FAILED_AT[_key()] = 0.0            # quien pulsa «Descargar» no espera la pausa
     _con()
     th = _THREADS.get(_key())
     if th:

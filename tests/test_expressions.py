@@ -276,8 +276,13 @@ def test_endless_translations_go_last_and_have_no_invisible_spaces(fr):
      "Turn", "Turn it off.", "turn off", "apagar"),
     ("de", [("recht haben", "phrase", "tener razón")], {"hat": ("haben", "VERB")},
      "hat", "Er hat recht.", "recht haben", "tener razón"),
-    ("de", [("zum Beispiel", "adv", "por ejemplo")], {},
+    # en alemán los sustantivos van en mayúscula, también en la tarjeta
+    ("de", [("zum Beispiel", "adv", "por ejemplo")], {"zum": ("zu", "ADP")},
      "Beispiel", "Zum Beispiel morgen.", "zum Beispiel", "por ejemplo"),
+    ("de", [("zum Beispiel", "adv", "por ejemplo")], {"zum": ("zu", "ADP")},
+     "beispiel", "DAS IST ZUM BEISPIEL GUT.", "zum Beispiel", "por ejemplo"),
+    ("de", [("Angst haben", "verb", "tener miedo")], {"hast": ("haben", "VERB"), "du": ("du", "PRON")},
+     "Hast", "Hast du Angst?", "Angst haben", "tener miedo"),
     ("ca", [("fer servir", "verb", "usar")], {"fa": ("fer", "VERB")},
      "servir", "Fa servir el cotxe.", "fer servir", "usar"),
 ])
@@ -299,7 +304,28 @@ def test_other_languages(monkeypatch, code, rows, lemmas, word, sentence, entry,
         return toks
     monkeypatch.setattr(expressions.nlp, "tokenize", tokenize)
     x = expressions.find(word, sentence)[0]
-    assert (x["entry"], x["es"]) == (entry.lower(), es)
+    assert (x["entry"], x["es"]) == (entry, es)
+
+
+def test_the_card_of_a_german_expression_has_its_capitals(monkeypatch):
+    monkeypatch.setattr(main, "_book", lambda: None)
+    monkeypatch.setattr(expressions, "find", lambda sel, sentence, book=None: [
+        {"entry": "zum Beispiel", "pos": "adv", "doubtful": False, "es": "por ejemplo", "label": "", "en": ""}])
+    x = main._phrase_info("zum Beispiel", "Das ist zum Beispiel gut.")
+    assert (x["headword"], x["lemma"]) == ("", "zum beispiel")      # el estado de la palabra, en minúsculas
+    assert main._phrase_info("zum  beispiele", "")["headword"] == "zum Beispiel"
+
+
+@pytest.mark.parametrize("base, es", [("es", "por ejemplo"), ("en", None)])
+def test_spanish_is_only_for_people_who_translate_to_spanish(fr, base, es):
+    """Con base inglesa, la expresión del bidix salía en español, y a la tarjeta."""
+    config.SETTINGS_PATH.write_text(
+        json.dumps({"language": "fr", "base_language": base}), encoding="utf-8")
+    fr.setattr(main, "_dict", lambda: main.dictionary.Dictionary({"par exemple": [("por ejemplo", "adv")]}))
+    x = _look(fr, "exemple", "Par exemple, demain.", "For example, tomorrow.")["expression"]
+    assert (x and x["es"]) == es
+    info = main._phrase_info("par exemple", "Par exemple, demain.")
+    assert (info and info["word_es"]) == es
 
 
 def test_an_inflected_separable_verb_is_not_an_expression(monkeypatch):

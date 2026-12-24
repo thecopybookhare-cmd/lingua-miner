@@ -12,6 +12,7 @@ de investigación: spaCy saliendo por SystemExit, wordfreq devolviendo 0 sin
 jieba y el hilo del servidor muriendo sin dejar rastro.
 """
 import logging
+import time
 
 # clave -> (mensaje para el usuario, detalle técnico). Separados a propósito:
 # volcar la excepción cruda en la interfaz da avisos de seis líneas ilegibles
@@ -33,6 +34,11 @@ def warn_once(key: str, msg: str, exc: BaseException | None = None) -> None:
         "%s", msg if not detalle else f"{msg} ({detalle})")
 
 
+def forget(key: str) -> None:
+    """Ya funciona: que la app no siga diciendo que falta."""
+    _SEEN.pop(key, None)
+
+
 def active() -> list[str]:
     """Lo que va degradado, en cristiano y sin la excepción.
 
@@ -51,3 +57,14 @@ def details() -> list[str]:
 def reset() -> None:
     """Solo para los tests."""
     _SEEN.clear()
+
+
+# Los diccionarios que no se pudieron bajar se vuelven a pedir pasado un rato:
+# un corte de red no puede dejar sin ellos hasta reiniciar la app.
+RETRY_SECS = 300.0
+
+
+def retry_due(failed_at: dict, threads: dict, key: tuple) -> bool:
+    """¿Toca volver a pedir lo que no se pudo bajar?"""
+    return (key in failed_at and key not in threads
+            and time.time() - failed_at[key] >= RETRY_SECS)

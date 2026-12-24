@@ -100,9 +100,11 @@ def no_wikdict_download(monkeypatch):
     monkeypatch.setattr(wikdict, "_FOLDS", {})
     monkeypatch.setattr(wikdict, "_WD", {})
     monkeypatch.setattr(wikdict, "_THREADS", {})
+    monkeypatch.setattr(wikdict, "_FAILED_AT", {})
     # ni el diccionario de argot (59 MB)
     monkeypatch.setattr(slang, "_CONS", dict(seeded))
     monkeypatch.setattr(slang, "_THREADS", {})
+    monkeypatch.setattr(slang, "_FAILED_AT", {})
     # ni la tabla de sustantivos alemanes (~20 MB)
     monkeypatch.setattr(nouns, "_CONS", {c: None for c in languages.PROFILES})
 

@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.main as main
-from app import config, languages, slang, sqlshare, wikdict
+from app import config, failures, languages, slang, sqlshare, wikdict
 
 
 def _e(word, pos, *senses, **kw):
@@ -192,7 +192,7 @@ def test_other_languages_have_no_slang_and_download_nothing(index, monkeypatch):
 @pytest.fixture
 def popup(index, tmp_path, monkeypatch):
     book = {}
-    monkeypatch.setattr(main.wikdict, "translations", lambda t: book.get(t, []))
+    monkeypatch.setattr(main.wikdict, "translations", lambda t, pos="": book.get(t, []))
     monkeypatch.setattr(main.wikdict, "lookup", lambda t, limit=6: [])
     monkeypatch.setattr(main, "_dict", lambda: main.dictionary.Dictionary({}))
     mt = {"soûlée": "borracha", "vénère": "venera"}
@@ -231,7 +231,7 @@ def test_verlan_wins_when_spacy_calls_it_a_noun(popup, monkeypatch):
     monkeypatch.setattr(main.nlp, "other_lemmas", lambda sel, ctx="": [("vénérer", "VERB")])
     monkeypatch.setattr(main, "_known_word", lambda *w: "vénérer" in w)
     book = [("venerar", "verb"), ("adorar", "verb")]
-    monkeypatch.setattr(main.wikdict, "translations", lambda t: book if t == "vénérer" else [])
+    monkeypatch.setattr(main.wikdict, "translations", lambda t, pos="": book if t == "vénérer" else [])
     r = popup("vénère", "vénère", "NOUN", "Ça me vénère.", "Me adora.")
     assert _rows(r)[0] == ("cabreado", "verlan") and r["active"] == 0
     assert r["word_es"] == "cabreado" and r["headword"] == "" and r["own_form"]
@@ -374,3 +374,106 @@ def test_the_popup_says_that_a_dictionary_is_on_its_way(popup, monkeypatch):
     monkeypatch.setattr(slang, "pending", lambda: True)
     r = popup("maison", "maison", "NOUN", "La maison.", "La casa.", book=[("casa", "noun")])
     assert r["pending"] is True
+
+
+# ---------- la descarga que falla ----------
+
+class _Net:
+    """Sin red hasta que vuelve."""
+
+    def __init__(self, entries):
+        self.up, self.asked, self.ok = False, 0, _Slow(entries)
+        self.ok.go.set()
+
+    def get(self, url, **kw):
+        self.asked += 1
+        if not self.up:
+            raise slang.requests.ConnectionError("sin red")
+        return self.ok.get(url, **kw)
+
+
+@pytest.fixture
+def net(index, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "MODELS_DIR", tmp_path / "m")
+    (tmp_path / "m").mkdir()
+    monkeypatch.setattr(slang.translate, "prepare_english", lambda: None)
+    now = [1000.0]
+    monkeypatch.setattr(slang.time, "time", lambda: now[0])
+
+    def start(module, entries):
+        monkeypatch.setattr(module, "_CONS", {})
+        n = _Net(entries)
+        n.now = now
+        monkeypatch.setattr(module.requests, "get", n.get)
+        return n
+    return start
+
+
+def _wait(module):
+    for th in list(module._THREADS.values()):
+        th.join(10)
+
+
+def test_slang_is_asked_for_again_after_a_while(net):
+    n = net(slang, ENTRIES)
+    assert slang.lookup("vénère") == []
+    _wait(slang)
+    assert any("argot" in x for x in failures.active())
+    n.up = True
+    assert slang.lookup("vénère") == [] and n.asked == 1, "ni a cada palabra"
+    n.now[0] += failures.RETRY_SECS + 1
+    slang.lookup("vénère")
+    _wait(slang)
+    assert n.asked == 2 and _es("vénère") == [("cabreado", "adj", "verlan")]
+    assert not any("argot" in x for x in failures.active())
+
+
+def test_the_download_button_does_not_wait_to_try_again(net):
+    n = net(slang, ENTRIES)
+    slang.prepare()
+    n.up = True
+    slang.prepare()
+    assert _es("vénère") == [("cabreado", "adj", "verlan")]
+
+
+def test_the_other_dictionary_is_asked_for_again_too(net, tmp_path, monkeypatch):
+    monkeypatch.setitem(languages.PROFILES, "fr", {
+        **languages.PROFILES["fr"], "wikdict_extra": {"es": "https://x.test/fr-es.jsonl"}})
+    wikdict.build_from_lines([json.dumps(_e("sourire", "noun", ("Sonrisa.", [], {})))],
+                             tmp_path / "m" / "wikdict-fr.sqlite")
+    n = net(wikdict, [_e("sournois", "adj", ("astuto", [], {}))])
+    assert wikdict.lookup("sourire") == [("Sonrisa.", "noun")]
+    _wait(wikdict)
+    here = wikdict._cons()[0]
+    n.up = True
+    assert wikdict.translations("sournois") == [] and n.asked == 1
+    n.now[0] += failures.RETRY_SECS + 1
+    wikdict.lookup("sourire")
+    _wait(wikdict)
+    assert wikdict.translations("sournois") == [("astuto", "adj")]
+    assert wikdict._cons()[0] is here, "el que ya estaba no se vuelve a abrir"
+    n.up = False
+    monkeypatch.setattr(wikdict, "_CONS", {})
+    wikdict.prepare()                     # todo en el disco: nada que pedir
+    assert n.asked == 2
+
+
+# ---------- la tarjeta de asbplayer ----------
+
+def test_the_netflix_card_of_a_verlan_word_has_no_other_verbs_definition(popup, monkeypatch):
+    """«vénère» llevaba en la tarjeta la definición de vénérer (venerar)."""
+    monkeypatch.setattr(main.wikdict, "lookup", lambda t, limit=6: (
+        [("Venerar.", "verb")] if t in ("vénérer", "vénère") else []))
+    monkeypatch.setattr(main.translate, "sentence", lambda t: "Me cabrea.")
+
+    def card(**fields):
+        note = {"modelName": config.NOTE_TYPE, "tags": [], "fields": {
+            "Paraula": "vénère", "Frase": "Ça me vénère.", "ParaulaES": "", "Definicio": "", **fields}}
+        with patch("app.main.nlp.selection_info",
+                   return_value={"lemma": "vénérer", "pos": "VERB", "separable": ""}):
+            return main._enrich_note(note), note["fields"]
+    got, f = card()
+    assert (f["ParaulaES"], f["Definicio"], got["pos"]) == ("cabreado", "", "ADJ")
+    # con la traducción ya escrita, tampoco
+    _, f = card(ParaulaES="furioso")
+    assert (f["ParaulaES"], f["Definicio"]) == ("furioso", "")

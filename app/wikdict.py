@@ -17,6 +17,7 @@ import json
 import re
 import sqlite3
 import threading
+import time
 import unicodedata
 from pathlib import Path
 
@@ -29,6 +30,8 @@ _WD: dict = {}            # (code, base) -> conexión al índice de WikDict, si 
 _FOLDS: dict = {}         # (code, base) -> {forma sin acentos: [entradas con acento]}
 _FOLDS_LOCK = threading.Lock()
 _THREADS: dict = {}       # (code, base) -> hilo que baja lo que falta
+_FOUND: dict = {}         # (code, base) -> {archivo: conexión} de las que ya están
+_FAILED_AT: dict = {}     # (code, base) -> cuándo falló la última descarga
 _LOCK = threading.Lock()
 _FIRST_WAIT = 3.0         # segundos que espera la primera palabra si no hay nada
 
@@ -97,6 +100,11 @@ _WIKDICT_POS = {
     "pronom": "pron", "préposition": "prep", "conjonction": "conj",
     "interjection": "intj", "article": "article", "locution": "phrase",
     "suffixe": "suffix", "préfixe": "prefix",
+    # en inglés («eng/kind__Noun__1»), con los nombres que usa kaikki
+    "Proper_noun": "name", "Noun": "noun", "Adjective": "adj", "Prepositional_phrase": "prep_phrase",
+    "Preposition": "prep", "Postposition": "postp", "Phrase": "phrase", "Interjection": "intj",
+    "Pronoun": "pron", "Conjunction": "conj", "Determiner": "det", "Article": "article",
+    "Numeral": "num", "Number": "num", "Particle": "particle", "Proverb": "proverb", "Prefix": "prefix",
 }
 # «Personalpronomen», «Lokaladverb», «Modalpartikel»…
 _WIKDICT_POS_END = {"pronomen": "pron", "adverb": "adv", "partikel": "particle"}
@@ -225,16 +233,17 @@ def _cons() -> list:
     key = _key()
     th = None
     with _LOCK:
-        if key not in _CONS:
+        first = key not in _CONS
+        if first or failures.retry_due(_FAILED_AT, _THREADS, key):
             code, base = key
             suffix = f"{code}-{base}" if base != "es" else code   # compat: es sin sufijo
             _drop_stale_jsonl()
             sources = [(u, config.MODELS_DIR / f"wikdict-{suffix}{end}.sqlite")
                        for u, end in ((_url_for(code, base), ""),
                                       (_extra_url_for(code, base), "-wd")) if u]
-            found: dict = {}
+            found = _FOUND[key] = {} if first else _FOUND.get(key, {})
             for url, dbp in sources:
-                if dbp.exists():
+                if dbp not in found and dbp.exists():
                     _add(key, found, url, dbp)
             _publish(key, sources, found)
             missing = [s for s in sources if not s[1].exists()]
@@ -243,7 +252,7 @@ def _cons() -> list:
                     target=_fetch, args=(key, sources, missing, found),
                     daemon=True, name=f"wikdict-{suffix}")
                 th.start()
-    if th and not _CONS[key]:
+    if th and first and not _CONS[key]:
         # sin nada en el disco, un momento: los extractos en español son de
         # 1-8 MB y suelen llegar a tiempo para esta misma palabra
         th.join(_FIRST_WAIT)
@@ -254,6 +263,7 @@ def _cons() -> list:
 def _add(key: tuple, found: dict, url: str, dbp: Path):
     try:
         found[dbp] = _open(url, dbp)
+        failures.forget(f"wikdict-{key}-{dbp.stem}")
     except Exception as e:                             # noqa: BLE001
         failures.warn_once(
             f"wikdict-{key}-{dbp.stem}",
@@ -277,6 +287,10 @@ def _fetch(key: tuple, sources: list, missing: list, found: dict):
             with _FOLDS_LOCK:
                 _FOLDS.pop(key, None)      # el índice sin acentos era sin esta fuente
     finally:
+        if all(dbp in found for _, dbp in missing):
+            _FAILED_AT.pop(key, None)
+        else:
+            _FAILED_AT[key] = time.time()
         _THREADS.pop(key, None)
 
 
@@ -287,6 +301,8 @@ def pending() -> bool:
 
 def prepare():
     """Deja las fuentes listas, esperando a la descarga si hace falta."""
+    if _key() in _FAILED_AT:
+        _FAILED_AT[_key()] = 0.0            # quien pulsa «Descargar» no espera la pausa
     _cons()
     th = _THREADS.get(_key())
     if th:
@@ -320,8 +336,9 @@ def lookup(term: str, limit: int = 6) -> list[tuple[str, str]]:
     return out
 
 
-def translations(term: str) -> list[tuple[str, str]]:
+def translations(term: str, pos: str = "") -> list[tuple[str, str]]:
     """[(traducción, pos)] de WikDict para el término: una por una, sin repetir.
+    Con pos, antes las de esa categoría: «kind» trae «especie» antes que «amable».
 
     El Wikcionario da definiciones («Sonrisa.»); WikDict, grupos de
     traducciones por acepción («astuto, marrullero, insidioso»). Sueltas
@@ -336,14 +353,16 @@ def translations(term: str) -> list[tuple[str, str]]:
         return []
     rows = con.execute("SELECT gloss, pos FROM glosses WHERE word IN (?,?)",
                        _apostrophes(term)).fetchall()
+    if pos:                       # antes de quitar repetidas: «atrás» también sale como verbo
+        rows.sort(key=lambda r: 0 if r[1] == pos else 2 if r[1] else 1)
     out: list[tuple[str, str]] = []
     seen: set[str] = set()
-    for gloss, pos in rows:
+    for gloss, p in rows:
         for item in _clean(gloss).split(", "):
             item = item.strip()
             if item and item.lower() not in seen:
                 seen.add(item.lower())
-                out.append((item, pos))
+                out.append((item, p))
     return out
 
 

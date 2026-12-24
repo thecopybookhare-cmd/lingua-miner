@@ -280,6 +280,11 @@ def _dict():
     return _DICTS[code]
 
 
+def _book():
+    """El bidix, si se traduce al español: con base inglesa no pinta nada."""
+    return _dict() if languages.spanish_sources_active() else None
+
+
 def _senses(selection: str, lemma: str, d=None) -> list[tuple[str, str]]:
     """Acepciones del bidix: lema primero (palabra única) para que un
     homógrafo superficial (p. ej. el acrónimo ETS) no tape al lema."""
@@ -294,11 +299,15 @@ def _active_sense(senses, sentence_es: str, word_es: str) -> int:
     de la frase (o coincide con word_es) se preselecciona en el popup."""
     if not senses:
         return -1
-    import re
     words = set(re.findall(r"[^\W\d_]+", sentence_es.lower(), re.UNICODE))
     for i, (es, _p) in enumerate(senses):
-        head = (es.lower().split() or [""])[0]
-        if head and (head in words or
+        parts = es.lower().split() or [""]
+        head = parts[0]
+        if len(parts) > 1 and len(head) < 4:
+            # «a propósito de» no la dice cualquier frase que lleve una «a»
+            if set(parts) <= words:
+                return i
+        elif head and (head in words or
                      (len(head) >= 5 and
                       any(w.startswith(head[:-1]) for w in words))):
             return i
@@ -336,17 +345,32 @@ def _book_senses(selection: str, info: dict,
     if languages.spanish_sources_active():
         senses = _senses(selection, lemma) or (
             _senses(selection, key) if key != lemma else [])
+    kind = _kind(info["pos"])
     tr = next((t for term in dict.fromkeys((key, lemma, selection))
-               if (t := wikdict.translations(term))), [])
+               if (t := wikdict.translations(term, kind))), [])
     if senses:
         return _both_books(senses, tr, info, words, sentence_es)
     if not tr:
         return [], word_es, False
-    mt = word_es.strip()
-    if (mt and mt.lower() != selection.strip().lower()
-            and mt.lower() not in {es.lower() for es, _ in tr}
-            and set(re.findall(r"[^\W\d_]+", mt.lower(), re.UNICODE)) <= words):
-        tr = [(mt, tr[0][1])] + tr
+    mt = word_es.strip(" .")
+    low, pos = mt.lower(), info["pos"]
+    found = [x for x in tr if x[0].lower() == low]
+    said = set(re.findall(r"[^\W\d_]+", low, re.UNICODE)) <= words
+    first = None
+    if not mt or low == selection.strip().lower():
+        pass
+    elif found:
+        # el traductor y el diccionario coinciden: «fly» es volar, y no huir,
+        # que sale antes. Pero «mayo» no es el verbo «may» si la frase no lo
+        # dice, y con las palabras pequeñas el traductor, sin ella, no es de fiar
+        if pos not in _GRAMMAR:
+            first = next((x for x in found if x[1] == kind), found[0] if said else None)
+    elif said or (pos == "AUX" and info.get("mt")):
+        # lo dice la frase; o es un auxiliar, donde acierta más que la lista
+        # («can»: cerrar, despedir, echar… y al final poder)
+        first = (mt, tr[0][1])
+    if first:
+        tr = [first] + [x for x in tr if x[0].lower() != low]
     if info.get("mt"):
         word_es = tr[max(_active_sense(tr[:8], sentence_es, ""), 0)][0]
     return tr, word_es, True
@@ -379,7 +403,8 @@ def _both_books(senses: list, tr: list, info: dict, words: set[str],
 _POS_KIND = {"NOUN": "noun", "n": "noun", "PROPN": "name", "np": "name",
              "VERB": "verb", "AUX": "verb", "vblex": "verb", "vbser": "verb",
              "vbhaver": "verb", "vbmod": "verb", "ADJ": "adj", "ADV": "adv",
-             "INTJ": "intj", "ij": "intj"}
+             "INTJ": "intj", "ij": "intj", "ADP": "prep", "PRON": "pron", "DET": "det",
+             "CCONJ": "conj", "SCONJ": "conj", "PART": "particle", "NUM": "num"}
 
 
 _GRAMMAR = {"ADP", "DET", "PRON", "CCONJ", "SCONJ", "PART"}
@@ -482,7 +507,7 @@ def _expression(selection: str, sentence: str, senses: list, sentence_es: str) -
     if len(expressions.split(selection)) != 1:
         return None                          # la ventana ya es la de la expresión
     try:
-        found = expressions.find(selection, sentence, _dict())
+        found = expressions.find(selection, sentence, _book())
     except Exception as e:                              # noqa: BLE001
         failures.warn_once("expressions", "sin expresiones en la ventana", e)
         return None
@@ -589,15 +614,15 @@ def _phrase_info(selection: str, sentence: str) -> dict | None:
     if len(expressions.split(selection)) < 2:
         return None
     try:
-        x = next(iter(expressions.find(selection, sentence, _dict())), None)
+        x = next(iter(expressions.find(selection, sentence, _book())), None)
     except Exception as e:                              # noqa: BLE001
         failures.warn_once("expressions", "sin expresiones en la tarjeta", e)
         return None
     if not x:
         return None
     entry = x["entry"]
-    same = entry == selection.strip().lower().replace("’", "'")
-    return {"lemma": entry, "pos": "EXPR", "headword": "" if same else entry,
+    same = entry.lower() == selection.strip().lower().replace("’", "'")
+    return {"lemma": entry.lower(), "pos": "EXPR", "headword": "" if same else entry,
             "gloss_key": entry, "word_es": x["es"], "mt": False,
             "reflexive": False, "as_verb": False}
 
@@ -2631,14 +2656,15 @@ def _enrich_note(note: dict) -> dict | None:
             f["Paraula"] = esc(word)
         info = _guarded(_word_info, word, frase, default=None) or {
             "lemma": word.lower(), "pos": "", "headword": "", "word_es": ""}
+        if info.get("mt"):
+            info["word_es"] = _guarded(
+                lambda: _word_senses(word, info, frase_es or "")[1],
+                default=info["word_es"])
         lemma, pos = info["lemma"], info["pos"]
         if empty("ParaulaES"):
-            if info.get("mt"):
-                info["word_es"] = _guarded(
-                    lambda: _word_senses(word, info, frase_es or "")[1],
-                    default=info["word_es"])
             f["ParaulaES"] = esc(_card_word(info))
-        if empty("Definicio"):
+        # la de vénérer no es la de «vénère»
+        if empty("Definicio") and not info.get("own_form"):
             f["Definicio"] = _guarded(
                 _definition, word, info.get("gloss_key") or lemma, pos)
         if empty("Exemples"):

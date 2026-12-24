@@ -1796,6 +1796,7 @@ const POS_KEY = new Map(Object.entries({
   ADP: "adp", pr: "adp", CCONJ: "conj", SCONJ: "conj",
   cnjcoo: "conj", cnjsub: "conj", cnjadv: "conj",
   NUM: "num", num: "num", INTJ: "intj", ij: "intj", PART: "part", rel: "rel",
+  pron: "pron", article: "det", prep: "adp", postp: "adp", conj: "conj", intj: "intj", particle: "part",
 }));
 // «argot», «verlan»…: de dónde sale una acepción que no es la de siempre
 const slangLabel = (s) => (s.label ? t("slang." + s.label) : "");

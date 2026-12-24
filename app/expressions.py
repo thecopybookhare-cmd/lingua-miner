@@ -196,7 +196,7 @@ def _follow(words, i: int, toks: list, ok, gap: int, fits) -> list[int] | None:
 
 
 def _match(x: dict, forms: list, toks: list, code: str, light: set, between: set) -> list[int] | None:
-    """Los índices de la frase que forman la expresión, o None. Un verbo va
+    """Los índices de la frase de cada palabra de la expresión, o None. Un verbo va
     conjugado y admite algo en medio; lo demás va seguido y tal cual, salvo
     el plural."""
     words = x["words"]
@@ -215,7 +215,7 @@ def _match(x: dict, forms: list, toks: list, code: str, light: set, between: set
                              if j not in rest and ok(j, words[-1])
                              and all(t["is_word"] for t in toks[min(i, j):max(rest[-1], j) + 1])), None)
                 if verb is not None:
-                    return sorted([*rest, verb])
+                    return [*rest, verb]
         return None
     for i in range(len(toks)):
         if ok(i, words[0]):
@@ -237,6 +237,29 @@ def _split_tokens(toks: list) -> list:
     return out
 
 
+def _spelled(entry: str, each: list[int], toks: list, code: str) -> str:
+    """La entrada con las mayúsculas que lleva en la frase. El índice está en
+    minúsculas, y en alemán «zum beispiel» es una falta de ortografía.
+
+    Al empezar la frase, o si va toda en mayúsculas, la letra no dice nada:
+    solo cuenta que sea un nombre propio o, en alemán, un sustantivo."""
+    shout = not any(t["t"].islower() for t in toks if t["is_word"])
+    words = iter(each)
+
+    def one(m):
+        i, w = next(words), m.group()
+        t = toks[i]
+        starts = shout or not any(p["is_word"] for p in toks[:i]) or toks[i - 1]["t"][-1:] in ".!?…:"
+        if starts:
+            cap = t.get("pos") == "PROPN" or code == "de" and t.get("pos") == "NOUN"
+        else:
+            cap = t["t"][:1].isupper()
+            if cap and _norm(t["t"]) == w:
+                return t["t"].replace("’", "'")
+        return w[:1].upper() + w[1:] if cap else w
+    return _SPLIT.sub(one, entry)
+
+
 def in_sentence(sentence: str, book=None) -> list[dict]:
     """Todas las expresiones de la frase, con las palabras que la forman."""
     from . import languages
@@ -250,9 +273,10 @@ def in_sentence(sentence: str, book=None) -> list[dict]:
     out = []
     for f in set().union(*forms):
         for x in index.get(f, ()):
-            idx = _match(x, forms, toks, code, light, between)
-            if idx:
-                out.append({**x, "found": tuple(_norm(toks[i]["t"]) for i in idx),
+            each = _match(x, forms, toks, code, light, between)
+            if each:
+                idx = sorted(each)
+                out.append({**x, "spelled": _spelled(x["entry"], each, toks, code), "found": tuple(_norm(toks[i]["t"]) for i in idx),
                             "span": tuple(_norm(t["t"]) for t in toks[idx[0]:idx[-1] + 1])})
     return sorted(out, key=lambda x: (-x["content"], x["source"], -len(x["words"])))
 
@@ -302,5 +326,5 @@ def find(selection: str, sentence: str, book=None) -> list[dict]:
         fits = (sel in (x["words"], x["found"], x["span"]) if len(sel) > 1
                 else sel[0] in x["found"])
         if fits and (m := _meaning(x, book)):
-            out.append({k: x[k] for k in ("entry", "pos", "doubtful")} | m)
+            out.append({"entry": x["spelled"], "pos": x["pos"], "doubtful": x["doubtful"]} | m)
     return out
