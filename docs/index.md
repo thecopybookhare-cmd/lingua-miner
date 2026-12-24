@@ -68,5 +68,6 @@ optional, with your own key. [Privacy policy](privacy.html)
 - [Adding a language](adding-a-language.html)
 - [3-minute video](https://youtu.be/_Iu7WcnNXAo), recorded on an earlier version.
 - [Source code](https://github.com/thecopybookhare-cmd/lingua-miner),
-  [report a problem](https://github.com/thecopybookhare-cmd/lingua-miner/issues) and
-  [discussions](https://github.com/thecopybookhare-cmd/lingua-miner/discussions)
+  [report a problem](https://github.com/thecopybookhare-cmd/lingua-miner/issues),
+  [discussions](https://github.com/thecopybookhare-cmd/lingua-miner/discussions) or
+  [linguaminer@gmail.com](mailto:linguaminer@gmail.com)

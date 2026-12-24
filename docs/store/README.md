@@ -36,8 +36,13 @@ el de la documentación de Google; en español, la casilla está en el mismo sit
      LinguaMiner
      ```
 
-   - **El correo de contacto** hay que verificarlo, y se ve en la ficha. Usa el de
-     esta misma cuenta.
+   - **El correo de contacto** hay que verificarlo, y se ve en la ficha. Puede ser
+     distinto del de la cuenta, que no se enseña:
+
+     ```text
+     linguaminer@gmail.com
+     ```
+
    - Activa los avisos por correo de cuando algo se publica.
 
 ## 2. ¿Comerciante o no? (*trader / non-trader*)

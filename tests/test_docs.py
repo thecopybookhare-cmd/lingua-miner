@@ -125,7 +125,9 @@ def test_privacy_policy_says_what_the_code_does():
                  "github.com/thecopybookhare-cmd/lingua-miner/issues"):
         assert txt.count(must) >= 2, f"{must}: en los dos idiomas"
     assert re.search(r"20\d\d-\d\d-\d\d", txt), "lleva fecha"
-    assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", txt), "sin correos"
+    # el correo del proyecto, y ninguno personal
+    mails = re.findall(r"[\w.+-]+@[\w-]+\.\w+", txt)
+    assert set(mails) == {"linguaminer@gmail.com"} and txt.count("mailto:") == 2, mails
 
 
 def test_contributing_explains_the_store_rule():

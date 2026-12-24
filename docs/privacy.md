@@ -4,7 +4,7 @@ title: Privacy policy
 
 # Privacy policy
 
-Last updated: 2026-12-21. *En español, más abajo.*
+Last updated: 2026-12-24. *En español, más abajo.*
 
 This covers the browser extension **LinguaMiner: Interactive Subtitles** and the
 free, open source desktop app it belongs to, **LinguaMiner**.
@@ -77,7 +77,7 @@ including the
 
 ### Contact
 
-Open an issue at
+Write to [linguaminer@gmail.com](mailto:linguaminer@gmail.com), or open an issue at
 [github.com/thecopybookhare-cmd/lingua-miner/issues](https://github.com/thecopybookhare-cmd/lingua-miner/issues).
 
 ### Changes
@@ -151,7 +151,7 @@ incluidos los requisitos de
 
 ### Contacto
 
-Abre una incidencia en
+Escribe a [linguaminer@gmail.com](mailto:linguaminer@gmail.com) o abre una incidencia en
 [github.com/thecopybookhare-cmd/lingua-miner/issues](https://github.com/thecopybookhare-cmd/lingua-miner/issues).
 
 ### Cambios
