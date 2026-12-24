@@ -108,6 +108,13 @@ def no_wikdict_download(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_mac_translator(monkeypatch):
+    """Con el traductor de macOS, las frases saldrían distintas en cada equipo."""
+    from app import apple_translate
+    monkeypatch.setattr(apple_translate, "_supported_mac", lambda: False)
+
+
+@pytest.fixture(autouse=True)
 def no_media_probe(request, monkeypatch):
     """resolve() pide un byte del archivo elegido para detectar un 403 (vídeo
     bloqueado por país) y si solo se sirve al navegador de la extracción.

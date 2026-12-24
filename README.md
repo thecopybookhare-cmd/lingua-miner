@@ -109,6 +109,9 @@ language, plus where it came from and how common the word is.
   For French with a Spanish base there is also **slang**: *vénère*, *relou*,
   *galère*… come labelled (slang, verlan, informal) from the English Wiktionary,
   translated on your computer (one 59 MB download).
+- 🍎 **Your Mac's own translator**: on macOS 26 or later, sentences are translated by macOS,
+  free and offline, once you download the languages in System Settings → General →
+  Language & Region → Translation Languages. Otherwise the app's own model does it
 - 🔑 **DeepL, if you want it**: paste your own API key in Settings and the lines you look up
   and the sentences on your cards are translated by DeepL. Off by default; without a key
   nothing leaves your computer.

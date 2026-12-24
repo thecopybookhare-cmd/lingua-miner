@@ -2466,6 +2466,13 @@ function renderUserdicts(dicts) {
       renderUserdicts(r.dicts || []);
     };
 }
+// ---------- el traductor de macOS ----------
+async function refreshMacTranslator() {
+  let mac = "";
+  try { mac = (await api("/api/translator")).mac; } catch { /* noop */ }
+  $("sec-ajustes-mac").hidden = !mac;
+  if (mac) $("set-mac-status").textContent = t(mac === "installed" ? "set.mac_on" : "set.mac_get");
+}
 // ---------- DeepL con la clave de cada uno ----------
 function renderDeepl(r) {
   $("set-deepl-new").hidden = r.set;
@@ -2542,7 +2549,7 @@ $("set-userdict-file").onchange = async () => {
 async function openSettings() {
   refreshShare();
   refreshUserdicts();
-  refreshDeepl();
+  refreshDeepl(); refreshMacTranslator();
   const st = await api("/api/anki/status");
   // el mazo del idioma activo puede no existir aún en Anki (se crea con la
   // primera tarjeta): si no se añade, el desplegable enseñaba otro

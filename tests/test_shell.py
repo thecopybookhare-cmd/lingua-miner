@@ -577,7 +577,7 @@ def test_onboarding_is_a_grouped_list():
 # ---------- Ajustes ----------
 
 SETTINGS_ORDER = ["set.sec_lang", "set.sec_anki", "set.sec_subs", "set.sec_play",
-                  "set.sec_cardaudio", "set.sec_dict", "set.sec_deepl", "set.sec_userdict", "set.sec_rec",
+                  "set.sec_cardaudio", "set.sec_dict", "set.sec_mac", "set.sec_deepl", "set.sec_userdict", "set.sec_rec",
                   "set.sec_keys", "set.sec_data", "set.sec_share", "set.sec_update",
                   "set.sec_report"]
 

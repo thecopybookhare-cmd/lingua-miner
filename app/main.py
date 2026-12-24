@@ -24,6 +24,7 @@ from pydantic import BaseModel
 from . import (
     anki,
     ankiproxy,
+    apple_translate,
     asbws,
     config,
     db,
@@ -634,6 +635,16 @@ def _seg_index(segs: list, idx: int, start: float | None) -> int:
     return -1
 
 
+# Versión de las traducciones guardadas por línea: las de antes (sin marca) se
+# hicieron sin separar las frases y a veces traen solo una.
+_ES_V = 2
+
+
+def _es_old(seg: dict) -> bool:
+    return (bool(seg.get("text_es")) and seg.get("es_by") != "deepl"
+            and seg.get("es_v") != _ES_V)
+
+
 def _segment_es_at(sid: str, idx: int, start: float | None = None,
                    best: bool = False) -> tuple[int, str, str]:
     """(índice final, text_es del segmento, quién lo tradujo); lo crea si falta.
@@ -661,13 +672,16 @@ def _segment_es_at(sid: str, idx: int, start: float | None = None,
     # que es lo que eran las traducciones históricas); otra base lo invalida
     text, by = segs[idx]["text"], segs[idx].get("es_by", "")
     have = (segs[idx].get("text_es") or "") if segs[idx].get("es_b", "es") == base else ""
-    if have and (by == "deepl" or not best):
+    old = _es_old(segs[idx])
+    if have and not old and (by == "deepl" or not best):
         return idx, have, by
     es = deepl.translate(text, _around(segs, idx)) if best else ""
     by = "deepl" if es else ""
-    if not es and have:
+    if not es and have and not old:
         return idx, have, ""
     es = es or _sentence_es(text)
+    if not es:
+        return idx, have, ""
     with db.LOCK:
         s2 = db.get_session(CON, sid)
         if not s2:
@@ -676,9 +690,11 @@ def _segment_es_at(sid: str, idx: int, start: float | None = None,
         idx = _seg_index(segs2, idx, start)
         if not 0 <= idx < len(segs2) or segs2[idx].get("text") != text:
             return idx, es, by             # retranscrito entre medias: no pisar
-        if by or not segs2[idx].get("text_es") or segs2[idx].get("es_b", "es") != base:
+        if (by or not segs2[idx].get("text_es") or _es_old(segs2[idx])
+                or segs2[idx].get("es_b", "es") != base):
             segs2[idx]["text_es"] = es
             segs2[idx]["es_b"] = base
+            segs2[idx]["es_v"] = _ES_V
             segs2[idx].pop("es_by", None)
             if by:
                 segs2[idx]["es_by"] = by
@@ -963,6 +979,9 @@ def session_detail(sid: str):
                              s["model_size"], s["srt_source"],
                              nlp.TOK_VERSION)
         s["tok_version"] = nlp.TOK_VERSION
+    for seg in s["transcript"]:
+        if _es_old(seg):
+            seg.pop("text_es")             # la página la pide otra vez al llegar
     s["word_statuses"] = db.word_statuses(CON, _lang())
     # un trabajo que ya recibió la orden de parar (.srt propio) no se sigue
     s["live_job"] = (None if sid in _TR_STOP
@@ -3501,6 +3520,12 @@ def get_settings():
 
 class DeeplReq(BaseModel):
     key: str = ""
+
+
+@app.get("/api/translator")
+def translator_status():
+    """¿Traduce el Mac? 'installed', 'supported' (faltan los idiomas) o ''."""
+    return {"mac": apple_translate.status()}
 
 
 @app.get("/api/deepl")

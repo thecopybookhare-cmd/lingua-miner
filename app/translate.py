@@ -204,18 +204,50 @@ def _run(key: tuple, spec: dict, text: str, fetch) -> str:
 # de una frase («Il est - je crois - parti») o de una palabra no.
 _TURN = re.compile(r"(?<=[.!?…])\s+[-–—]\s+")
 _FIRST_TURN = re.compile(r"\s*[-–—]\s+")
+# Fin de frase: el signo, unas comillas quizá, y la siguiente en mayúscula
+_END = re.compile(r"(?<=[.!?…])(?P<q>[\"»”]?)\s+(?=[\"«“¿¡]*[^\W\d_a-zà-ÿ])")
+# …salvo tras una abreviatura, una inicial o un ordinal alemán («3. Oktober»)
+_NO_END = re.compile(r"(?:^|[\s(\"«])(?:\w|\d+|Mme|Mlle|Mr|Mrs|Ms|Dr|Dra|Sr|Sra|St|"
+                     r"Ste|Prof|Hr|Fr|Nr|Jr|vs|etc|cf|bzw)\.$", re.I)
 
 
 def sentence(text: str) -> str:
     """Una línea traducida turno a turno si habla más de una persona: el
     modelo de francés se paraba en los puntos suspensivos y la línea de
-    arriba salía «Yo, personalmente...», sin la respuesta."""
+    arriba salía «Yo, personalmente...», sin la respuesta.
+
+    El traductor del Mac, si está, recibe la línea entera: no pierde frases."""
+    from . import apple_translate
+    if out := apple_translate.translate(text):
+        return out
     lead = _FIRST_TURN.match(text)
     parts = _TURN.split(text[lead.end():] if lead else text)
     if len(parts) > 1:
-        outs = [_sentence(p) for p in parts]
+        outs = [_each(p) for p in parts]
         if all(outs):
             return ("- " if lead else "") + " - ".join(outs)
+    return _each(text)
+
+
+def _split(text: str) -> list[str]:
+    """Las frases de una línea, sin cortar en «M. Dupont» ni en «3. Oktober»."""
+    out, at = [], 0
+    for m in _END.finditer(text):
+        end = m.end("q")
+        if not _NO_END.search(text[at:end]):
+            out.append(text[at:end])
+            at = m.end()
+    return [*out, text[at:]]
+
+
+def _each(text: str) -> str:
+    """Frase a frase: el modelo está entrenado con frases sueltas y, de una
+    línea con dos, a menudo devolvía solo una."""
+    parts = _split(text)
+    if len(parts) > 1:
+        outs = [_sentence(p) for p in parts]
+        if all(outs):
+            return " ".join(outs)
     return _sentence(text)
 
 

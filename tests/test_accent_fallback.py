@@ -257,7 +257,7 @@ def test_a_line_translated_before_the_fix_is_translated_again(glosses, tmp_path,
     sid = _session(tmp_path, lines=(LINE, "D'acord."))
     segs = json.loads(main.db.get_session(main.CON, sid)["transcript_json"])
     segs[0].update(text_es="Escol… Sí, sí. De acuerdo. Adeu.", es_b="es")
-    segs[1].update(text_es="De acuerdo.", es_b="es")
+    segs[1].update(text_es="De acuerdo.", es_b="es", es_v=main._ES_V)
     main.db.update_transcript(main.CON, sid, json.dumps(segs), "-", "srt",
                               tok_version=4)          # la versión de antes del arreglo
     c = TestClient(main.app)

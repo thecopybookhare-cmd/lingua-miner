@@ -45,3 +45,34 @@ def test_sentence_keeps_proper_nouns(monkeypatch):
     monkeypatch.setattr(forms, "known_exact", lambda w: w == "Barcelona")
     monkeypatch.setattr(forms, "knows_lower", lambda w: False)
     assert translate.sentence("Barcelona és gran.") == "Barcelona es grande."
+
+
+def test_every_sentence_of_a_line_is_translated(monkeypatch):
+    """Con dos frases en una línea el modelo de francés devolvía solo una:
+    pasaba en una de cada siete líneas con varias frases."""
+    from app import translate
+    asked = []
+    monkeypatch.setattr(translate, "translate",
+                        lambda t: asked.append(t) or f"<{t}>")
+    assert translate.sentence("Elle sent bon. Y a tout ce qu'il faut.") == \
+        "<Elle sent bon.> <Y a tout ce qu'il faut.>"
+    assert translate.sentence("- Pourquoi ? - C'est fini ! Je te jure !") == \
+        "- <Pourquoi ?> - <C'est fini !> <Je te jure !>"
+    assert asked[-1] == "Je te jure !"
+
+
+def test_a_dot_that_ends_no_sentence_does_not_split(monkeypatch):
+    from app import translate
+    monkeypatch.setattr(translate, "translate", lambda t: f"<{t}>")
+    for line in ("M. Dupont est là.", "Le Dr. Martin arrive.", "J. K. Rowling",
+                 "Am 3. Oktober ist frei.", "Euh... je sais pas.",
+                 "Il est 10.30 h.", "¿Qué? pues nada"):
+        assert translate.sentence(line) == f"<{line}>", line
+
+
+def test_one_sentence_that_fails_leaves_the_whole_line_to_the_model(monkeypatch):
+    """Media traducción no es una traducción."""
+    from app import translate
+    monkeypatch.setattr(translate, "translate",
+                        lambda t: "" if t == "Hein ?" else f"<{t}>")
+    assert translate.sentence("Hein ? Je sais pas.") == "<Hein ? Je sais pas.>"
