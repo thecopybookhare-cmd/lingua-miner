@@ -6,6 +6,7 @@ decía al pie de la letra.
 """
 import pytest
 
+import app.main as main
 from app import expressions, idioms, languages
 from tests.test_expressions import LEMMAS, _look, fr  # noqa: F401
 
@@ -83,3 +84,16 @@ def test_the_list_is_well_written(code):
     names = [n for n, _, _ in rows]
     assert rows and len(names) == len(set(names)), "sin repetir"
     assert all(n and es and "=" not in es and len(expressions.split(n)) > 1 for n, _, es in rows)
+
+
+# ---------- la categoría de la ventana ----------
+
+@pytest.mark.parametrize("word, sentence, pos", [
+    ("relou", "Cette meuf est trop relou.", "ADJ"),       # decía «nombre propio»
+    ("Paris", "Je vis à Paris.", "PROPN"),
+])
+def test_a_word_in_small_letters_is_no_proper_noun(fr, word, sentence, pos):  # noqa: F811
+    fr.setitem(LEMMAS, word.lower(), (word, "PROPN"))
+    fr.setattr(main, "_dict", lambda: main.dictionary.Dictionary(
+        {"relou": [("pesado", "adj")], "paris": [("París", "np")], "Paris": [("París", "np")]}))
+    assert _look(fr, word, sentence, "Vivo en París.")["pos"] == pos

@@ -471,6 +471,10 @@ def _word_senses(selection: str, info: dict,
         if not info["slang_first"] and not info["book_first"]:
             senses = _everyday(selection, senses, info)
         senses, word_es = _settle(senses, word_es, info, sentence_es)
+    if info["pos"] == "PROPN" and selection.islower() and senses:
+        # «relou»: el analizador no la conoce, pero en minúsculas no es un nombre propio
+        kind = _kind(senses[info.get("at", 0)][1])
+        info["pos"] = {"noun": "NOUN", "verb": "VERB", "adj": "ADJ", "adv": "ADV", "intj": "INTJ"}.get(kind, "PROPN")
     return senses, word_es, from_wd
 
 

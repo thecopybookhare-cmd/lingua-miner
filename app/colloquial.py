@@ -13,7 +13,7 @@ _WORDS = {
     "reuf": "frère", "reufs": "frères", "reum": "mère", "reup": "père", "daron": "père", "daronne": "mère", "darons": "parents",
     "keuf": "policier", "keufs": "policiers", "keum": "mec", "keums": "mecs", "teuf": "fête", "teufs": "fêtes",
     "rebeu": "Arabe", "rebeus": "Arabes", "beur": "Arabe", "beurs": "Arabes", "renoi": "Noir", "renois": "Noirs",
-    "relou": "pénible", "relous": "pénibles", "cheum": "moche", "cheums": "moches", "zarbi": "bizarre", "chelou": "bizarre",
+    "relou": "énervant", "relous": "énervants", "cheum": "moche", "cheums": "moches", "zarbi": "bizarre", "chelou": "bizarre",
     "chelous": "bizarres", "vénère": "énervé", "vénères": "énervés", "teubé": "stupide", "pécho": "dragué", "thune": "argent",
     "tune": "argent", "thunes": "argent", "taf": "travail", "chuis": "je suis", "chépa": "je ne sais pas",
 }
