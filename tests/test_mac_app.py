@@ -12,6 +12,9 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import threading
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -288,3 +291,199 @@ def test_the_window_says_the_same_as_the_windows_installer():
     keys = [re.findall(r'^        "(\w+)":', body, re.M) for _, body in rows]
     assert [lang for lang, _ in rows] == ["en", "es", "ca"]
     assert keys[0] == keys[1] == keys[2] and len(keys[0]) > 8
+
+
+# ---------- bootstrap.sh, con órdenes del sistema de mentira ----------
+
+FAKES = {
+    "uname": 'if [ "${1:-}" = -m ]; then echo "$CHIP"; else echo "$SYSTEM"; fi',
+    "sysctl": 'echo "$ARM"',
+    "sw_vers": 'echo "$MACOS"',
+    "defaults": 'printf \'(\n    "%s",\n    "fr-FR"\n)\n\' "$LANGUAGE_1"',
+    "xcode-select": "exit 0",
+    "open": 'echo "$1" >> "$HOME/open.log"',
+    # clona un install.sh que solo lo cuenta
+    "git": ('echo "$*" >> "$HOME/git.log"; for d; do :; done; mkdir -p "$d/.git"; '
+            'printf \'#!/bin/bash\\necho "install.sh en $(pwd)"\\n\' > "$d/install.sh"; '
+            'chmod +x "$d/install.sh"'),
+}
+
+
+@pytest.fixture
+def line(tmp_path):
+    """La línea de la guía, con una «última versión» servida desde aquí."""
+    if sys.platform == "win32":
+        pytest.skip("bash")
+    fakes, home = tmp_path / "bin", tmp_path / "home"
+    fakes.mkdir()
+    home.mkdir()
+    for name, body in FAKES.items():
+        (fakes / name).write_text(f"#!/bin/bash\n{body}\n", encoding="utf-8")
+        (fakes / name).chmod(0o755)
+    b = SimpleNamespace(home=home, files={}, asked=[], open_for=0, env={
+        "SYSTEM": "Darwin", "CHIP": "arm64", "ARM": "1", "MACOS": "26.4", "LANGUAGE_1": "en-US"})
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            b.asked.append(self.path)
+            body = b.files.get(self.path.lstrip("/"))
+            if self.path == "/api/health" and b.open_for:
+                b.open_for -= 1
+                body = b"{}"
+            status = body if isinstance(body, int) else 404 if body is None else 200
+            self.send_response(status)
+            self.end_headers()
+            if status == 200:
+                self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    b.url = f"http://127.0.0.1:{server.server_port}"
+
+    def run(**env):
+        script = (ROOT / "bootstrap.sh").read_bytes()
+        r = subprocess.run(["bash"], input=script, capture_output=True, timeout=60, env={
+            "HOME": str(home), "PATH": f"{fakes}:/usr/bin:/bin:/usr/sbin:/sbin",
+            "LINGUAMINER_RELEASE": b.url, "LINGUAMINER_PORT": str(server.server_port),
+            "TMPDIR": str(tmp_path), **b.env, **env})
+        return SimpleNamespace(code=r.returncode, out=(r.stdout + r.stderr).decode("utf-8"))
+    b.run = run
+    b.app = home / "Applications" / "LinguaMiner.app"
+
+    def publish(damaged=False):
+        z = io.BytesIO()
+        with zipfile.ZipFile(z, "w") as f:
+            f.writestr("LinguaMiner.app/Contents/version", "nueva")
+        sha = hashlib.sha256(z.getvalue()).hexdigest()
+        b.files = {"LinguaMiner-mac.zip": z.getvalue()[:50] if damaged else z.getvalue(),
+                   "SHA256SUMS": f"# LinguaMiner 9.0.0\n{sha}  LinguaMiner-mac.zip\n".encode()}
+    b.publish = publish
+    yield b
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.parametrize("language, says", [("en-US", "Intel. Nothing was installed"),
+                                            ("es-CL", "Intel. No se ha instalado nada"),
+                                            ("ca-ES", "Intel. No s'ha instal·lat res"),
+                                            ("de-DE", "Intel. Nothing was installed")])
+def test_an_intel_mac_is_told_before_downloading(line, language, says):
+    line.publish()
+    r = line.run(CHIP="x86_64", ARM="", LANGUAGE_1=language)
+    assert r.code == 1 and says in r.out and "M1" in r.out
+    assert line.asked == [] and list(line.home.iterdir()) == []
+
+
+def test_an_old_macos_is_told_before_downloading(line):
+    line.publish()
+    r = line.run(MACOS="13.7.1")
+    assert r.code == 1 and "macOS 14" in r.out and "13.7.1" in r.out
+    assert line.asked == [] and list(line.home.iterdir()) == []
+
+
+@pytest.mark.parametrize("files", [{}, {"SHA256SUMS": b"aaaa  otra-cosa.zip\n"},
+                                   {"SHA256SUMS": b"aaaa  LinguaMiner-mac.zip\n"}])
+def test_a_release_without_the_mac_app_uses_git_as_before(line, files):
+    """La línea se ejecuta desde `main`: tiene que servir también con las
+    versiones publicadas antes de que existiera la app."""
+    line.files = files
+    r = line.run()
+    dest = line.home / "LinguaMiner"
+    assert r.code == 0 and f"install.sh en {dest.resolve()}" in r.out
+    assert (line.home / "git.log").read_text(encoding="utf-8") == (
+        f"clone --depth 1 https://github.com/thecopybookhare-cmd/lingua-miner.git {dest}\n")
+
+
+def test_who_already_has_the_app_is_not_moved_to_git(line):
+    program = line.home / "Library" / "Application Support" / "LinguaMinerProgram" / "code"
+    program.mkdir(parents=True)
+    (program / ".mac-app").write_text("1.46.0", encoding="utf-8")
+    r = line.run()
+    assert r.code == 1 and "You already have LinguaMiner" in r.out
+    assert not (line.home / "git.log").exists()
+
+
+@pytest.mark.parametrize("broken", ["SHA256SUMS", "LinguaMiner-mac.zip"])
+def test_a_failed_download_is_not_a_missing_app(line, broken):
+    line.publish()
+    line.files[broken] = 403
+    r = line.run()
+    assert r.code == 1 and "403" in r.out and "internet" in r.out
+    assert not (line.home / "git.log").exists() and not line.app.exists()
+
+
+def test_no_connection(line):
+    r = line.run(LINGUAMINER_RELEASE="http://127.0.0.1:9")
+    assert r.code == 1 and "internet connection" in r.out
+    assert not (line.home / "git.log").exists()
+
+
+def test_a_damaged_app_is_never_opened(line):
+    line.publish(damaged=True)
+    r = line.run()
+    assert r.code == 1 and "damaged" in r.out
+    assert not line.app.exists() and not (line.home / "open.log").exists()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="ditto")
+def test_it_installs_the_app_and_opens_it(line, tmp_path):
+    line.publish()
+    (line.app / "Contents" / "MacOS").mkdir(parents=True)       # la de una copia con git
+    line.open_for = 1                                           # y está abierta
+    r = line.run(LANGUAGE_1="es-ES")
+    assert r.code == 0, r.out
+    assert "Ciérrala y esto sigue solo" in r.out and "Listo." in r.out
+    assert [p.name for p in (line.app / "Contents").iterdir()] == ["version"]
+    assert (line.home / "open.log").read_text(encoding="utf-8").strip() == str(line.app)
+    assert not (line.home / "git.log").exists()
+    assert not list(tmp_path.glob("tmp.*")), "no deja la descarga por ahí"
+
+
+def test_linux_stays_as_it_was(line):
+    r = line.run(SYSTEM="Linux")
+    dest = line.home / "LinguaMiner"
+    assert r.code == 0 and line.asked == []
+    assert r.out == ("== LinguaMiner — instalación de un comando ==\n"
+                     f"-- Clonando en {dest} --\ninstall.sh en {dest.resolve()}\n")
+    r = line.run(SYSTEM="Linux")
+    assert f"-- Actualizando copia en {dest} --" in r.out
+
+
+def test_a_script_cut_in_half_does_nothing():
+    """`curl | bash` ejecuta según llega: nada fuera de funciones salvo la última línea."""
+    lines = (ROOT / "bootstrap.sh").read_text(encoding="utf-8").rstrip().splitlines()
+    assert lines[-1] == "main"
+    top = [ln for ln in lines[:-1] if re.match(r"[a-z]", ln) and not re.match(r"\w+\(\) \{", ln)]
+    assert top == ["set -euo pipefail"]
+
+
+# ---------- install.sh y make-app.sh: Linux y quien trabaja en el código ----------
+
+@pytest.mark.parametrize("env, says", [({"CHIP": "x86_64", "ARM": ""}, "M1 or later"),
+                                       ({"MACOS": "13.7"}, "macOS 14 or later")])
+def test_install_sh_also_checks_the_mac(line, tmp_path, env, says):
+    copy = shutil.copy(ROOT / "install.sh", tmp_path)
+    for name in ("curl", "uv", "brew"):             # si no se para, que no baje nada
+        (tmp_path / "bin" / name).write_text("#!/bin/bash\nexit 9\n", encoding="utf-8")
+        (tmp_path / "bin" / name).chmod(0o755)
+    r = subprocess.run(["bash", copy], capture_output=True, text=True, encoding="utf-8", env={
+        "HOME": str(line.home), "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin", **line.env, **env})
+    assert r.returncode == 1 and says in r.stdout + r.stderr
+
+
+def test_make_app_replaces_the_installed_one_whole(tmp_path):
+    """Mezcladas quedarían con la firma rota, y macOS diría que está dañada."""
+    if sys.platform == "win32":
+        pytest.skip("bash")
+    shutil.copy(ROOT / "make-app.sh", tmp_path)
+    shutil.copy(ROOT / "pyproject.toml", tmp_path)
+    contents = tmp_path / "home" / "Applications" / "LinguaMiner.app" / "Contents"
+    (contents / "_CodeSignature").mkdir(parents=True)
+    r = subprocess.run(["bash", str(tmp_path / "make-app.sh")], capture_output=True, text=True,
+                       encoding="utf-8", check=True,
+                       env={"HOME": str(tmp_path / "home"), "PATH": "/usr/bin:/bin"})
+    assert sorted(p.name for p in contents.iterdir()) == ["Info.plist", "MacOS", "Resources"]
+    assert "Launchpad" not in r.stdout and "Launchpad" not in (ROOT / "install.sh").read_text(
+        encoding="utf-8"), "macOS 26 lo quitó"

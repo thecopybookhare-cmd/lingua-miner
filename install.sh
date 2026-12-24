@@ -1,9 +1,21 @@
 #!/bin/bash
-# LinguaMiner — instalación en macOS y Linux. No requiere Homebrew ni ffmpeg
-# a mano: uv se instala solo y ffmpeg lo aporta static-ffmpeg si falta.
+# LinguaMiner — instalación desde una copia del código: Linux, y en un Mac quien
+# trabaja en él (los demás instalan la app con bootstrap.sh). No requiere Homebrew
+# ni ffmpeg a mano: uv se instala solo y ffmpeg lo aporta static-ffmpeg si falta.
 set -euo pipefail
 cd "$(dirname "$0")"
 echo "== LinguaMiner install =="
+
+# 0) en un Mac, lo mismo que mira bootstrap.sh: sin esto fallaba a medias, con un
+# error de onnxruntime que no hay para Intel ni para macOS 13
+if [ "$(uname)" = "Darwin" ]; then
+  if [ "$(uname -m)" != arm64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ]; then
+    echo "LinguaMiner needs a Mac with Apple silicon (M1 or later)."; exit 1
+  fi
+  if [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 14 ]; then
+    echo "LinguaMiner needs macOS 14 or later."; exit 1
+  fi
+fi
 
 # 1) uv (gestor de Python; se instala solo si falta, sin sudo)
 if ! command -v uv >/dev/null 2>&1; then
@@ -51,7 +63,7 @@ echo "   ok"
 if [ "$(uname)" = "Darwin" ]; then
   ./make-app.sh || echo "WARNING: could not create LinguaMiner.app"
   echo
-  echo "Done! Open LinguaMiner.app (Launchpad/Spotlight) or run ./run.sh"
+  echo "Done! Open LinguaMiner (press Command-Space and type its name) or run ./run.sh"
 else
   # lanzador de escritorio en Linux (menú de aplicaciones)
   APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"

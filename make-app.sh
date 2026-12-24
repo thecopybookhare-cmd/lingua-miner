@@ -1,11 +1,13 @@
 #!/bin/bash
-# Genera ~/Applications/LinguaMiner.app apuntando a este checkout.
+# Genera ~/Applications/LinguaMiner.app apuntando a este checkout. La que se
+# reparte la compila installer/mac/build.sh.
 set -e
 cd "$(dirname "$0")"
 REPO="$(pwd)"
 APP="$HOME/Applications/LinguaMiner.app"
 VER="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)"
 VER="${VER:-0.0.0}"
+rm -rf "$APP"        # si es la que se reparte, mezcladas quedaría la firma rota
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 # icono del Dock/Finder
@@ -43,4 +45,4 @@ cd "$REPO"
 exec "$REPO/.venv/bin/python" -m app.desktop
 LAUNCH
 chmod +x "$APP/Contents/MacOS/launcher"
-echo "✅ Creada $APP — ábrela desde Launchpad o Spotlight."
+echo "✅ Creada $APP — ábrela con ⌘ Espacio, escribiendo su nombre."
