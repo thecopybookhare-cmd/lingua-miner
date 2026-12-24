@@ -1,10 +1,10 @@
-"""Transcribir por defecto tiene que acabar en minutos, no en horas."""
+"""Transcribing by default has to finish in minutes, not hours."""
 from app import languages as L
 from app import transcribe
 
 
 def test_every_language_defaults_to_a_fast_model():
-    # large-v3 en CPU: ~4 h 30 por episodio de 45 min (issue #3)
+    # large-v3 on CPU: ~4 h 30 per 45 min episode (issue #3)
     for code, p in L.PROFILES.items():
         default = p["default_whisper"]
         assert "small" in default, f"{code}: {default}"

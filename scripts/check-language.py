@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""¿Se puede añadir este idioma a LinguaMiner? Comprueba las piezas una a una.
+"""Can this language be added to LinguaMiner? Checks the pieces one by one.
 
     .venv/bin/python scripts/check-language.py it ru zh
 
-Un idioma necesita cinco cosas, y no todas pesan igual:
+A language needs five things, and they don't all weigh the same:
 
-  Whisper    transcribe el audio. Sin esto no hay nada que hacer.
-  traductor  OPUS-MT →es o →en. Sin ninguno de los dos, tampoco.
-  wordfreq   frecuencia de las palabras. Sin esto la recomendación i+1 no
-             puede distinguir una palabra que vale la pena de una rara.
-  spaCy      lema y categoría gramatical. Sin esto no se agrupan las formas
-             de una misma palabra ni se filtran los nombres propios.
-  Piper      voz neural para la pronunciación. Opcional.
+  Whisper    transcribes the audio. Without it there is nothing to do.
+  translator OPUS-MT →es or →en. Without either of the two, nothing either.
+  wordfreq   word frequency. Without it the i+1 recommendation can't tell a
+             word worth learning from a rare one.
+  spaCy      lemma and part of speech. Without it the forms of a word aren't
+             grouped and proper names aren't filtered out.
+  Piper      neural voice for pronunciation. Optional.
 
-Los tres primeros deciden si el idioma es viable; los otros dos, si va
-completo o cojo.
+The first three decide whether the language is viable; the other two, whether it
+is complete or lame.
 """
 import sys
 import urllib.error
@@ -32,7 +32,7 @@ def _exists(url: str) -> bool:
         return True
     except urllib.error.HTTPError:
         return False
-    except Exception:                      # red caída: mejor "?" que un falso no
+    except Exception:                      # network down: better "?" than a false no
         raise
 
 
@@ -73,8 +73,8 @@ def piper_ok(code: str, cache: dict) -> bool:
     return code in cache["p"]
 
 
-# NLLB-200 cubre 200 idiomas y hay conversión CTranslate2 hecha; se usa cuando
-# OPUS-MT no llega (el cantonés no tiene modelo bilingüe). Códigos en
+# NLLB-200 covers 200 languages and there is a ready CTranslate2 conversion; it
+# is used when OPUS-MT falls short (Cantonese has no bilingual model). Codes at
 # https://github.com/facebookresearch/flores/blob/main/flores200
 NLLB = {"yue": "yue_Hant", "bn": "ben_Beng", "te": "tel_Telu", "kk": "kaz_Cyrl",
         "bg": "bul_Cyrl", "zh": "zho_Hans", "nl": "nld_Latn"}

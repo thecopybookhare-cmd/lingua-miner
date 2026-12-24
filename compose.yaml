@@ -3,15 +3,15 @@ services:
   linguaminer:
     image: ghcr.io/thecopybookhare-cmd/lingua-miner:latest
     ports:
-      # Solo este ordenador. Dentro de Docker, cualquiera que llegue a este
-      # puerto tiene control total de la app: no lo abras a la red sin pensarlo.
+      # This computer only. Inside Docker, anyone who reaches this port has full
+      # control of the app: don't open it to the network without thinking.
       - "127.0.0.1:8977:8977"
     volumes:
       - linguaminer-data:/data
-      # Para abrir vídeos que ya tienes (quita el # y ajusta la ruta):
+      # To open videos you already have (remove the # and adjust the path):
       # - ~/Videos:/videos:ro
     extra_hosts:
-      # Anki corre en tu ordenador; en Linux esto hace que el contenedor lo vea
+      # Anki runs on your computer; on Linux this lets the container see it
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
 

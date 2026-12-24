@@ -1,35 +1,34 @@
-"""LinguaMiner haciendo de AnkiConnect, para minar desde Netflix con asbplayer.
+"""LinguaMiner acting as AnkiConnect, to mine from Netflix with asbplayer.
 
-Netflix no se puede descargar (DRM), pero asbplayer, una extensión abierta,
-lee los subtítulos en la propia página y graba el audio y un clip de la
-frase. Lo que no sabe es lo que sabe LinguaMiner: el lema, la traducción de
-la palabra, la definición o tus otras frases con esa palabra.
+Netflix can't be downloaded (DRM), but asbplayer, an open extension, reads the
+subtitles on the page itself and records the audio and a clip of the sentence.
+What it doesn't know is what LinguaMiner knows: the lemma, the translation of
+the word, the definition or your other sentences with that word.
 
-Así que asbplayer apunta a LinguaMiner en vez de a Anki
-(http://127.0.0.1:8977/ankiconnect). Las peticiones pasan tal cual a
-AnkiConnect, salvo las notas del tipo LinguaMiner, que se completan antes de
-llegar. Aquí están las piezas sin estado; el pegamento está en main.py.
+So asbplayer points at LinguaMiner instead of Anki
+(http://127.0.0.1:8977/ankiconnect). Requests pass through to AnkiConnect as
+they are, except notes of the LinguaMiner type, which are completed before
+they get there. The stateless pieces are here; the glue is in main.py.
 
-Seguridad: AnkiConnect decide por el Origin quién puede tocar tu colección
-(y pregunta en Anki la primera vez). Reenviada desde aquí, la petición ya no
-lleva Origin y AnkiConnect la dejaría pasar sin preguntar, así que el filtro
-se hace aquí: extensiones del navegador, la web de asbplayer y localhost.
-Cualquier otra página que abras no puede usar este puente para leer o
-borrar tus mazos.
+Security: AnkiConnect decides by Origin who may touch your collection (and
+asks in Anki the first time). Forwarded from here, the request no longer has an
+Origin and AnkiConnect would let it through without asking, so the filtering is
+done here: browser extensions, the asbplayer website and localhost. No other
+page you open can use this bridge to read or delete your decks.
 """
 import html
 import re
 
 EXTENSION_SCHEMES = ("chrome-extension://", "moz-extension://",
                      "safari-web-extension://")
-# asbplayer también tiene reproductor web (para vídeos locales)
+# asbplayer also has a web player (for local videos)
 WEB_ORIGINS = ("https://app.asbplayer.dev",)
 _LOCAL = re.compile(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$")
 
 
 def origin_allowed(origin: str | None) -> bool:
-    """Sin Origin (curl, programas de escritorio) se acepta, como AnkiConnect.
-    «null» (archivos locales, iframes aislados) no."""
+    """No Origin (curl, desktop programs) is accepted, as AnkiConnect does.
+    "null" (local files, sandboxed iframes) is not."""
     if origin is None:
         return True
     o = origin.strip().lower()
@@ -53,9 +52,9 @@ _MARK = re.compile(r"(?is)<(b|strong|u|mark|em|i)\b[^>]*>(.*?)</\1\s*>")
 
 
 def plain(value) -> str:
-    """Texto de un campo de Anki: sin HTML, sin [sound:…], espacios normales.
-    Las etiquetas en línea se quitan sin dejar hueco («<b>Kunst</b>.» →
-    «Kunst.»); los saltos de línea pasan a espacio."""
+    """Text of an Anki field: no HTML, no [sound:…], normal spaces.
+    Inline tags are removed without leaving a gap ("<b>Kunst</b>." →
+    "Kunst."); line breaks become a space."""
     if not isinstance(value, str):
         return ""
     v = _SOUND.sub(" ", _BREAK.sub(" ", value))
@@ -63,8 +62,8 @@ def plain(value) -> str:
 
 
 def highlighted(value) -> str:
-    """La primera palabra marcada en la frase (negrita, subrayado…): en el
-    diálogo de asbplayer se puede resaltar la palabra en vez de escribirla."""
+    """The first word marked in the sentence (bold, underline…): in asbplayer's
+    dialog you can highlight the word instead of typing it."""
     if not isinstance(value, str):
         return ""
     m = _MARK.search(value)
@@ -72,6 +71,6 @@ def highlighted(value) -> str:
 
 
 def esc(text: str) -> str:
-    """Lo que pone LinguaMiner en un campo va escapado: una traducción con «<»
-    no puede romper la plantilla."""
+    """What LinguaMiner puts in a field is escaped: a translation containing "<"
+    can't break the template."""
     return html.escape(text or "", quote=False)

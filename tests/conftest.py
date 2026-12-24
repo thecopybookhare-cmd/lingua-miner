@@ -8,12 +8,12 @@ import pytest
 
 
 def _own_data_folder():
-    """Una carpeta de datos nueva para esta tanda de pruebas, antes de que nada
-    importe `app`: importar app.main abre la base, la migra y hace la copia del
-    día, y así las pruebas llegaron a migrar la base real de quien las lanzaba.
+    """A new data folder for this test run, before anything imports `app`:
+    importing app.main opens the database, migrates it and makes the day's backup,
+    and that way the tests once migrated the real database of whoever ran them.
 
-    De la carpeta de siempre (o la de LINGUAMINER_DIR) solo se enlazan los
-    modelos, para no volver a bajar cientos de MB en cada tanda."""
+    From the usual folder (or the one in LINGUAMINER_DIR) only the models are
+    linked, so that hundreds of MB aren't downloaded again on every run."""
     given = os.environ.pop("LINGUAMINER_DIR", "") or os.environ.pop("CATALAMINER_DIR", "")
     os.environ.pop("CATALAMINER_DIR", None)
     d = Path(tempfile.mkdtemp(prefix="linguaminer-tests-")).resolve()
@@ -22,15 +22,15 @@ def _own_data_folder():
     models = (Path(given) if given else config.default_app_dir()) / "models"
     link = d / "models"
     if models.is_dir():
-        shutil.rmtree(link, ignore_errors=True)    # la vacía que acaba de crear config
+        shutil.rmtree(link, ignore_errors=True)    # the empty one config has just created
         try:
             link.symlink_to(models.resolve(), target_is_directory=True)
         except OSError:
-            link.mkdir(exist_ok=True)   # Windows sin permiso para enlaces: se bajan
+            link.mkdir(exist_ok=True)   # Windows without permission for links: they get downloaded
 
     def clean():
         if link.is_symlink():
-            link.unlink()           # el enlace, nunca los modelos
+            link.unlink()           # the link, never the models
         shutil.rmtree(d, ignore_errors=True)
     atexit.register(clean)
 
@@ -40,9 +40,9 @@ _own_data_folder()
 
 @pytest.fixture(autouse=True)
 def no_forms_download(monkeypatch):
-    """Neutraliza el diccionario de formas por defecto: sin acceso a disco ni
-    descarga. Los tests que lo necesiten sobrescriben _CON/_TRIED o mockean
-    forms.lookup/known_exact/knows_lower explícitamente."""
+    """Neutralises the default forms dictionary: no disk access and no download.
+    Tests that need it override _CON/_TRIED or mock
+    forms.lookup/known_exact/knows_lower explicitly."""
     from app import forms
     monkeypatch.setattr(forms, "_CON", None)
     monkeypatch.setattr(forms, "_TRIED", True)
@@ -51,11 +51,11 @@ def no_forms_download(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_real_anki(monkeypatch):
-    """Ningún test habla con un Anki de verdad: en el Mac del usuario el suyo
-    escucha en 8767, uno de los puertos que prueba la app. Las notas que
-    pasan por /ankiconnect piden mazos y crean el del idioma; sin esto, una
-    prueba que no simulara AnkiConnect podía tocar su colección. Las pruebas
-    que simulan requests.post (o anki.invoke) siguen igual: su parche manda."""
+    """No test talks to a real Anki: on the user's Mac theirs listens on 8767,
+    one of the ports the app tries. Notes going through /ankiconnect ask for decks
+    and create the language's one; without this, a test that didn't fake
+    AnkiConnect could touch their collection. Tests that fake requests.post
+    (or anki.invoke) carry on as before: their patch wins."""
     import requests
 
     from app import anki, config
@@ -72,11 +72,11 @@ def no_real_anki(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def isolated_settings(monkeypatch, tmp_path):
-    """Los tests nunca leen/escriben el settings.json real del usuario.
-    Se parchea en config: main Y languages.active_code() la comparten."""
+    """Tests never read or write the user's real settings.json.
+    Patched in config: main AND languages.active_code() share it."""
     from app import config
     monkeypatch.setattr(config, "SETTINGS_PATH", tmp_path / "settings.json")
-    # ni la clave de DeepL de verdad: un test no gasta el cupo de nadie
+    # nor the real DeepL key: a test spends nobody's quota
     from app import deepl
     monkeypatch.setattr(config, "DEEPL_PATH", tmp_path / "deepl.json")
     monkeypatch.setattr(deepl, "_MEMO", {})
@@ -86,43 +86,43 @@ def isolated_settings(monkeypatch, tmp_path):
 
 @pytest.fixture(autouse=True)
 def no_wikdict_download(monkeypatch):
-    """Los tests nunca descargan el Wikcionario real.
+    """Tests never download the real Wiktionary.
 
-    La caché va por (idioma, base) desde que hay glosas inglesas además de
-    españolas; sembrarla con None para todas las combinaciones deja lookup()
-    devolviendo [] sin tocar la red.
+    The cache is keyed by (language, base) now that there are English glosses as
+    well as Spanish ones; seeding it with None for every combination leaves
+    lookup() returning [] without touching the network.
     """
     from app import languages, nouns, slang, wikdict
     seeded = {(c, b): None for c in languages.PROFILES for b in ("es", "en")}
     monkeypatch.setattr(wikdict, "_CONS", seeded)
-    # el índice sin acentos se hace con las conexiones de _CONS: el de otro
-    # test no puede quedarse
+    # the accent-free index is built with the connections in _CONS: another
+    # test's one must not be left behind
     monkeypatch.setattr(wikdict, "_FOLDS", {})
     monkeypatch.setattr(wikdict, "_WD", {})
     monkeypatch.setattr(wikdict, "_THREADS", {})
     monkeypatch.setattr(wikdict, "_FAILED_AT", {})
-    # ni el diccionario de argot (59 MB)
+    # nor the slang dictionary (59 MB)
     monkeypatch.setattr(slang, "_CONS", dict(seeded))
     monkeypatch.setattr(slang, "_THREADS", {})
     monkeypatch.setattr(slang, "_FAILED_AT", {})
-    # ni la tabla de sustantivos alemanes (~20 MB)
+    # nor the German noun table (~20 MB)
     monkeypatch.setattr(nouns, "_CONS", {c: None for c in languages.PROFILES})
 
 
 @pytest.fixture(autouse=True)
 def no_mac_translator(monkeypatch):
-    """Con el traductor de macOS, las frases saldrían distintas en cada equipo."""
+    """With the macOS translator, sentences would come out differently per machine."""
     from app import apple_translate
     monkeypatch.setattr(apple_translate, "_supported_mac", lambda: False)
 
 
 @pytest.fixture(autouse=True)
 def no_media_probe(request, monkeypatch):
-    """resolve() pide un byte del archivo elegido para detectar un 403 (vídeo
-    bloqueado por país) y si solo se sirve al navegador de la extracción.
-    Los tests usan URLs inventadas: sin esto, cada uno
-    haría una petición de verdad. Los que prueban la comprobación en sí
-    llevan @pytest.mark.real_probe."""
+    """resolve() asks for one byte of the chosen file to detect a 403 (video
+    blocked by country) and whether it is only served to the browser that did the
+    extraction. The tests use made-up URLs: without this, each one would make a
+    real request. Those testing the check itself carry
+    @pytest.mark.real_probe."""
     if request.node.get_closest_marker("real_probe"):
         return
     from app import stream
@@ -132,16 +132,16 @@ def no_media_probe(request, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def fresh_youtube_client(monkeypatch):
-    """El cliente de YouTube que «funcionó» se recuerda entre llamadas: que
-    un test no le cambie el orden de los intentos al siguiente."""
+    """The YouTube client that "worked" is remembered between calls: one test
+    mustn't change the order of attempts for the next."""
     from app import ytdlp
     monkeypatch.setattr(ytdlp, "_yt_good", 0)
 
 
 @pytest.fixture(autouse=True)
 def isolated_downloads(monkeypatch, tmp_path):
-    """Los tests de importar texto escribían sus .txt en la carpeta real de
-    descargas del usuario (lo vio @ihonomic en el PR #16: había cientos)."""
+    """The text import tests used to write their .txt files into the user's real
+    downloads folder (@ihonomic saw it in PR #16: there were hundreds)."""
     from app import config
     d = tmp_path / "downloads"
     d.mkdir(exist_ok=True)
@@ -150,9 +150,9 @@ def isolated_downloads(monkeypatch, tmp_path):
 
 @pytest.fixture(autouse=True)
 def isolated_spacy_models(monkeypatch, tmp_path):
-    """Los modelos de spaCy que baja la app viven en su carpeta de datos: los
-    tests no cargan los del usuario ni escriben allí, ni salen a GitHub (el
-    puerto 9 rechaza la conexión al momento)."""
+    """The spaCy models the app downloads live in its data folder: tests don't load
+    the user's, don't write there and don't go out to GitHub (port 9 refuses the
+    connection at once)."""
     from app import config
     monkeypatch.setattr(config, "SPACY_DIR", tmp_path / "spacy")
     monkeypatch.setattr(config, "SPACY_COMPAT_URL", "http://127.0.0.1:9/compatibility.json")

@@ -1,11 +1,10 @@
-"""Los cuatro instaladores tienen que fallar ruidosamente.
+"""The four installers have to fail loudly.
 
-Windows se quedó atrás sin que nadie lo notara: install.sh comprobaba que la
-app arranca y install.ps1 no, así que un usuario de Windows con la instalación
-a medias se llevaba la ventana en blanco igual. Y `$ErrorActionPreference =
-"Stop"` no aborta cuando falla un programa externo — solo afecta a los cmdlets
-— así que un `uv pip install` roto pasaba de largo y el script terminaba
-diciendo "¡Listo!".
+Windows fell behind without anyone noticing: install.sh checked that the app
+starts and install.ps1 didn't, so a Windows user with a half-finished install
+got the blank window all the same. And `$ErrorActionPreference = "Stop"` doesn't
+abort when an external program fails (it only affects cmdlets), so a broken
+`uv pip install` went straight past and the script ended by saying "Done!".
 """
 import os
 import subprocess
@@ -35,7 +34,7 @@ def test_shell_installers_abort_on_error(name):
 
 @pytest.mark.parametrize("name", PS)
 def test_powershell_installers_check_native_exit_codes(name):
-    """$ErrorActionPreference no cubre los programas externos."""
+    """$ErrorActionPreference doesn't cover external programs."""
     src = read(name)
     assert "$ErrorActionPreference" in src
     assert "$LASTEXITCODE" in src, (
@@ -44,8 +43,8 @@ def test_powershell_installers_check_native_exit_codes(name):
 
 @pytest.mark.parametrize("name", ["install.sh", "install.ps1"])
 def test_both_installers_verify_the_app_actually_starts(name):
-    """La comprobación que convierte 'ventana en blanco tres días después' en
-    'error aquí mismo con la traza delante'."""
+    """The check that turns 'blank window three days later' into 'error right here
+    with the traceback in front'."""
     assert "from app.main import app" in read(name), (
         f"{name} no comprueba que la app arranque antes de darse por buena")
 
@@ -57,7 +56,7 @@ def test_installers_point_at_the_issue_tracker_when_they_fail(name):
 
 
 def test_powershell_scripts_are_balanced():
-    """No hay pwsh en CI para validarlos; al menos que no estén rotos."""
+    """There is no pwsh in CI to validate them; at least they shouldn't be broken."""
     import re
     pares = {"{": "}", "(": ")", "[": "]"}
     for name in PS:
@@ -77,16 +76,16 @@ def test_powershell_scripts_are_balanced():
         assert en_str is None, f"{name}: comilla sin cerrar"
 
 
-# ── Windows: nada que se comporte como un troyano ──
-# Defender marcó el instalador de doble clic como troyano en un PC de verdad.
-# No tenía ningún virus: hacía lo mismo que los que se descargan así, abrir
-# PowerShell sin protecciones, bajar un script y ejecutarlo en memoria.
+# ── Windows: nothing that behaves like a trojan ──
+# Defender flagged the double-click installer as a trojan on a real PC. It had
+# no virus: it did the same as the ones downloaded that way, opening PowerShell
+# with no protections, downloading a script and running it in memory.
 
 SETUP = "LinguaMiner-Setup.cmd"
 
 
 def _code(name: str) -> str:
-    """El archivo sin comentarios: lo que de verdad se ejecuta."""
+    """The file without comments: what actually runs."""
     marca = ("rem ", "rem\t", "::") if name.endswith(".cmd") else ("#",)
     return "\n".join(ln for ln in read(name).splitlines()
                      if not ln.strip().lower().startswith(marca))
@@ -112,24 +111,24 @@ def test_setup_gets_the_code_with_git_and_runs_the_local_installer():
 
 
 def test_setup_is_ascii_with_windows_line_endings():
-    """cmd.exe lee el archivo con la página de códigos OEM y, con finales de
-    línea de Unix, pierde etiquetas y bloques."""
+    """cmd.exe reads the file with the OEM code page and, with Unix line endings,
+    loses labels and blocks."""
     raw = (ROOT / SETUP).read_bytes()
     raw.decode("ascii")
     assert raw.count(b"\n") == raw.count(b"\r\n")
 
 
 def test_setup_survives_being_replaced_by_its_own_update():
-    """Desde la carpeta de la app, el `git pull` reemplaza este mismo archivo, y
-    cmd.exe lo va leyendo por posición mientras corre: todo lo que va después
-    tiene que estar en un bloque entre paréntesis, que se lee entero antes."""
+    """From the app folder, `git pull` replaces this very file, and cmd.exe reads
+    it by position while it runs: everything after it has to be in a
+    parenthesised block, which is read whole beforehand."""
     lines = [ln for ln in _code(SETUP).splitlines() if ln.strip()]
     start, end = lines.index("("), len(lines) - 1
     assert lines[end] == ")", "el bloque tiene que ser lo último del archivo"
     pull = next(i for i, ln in enumerate(lines) if "pull --ff-only" in ln)
     assert start < pull < end
     assert lines[end - 1].strip().startswith("exit /b")
-    # dentro del bloque, %ERRORLEVEL% se sustituye antes de ejecutar nada
+    # inside the block, %ERRORLEVEL% is substituted before anything runs
     assert "%errorlevel%" not in "\n".join(lines[start:end]).lower()
 
 

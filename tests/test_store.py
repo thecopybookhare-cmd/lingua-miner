@@ -1,6 +1,5 @@
-"""La extensión en la Chrome Web Store y la app que la acompaña: qué versiones
-se entienden, y qué publica GitHub. El diseño:
-docs/specs/2026-12-08-chrome-web-store-design.md."""
+"""The extension on the Chrome Web Store and the app that goes with it: which
+versions understand each other, and what GitHub publishes."""
 import json
 import re
 
@@ -31,7 +30,7 @@ def test_store_url_shape_and_docs():
 
 
 def test_ext_min_never_passes_the_store():
-    """Regla 3: la app no puede pedir una extensión que la tienda aún no tiene."""
+    """Rule 3: the app can't ask for an extension that the store doesn't have yet."""
     v = be.store_info()["version"]
     if not v:
         pytest.skip("aún no hay versión en la tienda")
@@ -40,7 +39,7 @@ def test_ext_min_never_passes_the_store():
 
 
 def test_a_store_number_means_the_same_files():
-    """Regla 6."""
+    """Rule 6."""
     assert be.store_problem(_manifest_version(), be.fingerprint(be.read_files()),
                             be.store_info()) is None
 
@@ -51,17 +50,17 @@ def test_zip_workflow():
     assert "contents: write" in y and "secrets." not in y
     assert "--latest=false" in y and "extension-v" in y
     assert "build_extension.py --changed" in y
-    assert "Extensión" in y and "Chrome Web Store" in y
+    assert "Extension $VER for the Chrome Web Store" in y
 
 
-# ---------- las imágenes de la ficha ----------
+# ---------- the store listing images ----------
 
 def _size(path):
     return dimensions((ROOT / path).read_bytes())
 
 
 def test_store_images_have_the_right_size():
-    """La tienda rechaza las que no miden justo esto."""
+    """The store rejects those that don't measure exactly this."""
     assert _size("extension/icons/128.png") == _size("docs/store/icon-128.png") == (128, 128)
     assert _size("docs/store/promo-440x280.png") == (440, 280)
     shots = sorted((ROOT / "docs/store").glob("screenshot-*.png"))
@@ -76,12 +75,12 @@ def test_store_folder_stays_off_the_website():
     assert "- store/" in (ROOT / "docs/_config.yml").read_text(encoding="utf-8")
 
 
-# ---------- la guía para publicarla ----------
+# ---------- the guide for publishing it ----------
 
 def test_store_guide_has_what_the_dashboard_asks():
     txt = (ROOT / "docs/store/README.md").read_text(encoding="utf-8")
     for must in ("https://thecopybookhare-cmd.github.io/lingua-miner/privacy.html",
-                 "Extensión", "para la Chrome Web Store", "storage", "M7375", "127.0.0.1",
+                 "**«Extension \\<versión\\> for the Chrome Web Store»**", "storage", "M7375", "127.0.0.1",
                  "LinguaMiner no está afiliado a Netflix ni cuenta con su respaldo. "
                  "Netflix es una marca de Netflix, Inc.",
                  "LinguaMiner is not affiliated with or endorsed by Netflix. "
@@ -91,12 +90,13 @@ def test_store_guide_has_what_the_dashboard_asks():
     assert images == {p.name for p in (ROOT / "docs/store").glob("*.png")}
     blocks = re.findall(r"```text\n(.*?)```", txt, re.S)
     assert len(blocks) >= 10, "cada texto para pegar en su bloque"
-    # cortos, por si la casilla tiene límite: solo las dos descripciones son largas
+    # short, in case the box has a limit: only the two descriptions are long
     assert sorted(len(b) > 1000 for b in blocks) == [False] * (len(blocks) - 2) + [True, True]
 
 
 def test_store_guide_describes_the_permissions_the_extension_has():
-    """Si la extensión pide otro permiso u otra web, la guía tiene que explicarlo."""
-    m = json.loads(be.read_files()["manifest.json"])        # lo que va en el paquete
+    """If the extension asks for another permission or website, the guide has to
+    explain it."""
+    m = json.loads(be.read_files()["manifest.json"])        # what goes in the package
     assert m["permissions"] == ["storage"] and "host_permissions" not in m
     assert {u for c in m["content_scripts"] for u in c["matches"]} == {"https://www.netflix.com/*"}

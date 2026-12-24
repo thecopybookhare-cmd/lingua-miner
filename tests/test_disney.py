@@ -1,9 +1,9 @@
-"""Disney+: la misma capa que sobre Netflix.
+"""Disney+: the same overlay as on Netflix.
 
-Lo que cambia es la web: el reloj del <video> no es el de la película (la
-prueba real, 24-dic-2026: 243 s contra 320 s), los saltos y la pausa van por
-su reproductor, y los anuncios. La extensión corre de verdad en una página de
-mentira (tests/fakestream.js).
+What changes is the site: the <video> clock is not the film's (the real test,
+24 Dec 2026: 243 s against 320 s), seeking and pausing go through its player,
+and there are ads. The extension really runs on a fake page
+(tests/fakestream.js).
 """
 import json
 import subprocess
@@ -22,7 +22,7 @@ NETFLIX = {"id": "m1", "type": "streaming", "title": "Netflix", "active": True,
            "loadedSubtitles": [{"trackNumber": 0, "fileName": "Génesis - ca - Catalán.nfimsc"}]}
 
 
-# ---------- la extensión ----------
+# ---------- the extension ----------
 
 def stream(tmp_path, steps, *, host, path, title, page_js):
     sc = tmp_path / "escena.json"
@@ -55,8 +55,8 @@ PLAY = "/es-419/play/2f9f33ac-4e6b-419c-aa54-1943051aee38"
 
 
 def disney(tmp_path, steps, path=PLAY):
-    """Como la página real: un <video> vacío delante del bueno, y el reloj de la
-    película solo en el reproductor (ms, y a tirones de 250 ms)."""
+    """Like the real page: an empty <video> ahead of the good one, and the film
+    clock only in the player (ms, and in jumps of 250 ms)."""
     setup = """
       const blank = w.video({ readyState: 0, duration: NaN });
       const v = w.v = w.video({ className: "hive-video", currentTime: 243, duration: Infinity, paused: false });
@@ -111,8 +111,8 @@ def test_netflix_stays_the_same(tmp_path):
 def test_disney_mounts_with_its_episode(tmp_path):
     up, src, where, css = disney(tmp_path, [
         UP + "return w.sent('episode')[0];", "return w.frame().src;",
-        # el vídeo y los controles van en ramas distintas de la página: dentro
-        # de la del vídeo, la capa quedaría debajo
+        # the video and the controls sit in different branches of the page: inside
+        # the video's one, the overlay would end up underneath
         "return w.frame().parentElement === w.doc.body;", "return w.css();"])
     assert up == {"type": "episode", "id": "2f9f33ac-4e6b-419c-aa54-1943051aee38",
                   "title": "Te Amo, Beth Cooper"}
@@ -144,8 +144,8 @@ def test_disney_clock_is_the_films(tmp_path):
 
 @needs_node
 def test_disney_clock_follows_a_jump(tmp_path):
-    """Un salto cambia la diferencia entre los dos relojes (medido: el <video>
-    empieza a contar en otro sitio)."""
+    """A seek changes the difference between the two clocks (measured: the <video>
+    starts counting from somewhere else)."""
     (after,) = disney(tmp_path, [
         UP + """w.tick(1000); w.v.currentTime = 5; w.shift = 1495; w.info.playheadPositionMs = 1500000;
           w.tick(1000); return [w.sent('state').at(-1).t, w.v.currentTime + 1495];"""])
@@ -154,7 +154,7 @@ def test_disney_clock_follows_a_jump(tmp_path):
 
 @needs_node
 def test_disney_clock_stays_put_while_paused(tmp_path):
-    """La pausa cae entre dos tirones: la hora no puede volver atrás luego."""
+    """The pause falls between two jumps: the time mustn't go backwards later."""
     (got,) = disney(tmp_path, [
         UP + """w.tick(2000); while (w.v.currentTime + 77 - w.info.playheadPositionMs / 1000 < 0.18) w.tick(50);
           w.v.paused = true; w.tick(100); w.v.dispatchEvent(new Event('pause'));
@@ -203,7 +203,8 @@ def test_an_empty_ad_badge_is_not_an_ad(tmp_path):
 
 @needs_node
 def test_an_ad_gives_the_keyboard_and_the_player_back(tmp_path):
-    """Tras un clic en la capa, el teclado está dentro del iframe, ya invisible."""
+    """After a click on the overlay, the keyboard is inside the iframe, now
+    invisible."""
     focus, calls, failed = disney(tmp_path, [
         UP + """const b = new w.El('div'); b.box = { width: 60, height: 20 }; w.badge.shadowRoot.children = [b];
            w.focus.length = 0; w.tick(500); return w.focus;""",
@@ -216,7 +217,7 @@ def test_an_ad_gives_the_keyboard_and_the_player_back(tmp_path):
 
 @needs_node
 def test_the_film_and_not_the_ads_video(tmp_path):
-    """Tras un anuncio, el primer <video> puede quedarse cargado y en pausa."""
+    """After an ad, the first <video> may stay loaded and paused."""
     (state,) = disney(tmp_path, [
         UP + """const ads = w.nodes['disney-web-player video'][0]; ads.readyState = 4; ads.currentTime = 3;
            w.tick(1000); const s = w.sent('state').at(-1); return [s.paused, s.t - (w.v.currentTime + 77)];"""])
@@ -226,7 +227,7 @@ def test_the_film_and_not_the_ads_video(tmp_path):
 
 @needs_node
 def test_without_a_clock_disney_keeps_its_subtitles(tmp_path):
-    """Si cambian su reproductor: mejor lo suyo que nada."""
+    """If they change their player: better theirs than nothing."""
     before, after = disney(tmp_path, [
         "w.nodes['disney-web-player'].mediaPlayer = null;" + UP + "w.tick(1000); return [w.css(), w.key('q')];",
         "w.nodes['disney-web-player'].mediaPlayer = w.player; w.tick(500); return [!!w.css(), w.key('q')];"])
@@ -246,7 +247,7 @@ def test_their_full_screen_and_back(tmp_path):
 
 @needs_node
 def test_full_screen_of_a_component(tmp_path):
-    """El navegador nombra al componente; lo que se ve está dentro de él."""
+    """The browser names the component; what you see is inside it."""
     (ok,) = disney(tmp_path, [
         UP + """const host = new w.El('div'), root = new w.El('raiz'), real = new w.El('div');
            w.doc.body.appendChild(host); root.appendChild(real); root.host = host;
@@ -275,7 +276,7 @@ def test_typing_inside_a_component_is_typing(tmp_path):
 
 @needs_node
 def test_after_a_pause_the_clock_does_not_step_back(tmp_path):
-    """Con la auto-pausa, volver atrás la repetía: hacían falta dos Espacios."""
+    """With auto-pause, going back repeated it: it took two Spaces."""
     (got,) = disney(tmp_path, [
         UP + """w.tick(2000); while (w.v.currentTime + 77 - w.info.playheadPositionMs / 1000 < 0.18) w.tick(50);
           w.v.paused = true; w.tick(3000); const a = w.sent('state').at(-1).t;
@@ -304,7 +305,7 @@ def test_overlay_only_loads_known_sites():
     assert "netflix|disney" in js, "lo de la dirección no pasa tal cual a la app"
 
 
-# ---------- la capa dentro de la app ----------
+# ---------- the overlay inside the app ----------
 
 JUMP = """
   const v = new RemoteVideo(); const seen = [];
@@ -321,7 +322,7 @@ def _embed(tmp_path, site, code):
 
 @needs_node
 def test_a_slow_jump_on_disney_does_not_flicker(tmp_path):
-    """Disney+ tarda en saltar: mientras, el subtítulo es ya el de destino."""
+    """Disney+ is slow to seek: meanwhile, the subtitle is already the target's."""
     wait = """const real = performance.now.bind(performance); performance.now = () => real() + 4000;
               v.onState({ t: 100.4, paused: false, dur: 6000, rate: 1 }); return [EMBED_SITE.name, Math.round(v.currentTime)];"""
     assert _embed(tmp_path, "disney", wait) == ["Disney+", 400]
@@ -336,7 +337,7 @@ def test_a_failed_jump_goes_back_at_once(tmp_path):
 
 @needs_node
 def test_a_jump_changed_from_disneys_bar(tmp_path):
-    """Se pidió la línea 400 y, antes de llegar, se pulsó su barra en el 900."""
+    """Line 400 was requested and, before arriving, its bar was clicked at 900."""
     code = """const go = (t) => v.onState({ t, paused: false, dur: 6000, rate: 1 });
       go(100.1); go(100.2); const a = Math.round(v.currentTime);
       go(900); go(900.1); go(900.2); return [a, Math.round(v.currentTime)];"""
@@ -370,14 +371,14 @@ def _next(tmp_path, site, code):
 @needs_node
 @pytest.mark.parametrize("site", ["disney", "netflix"])
 def test_the_next_episode_drops_the_old_lines(tmp_path, site):
-    """asbplayer sigue un rato con la pista del anterior."""
+    """asbplayer carries on for a while with the previous one's track."""
     got = _next(tmp_path, site, "return [before, line(), sent, $('embed-note').hidden];")
     assert got == ["Vieja.", None, ["waiting"], False]
 
 
 @needs_node
 def test_on_disney_it_waits_until_you_pick_the_track(tmp_path):
-    """La pista se elige a mano, y su archivo lleva el nombre del episodio."""
+    """The track is picked by hand, and its file carries the episode's name."""
     code = "late(); await embedOpen(); at(11.2); return line();"
     assert _next(tmp_path, "disney", code) is None
     assert _next(tmp_path, "netflix", code) == "Vieja.", "allí carga sola: a los 60 s es la buena"
@@ -402,7 +403,7 @@ def test_the_library_says_where_it_is_from(tmp_path):
     assert r["results"][0] == ["Netflix", "Disney+"]
 
 
-# ---------- la app ----------
+# ---------- the app ----------
 
 def _online(monkeypatch, media, **kw):
     hub = FakeHub(media=media, **kw)
@@ -452,7 +453,7 @@ def test_opened_without_the_extension_it_is_disney_too(env, monkeypatch):  # noq
 
 
 class SlowSeek(FakeHub):
-    """Disney+ tarda en llegar al salto: el reloj lo dice asbplayer (1.25+)."""
+    """Disney+ is slow to reach the seek: asbplayer (1.25+) tells the clock."""
 
     def __init__(self, late=3, clock=True, **kw):
         super().__init__(**kw)
@@ -491,7 +492,7 @@ def test_netflix_cards_do_not_ask_for_the_clock(env, monkeypatch):  # noqa: F811
     assert _capture_on(env, monkeypatch, SlowSeek(media=[NETFLIX])) == ["seek-timestamp", "mine-subtitle"]
 
 
-# la línea que se graba tiene que ser la pedida
+# the line that gets recorded has to be the requested one
 
 def _cue(text, start, end):
     return {"text": text, "start": int(start * 1000), "end": int(end * 1000), "track": 0}
@@ -502,9 +503,9 @@ NEAR = [_cue("Come here.", 10.0, 10.9), _cue("What did you say?", 11.0, 12.5),
 
 
 class Player(FakeHub):
-    """asbplayer sobre un reproductor que tarda `late` s en saltar. Graba lo que
-    suena donde ESTÁ el vídeo, que es lo que hace el de verdad. `answers`: qué
-    hace con get-playback-state las primeras veces («slow»: no contesta)."""
+    """asbplayer on a player that takes `late` s to seek. It records what is
+    playing where the video IS, which is what the real one does. `answers`: what
+    it does with get-playback-state the first few times ("slow": no reply)."""
 
     def __init__(self, k, at, late, answers=(), media=None):
         super().__init__(cues=NEAR, media=media or [DISNEY])
@@ -549,7 +550,8 @@ def _record(env, monkeypatch, hub, line=0):  # noqa: F811
 
 
 def test_the_next_line_is_not_the_line(env, monkeypatch, clock):  # noqa: F811
-    """La línea dura 0,9 s y el vídeo ya va por la siguiente: aún no ha llegado."""
+    """The line lasts 0.9 s and the video is already on the next one: it hasn't
+    arrived yet."""
     hub = Player(clock, at=11.2, late=5)
     _record(env, monkeypatch, hub)
     assert hub.heard == ["Come here."]
@@ -575,7 +577,7 @@ def test_an_asbplayer_without_a_clock_that_never_answers_still_records(env, monk
 
 
 def test_a_card_without_a_capture_waits_too(env, monkeypatch, clock):  # noqa: F811
-    """En dos ventanas no hay grabación previa: asbplayer rellena la nota."""
+    """With two windows there is no prior recording: asbplayer fills the note."""
     hub = Player(clock, at=60.2, late=3)
     monkeypatch.setattr(asbws, "HUB", hub)
     monkeypatch.setattr(main.db, "card_note_id", lambda con, cid: 777)
@@ -612,7 +614,7 @@ def test_a_second_press_does_not_record_again(tmp_path):
     assert r["results"][0] == 1
 
 
-# qué película es
+# which film it is
 
 def _tab(tid, film):
     return {**DISNEY, "id": tid, "title": f"{film} | Disney+",
@@ -627,7 +629,7 @@ def test_the_film_and_not_its_sequel(monkeypatch, film, other):
 
 
 def test_the_app_offers_the_film_by_its_name(env, monkeypatch):  # noqa: F811
-    """«Abrir aquí», arriba de la página Netflix, sin la cola del subtítulo."""
+    """An "Open here" at the top of the Netflix page, without the end of the subtitle file name."""
     _online(monkeypatch, [DISNEY])
     assert env.get("/api/netflix/guide").json()["offer"] == {"name": SUBS, "title": "Te Amo, Beth Cooper"}
     _open(env, site="disney")
@@ -646,7 +648,7 @@ def test_a_film_without_a_name_is_not_called_netflix():
 
 
 def test_another_film_with_the_same_name_does_not_keep_the_audio():
-    """Dos películas que se llaman igual comparten el nombre del archivo."""
+    """Two films with the same title share the file name."""
     old = [{"start": 600, "end": 602, "text": "Remember who you are.", "audio_file": "a.mp3"}]
     new = [{"start": 600.4, "end": 602.4, "text": "Look at the stars."}]
     main._asb_merge_media(old, new)
@@ -656,10 +658,10 @@ def test_another_film_with_the_same_name_does_not_keep_the_audio():
     assert same[0]["audio_file"] == "a.mp3"
 
 
-# ---------- el paquete de la tienda ----------
+# ---------- the store package ----------
 
 def test_the_store_package_only_asks_for_netflix():
-    """La primera versión de la tienda pide solo Netflix (decidido el 24-dic)."""
+    """The first store version asks only for Netflix (decided on 24 Dec)."""
     import sys
     sys.path.insert(0, str(ROOT / "scripts"))
     import build_extension as b

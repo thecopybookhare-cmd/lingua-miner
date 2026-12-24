@@ -1,4 +1,4 @@
-"""Textos que salían en español con la interfaz en inglés o en catalán."""
+"""Texts that came out in Spanish with the interface in English or Catalan."""
 import json
 import re
 from pathlib import Path
@@ -28,7 +28,7 @@ def test_the_list_of_your_dictionaries_speaks_the_language(tmp_path, lang, none,
 
 
 def test_progress_labels_come_from_the_translations():
-    """pollJob(id, "Descargando…") se veía igual en los tres idiomas."""
+    """pollJob(id, "Descargando…") looked the same in all three languages."""
     for f in ("app.js", "pages.js", "guide.js"):
         js = (STATIC / f).read_text(encoding="utf-8")
         assert not re.search(r'pollJob\([^,()]+, *["\'`]', js), f
@@ -36,7 +36,7 @@ def test_progress_labels_come_from_the_translations():
 
 @needs_node
 def test_the_list_changes_with_the_language(tmp_path):
-    """Se pintaba antes de saber el idioma y se quedaba en español."""
+    """It was painted before the language was known and stayed in Spanish."""
     out = run_page(tmp_path, steps=[{"eval": (
         'setUILang("es"); renderUserdicts([]); SETTINGS.ui_lang = "en"; applySettings();'
         'return $("set-userdict-list").innerHTML;')}])

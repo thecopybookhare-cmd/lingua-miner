@@ -28,13 +28,14 @@ def _url(port: int) -> str:
 
 
 def _port_open(port: int) -> bool:
-    """¿Escucha algo en ese puerto? Comprobación TCP con límite corto.
+    """Is anything listening on that port? TCP check with a short timeout.
 
-    En Windows, conectar a un puerto local cerrado no falla al instante: el
-    sistema reintenta y tarda segundos. Con tres puertos candidatos y requests
-    esperando hasta 3 s cada uno, /api/health tardaba varios segundos en un
-    Windows sin Anki abierto (lo destapó install-test), y el HEALTHCHECK de
-    Docker solo le da 5. Un AnkiConnect que escucha acepta en milisegundos."""
+    On Windows, connecting to a closed local port does not fail at once: the
+    system retries and takes seconds. With three candidate ports and requests
+    waiting up to 3 s each, /api/health took several seconds on a Windows
+    machine without Anki open (install-test uncovered it), and Docker's
+    HEALTHCHECK only allows 5. An AnkiConnect that is listening accepts in
+    milliseconds."""
     try:
         with socket.create_connection((config.ANKI_HOST, port), timeout=0.3):
             return True
@@ -61,10 +62,10 @@ def probe(port: int) -> str:
 def find_port(preferred: int | None = None) -> tuple[int | None, dict]:
     """Locate AnkiConnect. Returns (port or None, {port: probe_result})."""
     global _PORT
-    # La caché solo vale si coincide con el puerto pedido. Antes se devolvía
-    # siempre: /api/health sondeaba sin puerto, se quedaba con el primer
-    # AnkiConnect que contestara, y a partir de ahí un anki_port puesto a mano
-    # se ignoraba y las tarjetas acababan en otro Anki.
+    # The cache only counts if it matches the requested port. It used to be
+    # returned every time: /api/health probed without a port, kept the first
+    # AnkiConnect that answered, and from then on a hand-set anki_port was
+    # ignored and the cards ended up in another Anki.
     if (_PORT is not None and (preferred is None or _PORT == preferred)
             and probe(_PORT) == "ok"):
         return _PORT, {str(_PORT): "ok"}
@@ -98,9 +99,9 @@ def is_up(preferred: int | None = None) -> bool:
 
 
 def forward(payload: dict, preferred: int | None = None) -> dict:
-    """Una petición AnkiConnect entera (con su versión y su key) al Anki de
-    verdad, y su respuesta tal cual. Para el puente de asbplayer (ankiproxy).
-    El plazo es largo: un clip animado de la frase pesa varios MB."""
+    """A whole AnkiConnect request (with its version and key) to the real Anki,
+    and its response as it is. For the asbplayer bridge (ankiproxy).
+    The timeout is long: an animated clip of the sentence weighs several MB."""
     port, _ = find_port(preferred)
     if port is None:
         raise AnkiError("anki-down")
@@ -123,12 +124,12 @@ img { max-width: 90%; border-radius: 8px; margin-top: 10px; }"""
 FRONT = """<div class="front">{{Paraula}}</div>
 <div class="frase">{{Frase}}</div>
 {{Imatge}}<br>{{Audio}}"""
-# La definición del Wikcionario solo cuando la hay (las frases no tienen).
+# The Wiktionary definition only when there is one (phrases have none).
 DEF = """{{#Definicio}}<div class="def">{{Definicio}}</div>{{/Definicio}}"""
-# Otras frases de tus vídeos con la misma palabra, y lo que quieras apuntar.
+# Other sentences from your videos with the same word, and whatever you want to note.
 EX = """{{#Exemples}}<div class="ex">{{Exemples}}</div>{{/Exemples}}"""
 NOTES = """{{#Notes}}<div class="notes">{{Notes}}</div>{{/Notes}}"""
-# Campos que un tipo de nota de una versión anterior puede no tener todavía
+# Fields that a note type from an earlier version may not have yet
 OPTIONAL = {"Definicio": DEF, "Exemples": EX, "Notes": NOTES}
 EXTRA = DEF + "\n" + EX + "\n" + NOTES + "\n"
 BACK = """{{FrontSide}}<hr id=answer>
@@ -136,8 +137,8 @@ BACK = """{{FrontSide}}<hr id=answer>
 <div class="es">{{FraseES}}</div>
 """ + EXTRA + """<div class="font">{{Font}} · {{Freq}}</div>"""
 
-# Para entrenar el oído: delante solo la escena y el audio, sin texto; la
-# palabra, la frase y las traducciones van detrás.
+# For training your ear: only the scene and the audio on the front, no text; the
+# word, the sentence and the translations go on the back.
 LISTEN_FRONT = """{{Imatge}}<br>{{Audio}}"""
 LISTEN_BACK = """{{FrontSide}}<hr id=answer>
 <div class="front">{{Paraula}}</div>
@@ -150,12 +151,12 @@ CARD_LAYOUTS = ("reading", "listening")
 
 
 def templates(layout: str = "reading", fields=None) -> tuple[str, str]:
-    """(anverso, reverso) de la plantilla según el ajuste card_layout.
+    """(front, back) of the template according to the card_layout setting.
 
-    `fields` son los campos que tiene el tipo de nota (None: todos). Los
-    opcionales que falten se quitan de la plantilla: una que nombra un campo
-    que el tipo de nota no tiene enseña un error en cada tarjeta
-    («{{Definicio}}: field not found»)."""
+    `fields` are the fields the note type has (None: all of them). Optional
+    ones that are missing are removed from the template: one that names a field
+    the note type lacks shows an error on every card
+    ("{{Definicio}}: field not found")."""
     front, back = (LISTEN_FRONT, LISTEN_BACK) if layout == "listening" else (FRONT, BACK)
     for name, block in OPTIONAL.items():
         if fields is not None and name not in fields:
@@ -164,9 +165,9 @@ def templates(layout: str = "reading", fields=None) -> tuple[str, str]:
 
 
 def model_in_use() -> str:
-    """Nombre del modelo en el Anki del usuario. Las instalaciones previas
-    crearon «CatalaMiner»; si existe (y no el nuevo) se sigue usando para
-    no partir la colección en dos tipos de nota."""
+    """Name of the model in the user's Anki. Earlier installs created
+    "CatalaMiner"; if it exists (and the new one does not) it is still used, so
+    as not to split the collection into two note types."""
     names = invoke("modelNames") or []
     if config.NOTE_TYPE not in names and config.NOTE_TYPE_LEGACY in names:
         return config.NOTE_TYPE_LEGACY
@@ -184,11 +185,11 @@ def ensure_note_type(layout: str = "reading") -> str:
                inOrderFields=config.NOTE_FIELDS, css=CARD_CSS,
                cardTemplates=[{"Name": "Card 1", "Front": front, "Back": back}])
         return model
-    # Campos nuevos (Definicio, Exemples, Notes) en tipos de nota creados por
-    # versiones previas. Si no se puede añadir (AnkiConnect anterior a
-    # modelFieldAdd, o una ventana de edición abierta), la tarjeta sale igual,
-    # sin ese campo:
-    # peor sería que ninguna tarjeta llegara a Anki.
+    # New fields (Definicio, Exemples, Notes) on note types created by earlier
+    # versions. If they can't be added (AnkiConnect older than modelFieldAdd,
+    # or an edit window left open), the card still goes through, without that
+    # field:
+    # it would be worse if no card reached Anki at all.
     have = list(invoke("modelFieldNames", modelName=model) or [])
     for field in config.NOTE_FIELDS:
         if field not in have:
@@ -203,10 +204,10 @@ def ensure_note_type(layout: str = "reading") -> str:
                     "las tarjetas llegan sin él. Cierra las ventanas de "
                     "edición de Anki y actualiza el complemento AnkiConnect.", e)
     front, back = templates(layout, fields=have)
-    # Escribir solo si cambia: con una ventana de edición abierta en Anki,
-    # AnkiConnect rechaza la escritura («Close the affected editor…») y, como
-    # esto va antes de cada tarjeta, la cola entera se quedaba en «enviando N».
-    # Y si aun así la rechaza, la tarjeta se manda con la plantilla que haya.
+    # Write only if it changes: with an edit window open in Anki, AnkiConnect
+    # rejects the write ("Close the affected editor…") and, as this runs before
+    # every card, the whole queue got stuck on «enviando N».
+    # And if it still rejects it, the card is sent with whatever template is there.
     try:
         current = (invoke("modelTemplates", modelName=model) or {}).get("Card 1") or {}
         if current.get("Front") != front or current.get("Back") != back:
@@ -229,20 +230,20 @@ def deck_names() -> list[str]:
 
 
 def studied_notes(deck: str, max_cards: int = 50_000) -> list[dict]:
-    """Notas de un mazo con alguna tarjeta ya estudiada, para sembrar el
-    vocabulario que YA sabes.
+    """Notes in a deck with at least one card already studied, to seed the
+    vocabulary you ALREADY know.
 
-    Las tarjetas nuevas no cuentan: un mazo de 5.000 palabras recién bajado
-    no dice nada de tu nivel. Antes se leían todas las notas (y solo su primer
-    campo, que en Refold FR1K es el número de la tarjeta).
+    New cards don't count: a freshly downloaded 5,000-word deck says nothing
+    about your level. Before, every note was read (and only its first field,
+    which in Refold FR1K is the card number).
 
-    Devuelve [{"model", "fields": {nombre: (orden, valor)}, "interval"}], con
-    el intervalo mayor de las tarjetas de la nota en días. En aprendizaje
-    Anki lo guarda en segundos y negativo: cuenta como 0.
+    Returns [{"model", "fields": {name: (order, value)}, "interval"}], with the
+    longest interval of the note's cards in days. While learning, Anki stores
+    it in seconds and negative: it counts as 0.
     """
     cids = invoke("findCards", query=f'"deck:{deck}" -is:new') or []
     ivl: dict[int, int] = {}
-    for i in range(0, min(len(cids), max_cards), 500):     # por lotes
+    for i in range(0, min(len(cids), max_cards), 500):     # in batches
         for c in invoke("cardsInfo", cards=cids[i:i + 500]) or []:
             nid = c.get("note")
             if nid is not None:
@@ -305,10 +306,10 @@ def build_note(card: dict, deck: str, model: str | None = None) -> dict:
         "deckName": deck,
         "modelName": model or config.NOTE_TYPE,
         "fields": {
-            # Paraula es el primer campo: si va vacío Anki rechaza la nota
-            # («cannot create note because it is empty») y, como el envío se
-            # para en el primer error, la cola entera quedaba atascada en
-            # «enviando N». El lema siempre está.
+            # Paraula is the first field: if it is empty Anki rejects the note
+            # ("cannot create note because it is empty") and, as sending stops
+            # at the first error, the whole queue stayed stuck on «enviando N».
+            # The lemma is always there.
             "Paraula": text(card["paraula"] or card.get("lema")),
             "ParaulaES": text(card["paraula_es"]),
             "Frase": text(card["frase"]),
@@ -327,7 +328,7 @@ def build_note(card: dict, deck: str, model: str | None = None) -> dict:
 
 
 def ensure_deck(deck: str) -> None:
-    """Crea el mazo si aún no está: AnkiConnect no lo crea al añadir la nota."""
+    """Creates the deck if it isn't there yet: AnkiConnect does not on adding a note."""
     if deck not in (invoke("deckNames") or []):
         invoke("createDeck", deck=deck)
 

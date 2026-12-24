@@ -58,7 +58,7 @@ Lo pide la ley europea, y la respuesta es tuya: es una declaración legal.
 ## 3. Subir el paquete
 
 1. En [Releases](https://github.com/thecopybookhare-cmd/lingua-miner/releases),
-   abre la última **«Extensión \<versión\> para la Chrome Web Store»** y descarga
+   abre la última **«Extension \<versión\> for the Chrome Web Store»** y descarga
    `linguaminer-extension-<versión>.zip`. No lo descomprimas.
 2. En el panel: **Add new item → Choose file**, elige el .zip y **Upload**.
 
@@ -257,7 +257,7 @@ corrige y se vuelve a enviar.
 
 ## 11. Cada versión nueva
 
-1. Te llega un correo de GitHub con una release **«Extensión \<versión\> para la
+1. Te llega un correo de GitHub con una release **«Extension \<versión\> for the
    Chrome Web Store»**. Si han salido varias, usa la más nueva.
 2. Descarga su .zip.
 3. En el panel, abre LinguaMiner → **Package → Upload New Package** → elige el
@@ -283,7 +283,7 @@ Después de cada publicación, en un commit a `main`:
 1. Rellena las tres constantes `EXTENSION_STORE_*` de
    [app/config.py](../../app/config.py): la dirección de la ficha, la versión
    publicada y su huella. La huella está en las notas de la release que se subió
-   (`Huella: …`). Con eso, la guía y la página Streaming de la app cambian solas
+   (`Fingerprint: …`). Con eso, la guía y la página Streaming de la app cambian solas
    «Cargar descomprimida» por el botón de la tienda.
 2. Solo la primera vez, pon el enlace de la ficha en el
    [README](../../README.md) y en [docs/netflix.md](../netflix.md).

@@ -1,4 +1,4 @@
-"""Sin emojis en la interfaz; iconos nuevos del sprite y aviso de licencia."""
+"""No emojis in the interface; new sprite icons and licence notice."""
 import ast
 import re
 from pathlib import Path
@@ -8,7 +8,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
 
-# emojis y símbolos pictográficos; las flechas, ⇧ ⌃ ⏎ ● ○ no cuentan
+# emojis and pictographic symbols; arrows, ⇧ ⌃ ⏎ ● ○ don't count
 EMOJI = re.compile(
     "[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u23E9-\u23FA"
     "\u25B6\u25C0\uFE0F\ud800-\udfff]"
@@ -16,7 +16,7 @@ EMOJI = re.compile(
 
 
 def _decode_escapes(text: str) -> str:
-    """Sustituye los \\uXXXX (y pares de sustitutos) por el carácter."""
+    """Replaces \\uXXXX (and surrogate pairs) with the character."""
     def pair(m):
         hi, lo = int(m.group(1), 16), int(m.group(2), 16)
         return chr(0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00))
@@ -38,8 +38,8 @@ def test_no_emoji(name):
 
 @pytest.mark.parametrize("name", ["main.py", "ytdlp.py"])
 def test_no_emoji_in_server_strings(name):
-    # los textos que el servidor manda a la interfaz tampoco llevan emojis;
-    # los docstrings y comentarios (que no llegan a la interfaz) quedan fuera
+    # the texts the server sends to the interface carry no emojis either;
+    # docstrings and comments (which don't reach the interface) are left out
     tree = ast.parse((ROOT / "app" / name).read_text(encoding="utf-8"))
     docs = {
         id(n.body[0].value)

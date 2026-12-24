@@ -1,23 +1,24 @@
-"""Verbos que el analizador no ha visto como verbos.
+"""Verbs the analyser hasn't seen as verbs.
 
-Los modelos pequeños de spaCy están hechos con noticias, donde casi nadie da
-órdenes: «Ferme la porte», «Mach das Licht aus» o «Posa't la jaqueta» salen
-como nombre propio o sustantivo, y la ventana enseñaba «firme» y «pose». En las
-series es lo que más se dice. Aquí se mira la forma y lo que lleva al lado, y se
-proponen infinitivos; quien llama se queda con el primero que esté en el
-diccionario como verbo.
+The small spaCy models are built from news, where hardly anyone gives orders:
+«Ferme la porte», «Mach das Licht aus» or «Posa't la jaqueta» come out as a
+proper noun or a noun, and the window showed «firme» and «pose». In series it is
+what gets said most. Here the form and what sits next to it are looked at, and
+infinitives are proposed; the caller keeps the first one that is in the
+dictionary as a verb.
 
-Solo sirve para buscar la palabra. La clave con la que se guarda si es conocida
-sigue siendo el lema de siempre: cambiarla dejaría sin su marca las de antes.
+It is only for looking the word up. The key under which it is stored as known is
+still the usual lemma: changing it would leave the earlier ones without their
+mark.
 """
 import re
 
 from . import forms, languages, nlp
 
-# ---------- francés ----------
+# ---------- French ----------
 
-# Las formas que no salen quitando la terminación. Con «+», también las de los
-# verbos con prefijo: revenir, comprendre, promettre…
+# The forms you don't get by removing the ending. With "+", also those of the
+# verbs with a prefix: revenir, comprendre, promettre…
 _FR = {
     "être": "sois soyez soyons étais était étaient", "avoir": "ai as avons avez avais avait avaient aie ayez",
     "aller": "vais vas va allons allez vont", "faire": "fais fait faisons faites font", "dire": "dis dit disons dites",
@@ -40,14 +41,14 @@ _FR_PREFIX = {"venir": "re de sou pré", "tenir": "re ob main appar", "prendre":
               "faire": "re", "dire": "re", "voir": "re", "partir": "re", "sentir": "res", "dormir": "en", "perdre": ""}
 _FR_WORDS = {f: inf for inf, row in _FR.items() for f in row.split()}
 _FR_WORDS |= {p + f: p + inf for inf, ps in _FR_PREFIX.items() for p in ps.split() for f in _FR[inf].split()}
-# Formas del cuadro que son antes otra cosa: solo valen detrás de su sujeto
+# Forms in the table that are something else first: valid only after their subject
 _FR_OTHER = set("as a ai font fait dit part cours court sens sent sort bois lis vis ris mens sers met".split())
 _FR_AFTER = (r"(?:\s?-\s?(?:moi|toi|le|la|les|lui|leur|nous|vous|y|en)\b"
              r"|\s+(?:l['’]|d['’]?abord\b|(?:ta|ton|tes|ma|mon|mes|sa|son|ses|la|le|les|un|une|des|du|ce|cet|cette|ces|ça|pas|"
              r"plus|jamais|ici|là|moi|tout|bien|vite|attention|donc|juste|voir)\b"
              r"|de\s+(?:me|te|se|\w{2,}(?:er|ir|re))\b|d['’]\w+(?:er|ir|re)\b|[mts]['’]))")
 
-# ---------- alemán ----------
+# ---------- German ----------
 
 _DE = {"wissen": "weißt wisst wusste wusstest", "können": "kann kannst könnt konnte konntest", "müssen": "muss musst müsst musste",
        "dürfen": "darf darfst dürft durfte", "mögen": "mag magst mögt mochte", "wollen": "willst wollt wollte wolltest",
@@ -63,7 +64,7 @@ _DE_PARTS = set("auf aus an ab zu mit ein weg los vor nach um her hin zurück zu
 _DE_AFTER = set("dir dich mir mich uns euch ihn ihm ihr es sie das die den dem dein deine deinen mein meine meinen ein eine einen "
                 "bitte doch mal endlich nicht jetzt schnell hier her du sofort einfach ruhig kurz bloß ja lieber".split()) | _DE_PARTS
 
-# ---------- catalán ----------
+# ---------- Catalan ----------
 
 _CA = {"tens": "tenir", "vols": "voler", "surts": "sortir", "fes": "fer", "vés": "anar", "digues": "dir"}
 _CA_BEFORE = set("el la els les un una uns unes dels als pels aquest aquesta aquests aquestes molts tants quins els meus teus seus "
@@ -76,7 +77,7 @@ _WORD = re.compile(r"[^\W\d_]+")
 
 
 def _starts(word: str, sentence: str, lead: str = "", after: str = "") -> bool:
-    """¿Empieza la frase, o lo que va detrás de una coma?"""
+    """Does it start the sentence, or what comes after a comma?"""
     return bool(re.search(rf"{_START}{lead}{re.escape(word)}(?![\w]){after}", sentence, re.I))
 
 
@@ -97,7 +98,7 @@ def _french(word: str, sentence: str, lemma: str, pos: str) -> list[str]:
 
 
 def _clause(word: str, sentence: str) -> tuple[list[str], int]:
-    """Las palabras del trozo entre comas y el lugar de la palabra en él."""
+    """The words of the stretch between commas and the word's position in it."""
     for part in re.split(r"[.!?…,;:]", sentence):
         words = [w.lower() for w in _WORD.findall(part)]
         if word in words:
@@ -111,7 +112,7 @@ def _german(word: str, sentence: str, lemma: str, pos: str) -> list[str]:
         return []
     known, verb = _DE_WORDS.get(word), pos in ("VERB", "AUX")
     if word in _DE_PARTS and at:
-        # «Steh endlich auf!»: tocar «auf» también es levantarse
+        # «Steh endlich auf!»: tapping «auf» is also getting up
         if not (at == len(words) - 1 or words[at + 1] == "zu"):
             return []
         first = words[0]
@@ -149,15 +150,15 @@ def _catalan(word: str, sentence: str, lemma: str, pos: str, capital: bool) -> l
     return []
 
 
-# Terminaciones de los verbos en -er, de la más larga a la más corta
+# Endings of the -er verbs, from longest to shortest
 _FR_ENDS = ("eraient", "aient", "erais", "erait", "erons", "erez", "eront", "erai", "eras", "ions", "iez", "era", "ais", "ait",
             "ant", "ées", "ent", "ons", "ée", "és", "ez", "es", "ai", "a", "é", "e")
 
 
 def infinitives(form: str) -> list[str]:
-    """Los infinitivos de los que puede ser una forma suelta, sin frase: los
-    del cuadro y, en francés, los en -er («espère» → «espérer»). Quien llama
-    comprueba cuáles existen."""
+    """The infinitives a lone form can belong to, with no sentence: those in the
+    table and, in French, the -er ones («espère» → «espérer»). The caller checks
+    which exist."""
     w, code = form.strip().lower(), languages.active_code()
     table = {"fr": _FR_WORDS, "de": _DE_WORDS, "ca": _CA}.get(code, {})
     if w in table and not (code == "fr" and w in _FR_OTHER):
@@ -175,16 +176,17 @@ def infinitives(form: str) -> list[str]:
 
 
 def sure(word: str) -> bool:
-    """Formas que no son otra cosa («mets», «weißt», «vols»): valen aunque la
-    línea traducida diga lo contrario, porque su traductor se equivoca igual."""
+    """Forms that are nothing else («mets», «weißt», «vols»): valid even if the
+    translated line says otherwise, because its translator gets it wrong the
+    same way."""
     w = word.strip().lower()
     return {"fr": w in _FR_WORDS and w not in _FR_OTHER, "de": w in _DE_WORDS,
             "ca": w in _CA}.get(languages.active_code(), False)
 
 
 def misread(word: str, sentence: str, lemma: str, pos: str) -> list[str]:
-    """Infinitivos que puede ser la palabra si el analizador se ha equivocado; []
-    si no hay por qué dudar."""
+    """Infinitives the word could be if the analyser got it wrong; [] if there is
+    no reason to doubt."""
     w = word.strip()
     low = w.lower()
     if not re.fullmatch(r"[^\W\d_]+", low):

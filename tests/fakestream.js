@@ -1,10 +1,10 @@
-// La extensión de verdad (content.js y la parte de página de cada web) en una
-// página de mentira de Netflix o de Disney+. Lo mínimo del navegador: eventos,
-// querySelector por una tabla y los setInterval a mano (tick).
+// The real extension (content.js and each site's page part) on a fake Netflix
+// or Disney+ page. The bare minimum of a browser: events, querySelector from
+// a table, and setInterval by hand (tick).
 //
-// Uso: node fakestream.js <carpeta extension> <escenario.json>
-// El escenario: {host, path, title, files: [...], steps: ["código", ...]}.
-// Cada paso ve `w` (la página) y devuelve algo que se pueda pasar a JSON.
+// Usage: node fakestream.js <extension folder> <scenario.json>
+// The scenario: {host, path, title, files: [...], steps: ["code", ...]}.
+// Each step sees `w` (the page) and returns something that can go to JSON.
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -40,7 +40,7 @@ class El extends EventTarget {
 
 const FULL = { left: 0, top: 0, width: 1000, height: 600 };
 const doc = new EventTarget();
-const nodes = {};                       // selector → elemento o lista
+const nodes = {};                       // selector → element or list
 const all = (sel) => [].concat(nodes[sel] || []);
 Object.assign(doc, {
   title: sc.title || "",
@@ -61,7 +61,7 @@ doc.documentElement.appendChild(doc.body);
 
 const win = new EventTarget();
 const timers = [];
-const ports = [];                       // lo que content.js manda a la app
+const ports = [];                       // what content.js sends to the app
 class Channel {
   constructor() {
     const sent = [];
@@ -92,12 +92,12 @@ Object.assign(win, {
 });
 win.window = win;
 
-function key(k, inside) {               // inside: el campo donde se escribe, dentro de un componente
+function key(k, inside) {               // inside: the field being typed in, inside a component
   const e = new Event("keydown", { cancelable: true });
   Object.assign(e, { key: k, code: k });
   if (inside) e.composedPath = () => [inside, win];
   win.dispatchEvent(e);
-  return e.defaultPrevented;            // true: se la quedó LinguaMiner
+  return e.defaultPrevented;            // true: LinguaMiner kept it
 }
 function tick(ms) {
   for (const end = now + ms; now < end;) {
@@ -111,7 +111,7 @@ const frame = () => {
   return find(doc.documentElement) || null;
 };
 const w = {
-  moved: [], focus: [],                 // a dónde se movió la capa sin recargarla; quién tiene el teclado
+  moved: [], focus: [],                 // where the overlay was moved without reloading it; who has the keyboard
   win, doc, nodes, El, FULL, tick, key, frame, location: win.location, store,
   video(over = {}) {
     const v = new El("video");
@@ -131,7 +131,7 @@ const results = [];
 (async () => {
   let loaded = false;
   for (const step of sc.steps) {
-    // el primer paso prepara la página; después se cargan los scripts
+    // the first step prepares the page; then the scripts are loaded
     results.push((await new Function("w", `return (async () => { ${step} })()`)(w)) ?? null);
     if (!loaded) {
       loaded = true;

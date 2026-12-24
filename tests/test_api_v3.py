@@ -24,7 +24,7 @@ def test_senses_prefer_lemma_over_surface():
     d = main.dictionary.Dictionary(
         {"ets": [("ETS", "n")], "ser": [("ser", "vbser"), ("estar", "vblex")]})
     assert main._senses("ets", "ser", d)[0][0] == "ser"
-    # multi-palabra: superficie primero
+    # multi-word: surface form first
     d2 = main.dictionary.Dictionary({"poc a poc": [("despacio", "adv")]})
     assert main._senses("poc a poc", "poc a poc", d2) == [("despacio", "adv")]
 
@@ -56,7 +56,7 @@ def test_lookup_word_es_uses_lowercase_form(_tr, _sen, _ipa, tmp_path,
 
 
 def _send_all():
-    """Como _flush con Anki abierto: todas las de la cola pasan a enviadas."""
+    """Like _flush with Anki open: all the queued ones become sent."""
     for card in main.db.pending_cards(main.CON):
         main.db.mark_card_sent(main.CON, card["id"], 1)
     return 1

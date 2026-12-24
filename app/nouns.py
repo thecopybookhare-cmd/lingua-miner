@@ -1,14 +1,14 @@
-"""Sustantivos: género y forma de diccionario (de momento, alemán).
+"""Nouns: gender and dictionary form (for now, German).
 
-Para quien aprende alemán el artículo es media palabra, y spaCy no basta:
-de_core_news_sm acierta el género de ~85-90 % de los sustantivos y deja
-muchos plurales sin lematizar («Handschuhe» se queda en «Handschuhe», y
-neutro). Enseñar «das Handschuhe» es peor que no enseñar nada.
+For someone learning German the article is half the word, and spaCy isn't
+enough: de_core_news_sm gets the gender right for ~85-90 % of nouns and leaves
+many plurals unlemmatized («Handschuhe» stays «Handschuhe», and neuter).
+Teaching «das Handschuhe» is worse than teaching nothing.
 
-La tabla viene del Wikcionario alemán vía gambolputty/german-nouns
-(CC BY-SA 4.0): ~100.000 sustantivos con su género y todas sus formas
-declinadas. Descarga única (~20 MB) y offline después. Sin ella, lookup()
-devuelve None y el popup queda como antes.
+The table comes from the German Wiktionary via gambolputty/german-nouns
+(CC BY-SA 4.0): ~100,000 nouns with their gender and all their declined forms.
+Downloaded once (~20 MB) and offline afterwards. Without it, lookup() returns
+None and the popup stays as before.
 """
 import csv
 import sqlite3
@@ -18,14 +18,14 @@ import requests
 
 from . import config, failures, sqlshare
 
-_CONS: dict = {}       # código de idioma -> conexión sqlite (o None si falló)
+_CONS: dict = {}       # language code -> sqlite connection (or None if it failed)
 
-# Filas que también son nombres propios («Hund» es un apellido): van detrás
+# Rows that are also proper nouns («Hund» is a surname): they go after
 _NAMES = ("Toponym", "Vorname", "Nachname", "Eigenname")
 
 
 def build_from_lines(lines, db_path: Path):
-    """Vuelca el CSV (iterable de líneas) a un índice forma -> (lema, género)."""
+    """Dumps the CSV (iterable of lines) into an index form -> (lemma, gender)."""
     tmp = db_path.with_suffix(".part")
     if tmp.exists():
         tmp.unlink()
@@ -36,15 +36,15 @@ def build_from_lines(lines, db_path: Path):
     head = next(reader)
     gi = [i for i, h in enumerate(head) if h.startswith("genus")]
     fi = [i for i, h in enumerate(head) if "singular" in h or "plural" in h]
-    # el plural que se enseña: el primero de las columnas de nominativo plural
+    # the plural shown: the first of the nominative plural columns
     pi = [i for i, h in enumerate(head) if h.startswith("nominativ plural")]
 
     def rows():
         for x in reader:
             if len(x) < len(head) or not x[0] or "Substantiv" not in x[1]:
                 continue
-            # «m/n» para los de dos géneros (der/das Joghurt); vacío si la
-            # fuente no lo sabe, y entonces no se inventa un artículo
+            # «m/n» for those with two genders (der/das Joghurt); empty if the source
+            # doesn't know it, and then no article is made up
             genus = "/".join(dict.fromkeys(x[i] for i in gi if x[i] in ("m", "f", "n")))
             prio = 1 if any(n in x[1] for n in _NAMES) else 0
             plural = next((x[i] for i in pi if x[i]), "")
@@ -54,7 +54,7 @@ def build_from_lines(lines, db_path: Path):
     con.execute("CREATE INDEX ix_form ON forms(form)")
     con.commit()
     con.close()
-    tmp.replace(db_path)          # atómico: un corte no deja un índice a medias
+    tmp.replace(db_path)          # atomic: a cut doesn't leave a half-built index
 
 
 def _con():
@@ -67,7 +67,7 @@ def _con():
     if not url:
         return None
     try:
-        # v2: con el plural. El índice anterior no lo tiene: se rehace.
+        # v2: with the plural. The previous index lacks it: it is rebuilt.
         (config.MODELS_DIR / f"nouns-{code}.sqlite").unlink(missing_ok=True)
         dbp = config.MODELS_DIR / f"nouns-{code}-v2.sqlite"
         if not dbp.exists():
@@ -83,7 +83,7 @@ def _con():
 
 
 def lookup(form: str) -> tuple[str, str, str] | None:
-    """(lema, género, plural) de una forma:
+    """(lemma, gender, plural) of a form:
     «Handschuhe» -> ("Handschuh", "m", "Handschuhe")."""
     con = _con()
     f = (form or "").strip().lower()
@@ -95,13 +95,13 @@ def lookup(form: str) -> tuple[str, str, str] | None:
 
 
 def headword(*forms: str) -> tuple[str, str, str] | None:
-    """(forma de diccionario, lema, género):
+    """(dictionary form, lemma, gender):
     («der Handschuh (pl. Handschuhe)», «Handschuh», «m»).
 
-    Quien aprende alemán memoriza artículo y plural juntos. Sin plural
-    (Milch) va solo el artículo; si la palabra solo existe en plural (Leute),
-    «die Leute (pl.)». Prueba las formas en orden (lo seleccionado y luego el
-    lema de spaCy)."""
+    Whoever learns German memorises article and plural together. Without a
+    plural (Milch) only the article goes; if the word only exists in plural
+    (Leute), «die Leute (pl.)». Tries the forms in order (the selected one and
+    then spaCy's lemma)."""
     from . import languages
     arts = languages.profile().get("noun_articles") or {}
     for form in forms:
@@ -113,7 +113,7 @@ def headword(*forms: str) -> tuple[str, str, str] | None:
         if not art and plural.lower() == lemma.lower():
             return f"{arts.get('pl', 'die')} {lemma} (pl.)", lemma, genus
         hw = f"{art} {lemma}" if art else lemma
-        if plural and art:             # también si no cambia: das Mädchen (pl. Mädchen)
+        if plural and art:             # also if it doesn't change: das Mädchen (pl. Mädchen)
             hw += f" (pl. {plural})"
         return hw, lemma, genus
     return None

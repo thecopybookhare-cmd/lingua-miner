@@ -1,4 +1,4 @@
-"""Actualizador: check/apply sobre el checkout (git mockeado)."""
+"""Updater: check/apply on the checkout (git mocked)."""
 import subprocess
 from unittest.mock import patch
 
@@ -21,9 +21,9 @@ def _cp(stdout="", returncode=0, stderr=""):
 
 
 def _fake_git(outs, calls=None):
-    """_git falso. Busca primero por los dos primeros argumentos (así
-    `rev-parse --is-shallow-repository` y `rev-parse HEAD` pueden responder
-    distinto) y si no, por el subcomando."""
+    """Fake _git. Looks up by the first two arguments first (so
+    `rev-parse --is-shallow-repository` and `rev-parse HEAD` can answer
+    differently) and otherwise by the subcommand."""
     def run(*a, **k):
         if calls is not None:
             calls.append(a)
@@ -50,8 +50,8 @@ def test_check_up_to_date(tmp_path):
 
 
 def test_check_failure_is_an_error_not_up_to_date(tmp_path):
-    # La regresión de v1.33.2: si git falla, la respuesta no puede ser
-    # «estás al día». Así quedaron dos usuarios una semana atrapados en 1.32.0.
+    # The v1.33.2 regression: if git fails, the answer can't be "you're up to
+    # date". That left two users stuck on 1.32.0 for a week.
     c = client(tmp_path)
     outs = {"rev-parse": _cp(LOCAL + "\n"),
             "ls-remote": _cp("", returncode=128, stderr="fatal: unable to access")}
@@ -81,8 +81,8 @@ def test_apply_pull_and_deps_hint(tmp_path):
 
 
 def test_apply_unshallows_a_shallow_clone_first(tmp_path):
-    # El bootstrap clona con --depth 1: sin completar la historia, el
-    # fast-forward no tiene contra qué avanzar.
+    # The bootstrap clones with --depth 1: without completing the history, the
+    # fast-forward has nothing to advance against.
     c = client(tmp_path)
     calls = []
     outs = {("rev-parse", "--is-shallow-repository"): _cp("true\n"),
@@ -113,7 +113,7 @@ def _pull_with_new_deps():
 
 
 def test_apply_installs_new_deps_itself(tmp_path, monkeypatch):
-    # el botón ya no manda a volver a ejecutar el instalador (Mac/Linux)
+    # the button no longer tells you to run the installer again (Mac/Linux)
     c = client(tmp_path)
     monkeypatch.setattr(update.sys, "platform", "darwin")
     with patch.object(update, "_git", side_effect=_fake_git(_pull_with_new_deps())), \
@@ -133,7 +133,7 @@ def test_apply_falls_back_to_installer_if_deps_fail(tmp_path, monkeypatch):
 
 
 def test_apply_never_installs_deps_on_windows(tmp_path, monkeypatch):
-    # Windows bloquea los paquetes compilados cargados: instalación a medias
+    # Windows locks loaded compiled packages: half-done install
     c = client(tmp_path)
     monkeypatch.setattr(update.sys, "platform", "win32")
     with patch.object(update, "_git", side_effect=_fake_git(_pull_with_new_deps())), \
@@ -152,7 +152,8 @@ def test_install_deps_runs_uv_on_this_venv(monkeypatch):
         return _cp("", 0)
     monkeypatch.setattr(update.subprocess, "run", fake_run)
     assert update.install_deps() is None
-    # las versiones del lock, sin borrar lo que la app instaló aparte, en este venv
+    # the lock's versions, without deleting what the app installed separately, in this
+    # venv
     assert seen["cmd"] == ["/home/u/.local/bin/uv", "sync", "--frozen", "--inexact", "--no-dev"]
     assert seen["env"]["UV_PROJECT_ENVIRONMENT"] == update.sys.prefix
 
@@ -170,7 +171,7 @@ def test_install_deps_without_uv(monkeypatch):
 
 
 def test_uv_found_outside_path(tmp_path, monkeypatch):
-    # abierta con doble clic, la app no tiene ~/.local/bin en el PATH
+    # opened with a double click, the app doesn't have ~/.local/bin on the PATH
     (tmp_path / ".local" / "bin").mkdir(parents=True)
     (tmp_path / ".local" / "bin" / "uv").write_text("", encoding="utf-8")
     monkeypatch.setattr(update.shutil, "which", lambda _: None)
@@ -182,4 +183,4 @@ def test_windows_hint_is_the_double_click_installer(monkeypatch):
     monkeypatch.setattr(update.sys, "platform", "win32")
     hint = update.installer_hint()
     assert hint.endswith("LinguaMiner-Setup.cmd")
-    assert (update.REPO_DIR / "LinguaMiner-Setup.cmd").is_file()   # el que se clona con la app
+    assert (update.REPO_DIR / "LinguaMiner-Setup.cmd").is_file()   # the one cloned along with the app

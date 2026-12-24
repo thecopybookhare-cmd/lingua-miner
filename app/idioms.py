@@ -1,11 +1,12 @@
-"""Los modismos que más se oyen en las series, con su español de verdad.
+"""The idioms most heard in TV series, with their real Spanish.
 
-Los diccionarios no los traen («être à la bourre»), los traen mal, o van detrás
-de la palabra suelta porque el traductor también se los traga al pie de la
-letra: «Il a pété un câble» enseñaba «pedar». Estos van siempre delante, así que
-solo están los que casi nunca quieren decir otra cosa.
+The dictionaries don't have them («être à la bourre»), have them wrong, or they
+rank behind the single word because the translator also takes them literally:
+«Il a pété un câble» showed «pedar». These always go first, so only the ones
+that almost never mean anything else are here.
 
-En «verb», el verbo va en infinitivo y se reconoce conjugado. En "", tal cual.
+In «verb», the verb is in the infinitive and is recognised conjugated. In "",
+as written.
 """
 _BOOK = {
     "fr": {
@@ -409,7 +410,7 @@ wake-up call = toque de atención
 }
 
 
-# Con esto justo detrás no son el modismo: «le coup d'Adèle», «je t'en fais une»
+# With this right after they are not the idiom: «le coup d'Adèle», «je t'en fais une»
 _ONE = "un une des du deux trois plusieurs"
 _NOT_BEFORE = {
     "fr": {"du coup": "de d'", "sur le coup": "de d'", "d'un coup": "de d'", "s'en faire": _ONE,
@@ -418,11 +419,11 @@ _NOT_BEFORE = {
 
 
 def spoiled(code: str, name: str, after: str) -> bool:
-    """¿La palabra que sigue dice que aquí no es el modismo?"""
+    """Does the following word say it is not the idiom here?"""
     return after in _NOT_BEFORE.get(code, {}).get(name, "").split()
 
 
 def entries(code: str) -> list[tuple[str, str, str]]:
-    """[(expresión, categoría, español)] del idioma."""
+    """[(expression, part of speech, Spanish)] for the language."""
     return [(name.strip(), kind, es.strip()) for kind, text in _BOOK.get(code, {}).items()
             for name, _, es in (line.partition(" = ") for line in text.strip().splitlines())]

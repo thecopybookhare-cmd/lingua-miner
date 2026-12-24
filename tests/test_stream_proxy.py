@@ -1,11 +1,11 @@
-"""Streams que el CDN solo sirve al navegador con que se extrajeron (ok.ru).
+"""Streams that the CDN only serves to the browser they were extracted with (ok.ru).
 
-Medido el 14-dic con una película de ok.ru: yt-dlp saca seis mp4 sin altura
-ni códecs, firmados para el navegador de la extracción (srcAg=CHROME en la
-URL), y un HLS sin cabecera CORS. Con el User-Agent de Chrome el mp4 da 206;
-con el de Safari, 400. El reproductor de la app en macOS es Safari (WKWebView)
-y ffmpeg se presenta como «Lavf»: la sesión se abría y el vídeo se quedaba
-negro en 0:00, sin ningún error. Ahora la app pide el archivo en su nombre.
+Measured on 14 Dec with an ok.ru film: yt-dlp gets six mp4s with no height or
+codecs, signed for the extraction browser (srcAg=CHROME in the URL), and an HLS
+without a CORS header. With Chrome's User-Agent the mp4 gives 206; with
+Safari's, 400. The app's player on macOS is Safari (WKWebView) and ffmpeg
+identifies itself as "Lavf": the session opened and the video stayed black at
+0:00, with no error. Now the app requests the file on its behalf.
 """
 import time
 from types import SimpleNamespace
@@ -23,7 +23,7 @@ _HDRS = {"User-Agent": _UA, "Accept": "*/*"}
 _FULL = "https://vd433.okcdn.ru/?expires=1&id=7&type=5&srcAg=CHROME&sig=x"
 _PAGE = "https://ok.ru/video/6807033416290"
 
-# Lo que yt-dlp devuelve de ok.ru (recortado)
+# What yt-dlp returns for ok.ru (trimmed)
 _OKRU = {"title": "Dans Paris", "duration": 5383.0, "http_headers": _HDRS,
          "formats": [
              {"format_id": "sd", "protocol": "https", "ext": "mp4",
@@ -55,7 +55,7 @@ class _Probe:
 
 
 def _fake_cdn(monkeypatch, status_for):
-    """requests.get falso: el código depende de las cabeceras recibidas."""
+    """Fake requests.get: the code depends on the headers received."""
     seen = []
 
     def get(url, headers=None, **k):
@@ -65,7 +65,7 @@ def _fake_cdn(monkeypatch, status_for):
     return seen
 
 
-# ── detectar el archivo atado al navegador ───────────────────────────────
+# ── detecting the file tied to the browser ───────────────────────────────
 
 @pytest.mark.real_probe
 def test_file_signed_for_chrome_is_agent_bound(monkeypatch):
@@ -95,7 +95,7 @@ def test_agent_bound_check_offline_leaves_the_file_alone(monkeypatch):
 
 def test_okru_file_is_marked_to_go_through_the_app(monkeypatch):
     monkeypatch.setattr(stream, "_extract", lambda u: _OKRU)
-    monkeypatch.setattr(stream, "_browser_can_load", lambda u: False)   # sin CORS
+    monkeypatch.setattr(stream, "_browser_can_load", lambda u: False)   # without CORS
     calls = []
     monkeypatch.setattr(stream, "_agent_bound",
                         lambda u, h: calls.append((u, h)) or True)
@@ -107,8 +107,8 @@ def test_okru_file_is_marked_to_go_through_the_app(monkeypatch):
 
 
 def test_refreshing_a_failed_link_extracts_again_despite_the_cache(monkeypatch):
-    """Si la URL guardada deja de valer, la caché de 4 min de resolve() tiene
-    esa misma URL: refrescar tiene que volver a extraer."""
+    """If the saved URL stops working, resolve()'s 4 min cache has that same URL:
+    refreshing has to extract again."""
     calls = []
     monkeypatch.setattr(stream, "_extract", lambda u: calls.append(u) or _OKRU)
     monkeypatch.setattr(stream, "_browser_can_load", lambda u: False)
@@ -128,7 +128,7 @@ def test_ordinary_file_is_played_straight_from_the_site(monkeypatch):
 
 def test_hls_is_not_probed_for_the_agent(monkeypatch):
     monkeypatch.setattr(stream, "_extract", lambda u: _OKRU)
-    monkeypatch.setattr(stream, "_browser_can_load", lambda u: True)    # con CORS
+    monkeypatch.setattr(stream, "_browser_can_load", lambda u: True)    # with CORS
     monkeypatch.setattr(stream, "_unlabeled_video", lambda info: [])
     monkeypatch.setattr(stream, "_agent_bound",
                         lambda u, h: pytest.fail("el HLS no se sirve por la app"))
@@ -136,7 +136,7 @@ def test_hls_is_not_probed_for_the_agent(monkeypatch):
     assert r["is_hls"] is True and r["proxy"] is False
 
 
-# ── la app sirve el archivo al reproductor ───────────────────────────────
+# ── the app serves the file to the player ────────────────────────────────
 
 def _client(tmp_path):
     main.CON = main.db.connect(tmp_path / "t.db")
@@ -180,7 +180,7 @@ def test_player_gets_the_site_url_for_ordinary_files(tmp_path, monkeypatch):
 
 
 def _site(monkeypatch, get):
-    """El sitio de origen, visto por la sesión HTTP con que la app lo pide."""
+    """The origin site, as seen by the HTTP session the app requests it with."""
     monkeypatch.setattr(main, "_http", lambda: SimpleNamespace(get=get))
 
 
@@ -241,8 +241,8 @@ def test_media_refreshes_a_link_that_stopped_working(tmp_path, monkeypatch):
 
 
 def test_media_reuses_the_link_that_works(tmp_path, monkeypatch):
-    """Las URL de ok.ru valen 24 h, y volver a extraer a cada salto del vídeo
-    hace que ok.ru deje de contestar («Unable to extract player»)."""
+    """ok.ru URLs are valid for 24 h, and extracting again on every seek in the
+    video makes ok.ru stop answering («Unable to extract player»)."""
     c = _client(tmp_path)
     sid = _session(c, monkeypatch, proxy=True)
     _site(monkeypatch, lambda url, **k: _Upstream(206, b"x"))
@@ -261,9 +261,9 @@ def test_media_says_the_link_is_gone_when_nothing_works(tmp_path, monkeypatch):
 
 
 def test_media_reuses_the_connection_to_the_site():
-    """ok.ru está lejos: con una conexión nueva por petición, cada trozo
-    tardaba ~1,7 s en empezar; reusándola, ~0,4 s. El reproductor pide el
-    vídeo en decenas de trozos: el vídeo tardaba 16 s en arrancar."""
+    """ok.ru is far away: with a new connection per request, each chunk took ~1.7 s
+    to start; reusing it, ~0.4 s. The player requests the video in dozens of
+    chunks: the video took 16 s to start."""
     assert isinstance(main._http(), requests.Session)
     assert main._http() is main._http()
 
@@ -273,7 +273,7 @@ def test_media_is_only_for_stream_sessions(tmp_path):
     assert c.get("/api/sessions/nope/media").status_code == 404
 
 
-# ── ffmpeg (tarjetas, audio condensado) ──────────────────────────────────
+# ── ffmpeg (cards, condensed audio) ──────────────────────────────────────
 
 def test_mining_reads_agent_bound_files_with_the_extraction_headers(tmp_path, monkeypatch):
     c = _client(tmp_path)
@@ -292,8 +292,8 @@ def test_mining_reads_ordinary_files_as_before(tmp_path, monkeypatch):
 
 
 def test_library_thumbnail_of_agent_bound_file_uses_the_extraction_headers(tmp_path, monkeypatch):
-    """La miniatura de la biblioteca también la saca ffmpeg: sin las cabeceras,
-    la tarjeta de la película se quedaba sin imagen."""
+    """ffmpeg also takes the library thumbnail: without the headers, the film's card
+    was left with no picture."""
     c = _client(tmp_path)
     _session(c, monkeypatch, proxy=True)
     shots = []
@@ -351,15 +351,15 @@ def test_ffmpeg_without_headers_is_unchanged():
     assert cmd[cmd.index("-i") + 1] == _FULL
 
 
-# ── qué versión de ok.ru es cuál ─────────────────────────────────────────
+# ── which version of ok.ru is which ──────────────────────────────────────
 
 _MOBILE = "https://vd433.okcdn.ru/?id=7&type=4&srcAg=CHROME"
 _LOWEST = "https://vd433.okcdn.ru/?id=7&type=0&srcAg=CHROME"
 
 
 def _okru_with_hls_twins():
-    """Como lo da yt-dlp de verdad (14-dic): los mp4 no traen altura, pero
-    cada uno lleva el mismo `quality` que su versión HLS, que sí la trae."""
+    """As yt-dlp really gives it (14 Dec): the mp4s carry no height, but each one
+    has the same `quality` as its HLS version, which does carry it."""
     def mp4(fid, q, url):
         return {"format_id": fid, "protocol": "https", "ext": "mp4",
                 "quality": q, "url": url, "http_headers": _HDRS}
@@ -386,9 +386,9 @@ def test_okru_files_take_the_height_of_their_hls_twin(monkeypatch):
 
 
 def test_whisper_listens_to_okru_through_its_hls(monkeypatch):
-    """El mp4 de ok.ru llega al ritmo de reproducción pasados los primeros
-    25 MB: el audio de una película tardaba una hora. El HLS, que su propio
-    reproductor web pide en trozos, llegó a 11× tiempo real (medido 14-dic)."""
+    """The ok.ru mp4 arrives at playback speed after the first 25 MB: a film's audio
+    took an hour. The HLS, which its own web player requests in chunks, arrived
+    at 11× real time (measured 14 Dec)."""
     monkeypatch.setattr(stream, "_extract", lambda u: _okru_with_hls_twins())
     monkeypatch.setattr(stream, "_browser_can_load", lambda u: False)
     r = stream.resolve(_PAGE)
@@ -400,7 +400,7 @@ def test_no_hls_with_audio_means_nothing_to_listen_to_there(monkeypatch, strip):
     info = _okru_with_hls_twins()
     if strip == "hls":
         info["formats"] = [f for f in info["formats"] if "m3u8" not in f["protocol"]]
-    else:                                   # vídeo HLS con el audio aparte
+    else:                                   # HLS video with the audio apart
         for f in info["formats"]:
             if "m3u8" in f["protocol"]:
                 f["acodec"] = "none"
@@ -410,7 +410,7 @@ def test_no_hls_with_audio_means_nothing_to_listen_to_there(monkeypatch, strip):
 
 
 def test_bare_files_without_a_twin_keep_only_the_best(monkeypatch):
-    """RTVE fuera de su zona: mp4 sin altura y sin HLS al lado. Como antes."""
+    """RTVE outside its area: mp4 with no height and no HLS alongside. As before."""
     info = _okru_with_hls_twins()
     info["formats"] = [f for f in info["formats"] if "m3u8" not in f["protocol"]]
     monkeypatch.setattr(stream, "_extract", lambda u: info)
@@ -419,10 +419,10 @@ def test_bare_files_without_a_twin_keep_only_the_best(monkeypatch):
 
 
 @pytest.mark.parametrize("heights,expected", [
-    ([144, 240, 1080], 240),     # 144p: audio a 32 kbps, Whisper perdía palabras
+    ([144, 240, 1080], 240),     # 144p: audio at 32 kbps, Whisper was losing words
     ([360, 720], 360),
     ([144], 144),
-    ([0], 0),                     # sin alturas (podcast, RTVE fuera de zona)
+    ([0], 0),                     # no heights (podcast, RTVE outside its area)
 ])
 def test_whisper_listens_to_the_lightest_version_with_decent_audio(monkeypatch, heights, expected):
     fmts = [{"height": h, "label": f"{h}p", "url": f"https://x/{h}"} for h in heights]
@@ -430,7 +430,7 @@ def test_whisper_listens_to_the_lightest_version_with_decent_audio(monkeypatch, 
     assert stream.listen_height(_PAGE) == expected
 
 
-# ── Whisper en un stream ─────────────────────────────────────────────────
+# ── Whisper on a stream ──────────────────────────────────────────────────
 
 _THREE = [{"height": 144, "label": "144p", "url": _MOBILE},
           {"height": 240, "label": "240p", "url": _LOWEST},
@@ -443,7 +443,7 @@ def _transcribe(c, sid):
 
 
 def _extract_fake(fetched, fail=lambda src: False):
-    """extract_audio falseado: apunta de dónde y qué tramo se pide."""
+    """Faked extract_audio: records where from and which stretch is requested."""
     import subprocess
     from pathlib import Path
 
@@ -457,10 +457,10 @@ def _extract_fake(fetched, fail=lambda src: False):
 
 
 def test_whisper_hears_a_stream_through_a_local_copy_of_its_audio(tmp_path, monkeypatch):
-    """Whisper abría la URL guardada al importar, sin cabeceras: ok.ru
-    respondía 400 y el trabajo fallaba a los 4 s. Ahora la app baja antes el
-    audio de la versión ligera, con las cabeceras, y Whisper lee ese archivo
-    (de cada ventana, que se borra al terminar con ella)."""
+    """Whisper opened the URL saved at import time, without headers: ok.ru answered
+    400 and the job failed after 4 s. Now the app first downloads the audio of
+    the light version, with the headers, and Whisper reads that file
+    (one per window, deleted when it is done with it)."""
     from pathlib import Path
 
     from app import transcribe as T

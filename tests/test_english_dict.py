@@ -1,8 +1,8 @@
-"""Inglés → español con WikDict: la palabra de la tarjeta, según lo que es en la frase.
+"""English → Spanish with WikDict: the card's word, by what it is in the sentence.
 
-El inglés no tiene bidix, así que todo sale de WikDict, que mezcla homógrafos:
-«kind» trae antes «especie» (sustantivo) que «amable», y «can», «cerrar» y
-«lata» antes que «poder». Las filas son las de verdad (en-es, dic-2026).
+English has no bidix, so everything comes from WikDict, which mixes homographs:
+«kind» gives «especie» (noun) before «amable», and «can», «cerrar» and «lata»
+before «poder». The rows are the real ones (en-es, Dec 2026).
 """
 import json
 import sqlite3
@@ -100,25 +100,25 @@ def test_english_categories_have_the_usual_names(category, pos):
 
 @pytest.mark.parametrize("word, pos, sentence, es, meaning", [
     ("like", "VERB", "I like this house.", "Me gusta esta casa.", "gustar"),
-    ("like", "ADP", "He eats like a pig.", "Come igual que un cerdo.", "igual"),   # lo dice la frase
+    ("like", "ADP", "He eats like a pig.", "Come igual que un cerdo.", "igual"),   # the sentence says it
     ("kind", "ADJ", "She is very kind.", "Ella es muy buena.", "amable"),
     ("watch", "VERB", "I watch the children.", "Vigilo a los niños.", "vigilar"),
     ("watch", "NOUN", "My watch is broken.", "Se me ha roto.", "reloj"),
-    # si el traductor y el diccionario coinciden, es esa: ni «arredro» ni «huir»
+    # if translator and dictionary agree, it's that one: neither «arredro» nor «huir»
     ("back", "ADV", "I'll be right back.", "Ya vuelvo.", "de vuelta"),
     ("fly", "VERB", "Birds fly.", "Los pájaros vuelan.", "volar"),
-    # la «a» de «a mí» no es la de «a propósito de»
+    # the «a» in «a mí» is not the one in «a propósito de»
     ("about", "ADP", "Tell me about it.", "Sobre eso, dímelo a mí.", "sobre"),
-    # con las palabras pequeñas el traductor, sin la frase, no es de fiar
-    # (en alemán, «zum» le salía «vía oral»): manda el diccionario
+    # with small words the translator, without the sentence, isn't reliable
+    # (in German, «zum» came out as «vía oral»): the dictionary rules
     ("about", "ADP", "What about it?", "¿Y eso?", "a propósito de"),
     ("at", "ADP", "Look at me.", "Mírame.", "en"),
     ("sorry", "ADJ", "I'm sorry.", "Lo siento mucho.", "lo siento"),
     ("fine", "ADJ", "I'm fine.", "Estoy bien.", "bien"),
-    # los auxiliares, de basics.py («can», en el diccionario, es enlatar, cerrar…)
+    # the auxiliaries, from basics.py («can», in the dictionary, is to tin, to close…)
     ("can", "AUX", "I can help you.", "Yo te ayudo.", "poder"),
     ("May", "AUX", "May I come in?", "¿Se puede?", "poder"),
-    ("may", "AUX", "May I?", "¿Me dejas?", "poder"),               # el traductor dice el mes
+    ("may", "AUX", "May I?", "¿Me dejas?", "poder"),               # the translator says the month
 ])
 def test_the_card_has_the_meaning_of_its_category(en, word, pos, sentence, es, meaning):
     r = _look(word, pos, sentence, es)
@@ -127,7 +127,7 @@ def test_the_card_has_the_meaning_of_its_category(en, word, pos, sentence, es, m
 
 
 def test_what_the_sentence_says_goes_first_whatever_its_category(en):
-    """La ventana enseña cinco: «lo siento», de otra categoría, quedaba el último."""
+    """The window shows five: «lo siento», of another part of speech, came last."""
     r = _look("sorry", "ADJ", "I'm sorry.", "Lo siento mucho.")
     assert [s["es"] for s in r["senses"]][:2] == ["lo siento", "apenado"]
 

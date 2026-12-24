@@ -1,10 +1,10 @@
-// El traductor de macOS desde la línea de órdenes: solo con idiomas ya
-// descargados, en el propio Mac y sin pedir nada en pantalla.
+// The macOS translator from the command line: only with languages already
+// downloaded, on the Mac itself and without asking for anything on screen.
 //
 //   macos-translate status fr es   ->  installed | supported | unsupported
 //   macos-translate fr es          <-  ["Bonjour."]   ->  ["Hola."]
 //
-// Se compila con scripts/build_macos_translate.sh.
+// scripts/build_macos_translate.sh compiles it.
 import Foundation
 import Translation
 

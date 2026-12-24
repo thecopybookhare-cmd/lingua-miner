@@ -8,7 +8,7 @@ from app import anki, config
 @pytest.fixture(autouse=True)
 def _reset_port(monkeypatch):
     anki._PORT = None
-    # estos tests simulan AnkiConnect a nivel HTTP: el puerto «escucha»
+    # these tests fake AnkiConnect at HTTP level: the port "is listening"
     monkeypatch.setattr(anki, "_port_open", lambda port: True)
     yield
     anki._PORT = None
@@ -51,7 +51,7 @@ def test_text_from_a_book_or_a_title_is_text_in_anki_too():
 
 
 def test_empty_word_falls_back_to_lemma():
-    # una Paraula vacía hacía que Anki rechazara la nota y atascaba la cola
+    # an empty Paraula made Anki reject the note and jammed the queue
     card = {"paraula": "", "lema": "gleich", "paraula_es": "", "frase": "x",
             "frase_es": ""}
     assert anki.build_note(card, deck="D")["fields"]["Paraula"] == "gleich"
@@ -98,7 +98,8 @@ def test_find_port_discovers_8766_when_8765_squatted(post):
 
 
 def test_listening_layout_hides_the_text_on_the_front():
-    # modo oído: delante solo imagen y audio; palabra, frase y traducciones detrás
+    # listening mode: only image and audio on the front; word, sentence and
+    # translations on the back
     front, back = anki.templates("listening")
     for campo in ("{{Paraula}}", "{{Frase}}", "{{ParaulaES}}", "{{FraseES}}"):
         assert campo not in front and campo in back
@@ -128,8 +129,8 @@ def _fake_anki(model_state):
 
 
 def test_unchanged_note_type_is_not_rewritten(monkeypatch):
-    # con un editor abierto en Anki, cualquier escritura del modelo falla y
-    # atascaba la cola: si no hay cambios, no se escribe nada
+    # with an editor open in Anki, any write to the note type fails and used
+    # to jam the queue: if there are no changes, nothing is written
     front, back = anki.templates("listening")
     invoke, calls = _fake_anki({"fields": config.NOTE_FIELDS,
                                 "tmpl": {"Front": front, "Back": back},
@@ -148,12 +149,12 @@ def test_old_note_type_gets_the_new_field(monkeypatch):
     assert "updateModelTemplates" in calls and "updateModelStyling" in calls
 
 
-# ---------- que un fallo de Anki no deje la cola parada ----------
+# ---------- an Anki failure must not leave the queue stuck ----------
 
 def test_old_ankiconnect_without_field_add_still_gets_a_valid_template(monkeypatch):
-    """Un AnkiConnect anterior a modelFieldAdd: la tarjeta tiene que salir,
-    y sin nombrar un campo que el tipo de nota no tiene (Anki enseñaría
-    «{{Definicio}}: field not found» en todas)."""
+    """An AnkiConnect older than modelFieldAdd: the card has to come out, without
+    naming a field the note type lacks (Anki would show
+    «{{Definicio}}: field not found» on every card)."""
     from app import failures
     failures.reset()
     written = {}
@@ -176,8 +177,8 @@ def test_old_ankiconnect_without_field_add_still_gets_a_valid_template(monkeypat
 
 
 def test_open_editor_does_not_stop_the_card(monkeypatch):
-    """Con una ventana de edición abierta AnkiConnect rechaza reescribir la
-    plantilla. La nota se manda con la plantilla que haya."""
+    """With an edit window open AnkiConnect refuses to rewrite the template.
+    The note is sent with whatever template there is."""
     from app import failures
     failures.reset()
 
@@ -196,8 +197,8 @@ def test_open_editor_does_not_stop_the_card(monkeypatch):
 
 
 def test_one_rejected_card_does_not_block_the_queue(tmp_path, monkeypatch):
-    """El «enviando 2…» del PR #16: Anki rechazaba una tarjeta y todas las de
-    detrás se quedaban sin mandar."""
+    """The "sending 2…" from PR #16: Anki rejected one card and all the ones
+    behind it were left unsent."""
     import app.main as main
     from app import failures
     failures.reset()

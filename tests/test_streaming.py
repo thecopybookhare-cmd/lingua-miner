@@ -1,5 +1,5 @@
-"""La página «Streaming»: Netflix y Disney+, cada una con su estado, su botón y
-lo que hace falta para activarla. Se llamaba «Netflix» cuando solo era esa."""
+"""The "Streaming" page: Netflix and Disney+, each with its status, its button and
+what is needed to turn it on. It was called "Netflix" when it was only that one."""
 import json
 import re
 
@@ -15,7 +15,7 @@ from tests.test_shell import I18N_JS, _by_id
 DISNEY = "https://www.disneyplus.com/"
 
 
-# ---------- el servidor ----------
+# ---------- the server ----------
 
 def test_open_disney_in_chrome(monkeypatch):
     calls = _runs(monkeypatch, installed=("Google Chrome",))
@@ -44,7 +44,7 @@ def test_the_guide_says_where_the_extension_has_worked(monkeypatch):
     assert _guide()["sites"] == ["disney", "netflix"]
 
 
-# ---------- la página ----------
+# ---------- the page ----------
 
 def _rows(tmp_path, *states):
     code = f"const states = {json.dumps(states)};" + """setUILang("es"); showPage("netflix"); const seen = [], marks = new Map();
@@ -70,8 +70,8 @@ def test_each_site_has_its_row_and_its_state(tmp_path):
 
 @needs_node
 def test_the_store_copy_only_covers_netflix_and_it_says_so(tmp_path):
-    """La de la tienda pide solo Netflix (STORE_SITES): quien quiera Disney+
-    necesita la de la carpeta."""
+    """The store one asks only for Netflix (STORE_SITES): anyone who wants Disney+
+    needs the folder one."""
     folder, store = _rows(tmp_path, _state(sites=[], ext_store_url=""), _state(sites=[], ext_store_url=STORE))
     assert folder[2] and "Netflix y Disney+" in folder[3]
     assert not store[2] and "solo" in store[1][0] and "carpeta" in store[1][0]
@@ -94,7 +94,7 @@ def test_the_sites_come_before_what_they_need():
     assert [nodes.index(r) for r in rows] == sorted(nodes.index(r) for r in rows)
 
 
-# ---------- los textos ----------
+# ---------- the texts ----------
 
 def _texts():
     return re.findall(r'"([a-z_.0-9A-Z]+)": "((?:[^"\\]|\\.)*)"', I18N_JS)
@@ -109,12 +109,12 @@ def test_the_page_is_called_streaming():
 
 
 def test_whoever_names_netflix_names_disney_too():
-    """Un texto que solo hable de Netflix hace creer que solo funciona ahí."""
-    alone = {"nfp.open"}                         # el botón de cada una
+    """A text that only talks about Netflix makes people think it only works there."""
+    alone = {"nfp.open"}                         # each one's button
     assert [k for k, v in _texts() if "Netflix" in v and "Disney+" not in v and k not in alone] == []
 
 
-# ---------- la guía del primer día ----------
+# ---------- the first-day guide ----------
 
 @needs_node
 def test_the_first_day_offers_both(tmp_path):
@@ -125,6 +125,6 @@ def test_the_first_day_offers_both(tmp_path):
     for body in (ext, first):
         assert 'data-gd="netflix"' in body and 'data-gd="disney"' in body
     ext, first, _ = page(tmp_path, code, READY, **{"/api/netflix/guide": {**NF, "ext_store_url": STORE}})
-    for body in (ext, first):                    # con la de la tienda, Disney+ no saldría
+    for body in (ext, first):                    # with the store one, Disney+ wouldn't show up
         assert 'data-gd="netflix"' in body and 'data-gd="disney"' not in body
     assert "Disney+" in ext and "Streaming" in ext

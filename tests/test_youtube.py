@@ -2,12 +2,12 @@ from app import youtube
 
 
 def test_progress_dash_fragments():
-    # 3cat / HLS: total_bytes ausente, pero hay fragmentos
+    # 3cat / HLS: total_bytes missing, but there are fragments
     frac, clave, args = youtube.progress_of({
         "status": "downloading", "total_bytes": None,
         "total_bytes_estimate": 507860.0, "downloaded_bytes": 5_000_000,
         "fragment_index": 379, "fragment_count": 758})
-    assert abs(frac - 0.9 * 379 / 758) < 1e-6         # por fragmentos
+    assert abs(frac - 0.9 * 379 / 758) < 1e-6         # by fragments
     assert clave == "job.dl_frag"
     assert args == (50, 379, 758)
 
@@ -28,7 +28,7 @@ def test_progress_estimate_only():
 
 
 def test_progress_unknown_total_shows_mb():
-    # ni total ni fragmentos -> sin fracción, pero mensaje con MB
+    # neither total nor fragments -> no fraction, but a message with MB
     frac, clave, args = youtube.progress_of({
         "status": "downloading", "downloaded_bytes": 2_500_000})
     assert frac is None
@@ -43,10 +43,10 @@ def test_progress_finished_phase():
 
 
 def test_every_progress_key_has_a_translation():
-    """La clave que manda el servidor tiene que existir en i18n.js.
+    """The key the server sends has to exist in i18n.js.
 
-    Si no, `t()` devuelve la propia clave y la barra de progreso enseña
-    literalmente «job.dl_pct» mientras se descarga un vídeo.
+    Otherwise `t()` returns the key itself and the progress bar literally shows
+    "job.dl_pct" while a video downloads.
     """
     import ast
     import re

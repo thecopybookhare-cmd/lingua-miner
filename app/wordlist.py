@@ -1,32 +1,32 @@
-"""Leer listas de palabras exportadas por otras herramientas.
+"""Read word lists exported by other tools.
 
-Quien llega desde Migaku, jpdb, LingQ o un mazo de Anki ya sabe miles de
-palabras. Si la app las marca todas como nuevas, el primer vídeo sale rojo
-entero y la recomendación no sirve para nada — es el momento exacto en que se
-abandona una herramienta.
+Whoever comes from Migaku, jpdb, LingQ or an Anki deck already knows thousands
+of words. If the app marks them all as new, the first video comes out entirely
+red and the recommendation is useless: exactly the moment at which a tool gets
+abandoned.
 
-**No hay soporte por formato, y es a propósito.** No tengo exportaciones reales
-de Migaku ni de jpdb para verificar sus esquemas, y decir «compatible con
-Migaku» sin haberlo probado sería mentir. Lo que hay es un lector tolerante que
-reconoce las CUATRO FORMAS en que todas ellas guardan una lista: texto plano,
-CSV/TSV, JSON de cadenas y JSON de objetos. Si una herramienta cambia su
-formato mañana, esto probablemente lo siga leyendo.
+**There is no per-format support, and that is on purpose.** I don't have real
+exports from Migaku or jpdb to verify their schemas, and saying "compatible with
+Migaku" without having tried it would be lying. What there is is a tolerant
+reader that recognises the FOUR SHAPES in which all of them store a list: plain
+text, CSV/TSV, JSON of strings and JSON of objects. If a tool changes its format
+tomorrow, this will probably still read it.
 """
 import csv
 import io
 import json
 import re
 
-# Cabeceras que suelen contener la palabra en un CSV. En orden de preferencia:
-# "word" gana a "expression" si están las dos.
+# Headers that usually hold the word in a CSV. In order of preference:
+# "word" beats "expression" if both are there.
 _COLS = ("word", "vocab", "vocabulary", "term", "expression", "lemma",
          "headword", "spelling", "front", "palabra", "kanji", "reading")
 
-# Estados que significan "esto NO lo sé": si el archivo trae una columna de
-# estado, no tiene sentido importar como conocido lo que está marcado nuevo.
-# "learning" entra aquí a propósito: quien está aprendiendo una palabra no la
-# sabe, y marcarla conocida la sacaría de las recomendaciones justo cuando más
-# falta hacen. Restaurar estados tal cual es lo que hace /api/words/import.
+# Statuses that mean "I do NOT know this": if the file has a status column, it
+# makes no sense to import as known what is marked new. "learning" is in here on
+# purpose: whoever is learning a word doesn't know it, and marking it known would
+# take it out of the recommendations just when they are most needed. Restoring
+# statuses as they were is what /api/words/import does.
 _NOT_KNOWN = {"new", "unknown", "nuevo", "nueva", "0", "never-forget-no",
               "ignore", "ignored", "suspended", "blacklisted",
               "learning", "aprendiendo", "aprenent", "tracking"}
@@ -35,7 +35,7 @@ _STATUS_COLS = ("status", "state", "known", "estado", "card_state")
 
 def _clean(w: str) -> str:
     w = (w or "").strip().strip('"\'' + "﻿")
-    # las exportaciones suelen traer "palabra (nota)" o "palabra [lectura]"
+    # exports usually have "word (note)" or "word [reading]"
     w = re.sub(r"\s*[\(\[（【].*?[\)\]）】]\s*$", "", w)
     return w.strip()
 
@@ -43,7 +43,7 @@ def _clean(w: str) -> str:
 def _from_json(data) -> list[str]:
     out: list[str] = []
     if isinstance(data, dict):
-        # {"statuses": {...}} — nuestro propio export
+        # {"statuses": {...}}: our own export
         for k in ("statuses", "words", "vocabulary", "terms", "cards", "data"):
             if k in data:
                 return _from_json(data[k])
@@ -70,8 +70,8 @@ def _from_json(data) -> list[str]:
 
 
 def _from_table(text: str) -> list[str]:
-    """CSV o TSV. Elige la columna de palabra por cabecera; si no hay
-    cabecera reconocible, usa la primera."""
+    """CSV or TSV. Picks the word column by header; if there is no recognisable
+    header, uses the first one."""
     sample = text[:4096]
     try:
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
@@ -98,10 +98,10 @@ def _from_table(text: str) -> list[str]:
 
 
 def parse(raw: bytes | str) -> list[str]:
-    """Palabras de un archivo exportado, sea cual sea su forma.
+    """Words from an exported file, whatever its shape.
 
-    Devuelve las cadenas tal cual (sin lematizar): de eso se encarga quien
-    importa, con el modelo del idioma activo.
+    Returns the strings as they are (not lemmatised): the importer takes care of
+    that, with the active language's model.
     """
     text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else raw
     text = text.lstrip("﻿").strip()
@@ -119,14 +119,14 @@ def parse(raw: bytes | str) -> list[str]:
             crudas = _from_table(text)
         except Exception:
             crudas = []
-    if not crudas:                       # texto plano, una por línea
+    if not crudas:                       # plain text, one per line
         crudas = text.splitlines()
 
     vistas: set[str] = set()
     out: list[str] = []
     for w in crudas:
         w = _clean(str(w))
-        # los comentarios y las líneas de cabecera sueltas no son vocabulario
+        # comments and stray header lines aren't vocabulary
         if not w or w.startswith("#") or w.lower() in _COLS:
             continue
         clave = w.lower()

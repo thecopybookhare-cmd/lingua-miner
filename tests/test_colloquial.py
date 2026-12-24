@@ -1,4 +1,4 @@
-"""El argot, cambiado por la palabra corriente solo para el traductor."""
+"""Slang, swapped for the everyday word only for the translator."""
 import pytest
 
 import app.main as main

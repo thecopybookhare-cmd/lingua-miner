@@ -1,9 +1,9 @@
-"""DeepL con la clave de cada uno (opcional).
+"""DeepL with each person's own key (optional).
 
-El traductor de la app no entiende el francés coloquial: «Je vais les laisser
-cogiter» salía «Voy a dejar que cojamos» (21-dic-2026). DeepL dice «que se lo
-piensen». Solo se usa si el usuario pone su clave, y solo para la línea de la
-palabra que abre y la de la tarjeta: el resto del episodio sigue en local.
+The app's translator doesn't understand colloquial French: «Je vais les laisser
+cogiter» came out «Voy a dejar que cojamos» (21 Dec 2026). DeepL says «que se lo
+piensen». It is only used if the user sets their key, and only for the line of
+the word being opened and the card's line: the rest of the episode stays local.
 """
 import json
 import os
@@ -24,7 +24,7 @@ ES = {FR: "Voy a dejar que se lo piensen."}
 
 
 class _Fake:
-    """Un DeepL de mentira que habla HTTP de verdad."""
+    """A fake DeepL that speaks real HTTP."""
 
     def __init__(self):
         self.calls, self.status, self.good = [], 200, KEY
@@ -98,7 +98,7 @@ def _look(api, sid, sentence=FR):
             "segment_index": 1, "seg_start": 1.0}).json()
 
 
-# ---------- la clave ----------
+# ---------- the key ----------
 
 def test_without_a_key_nothing_is_sent(fake, api):
     r = _look(api, _session())
@@ -148,7 +148,7 @@ def test_guests_cannot_touch_the_key():
     assert {"/api/deepl", "/api/deepl/remove"} <= main._ADMIN_POSTS
 
 
-# ---------- la traducción ----------
+# ---------- the translation ----------
 
 @pytest.fixture
 def keyed(fake, api):
@@ -169,9 +169,9 @@ def test_the_line_of_the_word_comes_from_deepl_with_its_context(fake, keyed):
 def test_the_same_line_is_paid_for_once(fake, keyed):
     sid = _session()
     _look(keyed, sid)
-    deepl._MEMO.clear()                    # otro día: queda en la sesión
+    deepl._MEMO.clear()                    # another day: it stays in the session
     assert _look(keyed, sid)["sentence_by"] == "deepl"
-    # y la línea doble la enseña también, sin pedir nada
+    # and the dual line shows it too, without asking for anything
     r = keyed.post(f"/api/sessions/{sid}/segments/1/translate?start=1").json()
     assert r["text_es"] == ES[FR] and len(fake.texts()) == 1
 

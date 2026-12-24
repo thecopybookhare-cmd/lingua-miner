@@ -1,14 +1,14 @@
-"""Voz neural offline con Piper (ONNX, sin torch): pronunciación natural en
-catalán/francés. Se descarga una voz (~20-60 MB) por idioma bajo demanda y se
-cachea el wav por hash. Todo degrada a '' si Piper o la voz no están, y tts.py
-recae en espeak."""
+"""Offline neural voice with Piper (ONNX, no torch): natural pronunciation in
+Catalan/French. One voice (~20-60 MB) per language is downloaded on demand and
+the wav is cached by hash. Everything degrades to '' if Piper or the voice
+aren't there, and tts.py falls back to espeak."""
 import hashlib
 import wave
 from pathlib import Path
 
 from . import config, failures
 
-# voces de rhasspy/piper-voices (cada voz = un .onnx + su .onnx.json)
+# voices from rhasspy/piper-voices (each voice = a .onnx + its .onnx.json)
 _BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main/"
 _VOICES: dict = {}      # code -> PiperVoice | None
 
@@ -25,7 +25,8 @@ def _sub(code: str) -> str | None:
 
 
 def available(code: str | None = None) -> bool:
-    """Hay una voz Piper configurada para este idioma (aunque aún no bajada)."""
+    """There is a Piper voice configured for this language (even if not yet
+    downloaded)."""
     from . import languages
     return _sub(code or languages.active_code()) is not None
 
@@ -38,7 +39,7 @@ def is_downloaded(code: str | None = None) -> bool:
 
 
 def download(code: str | None = None):
-    """Baja el .onnx y su .onnx.json de la voz del idioma (una vez)."""
+    """Downloads the .onnx and its .onnx.json of the language's voice (once)."""
     import requests
 
     from . import languages
@@ -57,8 +58,8 @@ def download(code: str | None = None):
 
 
 def forget_failure(code: str | None = None) -> None:
-    """Una voz que no cargó se queda en None para siempre: si se acaba de
-    bajar, se vuelve a intentar."""
+    """A voice that didn't load stays None for ever: if it has just been
+    downloaded, try again."""
     from . import languages
     code = code or languages.active_code()
     if _VOICES.get(code) is None:
@@ -78,9 +79,10 @@ def _voice(code: str):
                     download(code)
                 _VOICES[code] = PiperVoice.load(str(path))
         except Exception as e:  # noqa: BLE001
-            # El idioma TIENE voz pero no se pudo bajar o cargar. speak()
-            # devolvía «» sin más y main.py esperaba una excepción que nunca
-            # llegaba: las tarjetas de texto salían sin audio y nadie lo sabía.
+            # The language HAS a voice but it couldn't be downloaded or loaded.
+            # speak() returned "" with nothing else and main.py waited for an
+            # exception that never came: text cards came out without audio and
+            # nobody knew.
             failures.warn_once(
                 f"piper-voice-{code}",
                 "no se pudo cargar la voz de Piper: las tarjetas de libros "
@@ -90,8 +92,8 @@ def _voice(code: str):
 
 
 def speak(text: str) -> str:
-    """Sintetiza `text` a un wav en MEDIA_DIR (cacheado por hash). '' si no hay
-    voz Piper para el idioma activo o falla la síntesis."""
+    """Synthesizes `text` to a wav in MEDIA_DIR (cached by hash). '' if there is
+    no Piper voice for the active language or synthesis fails."""
     from . import languages
     text = (text or "").strip()
     if not text:
@@ -112,5 +114,5 @@ def speak(text: str) -> str:
     except Exception as e:  # noqa: BLE001
         failures.warn_once(f"piper-synth-{code}",
                            "Piper no pudo sintetizar una frase: la tarjeta va sin audio", e)
-        out.unlink(missing_ok=True)          # un wav a medias no es un audio
+        out.unlink(missing_ok=True)          # a half-written wav isn't audio
         return ""

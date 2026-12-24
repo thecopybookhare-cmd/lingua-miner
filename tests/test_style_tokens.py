@@ -1,7 +1,7 @@
-"""Tokens de color de style.css: valores del spec, respaldo oscuro, contraste.
+"""Colour tokens of style.css: values from the spec, dark fallback, contrast.
 
-Los ayudantes de arriba (_raw, _css, _rules, _decl, _tokens, _fallback, _light,
-_dark, _contrast) los reutilizan las demás pruebas del rediseño.
+The helpers above (_raw, _css, _rules, _decl, _tokens, _fallback, _light,
+_dark, _contrast) are reused by the other redesign tests.
 """
 import re
 from pathlib import Path
@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
-START, END = "/* tokens: inicio */", "/* tokens: fin */"
+START, END = "/* tokens: start */", "/* tokens: end */"
 SUPPORTS = "@supports not (color: light-dark(#000, #fff))"
 
 
@@ -34,7 +34,7 @@ def _css() -> str:
 
 
 def _blocks(css: str) -> list[tuple[str, str]]:
-    """(preludio, cuerpo) de cada bloque de primer nivel de `css`."""
+    """(prelude, body) of each top-level block of `css`."""
     out, depth, start, last = [], 0, 0, 0
     for i, ch in enumerate(css):
         if ch == "{":
@@ -89,7 +89,7 @@ def _split_top(s: str) -> list[str]:
 
 
 def _rules(css: str) -> list[tuple[list[str], dict[str, str]]]:
-    """Reglas en orden, también las de dentro de @media y @supports."""
+    """Rules in order, including those inside @media and @supports."""
     out: list[tuple[list[str], dict[str, str]]] = []
     for prelude, body in _blocks(css):
         if prelude.startswith(("@media", "@supports")):
@@ -173,7 +173,7 @@ def _lum(rgb) -> float:
 
 
 def _contrast(fg: str, bg: str | list[str], base: str = "#FFFFFF") -> float:
-    """Contraste WCAG. `bg` lista = capas, de la de arriba a la de abajo."""
+    """WCAG contrast. `bg` as a list = layers, from the top one to the bottom one."""
     layers = [bg] if isinstance(bg, str) else list(bg)
     under = _rgba(base)[:3]
     for layer in reversed(layers):
@@ -281,8 +281,8 @@ def test_contrast(mode):
         assert got >= 4.5, f"{mode}: --ink sobre {mark} = {got:.2f}"
     got = _contrast(t["--ink"], [t["--acc-soft"], t["--surf"]])
     assert got >= 4.5, f"{mode}: --ink sobre la línea activa = {got:.2f}"
-    # R15: las líneas de la transcripción son --dim; con una palabra marcada o
-    # bajo el cursor pasan a --ink, que debe leerse sobre esos fondos.
+    # R15: the transcript lines are --dim; with a marked word or under the
+    # cursor they become --ink, which must be readable on those backgrounds.
     for mark in ("--w-learn-bg", "--w-rec-bg", "--w-rec2-bg"):
         got = _contrast(t["--ink"], [t[mark], t["--surf"]])
         assert got >= 4.5, f"{mode}: --ink sobre {mark} en la transcripción = {got:.2f}"
@@ -316,7 +316,7 @@ def test_theme_color_follows_the_mode():
     assert re.search(r'"theme_color":\s*"#1E1E1E"', manifest)
 
 
-# ---------- estados de palabra (tarea 2) ----------
+# ---------- word states (task 2) ----------
 
 WORD_STATES = [
     (".t", "text-underline-offset", ".24em"),
@@ -357,7 +357,7 @@ def test_word_states_have_no_border_and_rec_wins():
     assert idx(".t.rec-w2") > idx(".t.st-unknown")
 
 
-# ---------- lo que flota y lo que va encima del vídeo (tarea 3) ----------
+# ---------- floating things and things over the video (task 3) ----------
 
 OVER_VIDEO = ["#video-col", "#word-pop", "#toast", "#line-toast", "#nf-bar", "#embed-note"]
 FLOATING = [
@@ -373,7 +373,7 @@ def test_over_video_is_dark(selector):
 
 
 def _merged(selector: str) -> dict[str, str]:
-    """Declaraciones de `selector` (igual o terminado en él), la última gana."""
+    """Declarations of `selector` (equal to it or ending in it), the last one wins."""
     out: dict[str, str] = {}
     for sels, decls in _rules(_css()):
         if any(s == selector or s.endswith(" " + selector) for s in sels):
@@ -428,13 +428,14 @@ def test_shadows_only_on_floating():
 
 
 def test_page_children_of_video_col_follow_the_system():
-    # #video-col es oscuro; el editor cuelga de él al flotar en pantalla completa y está sobre la página
+    # #video-col is dark; the editor hangs from it when floating in fullscreen and is
+    # over the page
     for sel in ("#card-panel",):
         assert _decl(sel, "color-scheme") == "light dark", sel
 
 
 def test_page_reset_is_scoped_to_the_app_not_the_netflix_layer():
-    # en embed heredan «dark» de html.embed body: el reset no puede alcanzarlos
+    # in embed they inherit "dark" from html.embed body: the reset can't reach them
     for sel in ("#card-panel",):
         for sels, decls in _rules(_css()):
             if "color-scheme" not in decls:
@@ -445,7 +446,7 @@ def test_page_reset_is_scoped_to_the_app_not_the_netflix_layer():
         assert _decl(sel, "color-scheme") == "light dark", sel
 
 
-# ---------- tarea 4: nada escrito a mano fuera de los tokens ----------
+# ---------- task 4: nothing hand-written outside the tokens ----------
 
 _NAMED = (
     r"(?<![-\w])(black|white|red|green|blue|gray|grey|yellow|orange|purple|pink)"
@@ -496,8 +497,8 @@ def test_no_weak_text_pairs():
     assert not bad, bad
 
 
-# Enlaces que se apoyan en --pop (modal-box, diálogos, popup, paneles): el acento
-# no llega a 4,5:1 como texto ahí, así que van en tinta con subrayado.
+# Links that sit on --pop (modal-box, dialogs, popup, panels): the accent
+# doesn't reach 4.5:1 as text there, so they go in ink with an underline.
 ON_POP_LINKS = [".nfg-foot a", ".asb-guide"]
 
 
@@ -517,7 +518,7 @@ def test_active_line_timestamp_uses_ink():
     assert _decl(".seg.active .time:hover", "text-underline-offset") == ".2em"
 
 
-# ---------- colores en el JS ----------
+# ---------- colours in the JS ----------
 JS_FILES = ["app.js", "embed.js"]
 
 
@@ -532,15 +533,15 @@ def test_no_written_colors_in_js(name):
 
 def test_svg_colors_go_through_style():
     src = "".join((STATIC / f).read_text(encoding="utf-8") for f in ("app.js", "pages.js"))
-    # var() y ${} dentro de un atributo de presentación SVG no es fiable
+    # var() and ${} inside an SVG presentation attribute is not reliable
     assert not re.search(r'(fill|stroke|stop-color)="\$\{', src)
     assert not re.search(r'(fill|stroke|stop-color)="var\(', src)
-    # el color de los gráficos va en la hoja de estilos, con las variables del tema
+    # the chart colour goes in the stylesheet, with the theme variables
     for sel, prop in ((".chart .bar.on", "fill"), (".chart .line", "stroke"), (".chart .grid", "stroke")):
         assert "var(--" in (_decl(sel, prop) or ""), sel
 
 
-# ---------- letra y forma (§3) ----------
+# ---------- type and shape (§3) ----------
 SYSTEM_FONT = 'system-ui, -apple-system, "SF Pro Text", "Segoe UI", sans-serif'
 
 
@@ -590,8 +591,8 @@ def test_focus_ring():
 
 
 def _exact(selector: str, prop: str) -> str | None:
-    """Como _decl, pero solo reglas cuyo selector es exactamente `selector`
-    (sin las variantes de pantalla completa o de embed)."""
+    """Like _decl, but only rules whose selector is exactly `selector`
+    (without the fullscreen or embed variants)."""
     found = None
     for sels, decls in _all_decls():
         if prop in decls and selector in sels:
@@ -636,7 +637,7 @@ def test_tabular_numbers_and_sizes():
     assert _decl(".fig-v", "font-weight") == "700"
 
 
-# ---------- revisión final (R15–R23) ----------
+# ---------- final review (R15–R23) ----------
 
 @pytest.mark.parametrize("state", [".st-learning", ".rec-w1", ".rec-w2", ":hover"])
 def test_transcript_marked_words_use_ink(state):
@@ -688,7 +689,7 @@ def test_refind_anchor_looks_in_the_source_container():
 
 def test_reanchor_popup_respects_a_dismissed_popup():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
-    body = js[js.index("function reanchorPopup"):js.index("// recuadro de la palabra")]
+    body = js[js.index("function reanchorPopup"):].split("\n}\n")[0]
     assert "WP.hidden" in body
 
 
@@ -698,8 +699,8 @@ def test_chosen_status_keeps_an_accent_border():
 
 
 def test_the_hidden_netflix_bar_takes_its_shadow_with_it():
-    """Escondida arriba, su sombra asomaba por el borde: una mancha oscura
-    sobre Netflix todo el rato."""
+    """Hidden above, its shadow peeked over the edge: a dark smudge over Netflix
+    the whole time."""
     top = float(_exact("body.embed #nf-bar", "top").removesuffix("px"))
     up = float(re.search(r"calc\(-100% - ([\d.]+)px\)",
                          _exact("body.embed #nf-bar", "transform")).group(1))

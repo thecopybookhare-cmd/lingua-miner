@@ -1,11 +1,11 @@
-// La extensión de LinguaMiner: la parte que corre dentro de la página (mundo MAIN).
+// The LinguaMiner extension: the part that runs inside the page (MAIN world).
 //
-// Es el único sitio desde el que se llega al reproductor de Netflix. Netflix
-// se cuelga (error M7375) si una extensión cambia video.currentTime, así que
-// los saltos pasan por su propio reproductor: el de la sesión de
-// reproducción más reciente. content.js lo pide con un evento del DOM.
+// It is the only place from which the Netflix player can be reached. Netflix
+// hangs (error M7375) if an extension changes video.currentTime, so seeks go
+// through its own player: the one of the most recent playback session. content.js
+// asks for it with a DOM event.
 (() => {
-  // con dos copias instaladas, cada salto se pediría dos veces (ver content.js)
+  // with two copies installed, each seek would be requested twice (see content.js)
   const root = document.documentElement;
   if (root.hasAttribute("data-linguaminer-page")) return;
   root.setAttribute("data-linguaminer-page", "1");
@@ -26,7 +26,7 @@
     try {
       if (p) { p.seek(ms); return; }
     } catch (err) {
-      // se avisa abajo
+      // reported below
     }
     document.dispatchEvent(new CustomEvent("linguaminer:seek-failed"));
   });

@@ -1,14 +1,15 @@
-"""Opciones que toda llamada a yt-dlp tiene que llevar.
+"""Options every yt-dlp call has to carry.
 
-Desde finales de 2025, yt-dlp necesita un motor de JavaScript para resolver
-el desafío de YouTube. Sin él avisa —y la app lo callaba con no_warnings— y
-sigue, pero sin el único formato que un <video> reproduce directo (el 18,
-mp4 progresivo). «Ver online» caía entonces al HLS de YouTube, que no manda
-cabeceras CORS, y el navegador se quedaba en 0:00 sin dar ningún error.
+Since late 2025, yt-dlp needs a JavaScript engine to solve YouTube's challenge.
+Without one it warns (and the app silenced it with no_warnings) and carries on,
+but without the only format a <video> plays directly (18, progressive mp4).
+"Watch online" then fell back to YouTube's HLS, which sends no CORS headers, and
+the browser stayed at 0:00 without any error.
 
-yt-dlp[default] trae yt-dlp-ejs (los scripts que resuelven el desafío) y el
-paquete oficial deno de PyPI trae el binario. Hay que pasarle la ruta: la app
-arranca el python del venv sin activarlo, así que deno no está en el PATH.
+yt-dlp[default] brings yt-dlp-ejs (the scripts that solve the challenge) and the
+official deno package from PyPI brings the binary. The path has to be passed to
+it: the app starts the venv's python without activating it, so deno isn't on the
+PATH.
 """
 import re
 import shutil
@@ -22,24 +23,24 @@ def deno_path() -> str | None:
         found = deno.find_deno_bin()
         if found:
             return str(found)
-    except Exception:  # noqa: BLE001 — instalación anterior sin el paquete
+    except Exception:  # noqa: BLE001 — an older install, without the package
         pass
     return shutil.which("deno")
 
 
-# Ningún cliente de YouTube sirve en todas partes. Medido el 13-nov-2026 con
-# yt-dlp 2026.10.26 y el mismo vídeo:
+# No YouTube client works everywhere. Measured on 13 Nov 2026 with yt-dlp
+# 2026.10.26 and the same video:
 #
-#                    por defecto   tv_simply   web
-#   GitHub (EE. UU.)     403          206      206
-#   Múnich (PR #16)      206          206      «No video formats found»
+#                    default      tv_simply   web
+#   GitHub (USA)     403          206         206
+#   Munich (PR #16)  206          206         "No video formats found"
 #
-# Fijar «web» (issue #9) arregló a unos y rompió a otros, y fijar cualquier
-# otro haría lo mismo en cuanto YouTube cambie. Así que no se fija ninguno:
-# se prueban en orden y se recuerda el que funcionó en esta máquina.
-YOUTUBE_CLIENTS: tuple = (None, ("tv_simply",), ("web",))   # None = los de yt-dlp
+# Pinning "web" (issue #9) fixed it for some and broke it for others, and pinning
+# any other would do the same as soon as YouTube changes. So none is pinned: they
+# are tried in order and the one that worked on this machine is remembered.
+YOUTUBE_CLIENTS: tuple = (None, ("tv_simply",), ("web",))   # None = yt-dlp's own
 _YOUTUBE = re.compile(r"(^|[/.])(youtube\.com|youtu\.be)/", re.I)
-_yt_good = 0            # índice del último cliente que funcionó
+_yt_good = 0            # index of the last client that worked
 
 
 def is_youtube(url: str) -> bool:
@@ -52,8 +53,8 @@ def _yt_args(i: int) -> dict | None:
 
 
 def youtube_attempts(url: str) -> list[dict | None]:
-    """Los extractor_args a probar, en orden: primero el que funcionó la
-    última vez. Fuera de YouTube hay un solo intento, sin argumentos."""
+    """The extractor_args to try, in order: first the one that worked last time.
+    Outside YouTube there is a single attempt, with no arguments."""
     if not is_youtube(url):
         return [None]
     order = [_yt_good] + [i for i in range(len(YOUTUBE_CLIENTS)) if i != _yt_good]
@@ -61,8 +62,8 @@ def youtube_attempts(url: str) -> list[dict | None]:
 
 
 def youtube_worked(args: dict | None) -> None:
-    """Recuerda el cliente que acaba de funcionar: el siguiente vídeo empieza
-    por él y no repite los intentos fallidos."""
+    """Remembers the client that has just worked: the next video starts with it and
+    doesn't repeat the failed attempts."""
     global _yt_good
     for i in range(len(YOUTUBE_CLIENTS)):
         if _yt_args(i) == args:
@@ -82,8 +83,8 @@ def base_opts() -> dict:
     return opts
 
 
-# Texto de reserva (castellano) del error err.geo_blocked; el navegador lo
-# traduce por la clave.
+# Fallback text (Spanish) of the err.geo_blocked error; the browser translates
+# it by the key.
 BLOCKED_MSG = ("El sitio no deja reproducir este vídeo desde tu conexión "
                "(error 403). Suele pasar con programas que solo se pueden ver "
                "en algunos países: prueba con otro. Si te pasa con todos, "
@@ -95,11 +96,11 @@ _BLOCKED = ("http error 403", "http error 451", "geo restriction",
 
 
 def is_blocked(exc: BaseException) -> bool:
-    """¿Falló porque el sitio no deja ver el vídeo desde esta conexión?
+    """Did it fail because the site doesn't let this connection watch the video?
 
-    Bloqueo por país (GeoRestrictedError, que extract_info envuelve en un
-    DownloadError) o un 403/451 al pedir el archivo: RTVE fuera de su zona da
-    las URLs de los mp4 y luego responde 403 al pedirlos."""
+    Country block (GeoRestrictedError, which extract_info wraps in a
+    DownloadError) or a 403/451 when requesting the file: RTVE outside its
+    region gives the mp4 URLs and then answers 403 when they are requested."""
     inner = (getattr(exc, "exc_info", None) or (None, None))[1]
     if any(type(e).__name__ == "GeoRestrictedError" for e in (exc, inner) if e):
         return True

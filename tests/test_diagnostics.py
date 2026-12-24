@@ -1,8 +1,9 @@
-"""Informe de diagnóstico.
+"""Diagnostic report.
 
-La app se anuncia sin telemetría, y eso es una promesa hecha en el README, en
-Reddit y a los moderadores de r/languagelearning. El informe REDACTA el texto y
-abre GitHub; enviarlo lo decide el usuario. Estos tests vigilan justo eso.
+The app is advertised as having no telemetry, and that is a promise made in the
+README, on Reddit and to the r/languagelearning moderators. The report DRAFTS
+the text and opens GitHub; sending it is the user's call. These tests watch
+exactly that.
 """
 from fastapi.testclient import TestClient
 
@@ -18,14 +19,14 @@ def client(tmp_path):
 def test_report_carries_what_is_needed_to_debug():
     r = diagnostics.report("la ventana sale en blanco")
     assert "la ventana sale en blanco" in r
-    assert "LinguaMiner" in r                  # versión
+    assert "LinguaMiner" in r                  # version
     assert "Python" in r
     for pkg in ("pywebview", "faster-whisper", "ctranslate2"):
         assert pkg in r, f"falta la versión de {pkg}"
 
 
 def test_report_redacts_the_home_directory():
-    """Las rutas llevan el nombre de usuario y esto acaba en un issue público."""
+    """Paths carry the username and this ends up in a public issue."""
     from pathlib import Path
     r = diagnostics.report()
     home = str(Path.home())
@@ -33,7 +34,7 @@ def test_report_redacts_the_home_directory():
 
 
 def test_log_tail_drops_the_successful_access_noise():
-    """95.000 líneas de `GET /media/thumb-… 200` no diagnostican nada."""
+    """95,000 lines of `GET /media/thumb-… 200` diagnose nothing."""
     ruido = '2026-01-01 INFO uvicorn.access: 127.0.0.1:1 - "GET /media/thumb-a.jpg HTTP/1.1" 200'
     error = "2026-01-01 ERROR desktop: el servidor no pudo arrancar"
     assert diagnostics._interesting(ruido) is False
@@ -46,7 +47,7 @@ def test_issue_url_is_prefilled_and_bounded():
     u = diagnostics.issue_url("algo falló")
     assert u.startswith(diagnostics.REPO + "/issues/new?")
     assert "title=" in u and "body=" in u
-    # GitHub corta las URLs largas; el cuerpo va acotado a propósito
+    # GitHub cuts long URLs; the body is capped on purpose
     assert len(u) < 9000, "la URL se pasa de lo que GitHub acepta"
 
 
@@ -60,15 +61,15 @@ def test_endpoint_returns_the_report_without_sending_anything(tmp_path):
 
 
 def test_endpoint_is_refused_to_network_guests(tmp_path, monkeypatch):
-    """Con el modo compartir activo, un invitado no debe poder leer la versión
-    del sistema ni el log del anfitrión."""
+    """With sharing mode on, a guest must not be able to read the host's system
+    version or log."""
     c = client(tmp_path)
     monkeypatch.setattr(main, "_is_local_client", lambda request: False)
     assert c.get("/api/diagnostics").status_code == 403
 
 
 def test_nothing_in_the_code_posts_the_report_anywhere():
-    """La red solo se toca para ABRIR GitHub en el navegador del usuario."""
+    """The network is only touched to OPEN GitHub in the user's browser."""
     from pathlib import Path
     src = (Path(__file__).resolve().parent.parent / "app" / "diagnostics.py").read_text(
         encoding="utf-8")

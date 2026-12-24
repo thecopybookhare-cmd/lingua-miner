@@ -1,14 +1,14 @@
-"""Canario semanal de RTVE Play: ¿«Ver online» sigue funcionando en español?
+"""Weekly RTVE Play canary: does "Watch online" still work in Spanish?
 
-Coge lo que haya hoy en la portada de RTVE Play y de su radio (los enlaces
-caducan, así que no se fijan) y comprueba lo mismo que necesita la app:
-formato reproducible, subtítulos en español y que la URL del vídeo responda.
+It takes whatever is on the front page of RTVE Play and of its radio today (the
+links expire, so they aren't pinned) and checks the same things the app needs:
+playable format, subtitles in Spanish and a video URL that responds.
 
-Corre en las máquinas de GitHub, en EE. UU.: si RTVE limita algo a España,
-aquí se ve como «blocked». Solo informa, no abre issues: RTVE es una fuente
-más, no lo que sostiene la app.
+It runs on GitHub's machines, in the US: if RTVE restricts something to Spain,
+it shows here as "blocked". It only reports, it opens no issues: RTVE is one more
+source, not what holds the app up.
 
-Salida: 0 funciona · 1 roto · 2 no concluyente (todo bloqueado por país).
+Exit: 0 works · 1 broken · 2 inconclusive (everything blocked by country).
 """
 import re
 import sys
@@ -33,7 +33,7 @@ def _links(page: str, kind: str, n: int) -> list[str]:
 def check(url: str) -> tuple[str, str]:
     stream._CACHE.clear()
     try:
-        info = stream._extract(url)          # resolve() se traga el error; aquí se ve
+        info = stream._extract(url)          # resolve() swallows the error; here it shows
     except Exception as e:  # noqa: BLE001
         msg = str(e)
         if ytdlp.is_blocked(e):
@@ -57,8 +57,8 @@ def check(url: str) -> tuple[str, str]:
     if code not in (200, 206):
         return "broken", f"the URL the player would get answered `{code}`"
     kind = "audio" if r.get("is_audio") else ("HLS" if r.get("is_hls") else "MP4")
-    # Las líneas que la app consigue leer, no solo si hay pista: la radio
-    # trae los subtítulos troceados en HLS y durante un tiempo salían 0.
+    # The lines the app manages to read, not just whether there is a track: the
+    # radio brings subtitles split into HLS chunks and for a while they came out 0.
     lines = len(stream.subtitle_segments(subs)) if subs else 0
     return "ok", (f"{kind}, {int(r.get('duration') or 0)} s, URL answers {code}, "
                   f"Spanish subtitle lines: {lines}")

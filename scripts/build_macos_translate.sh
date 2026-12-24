@@ -1,6 +1,6 @@
 #!/bin/sh
-# Compila app/bin/macos-translate (Apple Silicon e Intel). Hace falta Xcode con
-# el SDK de macOS 26 o posterior; quien usa la app no necesita compilar nada.
+# Builds app/bin/macos-translate (Apple Silicon and Intel). It needs Xcode with
+# the macOS 26 SDK or later; whoever uses the app doesn't need to build anything.
 set -eu
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)

@@ -1,6 +1,6 @@
-"""Whisper por ventanas: las líneas llegan mientras el usuario mira.
+"""Whisper in windows: the lines arrive while the user watches.
 
-Whisper y ffmpeg van siempre falseados: no se descarga ni se oye nada."""
+Whisper and ffmpeg are always faked: nothing is downloaded or listened to."""
 import json
 import os
 import subprocess
@@ -38,8 +38,8 @@ def _wait(jid):
 
 
 def _stream_session(c, monkeypatch, dur=700.0, listen=True):
-    """Sesión de stream con `resolve` falseado. Tras `stream.forget` da URLs
-    nuevas (generación 1), como una extracción de verdad."""
+    """Stream session with faked `resolve`. After `stream.forget` it gives new URLs
+    (generation 1), like a real extraction."""
     gen = {"n": 0}
     calls = []
 
@@ -71,7 +71,7 @@ def _file_session(dur=700.0, transcript="[]", srt_source=""):
 
 
 class _Fake:
-    """extract_audio y transcribe_window falseados; apuntan lo que reciben."""
+    """Faked extract_audio and transcribe_window; they record what they receive."""
 
     def __init__(self, monkeypatch, fail=lambda src, start: False,
                  on_window=lambda offset: None):
@@ -196,7 +196,7 @@ def test_same_model_continues_where_it_stopped(tmp_path, monkeypatch):
     sid = _file_session()
     _Fake(monkeypatch, fail=lambda src, start: start >= 300)
     assert _run(c, sid)["status"] == "error"
-    # una traducción llegada entre medias no se pierde
+    # a translation that arrived in between isn't lost
     s = _sess(sid)
     s["transcript"][0]["text_es"] = "traducida"
     main.db.update_transcript(main.CON, sid, json.dumps(s["transcript"]), "small",
@@ -234,7 +234,7 @@ def test_hls_first_then_file_and_it_sticks(tmp_path, monkeypatch):
 def test_expired_urls_are_resolved_once_more(tmp_path, monkeypatch):
     c = _client(tmp_path, monkeypatch)
     sid, calls = _stream_session(c, monkeypatch)
-    # las URL de la extracción inicial caducan a partir de la segunda ventana
+    # the URLs from the first extraction expire from the second window on
     fake = _Fake(monkeypatch, fail=lambda src, start: "g=0" in str(src) and start >= 300)
     assert _run(c, sid)["status"] == "done"
     assert len(calls) == 2, "la extracción inicial y una más, no tres cada vez"
@@ -244,7 +244,7 @@ def test_expired_urls_are_resolved_once_more(tmp_path, monkeypatch):
 
 
 def test_a_failing_resolve_is_called_once_per_build(tmp_path, monkeypatch):
-    """ok.ru deja de contestar si se extrae a menudo: nada de ráfagas."""
+    """ok.ru stops answering if extracted often: no bursts."""
     c = _client(tmp_path, monkeypatch)
     sid, calls = _stream_session(c, monkeypatch)
     monkeypatch.setattr(stream, "resolve", lambda u: calls.append(u) or {})
@@ -261,7 +261,7 @@ def test_a_failing_forced_resolve_is_called_once(tmp_path, monkeypatch):
 
     def resolve(u):
         r = real(u)
-        return {} if len(calls) > 1 else r      # la forzada falla
+        return {} if len(calls) > 1 else r      # the forced one fails
     monkeypatch.setattr(stream, "resolve", resolve)
     _Fake(monkeypatch, fail=lambda src, start: start >= 300)
     j = _run(c, sid)
@@ -405,7 +405,7 @@ def test_a_translation_saved_between_windows_is_not_lost(tmp_path, monkeypatch):
     sid = _file_session()
 
     def translate(offset):
-        if offset == 300:       # una traducción concurrente de la primera línea
+        if offset == 300:       # a concurrent translation of the first line
             segs = _sess(sid)["transcript"]
             segs[0]["text_es"] = "traducida"
             main.db.update_transcript(main.CON, sid, json.dumps(segs), "small",
@@ -437,9 +437,8 @@ def test_session_deleted_mid_job_stops_the_run(tmp_path, monkeypatch):
 
 
 def test_slivers_do_not_make_a_session_look_unfinished(tmp_path, monkeypatch):
-    """Cuatro restos de 0,6 s suman más de 1 s, pero ninguno es un hueco: la
-    película está hecha, y pulsar de nuevo la transcribe otra vez en vez de no
-    hacer nada."""
+    """Four leftovers of 0.6 s add up to more than 1 s, but none is a gap: the film
+    is done, and pressing again transcribes it again instead of doing nothing."""
     c = _client(tmp_path, monkeypatch)
     sid = _file_session(dur=700.0)
     segs = [{"start": 5.0, "end": 6.0, "text": "vieja", "tokens": []}]
@@ -489,7 +488,7 @@ def test_stream_without_duration_fetches_all_the_audio_with_fallback(tmp_path, m
     assert not list(tmp_path.glob("whisper-*.wav"))
 
 
-# ---- el servidor busca la línea por su inicio ----
+# ---- the server looks up the line by its start ----
 
 def _seg(start, text):
     return {"start": start, "end": start + 2.0, "text": text, "words": [],
@@ -497,8 +496,8 @@ def _seg(start, text):
 
 
 def _shifted_session(monkeypatch):
-    """El navegador vio [Uno, Dos, Tres]; luego llegó una línea antes, así que
-    en el servidor el índice 1 ya es «Uno» y «Dos» es el 2."""
+    """The browser saw [Uno, Dos, Tres]; then a line arrived earlier, so on the
+    server index 1 is now «Uno» and «Dos» is 2."""
     monkeypatch.setattr(main, "_sentence_es", lambda t: "ES:" + t)
     monkeypatch.setattr(main.media, "cut_audio", lambda *a, **k: None)
     monkeypatch.setattr(main.media, "snapshot", lambda *a, **k: None)
@@ -581,8 +580,8 @@ def test_without_seg_start_nothing_changes(tmp_path, monkeypatch):
 
 
 def _insert_on_second_read(monkeypatch, sid):
-    """Entre la lectura del endpoint y la de _segment_es entra una línea
-    antes de las demás: la segunda lectura ya está desplazada."""
+    """Between the endpoint's read and _segment_es's, a line gets in before the
+    others: the second read is already shifted."""
     real = main.db.get_session
     n = {"c": 0}
 
@@ -623,11 +622,11 @@ def test_lookup_survives_a_shift_between_reads(tmp_path, monkeypatch):
     assert segs[3]["text_es"] == "ES:Dos." and sum("text_es" in g for g in segs) == 1
 
 
-# ---- C1: una transcripción nueva reemplaza a la vieja ----
+# ---- C1: a new transcription replaces the old one ----
 
 def _replaced_session(monkeypatch):
-    """El navegador tenía [..., línea 3 a 30 s]; una pasada nueva reemplazó
-    la transcripción entera (líneas desde 118 s): ninguna empieza a 30 s."""
+    """The browser had [..., line 3 at 30 s]; a new pass replaced the whole
+    transcript (lines from 118 s): none starts at 30 s."""
     sid = _shifted_session(monkeypatch)
     new = [_seg(118.0 + 10 * i, f"Whisper line {i}.") for i in range(6)]
     main.db.save_whisper(main.CON, sid, json.dumps(new), "small", "[]", 1)
@@ -695,7 +694,7 @@ def test_create_card_keeps_the_clients_index_when_the_line_is_gone(tmp_path, mon
     assert tuple(row) == (3, "Tres."), "el contenido es el del cliente"
 
 
-# ---- I1: un .srt subido durante la transcripción gana ----
+# ---- I1: an .srt uploaded during the transcription wins ----
 
 _SRT = b"1\n00:00:01,000 --> 00:00:02,500\nHola amigo.\n\n"
 
@@ -758,7 +757,7 @@ def test_upload_without_a_running_job_leaves_no_stop_mark(tmp_path, monkeypatch)
     assert sid not in main._TR_STOP
 
 
-# ---- menores ----
+# ---- minor ----
 
 def test_resumed_run_starts_its_progress_where_it_was(tmp_path, monkeypatch):
     c = _client(tmp_path, monkeypatch)
@@ -784,7 +783,7 @@ def test_startup_sweeps_only_whisper_wavs(tmp_path, monkeypatch):
     assert not {"whisper-ab-0.wav", "whisper-ab.wav"} & left
 
 
-# ---- ronda 2 ----
+# ---- round 2 ----
 
 def test_asb_card_of_a_gone_line_records_nothing(tmp_path, monkeypatch):
     c = _client(tmp_path, monkeypatch)
@@ -814,7 +813,7 @@ def test_asb_card_of_a_gone_line_records_nothing(tmp_path, monkeypatch):
 
 
 def _dying_job(c, monkeypatch):
-    """Un trabajo de Whisper vivo en su ventana, con un .srt ya subido."""
+    """A live Whisper job in its window, with an .srt already uploaded."""
     import threading
     sid = _file_session(dur=700.0)
     gate = threading.Event()

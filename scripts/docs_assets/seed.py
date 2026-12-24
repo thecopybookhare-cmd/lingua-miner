@@ -1,9 +1,9 @@
-"""Deja la app aislada como la de alguien que lleva unos meses con alemán.
+"""Leaves the isolated app like that of someone who has spent a few months on German.
 
     python scripts/docs_assets/seed.py --app http://127.0.0.1:8979 --films /tmp/lm-docs
 
-Con una carpeta de datos vacía: crea los dos episodios, un libro y el estado de
-las palabras. Nunca lo apuntes a tu app de verdad (8977): marca palabras.
+With an empty data folder: it creates the two episodes, a book and the word
+states. Never point it at your real app (8977): it marks words.
 """
 import argparse
 import time
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import requests
 
-# Los hermanos Grimm, «Der Froschkönig» (1857): dominio público
+# The Brothers Grimm, "Der Froschkönig" (1857): public domain
 BOOK = """In den alten Zeiten, wo das Wünschen noch geholfen hat, lebte ein König, dessen Töchter waren alle schön. Aber die jüngste war so schön, dass die Sonne selber, die doch so vieles gesehen hat, sich verwunderte, sooft sie ihr ins Gesicht schien.
 
 Nahe bei dem Schloss des Königs lag ein großer dunkler Wald, und in dem Wald unter einer alten Linde war ein Brunnen. Wenn nun der Tag recht heiß war, so ging das Königskind hinaus in den Wald und setzte sich an den Rand des kühlen Brunnens.
@@ -49,10 +49,10 @@ def main(app: str, films: Path) -> None:
     if requests.get(app + "/api/sessions", timeout=10).json():
         raise SystemExit("la carpeta de datos no está vacía: usa una nueva")
     job(post("/api/sessions/text", files={"file": ("Der Froschkönig.txt", BOOK.encode())}))
-    for n in "21":                                  # el 1 el último: sale el primero
+    for n in "21":                                  # 1 goes last: it shows first
         sid = job(post("/api/sessions/upload", files={
             "file": (f"Am Meer - Folge {n}.mp4", (films / f"film{n}.mp4").read_bytes())}))["session_id"]
-        time.sleep(1.1)                              # la biblioteca ordena por segundos
+        time.sleep(1.1)                              # the library sorts by seconds
         post(f"/api/sessions/{sid}/subtitles",
              files={"file": (f"film{n}.srt", (films / f"film{n}.srt").read_bytes())})
     post("/api/words/bulk-known", json={"top_n": KNOWN_TOP})

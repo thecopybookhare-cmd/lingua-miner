@@ -1,20 +1,21 @@
 #!/bin/bash
-# Compila la app de Mac. Necesita un Mac con Apple silicon y las herramientas de
-# Apple; quien instala la app no necesita nada de esto.
+# Builds the Mac app. It needs a Mac with Apple silicon and Apple's tools;
+# whoever installs the app needs none of this.
 #   installer/mac/build.sh
-# Deja en dist/:
-#   LinguaMiner-mac.zip         LinguaMiner.app, lo que baja bootstrap.sh
-#   LinguaMiner-src.tar.gz      solo el código, lo que baja app/update.py
-#   SHA256SUMS                  sus huellas, y la versión
-# SIGN_ID: el certificado «Developer ID Application», si algún día lo hay. Sin él
-# la firma es local (ad hoc): completa, porque con una rota macOS dice «dañada».
-# Para pruebas sin internet: UV_BIN, un uv ya instalado; BUNDLE_ID, otro nombre
-# para macOS, que si no la confunde con la LinguaMiner que ya esté abierta.
+# It leaves in dist/:
+#   LinguaMiner-mac.zip         LinguaMiner.app, what bootstrap.sh downloads
+#   LinguaMiner-src.tar.gz      only the code, what app/update.py downloads
+#   SHA256SUMS                  their hashes, and the version
+# SIGN_ID: the "Developer ID Application" certificate, if there is one some day.
+# Without it the signature is local (ad hoc): complete, because with a broken one
+# macOS says "damaged".
+# For tests without internet: UV_BIN, an already installed uv; BUNDLE_ID, another
+# name for macOS, which otherwise confuses it with the LinguaMiner already open.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-# uv va dentro de la app: versión y huella fijadas, como las librerías en
-# uv.lock. Para subirlo: https://github.com/astral-sh/uv/releases
+# uv goes inside the app: pinned version and hash, like the libraries in uv.lock.
+# To bump it: https://github.com/astral-sh/uv/releases
 UV_VERSION="0.14.0"
 UV_SHA256="9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1"
 
@@ -25,7 +26,7 @@ APP=build/mac/LinguaMiner.app
 rm -rf build/mac
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" dist
 
-# Solo lo que está en git, y solo lo que la app usa
+# Only what is in git, and only what the app uses
 git archive --format=tar HEAD app static extension assets/AppIcon.icns pyproject.toml \
   uv.lock LICENSE THIRD_PARTY_NOTICES.md README.md | gzip -n > dist/LinguaMiner-src.tar.gz
 cp dist/LinguaMiner-src.tar.gz "$APP/Contents/Resources/src.tar.gz"
@@ -67,14 +68,14 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 
-# De dentro afuera: primero uv, luego la app entera
+# From the inside out: first uv, then the whole app
 SIGN=(codesign --force --sign "${SIGN_ID:--}")
 [ -z "${SIGN_ID:-}" ] || SIGN+=(--options runtime --timestamp)
 "${SIGN[@]}" "$APP/Contents/MacOS/uv"
 "${SIGN[@]}" "$APP"
 codesign --verify --deep --strict "$APP"
 
-# Sin atributos de macOS: dejarían archivos «._» dentro del zip
+# Without macOS attributes: they would leave "._" files inside the zip
 rm -f dist/LinguaMiner-mac.zip
 ditto -c -k --norsrc --noextattr --noqtn --noacl --keepParent "$APP" dist/LinguaMiner-mac.zip
 cd dist

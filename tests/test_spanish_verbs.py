@@ -1,8 +1,9 @@
-"""Los verbos del español que el modelo pequeño de spaCy no reconoce.
+"""The Spanish verbs that spaCy's small model doesn't recognise.
 
-Está hecho con noticias: a principio de frase toma «Quiero» o «Dime» por nombres
-propios, y con el pronombre pegado se inventa «tráemir». En las series es lo que
-más se dice, y cada una contaba como una palabra nueva, sin definición.
+It is built from news: at the start of a sentence it takes «Quiero» or «Dime»
+for proper nouns, and with an attached pronoun it makes up «tráemir». In series
+they are what gets said most, and each one counted as a new word, with no
+definition.
 """
 import pytest
 
@@ -10,10 +11,10 @@ from app import languages, nlp, spanish_verbs
 
 
 @pytest.mark.parametrize("form, lemma, pos, want", [
-    # al empezar la frase
+    # at the start of the sentence
     ("Quiero", "quiero", "PROPN", "querer"), ("Quieres", "quieres", "VERB", "querer"), ("Ven", "ven", "VERB", "venir"),
     ("Tengo", "tengo", "PROPN", "tener"), ("Oye", "oye", "INTJ", "oír"),
-    # órdenes con pronombre
+    # imperatives with a pronoun
     ("Dime", "dime", "PROPN", "decir"), ("Hazlo", "hazlo", "VERB", "hacer"), ("dámelo", "dámelo", "NOUN", "dar"),
     ("Vete", "vete", "PROPN", "ir"), ("vámonos", "vámono", "NOUN", "ir"), ("Cállate", "cállate", "INTJ", "callar"),
     ("Déjame", "déjame", "PROPN", "dejar"), ("Tráeme", "tráemir", "VERB", "traer"), ("Perdóneme", "perdóneme", "NOUN", "perdonar"),
@@ -21,10 +22,10 @@ from app import languages, nlp, spanish_verbs
     ("Olvidémoslo", "olvidémoslo", "PROPN", "olvidar"), ("Atrápalos", "atrápalo", "NOUN", "atrapar"),
     ("Créame", "créame", "PROPN", "creer"), ("créanme", "créanme", "VERB", "creer"),
     ("sentémonos", "sentémono", "NOUN", "sentar"),
-    # con cambio de vocal: siéntate es de sentar; siéntete, de sentir
+    # with a vowel change: siéntate is from sentar; siéntete, from sentir
     ("Siéntate", "siéntate", "PROPN", "sentar"), ("siéntese", "siéntese", "VERB", "sentar"), ("siéntete", "siéntete", "VERB", "sentir"),
     ("levántate", "levántatir", "VERB", "levantar"), ("Suéltame", "suéltame", "NOUN", "soltar"), ("vístete", "vístete", "VERB", "vestir"),
-    # infinitivos y gerundios
+    # infinitives and gerunds
     ("verte", "verter", "VERB", "ver"), ("decírtelo", "decírtelo", "NOUN", "decir"), ("ayudarnos", "ayudarno", "ADJ", "ayudar"),
     ("deciros", "deciros", "NOUN", "decir"), ("veros", "veros", "NOUN", "ver"), ("irnos", "irno", "ADJ", "ir"),
     ("irme", "irme", "VERB", "ir"), ("oírte", "oírte", "NOUN", "oír"), ("diciéndome", "diciéndome", "VERB", "decir"),

@@ -1,4 +1,4 @@
-"""PR 4 · tarea 1: el reproductor con el vídeo a la izquierda y una columna de 270 px."""
+"""PR 4 · task 1: the player with the video on the left and a 270 px column."""
 import json
 import re
 import shutil
@@ -44,7 +44,8 @@ def test_side_panel_is_the_spec_column():
 
 
 def _base(selector, prop):
-    """El valor de la regla que es exactamente `selector` (la primera: no la de pantalla completa, embed ni @media)."""
+    """The value of the rule that is exactly `selector` (the first: not the
+    fullscreen, embed or @media one)."""
     for sels, decls in _rules(_css()):
         if selector in sels and prop in decls:
             return decls[prop]
@@ -68,7 +69,7 @@ def test_help_line_is_gone():
 
 
 def _media(query):
-    """El cuerpo de un @media; la anchura acepta «1099px» o «1099.98px»."""
+    """The body of an @media; the width accepts "1099px" or "1099.98px"."""
     css = _css()
     pat = re.escape("@media (" + query + ")").replace("px", r"(?:\.98)?px", 1)
     m = re.search(pat + r"\s*\{", css)
@@ -87,7 +88,7 @@ def test_narrow_rules():
     assert hides and hides[0].get("display") == "none"
     low = dict((s, d) for sels, d in _rules(_media("max-width: 759px")) for s in sels)
     assert low["#stage"].get("flex-direction") == "column"
-    # por debajo de 760 px la columna va debajo del vídeo, siempre a la vista
+    # below 760 px the column goes under the video, always in view
     assert any("#side-panel" in s and d.get("display") == "block" for s, d in low.items())
 
 
@@ -108,7 +109,7 @@ def test_toggle_browser_uses_col_open_when_narrow():
     assert 'matchMedia("(min-width: 1100px)")' in APP_JS
 
 
-# ---------- tarea 2: transcribir desde la columna ----------
+# ---------- task 2: transcribing from the column ----------
 def test_empty_column_offers_transcription():
     empty = _by_id("subs-empty")
     assert _contains(empty, _by_id("model-select"))
@@ -120,10 +121,10 @@ def test_empty_column_offers_transcription():
 
 
 def test_subs_input_outside_hidden_containers():
-    """WebKit puede negarse a abrir el selector de un input dentro de un subárbol oculto."""
+    """WebKit may refuse to open the picker of an input inside a hidden subtree."""
     inp = _by_id("subs-input")
     assert not _contains(_by_id("subs-empty"), inp)
-    assert inp.parent is _by_id("player")       # ni la columna ni el vídeo: se esconden
+    assert inp.parent is _by_id("player")       # neither the column nor the video: they get hidden
     assert "hidden" not in inp.attrs
 
 
@@ -156,7 +157,7 @@ def test_subtitles_tab_without_lines_keeps_the_offer():
     assert 'setPanelMode("empty")' in head and "renderEmpty()" in head and 'PANEL_TAB = "subs"' in head
 
 
-# ---------- tarea 3: los controles y el menú «Más» ----------
+# ---------- task 3: the controls and the "More" menu ----------
 def _inside(outer_id, ids):
     outer = _by_id(outer_id)
     return [i for i in ids if not _contains(outer, _by_id(i))]
@@ -238,12 +239,12 @@ def test_controls_float_in_fullscreen():
     for scope in ("#video-col:fullscreen", "#video-col.fake-fs"):
         hide = [d for s, d in fs if s.startswith(scope) and "hide-ctl" in s]
         assert hide and hide[0].get("opacity") == "0", scope
-    # fuera de pantalla completa, nada esconde los controles
+    # outside fullscreen, nothing hides the controls
     for sels, _d in rules:
         for s in sels:
             if "hide-ctl" in s and "#controls" in s:
                 assert "fullscreen" in s or "fake-fs" in s, s
-    # y la línea solo sube por encima de ellos en pantalla completa
+    # and the line only moves up above them in fullscreen
     for sels, _d in rules:
         for s in sels:
             if ":not(.hide-ctl) #overlay-sub" in s:
@@ -261,7 +262,7 @@ def test_more_menu_floats():
 
 def test_more_menu_js():
     assert "function openMoreMenu(" in APP_JS and "function closeMoreMenu(" in APP_JS
-    main = APP_JS.index("// la barra lateral (⌃⌘S")
+    main = APP_JS.index("// the sidebar (⌃⌘S")
     esc = APP_JS.index('e.key === "Escape"', main)
     block = APP_JS[esc:esc + 400]
     assert "closeMoreMenu()" in block and '$("more-btn").focus()' in block
@@ -277,7 +278,7 @@ def test_redo_offer():
     i = APP_JS.index('$("retranscribe-btn").onclick')
     handler = APP_JS[i:APP_JS.index("\n};", i)]
     assert 'setPanelMode("empty")' in handler and "model-select" in handler and "focus" in handler
-    assert "transcribe-btn" not in handler.replace('"retranscribe-btn"', "")   # no transcribe a la vez
+    assert "transcribe-btn" not in handler.replace('"retranscribe-btn"', "")   # doesn't transcribe at the same time
     j = APP_JS.index('$("redo-cancel").onclick')
     assert "setPanelMode(PANEL_TAB)" in APP_JS[j:j + 120]
     empty = _by_id("subs-empty")
@@ -287,9 +288,10 @@ def test_redo_offer():
     assert "primary" not in _by_id("redo-cancel").attrs.get("class", "").split()
 
 
-# ---------- tarea 3, ronda de arreglos 1 ----------
+# ---------- task 3, fix round 1 ----------
 def test_subs_input_has_no_hidden_ancestor():
-    """El selector de archivos no cuelga de la columna ni del vídeo (que se esconden)."""
+    """The file picker doesn't hang from the column or the video (which get
+    hidden)."""
     inp = _by_id("subs-input")
     n, ancestors = inp.parent, []
     while n is not None:
@@ -327,11 +329,11 @@ def test_narrow_video_column_drops_the_button_words():
         j += 1
     body = css[m.end():j - 1]
     assert ".ctl-txt" in body and "display: none" in body
-    for i in ("prev-btn", "replay-btn", "next-btn"):   # el nombre accesible queda en el title
+    for i in ("prev-btn", "replay-btn", "next-btn"):   # the accessible name stays in the title
         assert _by_id(i).attrs.get("data-i18n-title")
 
 
-# ---------- tarea 4: el medidor de comprensión ----------
+# ---------- task 4: the comprehension meter ----------
 
 def _comp_parts(root):
     def cls(c):
@@ -419,8 +421,8 @@ def test_title_bar_width_steps():
 
 
 def test_title_gives_way_not_the_meter():
-    # un nombre de archivo largo: el título se recorta con puntos suspensivos;
-    # lo de la derecha conserva su anchura de contenido
+    # a long file name: the title is cut with an ellipsis;
+    # whatever is on the right keeps its content width
     for sel in ("#title-right", ".comp", "#rec-chip"):
         assert _decl(sel, "flex") == "none", sel
     assert _decl("#page-title", "min-width") == "0"
@@ -429,10 +431,10 @@ def test_title_gives_way_not_the_meter():
     assert _decl("#page-title", "flex") in (None, "0 1 auto", "1 1 auto")
 
 
-# ---------- tarea 5: la ventana de la palabra ----------
+# ---------- task 5: the word popup ----------
 
 def test_word_pop_is_dark_and_floats():
-    # R8: 12 px, no 10 (spec §3 y test_corner_radii)
+    # R8: 12 px, not 10 (spec §3 and test_corner_radii)
     assert _decl("#word-pop", "color-scheme") == "dark"
     assert _decl("#word-pop", "width") == "345px"
     assert _decl("#word-pop", "background") == "var(--pop)"
@@ -445,9 +447,9 @@ def test_create_card_is_the_one_purple_action():
     assert "primary" in card.classes
     assert "primary" not in edit.classes
     for btn, key in ((card, "wp.create"), (edit, "wp.edit_first")):
-        label, kbd = btn.children            # el texto y, detrás, su tecla
+        label, kbd = btn.children            # the text and, after it, its key
         assert label.attrs.get("data-i18n") == key and kbd.tag == "kbd"
-    # el nombre accesible es el texto visible: sin aria-label
+    # the accessible name is the visible text: no aria-label
     assert "aria-label" not in card.attrs and "aria-label" not in edit.attrs
     for i in ("wp-card", "wp-edit"):
         assert not any(n.tag == "svg" for n in _by_id(i).walk()), i
@@ -465,13 +467,13 @@ def test_status_stripes():
     assert _decl('#wp-status [data-st="learning"]::after', "background") == "var(--w-learn)"
     for st in ("known", "ignored"):
         assert _decl(f'#wp-status [data-st="{st}"]::after', "background") is None
-    # un solo selector grisáceo con esquinas de 6 px y sin rayas de caja en .on
+    # a single greyish selector with 6 px corners and no box lines on .on
     assert _decl("#wp-status", "background") == "var(--well)"
     assert _decl("#wp-status button", "border-radius") == "6px"
     for sels, _d in _rules(_css()):
         if any(s.startswith("#wp-status button.on[") for s in sels):
             raise AssertionError("queda una raya inset en .on")
-    # el estado elegido se anuncia
+    # the chosen state is announced
     assert 'setAttribute("aria-pressed"' in _fn("markStatusButtons")
 
 
@@ -481,9 +483,9 @@ def test_tracking_key_still_5():
 
 
 def test_word_pop_stays_inside_the_video():
-    # R9: con el ancla dentro de #video-wrap, la ventana se recorta a su
-    # rectángulo. Si positionPopup deja de leer #video-wrap (o de ramificar
-    # según el ancla), este test falla.
+    # R9: with the anchor inside #video-wrap, the popup is clipped to its
+    # rectangle. If positionPopup stops reading #video-wrap (or branching
+    # on the anchor), this test fails.
     body = _fn("positionPopup")
     assert '$("video-wrap")' in body
     assert re.search(r"\.contains\(\s*anchorEl\s*\)", body)
@@ -491,12 +493,12 @@ def test_word_pop_stays_inside_the_video():
     assert "maxWidth" in body
 
 
-# ---------- tarea 5, ronda de arreglos ----------
+# ---------- task 5, fix round ----------
 
 def test_word_pop_picks_its_side_by_room_inside_the_video():
-    # F1: dentro del vídeo, arriba/abajo se decide con los sitios acotados por
-    # el vídeo; fuera, con los de la ventana. Si vuelve `roomAbove = rect.top`
-    # como única comparación, este test falla.
+    # F1: inside the video, above/below is decided with the space bounded by
+    # the video; outside, with the window's. If `roomAbove = rect.top`
+    # comes back as the only comparison, this test fails.
     body = _fn("positionPopup")
     assert re.search(r"rect\.top\s*-\s*gap\s*-\s*topLimit", body)
     assert re.search(r"bottomLimit\s*-\s*rect\.bottom\s*-\s*gap", body)
@@ -507,8 +509,8 @@ def test_word_pop_picks_its_side_by_room_inside_the_video():
 
 
 def test_word_pop_does_not_clip_its_arrow():
-    # F2: #word-pop no recorta (la flecha está a -8 px, fuera de la caja); el
-    # desplazamiento vive en #wp-body, que no contiene la flecha
+    # F2: #word-pop doesn't clip (the arrow is at -8 px, outside the box); the
+    # scrolling lives in #wp-body, which doesn't contain the arrow
     assert _decl("#word-pop", "overflow-y") in (None, "visible")
     assert _decl("#word-pop", "overflow") in (None, "visible")
     assert _decl("#word-pop", "display") == "flex"
@@ -525,20 +527,20 @@ def test_word_pop_does_not_clip_its_arrow():
 
 
 def test_word_pop_has_the_speaker_beside_the_word_and_no_cross():
-    """Como en la maqueta: la palabra, su altavoz al lado y nada más arriba.
-    Se cierra con Esc, al pulsar fuera o al volver al vídeo."""
+    """As in the mock-up: the word, its speaker next to it and nothing else on top.
+    It closes with Esc, on clicking outside or on going back to the video."""
     pop = _by_id("word-pop")
     head = next(n for n in pop.walk() if "wp-head" in n.classes)
     assert [n.attrs["id"] for n in head.walk() if n.attrs.get("id")] == [
         "wp-word", "wp-replay", "wp-say", "wp-ipa"]
     assert "wp-close" not in (APP_JS_PATH.parent / "index.html").read_text(encoding="utf-8") + APP_JS
-    assert _by_id("wp-ipa").parent is _by_id("wp-say")   # pulsar la fonética la pronuncia
+    assert _by_id("wp-ipa").parent is _by_id("wp-say")   # clicking the phonetics pronounces it
     assert _decl("#word-pop .wp-head", "flex-wrap") == "wrap"
 
 
 def test_word_pop_reads_in_the_order_of_the_mockup():
-    """Palabra, qué es, la frase, acepciones, crear la tarjeta y su estado; lo
-    demás, plegado al final."""
+    """Word, what it is, the sentence, senses, creating the card and its status; the
+    rest, collapsed at the end."""
     pop = _by_id("word-pop")
     order = [n.attrs["id"] for n in pop.walk() if n.attrs.get("id") in (
         "wp-word", "wp-meta", "wp-sentence-es", "wp-senses", "wp-card", "wp-edit",
@@ -553,24 +555,24 @@ def test_word_pop_reads_in_the_order_of_the_mockup():
     assert [n.attrs["id"] for n in row.walk() if n.tag == "button"] == ["wp-card", "wp-edit"]
     assert _decl("#wp-card", "flex") == "1"
     assert _decl("#wp-edit", "flex") == "1"
-    # la palabra no cede su ancho al IPA: este no se estira ni se encoge
+    # the word doesn't give up its width to the IPA: that one neither grows nor shrinks
     assert _decl("#wp-ipa", "flex") in (None, "none", "0 0 auto")
-    # y aún se rompe si ella sola es más ancha que la fila
+    # and it still breaks if on its own it is wider than the row
     assert _decl("#wp-word", "overflow-wrap") == "anywhere"
     assert _decl(".wp-ic", "flex") == "none"
 
 
 
-# ---------- tarea 6: el editor de tarjeta en la columna ----------
+# ---------- task 6: the card editor in the column ----------
 def test_card_panel_in_the_column():
-    """Falla mientras #card-panel cuelgue de #video-col."""
+    """Fails while #card-panel hangs from #video-col."""
     assert _contains(_by_id("side-panel"), _by_id("card-panel"))
     assert not _contains(_by_id("video-col"), _by_id("card-panel"))
     assert "hidden" in _by_id("card-panel").attrs
 
 
 def test_card_actions():
-    """Falla mientras el botón diga «Añadir a Anki» (card.add)."""
+    """Fails while the button says "Add to Anki" (card.add)."""
     send, cancel = _by_id("c-send"), _by_id("c-cancel")
     assert "primary" in send.classes
     assert send.attrs.get("data-i18n") == "card.create"
@@ -584,14 +586,14 @@ def test_card_actions():
 
 
 def test_card_panel_is_not_floating():
-    """Falla mientras la regla base de #card-panel tenga sombra o position: fixed."""
+    """Fails while the base rule of #card-panel has a shadow or position: fixed."""
     assert _base("#card-panel", "box-shadow") is None
     assert _base("#card-panel", "position") != "fixed"
     assert _base("#card-panel", "background") == "var(--surf)"
 
 
 def test_card_panel_floats_in_the_reader_and_in_fullscreen():
-    """R13/R14: donde no hay columna pintada, el editor flota como hasta ahora."""
+    """R13/R14: where no column is painted, the editor floats as before."""
     for host in ("#reader > #card-panel", "#video-col > #card-panel"):
         for prop, want in (("position", "fixed"), ("width", "350px"), ("height", "100vh"),
                            ("background", "var(--pop)"), ("box-shadow", "var(--shadow-pop)"),
@@ -605,14 +607,15 @@ def test_card_panel_floats_in_the_reader_and_in_fullscreen():
 
 
 def test_card_panel_hidden_is_what_popups_watch():
-    """Falla si setPanelMode deja de usar .hidden en #card-panel o popupsOpen deja de mirarlo."""
+    """Fails if setPanelMode stops using .hidden on #card-panel or popupsOpen stops
+    checking it."""
     body = _fn("setPanelMode")
     assert '$("card-panel").hidden = mode !== "card"' in body
     assert re.search(r'const popupsOpen = .*!\$\("card-panel"\)\.hidden', APP_JS)
 
 
 def test_card_tabs_hidden_while_the_editor_is_in_the_column():
-    """R15: sin pestañas con el editor; solo Cancelar, Esc o crear lo cierran."""
+    """R15: no tabs with the editor; only Cancel, Esc or creating close it."""
     assert '$("panel-tabs").hidden = mode === "card"' in _fn("setPanelMode")
     assert any("#panel-tabs[hidden]" in s and d.get("display") == "none"
                for s, d in _rules(_css()))
@@ -621,23 +624,25 @@ def test_card_tabs_hidden_while_the_editor_is_in_the_column():
 
 
 def test_card_host_is_one_function():
-    """R14: lector → #reader; pantalla completa o fake-fs → #video-col; si no → #side-panel."""
+    """R14: reader → #reader; fullscreen or fake-fs → #video-col; otherwise →
+    #side-panel."""
     body = _fn("cardHost")
     assert body.index("FLOAT_READER") < body.index("fullscreenElement") < body.index("side-panel")
     assert "fake-fs" in body and 'return $("video-col")' in body and 'return $("reader")' in body
-    # todo sitio que entra o sale de la pantalla completa recoloca el editor
+    # every place that enters or leaves fullscreen repositions the editor
     assert "placeCard()" in _fn("placeFloaters")
     assert "placeCard()" in _fn("setFakeFs")
     assert "placeCard()" in re.search(r'"fullscreenchange", \(\) => \{(.*?)\n\}\);', APP_JS, re.S).group(1)
     assert "setFakeFs(" in _fn("toggleFullscreen")
     assert 'classList.remove("fake-fs")' not in APP_JS.replace(_fn("setFakeFs"), "")
     assert 'classList.add("fake-fs")' not in APP_JS.replace(_fn("setFakeFs"), "")
-    # el lugar nuevo se decide en un sitio: abrir y recolocar usan placeCard
+    # the new spot is decided in one place: opening and repositioning use placeCard
     assert "placeCard()" in _fn("openCard")
 
 
 def test_toggle_browser_does_nothing_with_the_editor_in_the_column():
-    """R16: falla si toggleBrowser deja de salir con el editor abierto en la columna."""
+    """R16: fails if toggleBrowser stops bailing out with the editor open in the
+    column."""
     body = _fn("toggleBrowser")
     assert "cardInColumn()" in body
     assert body.index("cardInColumn()") < body.index("col-open")
@@ -647,7 +652,7 @@ def test_toggle_browser_does_nothing_with_the_editor_in_the_column():
 
 
 def test_card_open_saves_once_and_close_restores():
-    """R17: el modo y la columna se guardan una vez; cerrar los restaura."""
+    """R17: the mode and the column are saved once; closing restores them."""
     placed = _fn("placeCard")
     assert re.search(r"entering = !CARD_SAVE;.*\n\s*if \(entering\) CARD_SAVE = \{ mode: .*shown: columnShown\(\)", placed)
     assert "CARD_SAVE =" not in _fn("openCard")
@@ -661,28 +666,29 @@ def test_card_open_saves_once_and_close_restores():
     assert 'hidden = true; $("word-pop")' not in _fn("closeSession")
     assert APP_JS.count('$("c-cancel").onclick = () => closeCard()') == 1
     assert "closeCard()" in _fn("sendCard")
-    esc = APP_JS[APP_JS.index('if (e.key === "Escape") {\n    // las páginas'):]
+    esc = APP_JS[APP_JS.index('if (e.key === "Escape") {\n    // pages'):]
     assert "closeCard()" in esc[:300]
     assert '$("card-panel").hidden = true' not in APP_JS.replace(_fn("closeCard"), "")
 
 
 def test_card_opening_scrolls_to_the_editor():
-    """R18: abrir lleva la columna al principio del editor; bajo 760 px, trae la columna a la vista."""
+    """R18: opening scrolls the column to the start of the editor; below 760 px,
+    brings the column into view."""
     body = _fn("openCard")
     assert "scrollIntoView" in body and "759.98px" in body
     assert "cardToTop()" in _fn("placeCard")
-    assert 'behavior: "instant"' in _fn("cardToTop")   # #side-panel tiene scroll-behavior: smooth
+    assert 'behavior: "instant"' in _fn("cardToTop")   # #side-panel has scroll-behavior: smooth
 
 
 def test_card_actions_stay_at_the_foot():
-    """R18: Cancelar y Crear siguen visibles mientras el contenido se desplaza."""
+    """R18: Cancel and Create stay visible while the content scrolls."""
     assert _base("#card-panel .actions", "position") == "sticky"
     assert _base("#card-panel .actions", "bottom") == "0"
     assert _base("#card-panel .actions", "background") == "inherit"
 
 
 def test_card_fits_the_narrow_column():
-    """R18: nada se sale de los 270 px (254 de ancho útil)."""
+    """R18: nothing sticks out of the 270 px (254 of usable width)."""
     assert _base("#card-panel", "min-width") in (None, "0")
     assert _base("#c-audio", "min-width") == "0"
     row = _by_id("c-audio").parent
@@ -690,9 +696,9 @@ def test_card_fits_the_narrow_column():
     assert _base("#card-panel .audio-row", "flex-wrap") == "wrap"
 
 
-# ---------- tarea 6, ronda 1: solo closeCard() cierra el editor ----------
+# ---------- task 6, round 1: only closeCard() closes the editor ----------
 def _src(name):
-    """El texto completo de `function name(…) {…}` en app.js."""
+    """The full text of `function name(…) {…}` in app.js."""
     start = APP_JS.index(f"function {name}(")
     body = _fn(name)
     return APP_JS[start:APP_JS.index(body, start) + len(body)]
@@ -704,7 +710,8 @@ def _line(prefix):
 
 
 def _run_card(script):
-    """Ejecuta el estado del editor (funciones reales de app.js) con un DOM mínimo; devuelve el JSON."""
+    """Runs the editor state (real functions from app.js) with a minimal DOM; returns
+    the JSON."""
     code = "\n".join([
         "const els = {};",
         "class El { constructor(id){ this.id=id; this.hidden=false; this.parentNode=null; this.scrollTop=0; this.log=[];"
@@ -739,7 +746,8 @@ needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="sin node")
 
 @needs_node
 def test_card_state_survives_a_view_change_and_closes_to_empty():
-    """F1: setPanelMode("empty") con el editor abierto no lo esconde ni deja CARD_SAVE rancio."""
+    """F1: setPanelMode("empty") with the editor open doesn't hide it or leave
+    CARD_SAVE stale."""
     r = _run_card("""
       openCard();
       SEGS = []; setPanelMode('empty');                   // renderSegs sin líneas
@@ -780,7 +788,8 @@ def test_card_saves_once_and_pad_reopen_keeps_it():
 
 
 def test_opening_another_session_closes_the_editor():
-    """F1/R26: otra sesión cierra el editor antes de cambiar SESSION; la misma (reload) lo conserva."""
+    """F1/R26: another session closes the editor before changing SESSION; the same one
+    (reload) keeps it."""
     body = _fn("openSession")
     guard = "if (s.id !== SESSION?.id) closeCard();"
     assert guard in body
@@ -789,7 +798,7 @@ def test_opening_another_session_closes_the_editor():
 
 @needs_node
 def test_narrow_open_brings_the_column_not_the_card_into_view():
-    """F2: scrollIntoView sobre una tarjeta más alta que la columna la desplazaba hasta el final."""
+    """F2: scrollIntoView on a card taller than the column scrolled it to the end."""
     r = _run_card("""
       NARROW = true; openCard();
       console.log(JSON.stringify({card: $('card-panel').log, panel: $('side-panel').log}));
@@ -801,7 +810,8 @@ def test_narrow_open_brings_the_column_not_the_card_into_view():
 
 @needs_node
 def test_card_entering_the_column_shows_its_top_but_replacing_does_not_move_it():
-    """F5: volver de pantalla completa deja el editor arriba; un placeCard() repetido no toca el scroll."""
+    """F5: coming back from fullscreen leaves the editor at the top; a repeated
+    placeCard() doesn't touch the scroll."""
     r = _run_card("""
       openCard();                                   // en la columna
       const first = $('side-panel').log.length;
@@ -817,26 +827,26 @@ def test_card_entering_the_column_shows_its_top_but_replacing_does_not_move_it()
 
 
 def test_card_actions_flush_and_on_one_row():
-    """F3/R28: sin franja bajo los botones; Cancelar y Crear en una sola fila."""
+    """F3/R28: no strip under the buttons; Cancel and Create in a single row."""
     assert _base("#card-panel .actions", "flex-wrap") == "nowrap"
     assert _base("#card-panel .actions", "gap") == "6px"
     assert _base("#card-panel .actions button", "font-size") == "13px"
     assert _base("#card-panel .actions button", "padding") == "10px 6px"
     assert _base("#card-panel .actions #c-cancel", "flex") == "0 1 auto"
     assert _base("#card-panel .actions #c-send", "flex") == "1 1 auto"
-    # el contenedor que se desplaza no deja relleno debajo del pie
+    # the scrolling container leaves no padding below the footer
     assert _base("#side-panel:has(> #card-panel:not([hidden]))", "padding-bottom") == "0"
     assert _base("#reader > #card-panel", "padding") == "18px 18px 0"
 
 
 def test_card_sentences_show_three_lines():
-    """F4: la frase de 70 caracteres necesita tres líneas en 245 px."""
+    """F4: the 70-character sentence needs three lines in 245 px."""
     assert _by_id("c-frase").attrs["rows"] == "3" and _by_id("c-frase-es").attrs["rows"] == "3"
     for i in ("c-definicio", "c-exemples", "c-notes"):
         assert _by_id(i).attrs["rows"] == "2", i
 
 
-# ---------- tarea 7: la línea sobre el vídeo y los avisos ----------
+# ---------- task 7: the line over the video and the notices ----------
 
 def test_line_is_white_on_dim_black():
     assert _base("#overlay-ca", "color") == "var(--on-video)"
@@ -848,12 +858,13 @@ def test_general_toast_top_left():
     assert _base("#toast", "position") == "fixed"
     assert _base("#toast", "top") and _base("#toast", "left")
     assert _base("#toast", "bottom") is None
-    assert _base("#toast", "transform") is None          # ya no se centra con translate
-    assert _base("#toast", "max-width")                  # el texto largo parte línea
+    assert _base("#toast", "transform") is None          # no longer centred with translate
+    assert _base("#toast", "max-width")                  # long text wraps
 
 
 def test_general_toast_clears_the_docked_sidebar():
-    """Con la barra acoplada (200 px) el aviso arranca a su derecha; flotando (< 760 px), no."""
+    """With the sidebar docked (200 px) the notice starts to its right; floating (<
+    760 px), it doesn't."""
     assert _base("#app:not(.sb-hidden) ~ #toast", "left") == "210px"
     narrow = _media("max-width: 759.98px")
     assert re.search(r"#app:not\(\.sb-hidden\) ~ #toast\s*\{\s*left:\s*10px", narrow)
@@ -863,7 +874,7 @@ def test_embed_toast_keeps_its_top_centre():
     assert _base("body.embed #toast", "top") == "18px"
     assert _base("body.embed #toast", "left") == "50%"
     assert _base("body.embed #toast", "transform") == "translateX(-50%)"
-    # la regla de la barra acoplada pesa más que `body.embed #toast`: la embed la iguala
+    # the docked sidebar rule outweighs `body.embed #toast`: the embed one matches it
     assert _base("body.embed #app ~ #toast", "left") == "50%"
 
 
@@ -871,7 +882,7 @@ def test_line_toast_exists():
     ln = _by_id("line-toast")
     assert _contains(_by_id("video-wrap"), ln)
     assert ln.parent is _by_id("overlay-sub")
-    assert _by_id("overlay-sub").children[0] is ln       # primero: queda justo encima de la línea
+    assert _by_id("overlay-sub").children[0] is ln       # first: sits just above the line
     assert "hidden" in ln.attrs
     assert ln.attrs.get("role") == "status"
 
@@ -889,7 +900,7 @@ def test_line_toast_look():
 def test_notices_animate_150ms_and_not_with_reduced_motion():
     css = _css()
     assert "@keyframes notice-in" in css
-    # translate (no transform): el aviso de Netflix conserva su translateX(-50%)
+    # translate (not transform): the Netflix notice keeps its translateX(-50%)
     kf = css[css.index("@keyframes notice-in"):]
     kf = kf[:kf.index("}\n}") + 3]
     assert "transform" not in kf and "translate:" in kf
@@ -898,7 +909,7 @@ def test_notices_animate_150ms_and_not_with_reduced_motion():
         for s in sels:
             if s in ("#toast:not([hidden])", "#line-toast:not([hidden])") and "animation" in decls:
                 anims[s] = decls["animation"]
-    # dentro de no-preference: ninguna regla de nivel superior los anima
+    # inside no-preference: no top-level rule animates them
     top = [b for b in re.findall(r"(?m)^(#toast|#line-toast)\s*\{[^}]*animation", css)]
     assert not top
     assert anims == {"#toast:not([hidden])": "notice-in 150ms ease",
@@ -906,7 +917,7 @@ def test_notices_animate_150ms_and_not_with_reduced_motion():
     assert re.search(r"@media \(prefers-reduced-motion: no-preference\) \{[^@]*#toast:not\(\[hidden\]\)", css)
 
 
-# las cuatro de la tarea van en test_key_answers_use_line_toast; estas son el resto de la decisión 6
+# the task's four are in test_key_answers_use_line_toast; these are the rest of decision 6
 KEY_ANSWERS = ["ts.card_making", "ts.card_sent", "ts.card_queued", "ts.card_dup", "ts.card_added",
                "ts.card_queue"]
 STAY_GENERAL = ["ts.card_gone", "ts.link_copied", "ts.report_copied", "ts.report_manual", "ts.nf_pick",
@@ -948,7 +959,7 @@ def test_set_status_success_goes_to_line_toast():
 
 def test_no_error_goes_to_line_toast():
     assert not re.search(r"lineToast\(\s*errMsg", APP_JS)
-    # el aviso de Netflix de embed.js no cambia
+    # the Netflix notice from embed.js doesn't change
     assert "lineToast" not in (APP_JS_PATH.parent / "embed.js").read_text(encoding="utf-8")
 
 
@@ -1018,10 +1029,11 @@ def test_closing_the_session_clears_the_line_toast():
     assert "hideLineToast()" in _src("closeSession")
 
 
-# ---------- tarea 7, ronda de arreglos 1 ----------
+# ---------- task 7, fix round 1 ----------
 
 def test_every_animation_name_has_its_keyframes():
-    """F1: borrar un @keyframes que otra regla todavía usa quita su animación sin avisar."""
+    """F1: deleting an @keyframes that another rule still uses removes its animation
+    silently."""
     css = _css()
     defined = set(re.findall(r"@keyframes\s+([\w-]+)", css))
     used = set()
@@ -1043,7 +1055,7 @@ def test_progress_pill_keeps_its_entry_keyframes():
 
 
 def test_only_the_line_is_bold_not_the_translation():
-    """F2 (R31): el peso 600 es de #overlay-ca; #overlay-es conserva el suyo."""
+    """F2 (R31): weight 600 belongs to #overlay-ca; #overlay-es keeps its own."""
     shared = [d for sels, d in _rules(_css()) if "#overlay-ca" in sels and "#overlay-es" in sels]
     assert shared and all("font-weight" not in d for d in shared)
     assert _base("#overlay-ca", "font-weight") == "600"
@@ -1051,7 +1063,8 @@ def test_only_the_line_is_bold_not_the_translation():
 
 
 def test_line_toast_is_out_of_the_flow_above_the_line():
-    """F3 + F4 (R32): no encoge la línea y se pinta sobre la ventana de palabra (z 60)."""
+    """F3 + F4 (R32): doesn't shrink the line and is painted over the word popup (z
+    60)."""
     assert _base("#line-toast", "position") == "absolute"
     assert _base("#line-toast", "bottom") == "calc(100% + 8px)"
     assert _base("#line-toast", "width") == "fit-content"
@@ -1064,40 +1077,43 @@ def test_line_toast_is_out_of_the_flow_above_the_line():
 
 
 def test_overlay_sub_does_not_clip_and_makes_no_stacking_context():
-    """El aviso sale de #overlay-sub y se pinta sobre #word-pop: ni recorte ni contexto de apilado."""
+    """The notice leaves #overlay-sub and is painted over #word-pop: no clipping or
+    stacking context."""
     for sels, decls in _rules(_css()):
         if "#overlay-sub" in sels or "#video-wrap" in sels:
             for prop in ("z-index", "transform", "filter", "opacity", "isolation", "will-change", "contain"):
                 assert prop not in decls, (sels, prop)
             if "#overlay-sub" in sels:
                 assert "overflow" not in decls, sels
-    # la línea y la traducción se recortan solas: el límite del 72 % sigue reteniendo una línea larguísima
+    # the line and the translation clip themselves: the 72 % limit still holds back a
+    # very long line
     assert all(_base(sel, "overflow") == "hidden" for sel in ("#overlay-ca", "#overlay-es"))
     assert _base("#overlay-sub", "max-height") == "72%"
 
 
-# ---- Netflix: la barra y los avisos con el aspecto de lo que flota ----
+# ---- Netflix: the bar and the notices with the look of floating things ----
 
 CONTENT_JS = (Path(__file__).resolve().parent.parent / "extension" / "content.js").read_text(encoding="utf-8")
 STYLE_CSS = (Path(__file__).resolve().parent.parent / "static" / "style.css").read_text(encoding="utf-8")
 
 
 def test_nf_bar_floats():
-    """La barra de comprensión flota como lo demás: --pop, borde de 1 px, 10 px."""
+    """The comprehension bar floats like the rest: --pop, 1 px border, 10 px."""
     assert _decl("body.embed #nf-bar", "background") == "var(--pop)"
     assert _decl("body.embed #nf-bar", "border") == "1px solid var(--pop-line)"
     assert _decl("body.embed #nf-bar", "border-radius") == "10px"
 
 
 def test_embed_note_same_style():
-    """El aviso de la app dentro del iframe tiene lo mismo que la barra."""
+    """The app's notice inside the iframe has the same as the bar."""
     assert _decl("#embed-note", "background") == "var(--pop)"
     assert _decl("#embed-note", "border") == "1px solid var(--pop-line)"
     assert _decl("#embed-note", "border-radius") == "10px"
 
 
 def _dark_token(name):
-    """El valor oscuro del token: lo que va tras la coma de light-dark(claro, oscuro)."""
+    """The dark value of the token: what follows the comma of light-dark(light,
+    dark)."""
     m = re.search(rf"--{re.escape(name)}:\s*(.*?);", STYLE_CSS)
     assert m, name
     val = m.group(1)
@@ -1120,8 +1136,8 @@ def _note_css():
 
 
 def test_content_note_style():
-    """note() vive en la página de Netflix, sin los tokens: sus valores van escritos
-    y tienen que coincidir con los del bloque oscuro de style.css."""
+    """note() lives on the Netflix page, without the tokens: its values are written
+    out and have to match those of the dark block in style.css."""
     css = _note_css().lower()
     decls = dict(d.split(":", 1) for d in css.split(";") if ":" in d)
     bg, ink, line = (_dark_token(t).lower() for t in ("pop", "ink", "pop-line"))
@@ -1131,7 +1147,7 @@ def test_content_note_style():
     assert decls["box-shadow"] == f"{_dark_token('shadow-pop')}".lower()
     assert decls["border-radius"] == "10px"
     assert decls["padding"] == "8px 14px"
-    assert "line-height" not in decls  # un line-height antes de font se pierde: va dentro
+    assert "line-height" not in decls  # a line-height before font is lost: it goes inside
     assert decls["font"].startswith("600 13px/1.4 ")
     assert decls["width"] == "max-content"
     assert "-apple-system" in decls["font"] and "system-ui" in decls["font"]
@@ -1141,12 +1157,12 @@ def test_content_note_style():
     assert "line-height" not in order[: order.index("font")], "font lo reiniciaría"
     for gone in ("#16182a", "999px", "#333a58"):
         assert gone not in css
-    # lo que no cambia
+    # what doesn't change
     assert decls["top"] == "16px" and decls["z-index"] == "2147483001"
     assert decls["pointer-events"] == "none"
 
 
-# ---------- la revisión final ----------
+# ---------- the final review ----------
 @needs_node
 def test_column_survives_crossing_1100():
     out = _run_card("""
@@ -1191,8 +1207,8 @@ def test_toast_is_painted_in_real_fullscreen():
 
 
 def test_list_rows_do_not_reach_the_card_editor():
-    """El editor y dos ventanas usan `.row` desde siempre: el aspecto de las filas de
-    las listas es solo de lo que va dentro de `.rows`."""
+    """The editor and two popups have used `.row` from the start: the look of list
+    rows is only for what goes inside `.rows`."""
     loose = [s for sels, _d in _rules(_css()) for s in sels
              if re.match(r"\.row(?![\w-])", s)]
     assert loose == []
@@ -1200,5 +1216,6 @@ def test_list_rows_do_not_reach_the_card_editor():
 
 
 def test_opening_the_editor_mutes_word_hover():
-    """La línea se corre al abrirlo: la palabra que quede bajo el ratón no se abre sola."""
+    """The line shifts when it opens: the word left under the mouse doesn't open by
+    itself."""
     assert "HOVER_MUTE" in _fn("openCard")

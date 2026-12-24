@@ -7,9 +7,9 @@ JOBS: dict[str, dict] = {}
 
 
 class JobError(Exception):
-    """Fallo previsible de un trabajo, con clave para que el navegador lo
-    traduzca. Un `raise ValueError("…")` normal llega al usuario tal cual, en
-    castellano, sea cual sea el idioma de la interfaz."""
+    """Foreseeable failure of a job, with a key for the browser to translate. A
+    normal `raise ValueError("…")` reaches the user as it is, in Spanish,
+    whatever the interface language."""
 
     def __init__(self, key: str, msg: str, args: tuple | list = ()):
         super().__init__(msg)
@@ -18,27 +18,27 @@ class JobError(Exception):
 
 
 def running_with_label(label: str) -> str | None:
-    """Job en curso con esa etiqueta, si lo hay. Evita lanzar dos trabajos
-    pesados sobre lo mismo (p. ej. dos Whisper a la vez sobre un video, que
-    se pelean por la CPU y parecen colgados)."""
-    for jid, j in list(JOBS.items()):     # copia: otro hilo puede añadir/borrar
+    """Running job with that tag, if any. Avoids launching two heavy jobs on the
+    same thing (e.g. two Whisper runs on one video at once, which fight for the
+    CPU and look hung)."""
+    for jid, j in list(JOBS.items()):     # copy: another thread may add/remove
         if j["status"] == "running" and j["label"] == label:
             return jid
     return None
 
 
 def start(target, *args, label="") -> str:
-    # cap: los jobs terminados más viejos se descartan para no crecer sin
-    # límite (relevante con invitados del modo compartir lanzando streams)
+    # cap: the oldest finished jobs are dropped so as not to grow without limit
+    # (relevant with share-mode guests launching streams)
     if len(JOBS) > 100:
         done = [k for k, j in JOBS.items() if j["status"] != "running"]
         for k in done[:len(JOBS) - 100]:
             del JOBS[k]
     jid = uuid.uuid4().hex[:8]
-    # `message` es el texto de siempre (castellano) y sigue siendo el
-    # respaldo; `key`+`args` son lo que el navegador traduce al idioma de la
-    # interfaz. Sin la clave, un usuario en inglés miraba una barra en español
-    # durante los tres minutos que tarda una transcripción.
+    # `message` is the usual text (Spanish) and is still the fallback;
+    # `key`+`args` are what the browser translates into the interface language.
+    # Without the key, a user in English stared at a bar in Spanish for the three
+    # minutes a transcription takes.
     JOBS[jid] = {"status": "running", "progress": 0.0, "label": label,
                  "message": "", "key": "", "args": [], "result": None,
                  "rev": 0}
@@ -52,8 +52,8 @@ def start(target, *args, label="") -> str:
             traceback.print_exc()
             JOBS[jid]["status"] = "error"
             JOBS[jid]["message"] = str(e)
-            # solo JobError trae clave; el texto de una excepción cualquiera
-            # se enseña tal cual, que es mejor que nada
+            # only JobError carries a key; the text of any other exception is shown
+            # as it is, which is better than nothing
             JOBS[jid]["key"] = getattr(e, "key", "")
             JOBS[jid]["args"] = getattr(e, "msg_args", [])
 
@@ -72,7 +72,7 @@ def set_progress(jid: str, p: float, message: str = "", key: str = "",
 
 
 def bump(jid: str):
-    """Sube la revisión del trabajo: avisa de que hay algo nuevo guardado."""
+    """Bumps the job's revision: signals that something new has been saved."""
     if jid in JOBS:
         JOBS[jid]["rev"] += 1
 

@@ -1,6 +1,6 @@
-"""La guía de instalación: un paso por pantalla, que se marca solo.
+"""The installation guide: one step per screen, which ticks itself.
 
-Sale al abrir la app por primera vez, en lugar de la biblioteca vacía.
+It appears on opening the app for the first time, instead of the empty library.
 """
 import re
 from pathlib import Path
@@ -47,7 +47,7 @@ def test_a_new_person_starts_with_what_each_piece_is_for(tmp_path):
 @needs_node
 def test_netflix_adds_its_two_extensions_and_nothing_else_does(tmp_path):
     own, nf = page(tmp_path, 'return [guideSteps("own"), guideSteps("netflix")];')
-    # Anki, al final: son veinte pasos, y la primera tarjeta puede esperar en la cola
+    # Anki, at the end: it's twenty steps, and the first card can wait in the queue
     assert own == ["how", "lang", "where", "first", "anki"]
     assert nf == ["how", "lang", "where", "asb", "ext", "first", "anki"]
 
@@ -63,7 +63,7 @@ def test_steps_tick_themselves(tmp_path):
 
 @needs_node
 def test_it_opens_at_the_first_thing_missing(tmp_path):
-    """Quien cierra la app a medias no vuelve a empezar."""
+    """Whoever closes the app halfway doesn't start over."""
     assert page(tmp_path, "return GUIDE.step;", READY) == "where"
     assert page(tmp_path, 'GUIDE.step = null; GUIDE.where = "own"; renderGuide(); return GUIDE.step;',
                 {**READY, "anki": False}) == "first"
@@ -71,7 +71,7 @@ def test_it_opens_at_the_first_thing_missing(tmp_path):
 
 @needs_node
 def test_next_is_always_available(tmp_path):
-    """Sin tarjeta también se puede seguir, y la guía acaba en Anki."""
+    """You can carry on without a card too, and the guide ends at Anki."""
     before, after, last, back = page(tmp_path, """
         GUIDE.where = "own"; guideGo("first"); const a = [$("gd-next").textContent, $("gd-next").disabled];
         $("gd-next").onclick(); const b = GUIDE.step, c = $("gd-next").textContent;
@@ -101,7 +101,8 @@ def test_the_extension_step_uses_the_store_once_it_is_published(tmp_path):
 
 @needs_node
 def test_people_with_videos_keep_the_short_list(tmp_path):
-    """Con Anki cerrado, a quien ya usa la app no se le vuelve a enseñar la guía."""
+    """With Anki closed, someone who already uses the app isn't shown the guide
+    again."""
     assert page(tmp_path, 'return [$("guide").hidden, $("app").dataset.guide || ""];',
                 {**READY, "anki": False}, sessions=True) == [True, ""]
 
@@ -128,7 +129,8 @@ def test_other_steps_keep_ticking_while_the_language_downloads(tmp_path):
 
 @needs_node
 def test_changing_the_app_language_repaints_the_guide(tmp_path):
-    """Se quedaba en el idioma de antes hasta pulsar algo, con los menús ya en el nuevo."""
+    """It stayed in the previous language until something was pressed, with the
+    menus already in the new one."""
     seen = 'return $("gd-title").textContent;'
     saved = server(tmp_path).get("/api/settings").json()
     out = run_page(tmp_path, [
@@ -144,8 +146,8 @@ def test_changing_the_app_language_repaints_the_guide(tmp_path):
 
 
 def test_the_drawings_make_room_for_their_words():
-    """Con la ventana pequeña, «LinguaMiner» se salía de su caja: con min-width 0
-    las tres miden lo mismo aunque una palabra no quepa."""
+    """With a small window, «LinguaMiner» stuck out of its box: with min-width 0
+    all three measure the same even if a word doesn't fit."""
     piece = re.search(r"^\.gd-piece \{(.+?)\}", CSS, re.M | re.S)[1]
     assert "min-width: min-content" in piece
 
@@ -156,14 +158,14 @@ def test_only_the_guide_is_on_screen():
 
 @pytest.mark.parametrize("step", ["how", "lang", "anki", "where", "asb", "ext", "first"])
 def test_every_step_says_what_and_why_in_three_languages(step):
-    for part in ("n", "t", "p"):          # nombre corto, título y para qué sirve
+    for part in ("n", "t", "p"):          # short name, title and what it's for
         assert len(re.findall(rf'"gd\.{step}_{part}": "', I18N)) == 3, (step, part)
 
 
 @needs_node
 def test_a_step_that_has_not_changed_is_not_painted_again(tmp_path):
-    """El navegador devuelve <use></use> donde se escribió <use/>: comparando con
-    la página, la lista de idiomas abierta se cerraba sola cada 2,5 segundos."""
+    """The browser returns <use></use> where <use/> was written: comparing with the
+    page, the open language list closed by itself every 2.5 seconds."""
     real, same, other = page(tmp_path, """
         const ids = ["gd-body", "gd-nav", "gd-pic"], now = () => ids.map((id) => $(id).innerHTML);
         guideGo("lang");
@@ -176,7 +178,7 @@ def test_a_step_that_has_not_changed_is_not_painted_again(tmp_path):
     assert same and other
 
 
-# ---------- elegir el idioma ----------
+# ---------- choosing the language ----------
 
 LANGS = '''
     SETTINGS = { ...SETTINGS, language_chosen: %s };
@@ -202,7 +204,8 @@ def test_the_download_says_how_big_it_is(tmp_path):
 
 @needs_node
 def test_choosing_in_the_guide_does_not_talk_about_sessions(tmp_path):
-    """«recarga las sesiones de ese idioma» no le dice nada a quien no tiene ninguna."""
+    """The line "reloads the sessions in that language" means nothing to someone
+    who has none."""
     shown = page(tmp_path, """
         saveSettings = async () => {}; $("toast").textContent = "";
         await $("guide").onchange({ target: { dataset: { gd: "lang" }, value: "fr" } });
@@ -223,8 +226,8 @@ def test_a_download_in_progress_is_picked_up_after_reloading(tmp_path):
 
 @needs_node
 def test_asbplayer_step_says_where_it_is_and_does_not_look_unfinished(tmp_path):
-    """Detrás de la pieza de puzle de Chrome, y no se conecta hasta abrir un
-    episodio: a quien lo había hecho bien le decía que siguiera esperando."""
+    """Behind Chrome's puzzle piece, and it doesn't connect until an episode is
+    opened: it told someone who had done it right to keep waiting."""
     body, pic, state, label = page(tmp_path, """
         GUIDE.where = "netflix"; guideGo("asb"); await refreshOnboarding();
         return [$("gd-body").innerHTML, $("gd-pic").innerHTML, $("gd-state").textContent, $("gd-next").textContent];""")
@@ -234,7 +237,7 @@ def test_asbplayer_step_says_where_it_is_and_does_not_look_unfinished(tmp_path):
     assert label == "Siguiente"
 
 
-# ---------- la primera tarjeta ----------
+# ---------- the first card ----------
 
 FIRST = '''SETTINGS = { ...SETTINGS, has_sample: %s, language_chosen: true }; GUIDE.where = "own";
     GUIDE.busy = %s; guideGo("first"); return $("gd-body").innerHTML;'''
@@ -242,7 +245,8 @@ FIRST = '''SETTINGS = { ...SETTINGS, has_sample: %s, language_chosen: true }; GU
 
 @needs_node
 def test_languages_without_a_sample_are_not_a_dead_end(tmp_path):
-    """En japonés, coreano, chino o ruso el último paso solo ofrecía cerrar la guía."""
+    """In Japanese, Korean, Chinese or Russian the last step only offered to close
+    the guide."""
     body = page(tmp_path, FIRST % ("false", "false"), READY)
     assert 'data-gd="sample"' not in body and 'data-gd="link"' in body
     both = page(tmp_path, FIRST % ("true", "false"), READY)
@@ -275,11 +279,11 @@ def test_netflix_says_which_language_to_put(tmp_path):
     assert "pon el audio y los subtítulos en francés" in body
 
 
-# ---------- la guía sigue después del primer vídeo, hasta el final ----------
+# ---------- the guide carries on after the first video, to the end ----------
 
 @needs_node
 def test_after_the_first_card_the_guide_goes_on_to_anki(tmp_path):
-    """Al volver a la biblioteca salía una lista con spaCy, lemas y «brew install»."""
+    """Back at the library a list with spaCy, lemmas and "brew install" came up."""
     out = page(tmp_path, """
         SETTINGS = { ...SETTINGS, guide: "on", guide_where: "own" }; GUIDE.step = null; GUIDE.where = null;
         await refreshOnboarding();
@@ -317,8 +321,9 @@ def test_the_netflix_choice_survives_a_restart(tmp_path):
 
 @needs_node
 def test_only_what_is_missing_and_in_plain_words(tmp_path):
-    """Quien ya usa la app: con todo menos Anki no sale nada (ya lo dice la
-    barra); si falta el idioma, el botón, con los detalles técnicos plegados."""
+    """Someone who already uses the app: with everything but Anki nothing appears
+    (the bar already says it); if the language is missing, the button, with the
+    technical details folded."""
     ok = page(tmp_path, 'return $("onboarding").hidden;', {**READY, "anki": False}, sessions=True, cards=True)
     assert ok is True
     shown, dl = page(tmp_path, 'return [$("onboarding").hidden, $("onb-download").hidden];',
@@ -334,7 +339,7 @@ def test_closing_it_half_way_leaves_a_way_back(tmp_path):
     assert page(tmp_path, 'await $("onb-dismiss").onclick(); return $("onb-resume").hidden;', READY) is True
 
 
-# ---------- Anki, antes de conectarlo ----------
+# ---------- Anki, before connecting it ----------
 
 ANKI = {"up": False, "port": None, "reason": "down", "diag": {}, "decks": [], "deck": "LinguaMiner::Mining",
         "model": "LinguaMiner", "pending": 0}
@@ -342,7 +347,7 @@ ANKI = {"up": False, "port": None, "reason": "down", "diag": {}, "decks": [], "d
 
 @needs_node
 def test_anki_is_not_broken_before_it_is_connected(tmp_path):
-    """Un punto rojo y «Anki no responde» desde el primer segundo."""
+    """A red dot and "Anki is not responding" from the very first second."""
     code = """let l = {}; $("anki-badge").querySelector = (q) => (l[q] ??= { hidden: false, textContent: "" });
         await refreshAnki(); return [$("anki-badge").dataset.state, l[".anki-label"].textContent];"""
     new = page(tmp_path, code, **{"/api/anki/status": {**ANKI, "used": False}})
@@ -352,7 +357,7 @@ def test_anki_is_not_broken_before_it_is_connected(tmp_path):
     assert '#anki-badge[data-state="new"]' not in CSS, "el gris de siempre, sin color propio"
 
 
-# ---------- el ejemplo: qué hacer, y qué ha pasado ----------
+# ---------- the example: what to do, and what happened ----------
 
 @needs_node
 def test_the_sample_says_what_to_do_and_then_what_happened(tmp_path):

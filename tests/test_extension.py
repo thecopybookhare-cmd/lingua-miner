@@ -1,8 +1,7 @@
-"""La extensión de LinguaMiner (carpeta extension/): lo que Chrome lee del
-manifest y lo que la extensión nunca debe hacer.
+"""The LinguaMiner extension (extension/ folder): what Chrome reads from the
+manifest and what the extension must never do.
 
-La Chrome Web Store también la revisa antes de publicarla; estas pruebas van
-primero.
+The Chrome Web Store also reviews it before publishing; these tests go first.
 """
 import json
 import re
@@ -40,7 +39,7 @@ def test_scripts_only_where_the_series_plays():
     assert {js: cs["matches"] for js, cs in scripts.items()} == {
         ("content.js",): NETFLIX + DISNEY, ("page.js",): NETFLIX, ("page-disney.js",): DISNEY}
     for cs in scripts.values():
-        assert cs["run_at"] == "document_start"      # las teclas, antes que Netflix
+        assert cs["run_at"] == "document_start"      # the keys, before Netflix
     assert scripts[("page.js",)]["world"] == scripts[("page-disney.js",)]["world"] == "MAIN"
     assert scripts[("content.js",)].get("world", "ISOLATED") == "ISOLATED"
 
@@ -61,10 +60,10 @@ def test_every_file_the_manifest_names_exists():
 
 
 def test_never_records_or_grabs_netflix_media():
-    """Nada de capturar el vídeo o el audio de Netflix: eso lo hace asbplayer,
-    de la pestaña, como siempre. Y nunca `video.currentTime =`: Netflix se
-    cuelga (M7375) y Disney+ no hace caso; se salta con su propio reproductor
-    (page.js y page-disney.js)."""
+    """No capturing Netflix video or audio: asbplayer does that, from the tab, as
+    always. And never `video.currentTime =`: Netflix hangs (M7375) and Disney+
+    ignores it; seeking is done with their own player (page.js and
+    page-disney.js)."""
     code = "\n".join(p.read_text(encoding="utf-8") for p in EXT.glob("*.js"))
     for banned in ("captureStream", "MediaRecorder", "getDisplayMedia", "tabCapture",
                    "drawImage", "chrome.downloads"):
@@ -72,7 +71,7 @@ def test_never_records_or_grabs_netflix_media():
     assert not re.search(r"currentTime\s*=(?!=)", code)
 
 
-# ---------- el nombre y los idiomas de la ficha ----------
+# ---------- the listing's name and languages ----------
 
 LOCALES = ("en", "es")
 
@@ -126,12 +125,12 @@ def test_old_name_is_gone():
     assert not hits, hits
 
 
-# ---------- convivir con la copia de la tienda ----------
+# ---------- living alongside the store copy ----------
 
 def test_overlay_says_how_it_was_installed():
     js = (EXT / "overlay.js").read_text(encoding="utf-8")
     assert "chrome.management.getSelf" in js and "install" in js
-    # hello sale antes que lo que esperaba en la cola
+    # hello goes out before what was waiting in the queue
     assert js.index('type: "hello"') < js.index("toApp.splice(0)")
 
 
@@ -144,7 +143,7 @@ def test_a_second_copy_stays_quiet():
         assert body.index(mark) < body.index("addEventListener"), f"{f}: la marca va antes de escuchar nada"
 
 
-# ---------- quien la instala sin la app ----------
+# ---------- whoever installs it without the app ----------
 
 WELCOME = "https://thecopybookhare-cmd.github.io/lingua-miner/extension.html"
 

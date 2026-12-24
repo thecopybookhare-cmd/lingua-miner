@@ -1,9 +1,9 @@
-"""El vídeo de ejemplo: probar el bucle sin buscar contenido ni esperar Whisper.
+"""The sample video: trying the loop without looking for content or waiting for Whisper.
 
-Las frases se escriben a mano, así que lo que hay que vigilar no es el código
-sino el TEXTO: que las palabras existan de verdad en las listas de frecuencia
-del idioma. Una frase con una palabra inventada o mal escrita rompería justo lo
-que el ejemplo va a enseñar — el resaltado por frecuencia.
+The sentences are written by hand, so what has to be watched is not the code
+but the TEXT: that the words really exist in the language's frequency lists.
+A sentence with a made-up or misspelt word would break exactly what the sample
+is meant to show: the highlighting by frequency.
 """
 import json
 
@@ -14,8 +14,8 @@ from tests.fakebrowser import needs_node, run_page
 
 
 def test_only_languages_whose_sentences_can_be_vouched_for():
-    """Escribir japonés o coreano de muestra sin poder juzgar el resultado
-    sería colar texto dudoso en la primera impresión del producto."""
+    """Writing sample Japanese or Korean without being able to judge the result
+    would be slipping doubtful text into the first impression of the product."""
     assert set(sample.SENTENCES) <= set(languages.PROFILES) | {"es"}
     for code in ("ja", "ko", "yue", "zh", "ru"):
         assert not sample.available(code), (
@@ -31,8 +31,8 @@ def test_sentences_are_short_enough_to_read_on_screen(code):
 
 @pytest.mark.parametrize("code", sorted(sample.SENTENCES))
 def test_every_word_exists_in_the_frequency_list(code):
-    """Si una palabra no está en wordfreq sale con frecuencia 0 y el ejemplo
-    la marcaría como rarísima — justo lo contrario de lo que enseña."""
+    """If a word isn't in wordfreq it comes out with frequency 0 and the sample
+    would mark it as very rare: the exact opposite of what it teaches."""
     import re
 
     import wordfreq
@@ -50,7 +50,8 @@ def test_every_word_exists_in_the_frequency_list(code):
 
 @pytest.mark.parametrize("code", sorted(sample.SENTENCES))
 def test_there_is_something_worth_recommending(code):
-    """Un ejemplo donde nada supere el umbral no enseñaría el resaltado."""
+    """A sample where nothing goes over the threshold wouldn't show the
+    highlighting."""
     import re
 
     import wordfreq
@@ -63,17 +64,17 @@ def test_there_is_something_worth_recommending(code):
 
 
 def test_languages_with_a_sample_can_actually_speak_it():
-    """El ejemplo se genera con Piper: sin voz no hay audio que sincronizar."""
+    """The sample is generated with Piper: with no voice there is no audio to sync."""
     for code in sample.SENTENCES:
         if code == "es":
-            continue                      # el español es base, no de estudio
+            continue                      # Spanish is the base language, not one being studied
         assert languages.PROFILES[code].get("piper_voice"), (
             f"{code} tiene frases de ejemplo pero ninguna voz para leerlas")
 
 
 def test_the_sample_session_is_tagged_with_its_language(tmp_path):
-    """La biblioteca filtra por idioma: sin etiquetar, la sesión se crea y no
-    se ve nunca. Pasó exactamente eso al escribir el endpoint."""
+    """The library filters by language: without a tag, the session is created and
+    never seen. Exactly that happened while writing the endpoint."""
     from app import db
     con = db.connect(tmp_path / "t.db")
     sid = db.create_session(
@@ -89,11 +90,11 @@ def test_unknown_language_is_rejected_not_crashed():
         sample.build("xx")
 
 
-# ---------- el botón «Probar con un ejemplo», en la página ----------
+# ---------- the "Try it with a sample" button, on the page ----------
 
 def _sample_button_hidden(tmp_path, *, language="ca", sessions=0, downloaded=True) -> bool:
-    """¿Queda escondido el botón al arrancar? `sessions` sesiones en la
-    biblioteca de `language`."""
+    """Does the button stay hidden on start-up? `sessions` sessions in the
+    `language` library."""
     import app.main as main
     config.SETTINGS_PATH.write_text(json.dumps({"language": language}),
                                     encoding="utf-8")
@@ -116,15 +117,15 @@ def _sample_button_hidden(tmp_path, *, language="ca", sessions=0, downloaded=Tru
 
 @needs_node
 def test_sample_button_shows_on_first_run(tmp_path):
-    """El botón depende de los ajustes (¿hay ejemplo para este idioma?) y de
-    las sesiones (¿está vacía?). Se quedó escondido justo en el primer
-    arranque, cuando hace falta. Ahora las sesiones se piden después."""
+    """The button depends on the settings (is there a sample for this language?) and
+    on the sessions (is it empty?). It stayed hidden precisely on the first
+    start-up, when it is needed. Now the sessions are requested afterwards."""
     assert _sample_button_hidden(tmp_path) is False
 
 
 @needs_node
 def test_no_sample_until_the_language_is_downloaded(tmp_path):
-    """Sin diccionario, las palabras del ejemplo salen sin significado."""
+    """With no dictionary, the sample's words come out without a meaning."""
     assert _sample_button_hidden(tmp_path, downloaded=False) is True
 
 

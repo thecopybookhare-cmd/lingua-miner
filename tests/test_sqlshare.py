@@ -1,8 +1,8 @@
-"""Lecturas a la vez sobre una conexión compartida.
+"""Simultaneous reads over a shared connection.
 
-En el registro de un usuario, el popup dio error 500 dos veces con
-«InterfaceError: bad parameter or other API misuse»: dos hilos del servidor
-consultaban a la vez la misma conexión del diccionario de formas.
+In a user's log, the popup gave error 500 twice with "InterfaceError: bad
+parameter or other API misuse": two server threads were querying the same
+connection of the forms dictionary at once.
 """
 import sqlite3
 import threading

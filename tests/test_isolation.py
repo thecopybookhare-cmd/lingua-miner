@@ -1,5 +1,5 @@
-"""Las pruebas nunca abren la carpeta de datos de quien las lanza: importar
-app.main ya abre la base, la migra y hace la copia del día."""
+"""The tests never open the data folder of whoever runs them: importing
+app.main already opens the database, migrates it and makes the day's backup."""
 import os
 import subprocess
 import sys
@@ -19,7 +19,7 @@ def test_the_suite_has_its_own_data_folder():
 
 
 def test_a_folder_set_by_hand_is_not_touched(tmp_path):
-    """Ni la de siempre ni la de LINGUAMINER_DIR: solo se leen sus modelos."""
+    """Neither the usual one nor LINGUAMINER_DIR's: only their models are read."""
     mine = tmp_path / "mine"
     (mine / "models").mkdir(parents=True)
     code = ("import runpy; runpy.run_path('tests/conftest.py');"
@@ -31,7 +31,7 @@ def test_a_folder_set_by_hand_is_not_touched(tmp_path):
                               "PYTHONIOENCODING": "utf-8"}).stdout.splitlines()
     assert Path(out[-2]) != mine
     assert [p.name for p in mine.iterdir()] == ["models"]
-    if sys.platform != "win32":             # allí enlazar pide permisos
+    if sys.platform != "win32":             # linking there needs permissions
         assert Path(out[-1]) == (mine / "models").resolve()
-    assert not Path(out[-2]).exists()       # y se borra al terminar
-    assert (mine / "models").is_dir()       # sin llevarse los modelos
+    assert not Path(out[-2]).exists()       # and it is deleted at the end
+    assert (mine / "models").is_dir()       # without taking the models with it

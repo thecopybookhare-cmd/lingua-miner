@@ -1,9 +1,9 @@
 name: Install test
 
-# Lo primero que hace alguien nuevo es instalar, y ningún workflow lo probaba:
-# el CI corría los tests, no los instaladores. Por ahí se colaron el
-# instalador de Windows que cerraba la ventana (#2) y Transcribir roto (#8).
-# Esto ejecuta los instaladores de verdad y después el primer minuto de uso.
+# The first thing someone new does is install, and no workflow tested it: CI ran
+# the tests, not the installers. That is how the Windows installer that closed
+# the window (#2) and Transcribe broken (#8) slipped through.
+# This runs the real installers and then the first minute of use.
 on:
   push:
     branches: [main]
@@ -65,16 +65,16 @@ jobs:
           "$PY" scripts/smoke_install.py
 
   windows-double-click:
-    # Lo que hace alguien en Windows sin tocar PowerShell: doble clic en
-    # LinguaMiner-Setup.cmd. LINGUAMINER_REPO hace que clone este checkout: en
-    # un PR se prueba el PR, no lo que ya está en main.
+    # What someone on Windows does without touching PowerShell: double click on
+    # LinguaMiner-Setup.cmd. LINGUAMINER_REPO makes it clone this checkout: in a
+    # PR the PR is tested, not what is already on main.
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - name: Turn Microsoft Defender on, as on a normal PC
-        # GitHub lo trae apagado. Con él encendido, el instalador de la v1.41.0
-        # salía como Trojan:Win32/Commando.B!ml y no llegaba a ejecutarse.
+        # GitHub ships it turned off. With it on, the v1.41.0 installer was detected as
+        # Trojan:Win32/Commando.B!ml and never got to run.
         shell: powershell
         run: |
           Remove-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Advanced Threat Protection' -Name ForceDefenderPassiveMode -ErrorAction SilentlyContinue

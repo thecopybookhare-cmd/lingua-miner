@@ -1,23 +1,23 @@
-"""Una conexión sqlite compartida por los hilos del servidor, de una en una.
+"""A sqlite connection shared by the server's threads, one at a time.
 
-FastAPI atiende las rutas síncronas en varios hilos a la vez, y las
-conexiones de la app (la base de datos y los diccionarios) se abren una sola
-vez con check_same_thread=False. Pero una conexión de sqlite3 no aguanta dos
-consultas a la vez: con el popup y la tarjeta pidiendo al mismo tiempo, una
-lectura fallaba con «InterfaceError: bad parameter or other API misuse» y el
-popup daba error 500 (pasó dos veces en el registro de un usuario; con 8 hilos
-se reproduce miles de veces por segundo).
+FastAPI serves synchronous routes on several threads at once, and the app's
+connections (the database and the dictionaries) are opened only once with
+check_same_thread=False. But a sqlite3 connection can't take two queries at
+once: with the popup and the card asking at the same time, a read failed with
+"InterfaceError: bad parameter or other API misuse" and the popup returned
+error 500 (it happened twice in a user's log; with 8 threads it reproduces
+thousands of times per second).
 
-Locked envuelve la conexión: cada execute toma el candado, lee todas las filas
-y lo suelta. Lo que devuelve se usa igual que un cursor (fetchone, fetchall,
-iterar), sin tocar ya la conexión.
+Locked wraps the connection: each execute takes the lock, reads all the rows
+and releases it. What it returns is used like a cursor (fetchone, fetchall,
+iteration), without touching the connection any more.
 """
 import sqlite3
 import threading
 
 
 class Rows:
-    """Las filas de una consulta, ya leídas."""
+    """The rows of a query, already read."""
 
     def __init__(self, rows: list, cur: sqlite3.Cursor):
         self._rows = rows
@@ -78,5 +78,5 @@ class Locked:
 
 
 def connect(path, lock=None, **kw) -> Locked:
-    """sqlite3.connect para una conexión que van a compartir varios hilos."""
+    """sqlite3.connect for a connection that several threads are going to share."""
     return Locked(sqlite3.connect(str(path), check_same_thread=False, **kw), lock)

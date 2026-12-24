@@ -1,9 +1,9 @@
-"""Expresiones que se entienden juntas, y verbos que el analizador no ve.
+"""Expressions that are understood together, and verbs the parser doesn't see.
 
-Caso real (23-dic-2026, Netflix, «¿Juego limpio o sucio?» T1E5): en «Il dupe
-personne» la ventana decía «dupe, adverbio → 1. ingenuo»; es el verbo duper,
-engañar. Y «faire semblant» (fingir) se buscaba como «faire» y «semblant» por
-separado, aunque WikDict trae la expresión.
+Real case (23 Dec 2026, Netflix, «¿Juego limpio o sucio?» S1E5): in «Il dupe
+personne» the window said «dupe, adverbio → 1. ingenuo»; it is the verb duper,
+to deceive. And «faire semblant» (to pretend) was looked up as «faire» and
+«semblant» separately, even though WikDict has the expression.
 """
 import json
 import re
@@ -50,7 +50,7 @@ WIKDICT = [
 ]
 BIDIX = {"aveugle": [("ciego", "adj")], "dupe": [("ingenuo", "adj")], "possible": [("posible", "adj")], "ami": [("amigo", "n")]}
 
-# Lo que dice spaCy (el modelo no está en las pruebas), fallos incluidos.
+# What spaCy says (the model is not in the tests), mistakes included.
 LEMMAS = {
     "fait": ("faire", "VERB"), "semblant": ("sembler", "VERB"), "toujours": ("toujours", "ADV"),
     "rends": ("rendre", "VERB"), "rendu": ("rendre", "VERB"), "suis": ("être", "AUX"),
@@ -107,7 +107,7 @@ def _look(fr, word, sentence, es=""):
         "selection": word, "sentence": sentence}).json()
 
 
-# ---------- encontrarlas ----------
+# ---------- finding them ----------
 
 @pytest.mark.parametrize("word, sentence, entry", [
     ("semblant", "Il fait semblant.", "faire semblant"),
@@ -118,7 +118,7 @@ def _look(fr, word, sentence, es=""):
     ("temps", "Je prends mon temps.", "prendre son temps"),
     ("accord", "D’accord.", "d'accord"),
     ("accord", "D'accord.", "d'accord"),
-    ("heure", "Je dort tout à l'heure.", "tout à l'heure"),       # la larga, no «à l'heure»
+    ("heure", "Je dort tout à l'heure.", "tout à l'heure"),       # the long one, not «à l'heure»
     ("amis", "Les petits amis.", "petit ami"),
 ])
 def test_the_expression_of_the_word(fr, word, sentence, entry):
@@ -126,25 +126,26 @@ def test_the_expression_of_the_word(fr, word, sentence, entry):
 
 
 @pytest.mark.parametrize("word, sentence", [
-    ("est", "C'est posé."),                    # una contracción no es una expresión
-    ("appelle", "Je t'appelle."),              # llamarse no: te llamo
+    ("est", "C'est posé."),                    # a contraction is not an expression
+    ("appelle", "Je t'appelle."),              # not llamarse: te llamo
     ("rends", "Je te rends un livre."),
     ("Havre", "Le Havre."),
-    ("il", "Il fait semblant."),               # la palabra está fuera de la expresión
-    ("semblant", "Il fait. Un semblant."),     # otra frase en medio
+    ("il", "Il fait semblant."),               # the word is outside the expression
+    ("semblant", "Il fait. Un semblant."),     # another sentence in between
     ("semblant", "Un semblant."),
     ("dort", "Il dort."),
-    ("est", "C'est ce que je veux."),          # no es la pregunta «est-ce que»
+    ("est", "C'est ce que je veux."),          # not the question «est-ce que»
     ("a", "Il y a un livre."),
-    ("va", "Elle va bien."),                   # «está bien», no «convenir»
-    ("la", "Elle dort la nuit."),              # el artículo de siempre
+    ("va", "Elle va bien."),                   # «está bien», not «convenir»
+    ("la", "Elle dort la nuit."),              # the usual article
 ])
 def test_no_expression(fr, word, sentence):
     assert _look(fr, word, sentence)["expression"] is None
 
 
 def test_a_doubtful_one_needs_the_translation_to_say_it(fr):
-    """«J'en veux» casi siempre es «quiero», y «ça va être dur» no saluda."""
+    """«J'en veux» is nearly always "I want some", and «ça va être dur» is no
+    greeting."""
     assert _look(fr, "veux", "Je t'en veux.", "Quiero más.")["expression"] is None
     assert _look(fr, "va", "Ça va être long.", "Va a ser largo.")["expression"] is None
     x = _look(fr, "veux", "Je t'en veux.", "Te guardo rencor.")["expression"]
@@ -175,7 +176,7 @@ def test_a_failure_does_not_take_the_popup_down(fr):
     assert r["expression"] is None and r["selection"] == "semblant"
 
 
-# ---------- la tarjeta ----------
+# ---------- the card ----------
 
 def _mine(fr, selection, line, es):
     fr.setattr(main.translate, "sentence", lambda t: es)
@@ -209,7 +210,7 @@ def test_several_words_that_are_no_expression_are_as_before(fr):
     assert c["paraula"] == "un livre" and c["lema"] == "un livre"
 
 
-# ---------- «il dupe» es un verbo ----------
+# ---------- «il dupe» is a verb ----------
 
 def test_il_dupe_is_duper(fr):
     r = _look(fr, "dupe", "Je sais ce qui se trame. Il dupe personne.",
@@ -219,11 +220,11 @@ def test_il_dupe_is_duper(fr):
 
 
 def test_an_adjective_taken_for_a_verb_stays_an_adjective(fr):
-    """«Une confiance aveugle»: spaCy dice verbo; la frase dice «ciega»."""
+    """«Une confiance aveugle»: spaCy says verb; the sentence says «ciega»."""
     r = _look(fr, "aveugle", "Une confiance aveugle.", "Una confianza ciega.")
     assert r["headword"] == "" and r["senses"][0]["es"] == "ciego"
     r = _look(fr, "aveugle", "Il aveugle personne.", "No ciega a nadie.")
-    assert r["headword"] == "aveugler"         # con su sujeto delante, es verbo
+    assert r["headword"] == "aveugler"         # with its subject in front, it is a verb
 
 
 def test_the_card_of_il_dupe(fr):
@@ -242,17 +243,17 @@ def test_without_a_subject_it_is_not_a_verb(fr):
 
 
 def test_the_other_dictionary_goes_first_if_the_line_says_it(fr):
-    """El bidix solo trae «ingenuo»; «engañado» quedaba escondido debajo."""
+    """The bidix only has «ingenuo»; «engañado» was hidden underneath."""
     r = _look(fr, "dupe", "Je suis pas dupe.", "No me han engañado.")
     assert [s["es"] for s in r["senses"]] == ["engañado", "ingenuo"] and r["active"] == 0
     r = _look(fr, "dupe", "Je suis pas dupe.", "No soy ingenuo.")
     assert [s["es"] for s in r["senses"]] == ["ingenuo", "engañado"] and r["active"] == 0
 
 
-# ---------- cuál de sus traducciones ----------
+# ---------- which of its translations ----------
 
 def test_the_translation_the_line_says_goes_first(fr):
-    fr.setattr(expressions.idioms, "entries", lambda code: [])       # aquí, solo los diccionarios
+    fr.setattr(expressions.idioms, "entries", lambda code: [])       # here, only the dictionaries
     """Los verbos ingleses con partícula tienen muchas («turn off»: cerrar,
     salir, apagar…) y solo se ven tres: la buena podía quedar fuera."""
     x = _look(fr, "tomber", "Laisser tomber.", "Dejar caer.")["expression"]
@@ -263,13 +264,13 @@ def test_the_translation_the_line_says_goes_first(fr):
 
 
 def test_endless_translations_go_last_and_have_no_invisible_spaces(fr):
-    fr.setattr(expressions.idioms, "entries", lambda code: [])       # aquí, solo los diccionarios
+    fr.setattr(expressions.idioms, "entries", lambda code: [])       # here, only the dictionaries
     x = _look(fr, "hâte", "Avoir hâte.")["expression"]
     assert x["es"] == ("no ver la hora de, esperar/aguardar con entusiasmo/emoción (a/por)")
     assert "\u200b" not in "".join(g for g, _ in wikdict.lookup("avoir hâte"))
 
 
-# ---------- otros idiomas, con lo que traiga su diccionario ----------
+# ---------- other languages, with whatever their dictionary has ----------
 
 @pytest.mark.parametrize("code, rows, lemmas, word, sentence, entry, es", [
     ("en", [("give up", "phrase", "Rendirse.")], {"gave": ("give", "VERB")},
@@ -278,7 +279,7 @@ def test_endless_translations_go_last_and_have_no_invisible_spaces(fr):
      "Turn", "Turn it off.", "turn off", "apagar"),
     ("de", [("recht haben", "phrase", "tener razón")], {"hat": ("haben", "VERB")},
      "hat", "Er hat recht.", "recht haben", "tener razón"),
-    # en alemán los sustantivos van en mayúscula, también en la tarjeta
+    # in German nouns are capitalised, on the card too
     ("de", [("zum Beispiel", "adv", "por ejemplo")], {"zum": ("zu", "ADP")},
      "Beispiel", "Zum Beispiel morgen.", "zum Beispiel", "por ejemplo"),
     ("de", [("zum Beispiel", "adv", "por ejemplo")], {"zum": ("zu", "ADP")},
@@ -314,13 +315,14 @@ def test_the_card_of_a_german_expression_has_its_capitals(monkeypatch):
     monkeypatch.setattr(expressions, "find", lambda sel, sentence, book=None: [
         {"entry": "zum Beispiel", "pos": "adv", "doubtful": False, "es": "por ejemplo", "label": "", "en": ""}])
     x = main._phrase_info("zum Beispiel", "Das ist zum Beispiel gut.")
-    assert (x["headword"], x["lemma"]) == ("", "zum beispiel")      # el estado de la palabra, en minúsculas
+    assert (x["headword"], x["lemma"]) == ("", "zum beispiel")      # the word's state, in lowercase
     assert main._phrase_info("zum  beispiele", "")["headword"] == "zum Beispiel"
 
 
 @pytest.mark.parametrize("base, es", [("es", "por ejemplo"), ("en", None)])
 def test_spanish_is_only_for_people_who_translate_to_spanish(fr, base, es):
-    """Con base inglesa, la expresión del bidix salía en español, y a la tarjeta."""
+    """With English base, the bidix expression came out in Spanish, and onto the
+    card."""
     config.SETTINGS_PATH.write_text(
         json.dumps({"language": "fr", "base_language": base}), encoding="utf-8")
     fr.setattr(main, "_dict", lambda: main.dictionary.Dictionary({"par exemple": [("por ejemplo", "adv")]}))
@@ -331,8 +333,9 @@ def test_spanish_is_only_for_people_who_translate_to_spanish(fr, base, es):
 
 
 def test_an_inflected_separable_verb_is_not_an_expression(monkeypatch):
-    """«Ich bringe den Kuchen mit»: el Wikcionario tiene la entrada «bringe mit»,
-    pero solo dice qué forma es. Salía «first/third-person singular subjunctive I»."""
+    """«Ich bringe den Kuchen mit»: Wiktionary has the entry «bringe mit», but it
+    only says which form it is. «first/third-person singular subjunctive I»
+    came out."""
     con = sqlite3.connect(":memory:")
     con.execute("CREATE TABLE glosses (word TEXT, pos TEXT, gloss TEXT)")
     con.executemany("INSERT INTO glosses VALUES ('bringe mit','verb',?)", [
@@ -347,7 +350,7 @@ def test_an_inflected_separable_verb_is_not_an_expression(monkeypatch):
     assert expressions.find("bringe", "Ich bringe den Kuchen mit.") == []
 
 
-# ---------- la ventana ----------
+# ---------- the window ----------
 
 LOOKUP = {
     "selection": "semblant", "lemma": "semblant", "pos": "NOUN", "headword": "", "zipf": 4.0,
@@ -358,7 +361,8 @@ LOOKUP = {
 
 
 def _pop(tmp_path, lookup, act):
-    """La ventana con esa respuesta; `act` pulsa algo. Devuelve las filas y lo pedido."""
+    """The window with that response; `act` presses something. Returns the rows and
+    what was requested."""
     out = run_page(tmp_path, steps=[{"eval": (
         'setUILang("es"); SESSION = {id: "s1"}; const made = [];'
         "mineQuick = (i, w, es) => made.push([i, w, es]); mine = (i, w) => made.push([i, w]);"
@@ -399,8 +403,8 @@ def test_without_expression_the_popup_is_the_usual_one(tmp_path):
 
 @needs_node
 def test_clicking_the_word_under_the_mouse_keeps_its_popup(tmp_path):
-    """Al pasar el ratón se abre sola; el clic que venía detrás la cerraba.
-    Ahora la deja fija, y es otro clic el que la cierra."""
+    """Hovering opens it by itself; the click that came after closed it. Now it
+    pins it, and it takes another click to close it."""
     out = run_page(tmp_path, steps=[{"eval": (
         'SESSION = {id: "s1"}; SEGS = [{text: "Las llaves", start: 0, tokens: []}]; CUR = 0;'
         'LOOKUP_CACHE["0:llaves"] = ' + json.dumps(LOOKUP) + ';'
@@ -411,12 +415,12 @@ def test_clicking_the_word_under_the_mouse_keeps_its_popup(tmp_path):
     assert out["results"][0] == [[True, False], [True, True], [False, False]]
 
 
-# ---------- con guion: «coming-of-age» ----------
+# ---------- hyphenated: «coming-of-age» ----------
 #
-# Caso real (24-dic-2026, Disney+): en «this whole teenager coming-of-age
-# thing» la ventana de «coming» solo decía «venir, conllevar, correrse». WikDict
-# trae la entrada, pero solo se guardaban las que llevan espacio, y además el
-# guion cortaba la frase en dos.
+# Real case (24 Dec 2026, Disney+): in «this whole teenager coming-of-age
+# thing» the window for «coming» only said «venir, conllevar, correrse». WikDict
+# has the entry, but only those with a space were kept, and on top of that the
+# hyphen split the sentence in two.
 
 _HYPHENS = {
     "en": [("come of age", "verb", "madurar"), ("top notch", "adj", "de primera"), ("-in-law", "adj", "político"),
@@ -431,8 +435,9 @@ _HYPHENS = {
 
 
 def _hyphens(monkeypatch, code, pieces=None):
-    """spaCy parte por los guiones: «coming», «-», «of»; en francés, a veces
-    «donne», «-moi», y a veces nada. pieces: cómo parte esta frase."""
+    """spaCy splits on hyphens: «coming», «-», «of»; in French, sometimes
+    «donne», «-moi», and sometimes not at all. pieces: how it splits this
+    sentence."""
     con = sqlite3.connect(":memory:")
     con.execute("CREATE TABLE glosses (word TEXT, pos TEXT, gloss TEXT)")
     con.executemany("INSERT INTO glosses VALUES (?,?,?)", _HYPHENS[code])
@@ -449,7 +454,7 @@ def _hyphens(monkeypatch, code, pieces=None):
         out, at = [], 0
         for w in pieces or re.findall(r"[^\W_]+['’]|[^\W_]+|[^\w\s]", text):
             at = text.index(w, at) + len(w)
-            word = any(c.isalpha() for c in w) and w[0] != "-"          # «-moi» no cuenta como palabra
+            word = any(c.isalpha() for c in w) and w[0] != "-"          # «-moi» doesn't count as a word
             out.append({"t": w, "lemma": lemmas.get(w.lower(), w.lower()) if word else "", "pos": "NOUN" if word else "",
                         "is_word": word, "zipf": 4.0, "ws": " " if text[at:at + 1] == " " else ""})
         return out
@@ -460,17 +465,17 @@ def _hyphens(monkeypatch, code, pieces=None):
     ("en", "coming", "You know, this whole teenager coming-of-age thing,", "coming-of-age", "paso a la edad adulta"),
     ("en", "age", "You know, this whole teenager coming-of-age thing,", "coming-of-age", "paso a la edad adulta"),
     ("en", "coming-of-age", "A coming-of-age story.", "coming-of-age", "paso a la edad adulta"),
-    ("en", "top", "It was top-notch.", "top-notch", "de primera"),       # el diccionario la trae sin guion
+    ("en", "top", "It was top-notch.", "top-notch", "de primera"),       # the dictionary has it without the hyphen
     ("en", "top", "It was top notch.", "top notch", "de primera"),
     ("en", "breakers", "Those are deal-breakers.", "deal-breaker", "motivo de ruptura"),
     ("en", "Aids", "I need Band-Aids.", "Band-Aid", "tirita"),
-    ("en", "go", "My go-to place.", "go-to", "de confianza"),            # sin palabra que distinga: basta el guion
-    ("en", "Stuck", "Stuck-up girls.", "stuck-up", "creído"),            # y no el verbo «stick up»
-    ("en", "fine", "I-I'm fine.", "I'm fine", "estoy bien"),             # un tartamudeo no une palabras
+    ("en", "go", "My go-to place.", "go-to", "de confianza"),            # with no distinguishing word: the hyphen is enough
+    ("en", "Stuck", "Stuck-up girls.", "stuck-up", "creído"),            # and not the verb «stick up»
+    ("en", "fine", "I-I'm fine.", "I'm fine", "estoy bien"),             # a stutter doesn't join words
     ("fr", "peut", "Il est peut-être là.", "peut-être", "quizás, tal vez"),
     ("fr", "Là", "Là-bas, demain.", "là-bas", "allá"),
     ("fr", "dire", "C'est-à-dire ?", "c'est-à-dire", "es decir"),
-    ("fr", "Allez", "Allez-y !", "allez-y", "adelante, vamos"),          # WikDict dice «destruir»
+    ("fr", "Allez", "Allez-y !", "allez-y", "adelante, vamos"),          # WikDict says «destruir»
 ])
 def test_a_word_with_hyphens_is_one_expression(monkeypatch, code, word, sentence, entry, es):
     _hyphens(monkeypatch, code)
@@ -480,16 +485,16 @@ def test_a_word_with_hyphens_is_one_expression(monkeypatch, code, word, sentence
 
 
 @pytest.mark.parametrize("code, word, sentence, pieces", [
-    ("en", "go", "I have to go to work.", None),                 # sin guion es otra cosa
+    ("en", "go", "I have to go to work.", None),                 # without the hyphen it's something else
     ("en", "make", "They made up a story.", None),
-    ("en", "law", "He is in law school.", None),                 # «-in-law» es un trozo, no una palabra
+    ("en", "law", "He is in law school.", None),                 # «-in-law» is a piece, not a word
     ("en", "stand", "I stand by you.", None),
-    ("en", "top", "On top - notch it.", None),                   # una raya con espacios no une nada
+    ("en", "top", "On top - notch it.", None),                   # a dash with spaces joins nothing
     ("en", "Guinea", "Guinea-Bissau.", None),
-    ("en", "old", "No 18-year-old boys.", None),                 # «year-old» a medias: «anual»
+    ("en", "old", "No 18-year-old boys.", None),                 # half of «year-old»: «anual»
     ("en", "let", "Let's go.", ["Let", "'s", "go", "."]),
-    ("fr", "fais", "De quoi fais-tu l'éloge ?", ["De", "quoi", "fais", "-tu", "l'", "éloge", "?"]),    # tu no es taire
-    ("fr", "peut", "Il peut être là.", None),                    # «puede ser», y no «quizás»
+    ("fr", "fais", "De quoi fais-tu l'éloge ?", ["De", "quoi", "fais", "-tu", "l'", "éloge", "?"]),    # tu is not taire
+    ("fr", "peut", "Il peut être là.", None),                    # «puede ser», and not «quizás»
     ("fr", "Est", "Est-ce lui ?", ["Est", "-ce", "lui", "?"]),
 ])
 def test_hyphens_that_say_nothing(monkeypatch, code, word, sentence, pieces):
@@ -504,7 +509,7 @@ def test_however_the_analyser_splits_it(monkeypatch, pieces):
 
 
 def test_joined_by_hyphens_it_goes_first_even_if_the_line_says_the_word(monkeypatch):
-    """«Peut» dentro de «peut-être» nunca es «puede», diga lo que diga la línea."""
+    """«Peut» inside «peut-être» is never «puede», whatever the line says."""
     _hyphens(monkeypatch, "fr")
     monkeypatch.setattr(main, "_book", lambda: None)
     x = main._expression("peut", "Il est peut-être là.", [("poder", "verb")], "Puede que esté ahí.")

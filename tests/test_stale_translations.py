@@ -1,5 +1,6 @@
-"""Las líneas traducidas antes de ir frase a frase pueden tener solo la mitad:
-se vuelven a traducir al mirarlas, y si no se puede queda lo que había."""
+"""Lines translated before going sentence by sentence may have only half:
+they are translated again on looking at them, and if that isn't possible what
+was there stays."""
 import json
 
 import pytest

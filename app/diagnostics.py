@@ -1,11 +1,12 @@
-"""Informe de diagnóstico para reportar problemas.
+"""Diagnostics report for reporting problems.
 
-Nada se envía solo. Esto solo REDACTA el informe; abrirlo en GitHub y pulsar
-enviar es cosa del usuario, que puede leerlo y editarlo antes. La app se
-anuncia sin telemetría y eso incluye no mandar errores a escondidas.
+Nothing is sent by itself. This only WRITES the report; opening it on GitHub
+and pressing send is up to the user, who can read and edit it first. The app
+is advertised as having no telemetry, and that includes not sending errors on
+the quiet.
 
-Se redacta el directorio home: las rutas llevan el nombre de usuario y no hace
-falta que acabe en un issue público.
+The home directory is redacted: paths carry the user name and it has no need to
+end up in a public issue.
 """
 import collections
 import logging
@@ -18,17 +19,17 @@ from . import config
 
 REPO = "https://github.com/thecopybookhare-cmd/lingua-miner"
 
-# lo que de verdad ayuda a diagnosticar; el resto es ruido
+# what really helps to diagnose; the rest is noise
 _PKGS = ("pywebview", "fastapi", "uvicorn", "faster-whisper", "ctranslate2",
          "spacy", "wordfreq", "yt-dlp", "yt-dlp-ejs", "deno", "pyobjc-core")
 
 
 
-# El informe se escribía solo desde el desktop.log, que únicamente existe si
-# arrancaste por el lanzador. Quien usa ./run.sh o uvicorn mandaba issues con
-# «(sin desktop.log)» y sin una sola pista. Esto captura el log pase lo que
-# pase, y guarda los errores en su propia cola para que el ruido de arranque
-# —los avisos de pyglossary, por ejemplo— nunca los desplace.
+# The report was written only from desktop.log, which only exists if you
+# started through the launcher. Whoever uses ./run.sh or uvicorn sent issues
+# with «(sin desktop.log)» and not a single clue. This captures the log whatever
+# happens, and keeps errors in their own queue so that start-up noise, such as
+# pyglossary's warnings, never pushes them out.
 _FMT = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
 _RING: collections.deque = collections.deque(maxlen=400)
 _ERRS: collections.deque = collections.deque(maxlen=15)
@@ -50,7 +51,7 @@ _INSTALLED = False
 
 
 def install():
-    """Engancharse al log raíz. Idempotente: se puede llamar de más."""
+    """Hook into the root log. Idempotent: it can be called more than needed."""
     global _INSTALLED
     if _INSTALLED:
         return
@@ -108,15 +109,15 @@ def _packages() -> list[str]:
 
 
 def _interesting(line: str) -> bool:
-    """Un log lleno de `GET /media/thumb-… 200` no diagnostica nada.
+    """A log full of `GET /media/thumb-… 200` diagnoses nothing.
 
-    Se quitan los accesos correctos y se dejan los errores, los avisos y las
-    trazas — que es lo único que sirve para entender qué falló.
+    Successful accesses are removed and errors, warnings and tracebacks are
+    kept, which is the only thing that helps to understand what failed.
     """
     if "uvicorn.access" in line and (" 200" in line or " 304" in line):
         return False
-    # pyglossary avisa de un plugin saltado por cada formato que necesita lxml:
-    # siete líneas idénticas en cada arranque que llenaban el informe entero.
+    # pyglossary warns of a skipped plugin for every format that needs lxml:
+    # seven identical lines on every start that filled the whole report.
     if "skipping plugin" in line or "not found in" in line:
         return False
     return True
@@ -143,18 +144,18 @@ def _log_tail(n: int = 40) -> str:
 
 
 def _last_errors() -> str:
-    """Los últimos errores con su traza, aparte del tail.
+    """The last errors with their traceback, apart from the tail.
 
-    Es lo único que de verdad se necesita para arreglar un fallo, y era justo
-    lo que no llegaba: el tail se lo comían los avisos de arranque.
+    It is the only thing really needed to fix a bug, and it was exactly what
+    didn't arrive: the tail was eaten by start-up warnings.
     """
     return "\n".join(_ERRS) if _ERRS else ""
 
 
 def _commit() -> str:
-    """El hash corto, para saber de un vistazo si el informe viene de una
-    versión ya arreglada. Dos de los cinco primeros reportes llegaron de
-    gente que no había actualizado, y no había forma de notarlo."""
+    """The short hash, to tell at a glance whether the report comes from an
+    already fixed version. Two of the first five reports came from people who
+    had not updated, and there was no way to notice."""
     try:
         from . import update
         if update.is_git_checkout():
@@ -165,11 +166,11 @@ def _commit() -> str:
 
 
 def _right_now() -> list[str]:
-    """Qué estaba haciendo la app cuando se pidió el informe.
+    """What the app was doing when the report was requested.
 
-    «El vídeo se traba» es indiagnosticable sin esto: el sospechoso habitual
-    es una transcripción de Whisper comiéndose la CPU de fondo, y eso no
-    salía en ninguna parte del informe."""
+    "The video stutters" is impossible to diagnose without this: the usual
+    suspect is a Whisper transcription eating the CPU in the background, and
+    that did not show anywhere in the report."""
     out = []
     try:
         from . import jobs
@@ -195,7 +196,7 @@ def _degraded() -> list[str]:
 
 
 def report(extra: str = "") -> str:
-    """Informe en texto plano, listo para pegar en un issue."""
+    """Plain-text report, ready to paste into an issue."""
     from . import languages
     try:
         lang, base = languages.active_code(), languages.base_code()
@@ -203,9 +204,9 @@ def report(extra: str = "") -> str:
         lang = base = "?"
     bloques = [
         "### What happened\n\n"
-        # Un comentario HTML aquí se ve vacío en GitHub, así que la gente
-        # escribía DENTRO de él y su descripción quedaba invisible en el issue
-        # (le pasó a Rene-V en el #4). Un texto normal no tiene ese problema.
+        # An HTML comment here looks empty on GitHub, so people wrote INSIDE it
+        # and their description stayed invisible in the issue (it happened to
+        # Rene-V in #4). Plain text doesn't have that problem.
         f"{extra.strip() or '_Describe what you did and what you expected._'}\n",
         "### Environment\n",
         "```",
@@ -233,10 +234,10 @@ def report(extra: str = "") -> str:
 
 
 def issue_url(extra: str = "", title: str = "") -> str:
-    """URL de GitHub con el issue ya redactado.
+    """GitHub URL with the issue already written.
 
-    GitHub corta las URLs muy largas, así que el cuerpo se recorta: el usuario
-    siempre puede pegar el log completo a mano, y el aviso se lo dice.
+    GitHub cuts very long URLs, so the body is trimmed: the user can always
+    paste the full log by hand, and the notice says so.
     """
     import urllib.parse
     body = report(extra)
@@ -246,8 +247,8 @@ def issue_url(extra: str = "", title: str = "") -> str:
                 + "\n```\n\n_(log truncated — the full one is in the path shown"
                   " in the app)_")
     q = urllib.parse.urlencode({
-        # "Bug: " se enviaba tal cual y llegaba un issue sin título (#5).
-        # Vacío obliga a GitHub a pedirlo antes de dejar publicar.
+        # "Bug: " was sent as it was and an issue arrived with no title (#5).
+        # Empty forces GitHub to ask for one before letting you publish.
         "title": title or "",
         "body": body,
         "labels": "bug",

@@ -1,13 +1,14 @@
-"""Expresiones: palabras que juntas dicen otra cosa («faire semblant» es
-fingir, y ni «faire» ni «semblant» lo dicen).
+"""Expressions: words that together say something else («faire semblant» is to
+pretend, and neither «faire» nor «semblant» says so).
 
-Los diccionarios ya descargados traen miles (WikDict francés: unas 23.000),
-pero solo se buscaba palabra por palabra. Aquí se mira si la palabra pulsada
-forma parte de una en su frase, aunque el verbo esté conjugado o haya algo en
-medio: «il fait toujours semblant», «je m'en suis pas rendu compte».
+The dictionaries already downloaded hold thousands (French WikDict: about
+23,000), but lookup was only word by word. Here we check whether the clicked
+word is part of one in its sentence, even if the verb is conjugated or there is
+something in between: «il fait toujours semblant», «je m'en suis pas rendu
+compte».
 
-Sin red y sin modelo propio: usa los índices que abre wikdict, el bidix y el
-de argot. Si falla algo, [] y la ventana es la de siempre.
+No network and no model of its own: it uses the indexes opened by wikdict, the
+bidix and the slang one. If anything fails, [] and the popup is the usual one.
 """
 import math
 import re
@@ -15,20 +16,20 @@ import threading
 
 from . import idioms, nlp, slang, spanish, wikdict
 
-_INDEX: dict = {}          # (idioma, base) -> (fuentes, {palabra: [Entry]})
+_INDEX: dict = {}          # (language, base) -> (sources, {word: [Entry]})
 _LOCK = threading.Lock()
 _SPLIT = re.compile(r"[^\W_]+['’]|[^\W_]+", re.UNICODE)
 _HYPHENS = "-‐‑"
 _MAX_WORDS = 7
 _MAX_GAP = 3
-_VERB_LAST = {"de", "nl"}      # «Angst haben», y en la frase «ich habe Angst»
-# El Wikcionario español apunta «give up» y «recht haben» como «frase»
+_VERB_LAST = {"de", "nl"}      # «Angst haben», and in the sentence «ich habe Angst»
+# The Spanish Wiktionary tags «give up» and «recht haben» as «frase»
 _DE_VERBS = {"haben", "sein", "machen", "werden", "gehen", "kommen", "nehmen", "geben", "tun", "stehen", "stellen",
              "bringen", "halten", "lassen", "finden", "setzen", "sagen", "fallen", "bleiben", "legen", "ziehen"}
 _EN_PARTICLES = {"up", "off", "out", "on", "down", "over", "away", "back", "in", "along", "around", "through"}
 _CLITICS = {"se", "s'", "en", "y", "ne", "n'", "le", "la", "les", "l'", "sich"}
 
-# Palabras que solas no distinguen una expresión: «il y a», «être à»
+# Words that on their own don't tell an expression apart: «il y a», «être à»
 _LIGHT = {
     "fr": "être avoir faire aller pouvoir falloir est a ai as bien ce c' ça cela il elle on je j' tu t' ils elles y en se s' me m' "
           "te ne n' pas à au aux de du des d' le la les l' un une et ou où que qu' qui quoi dans par pour sur "
@@ -44,14 +45,14 @@ _LIGHT = {
           "si non ci ne",
     "pt": "ser estar ter haver fazer ir o a os as um uma de do da dos das em no na com por para e ou que se não",
 }
-# «Ça va», «tu vois», «c'est bon»: son una frase, y casi siempre siguen
+# «Ça va», «tu vois», «c'est bon»: they are a sentence, and nearly always go on
 _SUBJECTS = {"ça", "c'", "il", "elle", "on", "je", "j'", "tu", "t'", "nous", "vous", "ils", "elles",
              "it", "i", "you", "es", "ich"}
-# «La nuit», «le jour», «ta mère»: el sustantivo de siempre, casi siempre
+# «La nuit», «le jour», «ta mère»: nearly always just the plain noun
 _DETERMINERS = {"le", "la", "les", "l'", "un", "une", "mon", "ma", "mes", "ton", "ta", "tes", "son", "sa", "ses",
                 "der", "die", "das", "ein", "eine", "the", "a", "an", "my", "your", "el", "els", "il", "lo", "o"}
-# Formas de una misma palabra del diccionario: «se rendre compte» en «tu te
-# rends compte»; «prendre son temps» en «prends ton temps»
+# Forms of one dictionary word: «se rendre compte» in «tu te rends compte»;
+# «prendre son temps» in «prends ton temps»
 _SAME = {
     "fr": [("se s'", "me m' te t' se s' nous vous toi moi"),
            ("son", "mon ton son notre votre leur"), ("sa", "ma ta sa notre votre leur"),
@@ -62,17 +63,17 @@ _SAME = {
     "en": [("one's", "my your his her its our their"),
            ("oneself", "myself yourself himself herself itself ourselves yourselves themselves")],
 }
-# Lo que cabe entre el verbo y el resto: «fait pas semblant», «a très envie»
+# What fits between the verb and the rest: «fait pas semblant», «a très envie»
 _BETWEEN = {
     "fr": "pas plus jamais rien toujours encore bien mal très trop tout toute tous vraiment déjà même "
           "aussi un peu tellement tant assez juste moi toi lui leur nous vous je tu il elle on ils elles me "
           "te se le la les y en ça été eu suis es est sommes êtes sont ai as a avons avez ont",
     "en": "not n't really always never just it him her them me you us this that",
 }
-# Lo que se une al verbo con un guion: «fais-tu», «laisse-moi»
+# What joins the verb with a hyphen: «fais-tu», «laisse-moi»
 _AFTER_VERB = {"fr": "je tu il elle on nous vous ils elles ce moi toi le la les lui leur y en t"}
 _GAP_POS = {"ADV", "PRON", "AUX", "PART"}
-# El Wikcionario también lista formas de otras entradas: no son traducciones
+# Wiktionary also lists forms of other entries: they are not translations
 _NOT_A_SENSE = re.compile(r"^(?:contracción|variante|grafía|forma|plural|participio|abreviatura|"
                           r"elipsis|contraction|alternative|obsolete|inflection|misspelling|singular|formerly|"
                           r"(?:first|second|third)-person)\b", re.I)
@@ -80,7 +81,7 @@ _TRANSLATED_LIGHT = {"tener", "hacer", "estar", "poner", "darse", "hacerse", "po
                      "alguien", "para", "como", "sobre", "todo", "have", "make", "with", "something"}
 
 
-_LONG = 40                  # letras: más larga que esto no cabe en la ventana
+_LONG = 40                  # characters: anything longer doesn't fit in the popup
 
 
 def _norm(word: str) -> str:
@@ -88,12 +89,12 @@ def _norm(word: str) -> str:
 
 
 def split(entry: str) -> tuple[str, ...]:
-    """«se rendre compte» → sus palabras; el apóstrofo se queda con la suya."""
+    """«se rendre compte» → its words; the apostrophe stays with its own word."""
     return tuple(_norm(w) for w in _SPLIT.findall(entry))
 
 
 def _joints(entry: str) -> tuple[bool, ...]:
-    """¿Va cada palabra unida a la anterior con un guion? «c'est-à-dire»: no, no, sí, sí."""
+    """Is each word joined to the one before by a hyphen? «c'est-à-dire»: no, no, yes, yes."""
     return tuple(m.start() > 0 and entry[m.start() - 1] in _HYPHENS for m in _SPLIT.finditer(entry))
 
 
@@ -102,10 +103,10 @@ def _set(table: dict, code: str) -> set[str]:
 
 
 def echoes(es: str, words: set[str], conjugated: bool = True) -> bool:
-    """¿Lo dice la frase traducida, aunque sea en otra forma? «fingir» en
-    «está fingiendo», «engañado» en «no engaña a nadie», «doler» en «me duele».
-    Sin conjugated, solo si empieza igual: «ciega» no es «cegar»."""
-    # «rappeler», volver a llamar: «te llamaré» ya lo dice
+    """Does the translated sentence say it, even in another form? «fingir» in
+    «está fingiendo», «engañado» in «no engaña a nadie», «doler» in «me duele».
+    Without conjugated, only if it starts the same: «ciega» is not «cegar»."""
+    # «rappeler», to call back: «te llamaré» already says it
     parts = re.findall(r"[^\W\d_]+", re.sub(r"^volver a (?=\w+r(?:se)?$)", "", es.lower()), re.UNICODE)
     main = [p for p in parts if len(p) >= 4 and p not in _TRANSLATED_LIGHT]
     plain = {spanish.fold(w) for w in words}
@@ -122,21 +123,22 @@ def echoes(es: str, words: set[str], conjugated: bool = True) -> bool:
 
 
 def _entry(word: str, pos: str, code: str, light: set[str], sure: bool = False) -> dict | None:
-    """La expresión lista para buscarla, o None si no ayuda.
+    """The expression ready to look up, or None if it doesn't help.
 
-    doubtful: sus palabras se juntan a menudo sin ser la expresión («j'en
-    veux» no es «en vouloir», ni «ça va être dur» un saludo). Solo se enseña
-    si la frase traducida la dice. sure: es de la lista a mano (idioms.py), y
-    aquí no se duda. Con guion tampoco: «go-to» son dos palabras de cada
-    frase, pero solo vale si en la frase también va unida."""
+    doubtful: its words often come together without being the expression («j'en
+    veux» is not «en vouloir», nor «ça va être dur» a greeting). It is only
+    shown if the translated sentence says it. sure: it is on the hand-made list
+    (idioms.py), and there is no doubt here. Hyphenated ones neither: «go-to»
+    is two words found in any sentence, but it only counts if they are also
+    joined in the sentence."""
     words, joints = split(word), _joints(word)
     if not 2 <= len(words) <= _MAX_WORDS or pos in ("name", "np", "contraction"):
         return None
     if word[0] in _HYPHENS or word[-1] in _HYPHENS:
-        return None                  # «-in-law» es un trozo, no una palabra
+        return None                  # «-in-law» is a piece, not a word
     hyphen = any(joints)
     keys = [w for w in words if w not in light] or list(words if hyphen else ())
-    if sure:                         # «s'en faire»: todas son palabras de cada frase
+    if sure:                         # «s'en faire»: all are words found in any sentence
         keys = keys or [w for w in words if w not in _CLITICS]
     if not keys:
         return None
@@ -148,12 +150,12 @@ def _entry(word: str, pos: str, code: str, light: set[str], sure: bool = False) 
     if verb:
         at = len(words) - 1 if code in _VERB_LAST or not head else words.index(head)
         if len(words) == 2 and at == 1 and words[0] in _CLITICS - {"en", "y"}:
-            return None              # «s'appeler» es el verbo, no una expresión
+            return None              # «s'appeler» is the verb, not an expression
         rest = [w for i, w in enumerate(words) if i != at and w not in light]
         doubtful = not rest or (words[at] == "être" and len(rest) == 1)
     else:
         if len(words) == 2 and words[0] in ("j'", "c'", "t'") and pos != "intj":
-            return None              # «j'aime» es el verbo; «t'inquiète», no
+            return None              # «j'aime» is the verb; «t'inquiète» is not
         doubtful = (words[0] in _SUBJECTS or words[0] in _DETERMINERS
                     or len(words) == 2 and words[1] in light)      # «histoire de»
     return {"entry": word.replace("’", "'"), "raw": word, "pos": "verb" if verb else pos, "words": words,
@@ -162,13 +164,13 @@ def _entry(word: str, pos: str, code: str, light: set[str], sure: bool = False) 
 
 
 def _build(code: str, sources: list, book) -> dict:
-    """{palabra que la distingue: [expresión]}, en el orden de las fuentes."""
+    """{word that tells it apart: [expression]}, in source order."""
     light = _set(_LIGHT, code)
     rows = [(n, w, p) for n, (con, table) in enumerate(sources) for w, p in con.execute(
         f"SELECT word, pos FROM {table} WHERE word LIKE '% %' OR word LIKE '%''%' OR word LIKE '%’%'"
         " OR word LIKE '%-%'")]
     rows += [(len(sources), w, p) for w, p in book.phrases()] if book else []
-    if _spanish():                   # delante: con la misma entrada, ganan a los diccionarios
+    if _spanish():                   # in front: with the same entry, they beat the dictionaries
         rows = [(-1, w, p) for w, p, _ in idioms.entries(code)] + rows
     index: dict[str, list] = {}
     seen = set()
@@ -196,16 +198,16 @@ def _entries(book=None) -> dict:
     with _LOCK:
         got = _INDEX.get(key)
         if not got or len(got[0]) != len(sources) or any(
-                a is not b for a, b in zip(got[0], sources, strict=True)):   # ha llegado una fuente nueva
+                a is not b for a, b in zip(got[0], sources, strict=True)):   # a new source has arrived
             got = _INDEX[key] = (sources, _build(key[0], cons, book))
         return got[1]
 
 
 def _forms(tok: dict, code: str) -> set[str]:
-    """Las palabras del diccionario que puede ser esta de la frase."""
+    """The dictionary words that this one in the sentence may be."""
     w = _norm(tok["t"])
     out = {w}
-    if not (tok.get("hy") and w in _set(_AFTER_VERB, code)):      # el «tu» de «fais-tu» no es «taire»
+    if not (tok.get("hy") and w in _set(_AFTER_VERB, code)):      # the «tu» of «fais-tu» is not «taire»
         out |= {_norm(tok.get("lemma") or w)} | set(slang.infinitives(w))
     for canon, variants in _SAME.get(code, ()):
         if w in variants.split():
@@ -214,7 +216,7 @@ def _forms(tok: dict, code: str) -> set[str]:
 
 
 def _follow(words, i: int, toks: list, ok, gap: int, fits) -> list[int] | None:
-    """Los índices de `words`, en orden desde i, con hasta `gap` en medio."""
+    """The indexes of `words`, in order from i, with up to `gap` in between."""
     if not words:
         return []
     for j in range(i, min(i + gap + 1, len(toks))):
@@ -230,15 +232,15 @@ def _follow(words, i: int, toks: list, ok, gap: int, fits) -> list[int] | None:
 
 
 def _match(x: dict, forms: list, toks: list, code: str, light: set, between: set) -> list[int] | None:
-    """Los índices de la frase de cada palabra de la expresión, o None. Un verbo va
-    conjugado y admite algo en medio; lo demás va seguido y tal cual, salvo
-    el plural."""
+    """The sentence indexes of each word of the expression, or None. A verb is
+    conjugated and allows something in between; the rest is contiguous and as
+    written, except for the plural."""
     words = x["words"]
 
     def ok(i: int, w: str) -> bool:
         t = _norm(toks[i]["t"])
         if x["sure"] and not x["verb"]:
-            return t in (w, w + "s")            # «vous en faites» no es «en fait»
+            return t in (w, w + "s")            # «vous en faites» is not «en fait»
         return w == t or (w in forms[i] and (x["verb"] or w not in light))
 
     def fits(t: dict) -> bool:
@@ -263,13 +265,13 @@ def _match(x: dict, forms: list, toks: list, code: str, light: set, between: set
 
 
 def _split_tokens(toks: list) -> list:
-    """«d'accord» puede venir en un trozo o en dos, según el analizador, y
-    «allez-y», en uno, en dos («allez», «-y») o en tres. Aquí, siempre una
-    palabra por trozo, sin el guion: hy dice que va unida a la anterior.
-    Un tartamudeo no une nada: «I-I'm fine», «m-maybe»."""
+    """«d'accord» may come in one piece or two, depending on the analyser, and
+    «allez-y», in one, two («allez», «-y») or three. Here, always one word per
+    piece, without the hyphen: hy says it is joined to the one before. A
+    stutter joins nothing: «I-I'm fine», «m-maybe»."""
     out, joined = [], False
     for n, t in enumerate(toks):
-        glued = bool(out) and out[-1]["t"][-1:].isalnum() and not toks[n - 1]["ws"]      # y «18-year-old»
+        glued = bool(out) and out[-1]["t"][-1:].isalnum() and not toks[n - 1]["ws"]      # and «18-year-old»
         if t["t"] in _HYPHENS and glued and not t["ws"] and n + 1 < len(toks) and toks[n + 1]["is_word"]:
             joined = True
             continue
@@ -288,9 +290,9 @@ def _split_tokens(toks: list) -> list:
 
 
 def _unit(x: dict, each: list[int], toks: list) -> bool | None:
-    """¿Va en la frase unida con guiones, como una sola palabra? None si por
-    los guiones no puede ser: le faltan («peut être» no es «peut-être») o la
-    cortan («of age» en «coming-of-age»)."""
+    """Is it joined with hyphens in the sentence, as a single word? None if the
+    hyphens rule it out: they are missing («peut être» is not «peut-être») or
+    they cut it («of age» in «coming-of-age»)."""
     if any(j and not (toks[i]["hy"] and each[n] == i - 1) for n, (i, j) in enumerate(zip(each[1:], x["joints"][1:], strict=True))):
         return None
     after = toks[each[-1] + 1] if each[-1] + 1 < len(toks) else {"hy": False}
@@ -301,11 +303,11 @@ def _unit(x: dict, each: list[int], toks: list) -> bool | None:
 
 
 def _spelled(entry: str, each: list[int], toks: list, code: str) -> str:
-    """La entrada con las mayúsculas que lleva en la frase. El índice está en
-    minúsculas, y en alemán «zum beispiel» es una falta de ortografía.
+    """The entry with the capitals it has in the sentence. The index is lowercase,
+    and in German «zum beispiel» is a spelling mistake.
 
-    Al empezar la frase, o si va toda en mayúsculas, la letra no dice nada:
-    solo cuenta que sea un nombre propio o, en alemán, un sustantivo."""
+    At the start of the sentence, or if it is all in capitals, the letter says
+    nothing: it only counts if it is a proper name or, in German, a noun."""
     shout = not any(t["t"].islower() for t in toks if t["is_word"])
     words = iter(each)
 
@@ -324,7 +326,7 @@ def _spelled(entry: str, each: list[int], toks: list, code: str) -> str:
 
 
 def in_sentence(sentence: str, book=None) -> list[dict]:
-    """Todas las expresiones de la frase, con las palabras que la forman."""
+    """All the expressions in the sentence, with the words that make them up."""
     from . import languages
     code = languages.active_code()
     index = _entries(book)
@@ -344,31 +346,31 @@ def in_sentence(sentence: str, book=None) -> list[dict]:
                 if x["sure"] and idioms.spoiled(code, x["raw"], _norm(after)):
                     continue
                 spelled = _spelled(x["entry"], each, toks, code)
-                if joined and not x["verb"]:         # el diccionario trae «top notch», y la frase dice «top-notch»
+                if joined and not x["verb"]:         # the dictionary has «top notch», and the sentence says «top-notch»
                     spelled = spelled.replace(" ", "-")
                 out.append({**x, "spelled": spelled, "joined": joined, "doubtful": x["doubtful"] and not joined, "found": tuple(_norm(toks[i]["t"]) for i in idx),
                             "span": tuple(_norm(t["t"]) for t in toks[idx[0]:idx[-1] + 1])})
 
     def order(x):
-        # a igualdad, el modismo escrito tal cual: «tinc ganes» es «tenir ganes», no «tenir gana»
+        # all else equal, the idiom written as is: «tinc ganes» is «tenir ganes», not «tenir gana»
         same = -len(set(x["words"]) & set(x["found"])) if x["sure"] or x["joined"] else 0
-        # y con guion antes que nada: «stuck-up» no es el verbo «stick up»
+        # and hyphenated before anything: «stuck-up» is not the verb «stick up»
         return (not x["sure"], not x["joined"], same if x["joined"] else 0, x["joined"] and x["verb"],
                 -x["content"], x["source"], -len(x["words"]), same, x["entry"])
     return sorted(out, key=order)
 
 
 def _several(rows: list) -> dict:
-    """Las tres primeras y, en «all», todas: main pone delante las que dice la
-    frase. Las larguísimas («esperar/aguardar con entusiasmo…»), al final."""
+    """The first three and, in «all», every one: main puts first the ones the
+    sentence says. The very long ones («esperar/aguardar con entusiasmo…») last."""
     es = sorted((r[0] for r in rows), key=lambda t: len(t) > _LONG)
     return {"es": ", ".join(es[:3]), "label": "", "en": "", "all": es}
 
 
 def _meaning(x: dict, book) -> dict | None:
-    """Su traducción: la de idioms.py, la de WikDict, la glosa del Wikcionario, el
-    bidix o el argot."""
-    if x["sure"]:                     # en «all», también lo de WikDict: «laisser tomber» puede ser soltar
+    """Its translation: the one from idioms.py, WikDict's, the Wiktionary gloss,
+    the bidix or the slang."""
+    if x["sure"]:                     # in «all», WikDict's too: «laisser tomber» can be to let go
         from . import languages
         es = next(es for n, _, es in idioms.entries(languages.active_code()) if n == x["raw"])
         more = _several(wikdict.translations(x["raw"]))["all"]
@@ -393,10 +395,11 @@ def _meaning(x: dict, book) -> dict | None:
 
 
 def find(selection: str, sentence: str, book=None) -> list[dict]:
-    """[{entry, pos, es, label, en, doubtful}] de lo seleccionado, la mejor antes.
+    """[{entry, pos, es, label, en, doubtful}] for the selection, best first.
 
-    Con una palabra, las expresiones de la frase en las que entra. Con
-    varias, solo la que es justo eso, como en la frase o en el diccionario."""
+    With one word, the expressions in the sentence it belongs to. With
+    several, only the one that is exactly that, as in the sentence or in the
+    dictionary."""
     sel = split(selection)
     if not sel or not _SPLIT.search(sentence or ""):
         return []
@@ -405,7 +408,7 @@ def find(selection: str, sentence: str, book=None) -> list[dict]:
     out = []
     for x in in_sentence(sentence, book):
         if x["doubtful"] and article:
-            continue                         # «la» en «la nuit»
+            continue                         # «la» in «la nuit»
         fits = (sel in (x["words"], x["found"], x["span"]) if len(sel) > 1
                 else sel[0] in x["found"])
         if fits and (m := _meaning(x, book)):

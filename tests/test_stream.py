@@ -23,7 +23,7 @@ def test_progressive_filters_dash_and_audio_only():
     ]}
     out = stream._progressive(info)
     heights = [f["height"] for f in out]
-    assert heights == [360, 576]               # progresivos, dedup por altura, DASH fuera
+    assert heights == [360, 576]               # progressive, dedup by height, DASH out
     assert all(f["url"].startswith("u") for f in out)
 
 
@@ -59,7 +59,7 @@ def test_resolve_uses_hls_when_no_progressive(monkeypatch):
         {"protocol": "m3u8_native", "height": 1080, "url": "https://c/v.m3u8",
          "manifest_url": "https://c/master.m3u8"}]}
     monkeypatch.setattr(stream, "_extract", lambda u: info)
-    monkeypatch.setattr(stream, "_browser_can_load", lambda u: True)   # 3cat sí manda CORS
+    monkeypatch.setattr(stream, "_browser_can_load", lambda u: True)   # 3cat does send CORS
     r = stream.resolve("https://site/peli")
     assert r["is_hls"] is True
     assert r["best_url"] == "https://c/master.m3u8"
@@ -82,7 +82,7 @@ def test_resolve_caches_within_ttl():
         r1 = stream.resolve("https://x/v")
         r2 = stream.resolve("https://x/v")
     assert r1 and r1 == r2
-    assert calls["n"] == 1                      # la 2ª vez viene de la caché
+    assert calls["n"] == 1                      # the 2nd time it comes from the cache
     stream._CACHE.clear()
 
 
@@ -96,7 +96,7 @@ def test_resolve_does_not_cache_failures():
     with patch("app.stream._extract", side_effect=boom):
         assert stream.resolve("https://y/v") == {}
         assert stream.resolve("https://y/v") == {}
-    assert calls["n"] == 2                       # los fallos reintentan, no se cachean
+    assert calls["n"] == 2                       # failures retry, they aren't cached
 
 
 def _client(tmp_path):
@@ -131,9 +131,9 @@ def test_stream_session_creates_and_reresolves(mock_resolve, tmp_path):
     sid = j["result"]["session_id"]
     d = c.get("/api/sessions/" + sid).json()
     assert d["source_type"] == "stream"
-    assert d["media_url"] == ""                # el frontend pide URL fresca
+    assert d["media_url"] == ""                # the frontend asks for a fresh URL
     assert d["title"] == "Merlí Cap7"
-    # URL fresca + cambio de altura
+    # fresh URL + change of height
     with patch("app.main.stream.stream_url",
                return_value=("fresh576", [{"height": 360, "label": "360p"},
                                           {"height": 576, "label": "576p"}], False)):
@@ -154,7 +154,8 @@ def test_stream_session_error_when_unresolvable(_m, tmp_path):
 
 
 def test_audio_only_source_resolves_as_podcast(monkeypatch):
-    """Podcasts/radio: sin formatos de vídeo, se cae a la mejor pista de audio."""
+    """Podcasts/radio: with no video formats, it falls back to the best audio
+    track."""
     from app import stream
     info = {"title": "Episodio 12", "duration": 1800, "formats": [
         {"protocol": "https", "url": "http://x/lo.mp3", "vcodec": "none",
@@ -166,7 +167,7 @@ def test_audio_only_source_resolves_as_podcast(monkeypatch):
     stream._CACHE.clear()
     r = stream.resolve("http://podcast/ep12")
     assert r["is_audio"] is True and r["is_hls"] is False
-    assert r["best_url"] == "http://x/hi.mp3"          # la mejor tasa de bits
+    assert r["best_url"] == "http://x/hi.mp3"          # the highest bitrate
     assert r["title"] == "Episodio 12"
 
 

@@ -1,9 +1,9 @@
-"""La interfaz (static/*.js) corriendo en node, con un navegador de mentira.
+"""The interface (static/*.js) running in node, with a fake browser.
 
-Los tests de la interfaz leían app.js como texto, y así no se ve cuándo pasan
-las cosas: «Probar con un ejemplo» salía o no según qué petición llegara
-antes. fakebrowser.js carga los mismos scripts que index.html y deja decidir
-el orden de las respuestas, que son las de la app de verdad.
+The interface tests used to read app.js as text, and that doesn't show when things
+happen: "Try with an example" appeared or not depending on which request came
+back first. fakebrowser.js loads the same scripts as index.html and lets you
+decide the order of the responses, which are those of the real app.
 """
 import json
 import shutil
@@ -18,26 +18,26 @@ NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(NODE is None,
                                 reason="hace falta node para correr la interfaz")
 
-# lo que pide la página al arrancar
+# what the page asks for on startup
 BOOT = ("/api/settings", "/api/sessions", "/api/setup-status",
         "/api/anki/status", "/api/health", "/api/asbplayer/events")
 
 
 def server(tmp_path) -> TestClient:
-    """La app con la base en tmp_path: vacía, como una instalación nueva."""
+    """The app with its database in tmp_path: empty, like a fresh install."""
     import app.main as main
     main.CON = main.db.connect(tmp_path / "t.db")
     return TestClient(main.app)
 
 
 def run_page(tmp_path, steps, *, hold=(), responses=None, search="") -> dict:
-    """Arranca la página y corre `steps` (ver fakebrowser.js).
+    """Starts the page and runs `steps` (see fakebrowser.js).
 
-    Devuelve {"results": lo que devolvió cada paso eval, "errors": [...],
-    "unanswered": los «POST /ruta» que nadie contestó}.
-    Las respuestas de arranque salen del servidor; `responses` añade o pisa
-    (un GET va por su ruta, lo demás por «MÉTODO ruta»). `search`: lo que va
-    tras la dirección («?embed=disney»: la capa sobre Disney+).
+    Returns {"results": what each eval step returned, "errors": [...],
+    "unanswered": the "POST /path" calls nobody answered}.
+    Startup responses come from the server; `responses` adds or overrides
+    (a GET goes by its path, the rest by "METHOD path"). `search`: what goes
+    after the address ("?embed=disney": the overlay on Disney+).
     """
     c = server(tmp_path)
     answers = {p: c.get(p).json() for p in BOOT}

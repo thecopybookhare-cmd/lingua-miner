@@ -1,9 +1,9 @@
-"""Un AnkiConnect de mentira que guarda lo que le llega.
+"""A fake AnkiConnect that stores what it receives.
 
     python scripts/docs_assets/fake_anki.py --port 65010 --out /tmp/lm-docs/anki
 
-Las imágenes de la tarjeta salen de aquí: /card/front y /card/back pintan la
-última nota con la plantilla y el estilo que la propia app mandó.
+The card images come from here: /card/front and /card/back paint the last note
+with the template and style that the app itself sent.
 """
 import argparse
 import base64
@@ -18,7 +18,7 @@ OUT = Path(".")
 
 
 def render(side: str) -> str:
-    """La última nota, como la enseña Anki: campos, {{#Campo}} y {{FrontSide}}."""
+    """The last note, as Anki shows it: fields, {{#Field}} and {{FrontSide}}."""
     note = NOTES[-1]
     model = MODELS[note["modelName"]]
     fields = note["fields"]

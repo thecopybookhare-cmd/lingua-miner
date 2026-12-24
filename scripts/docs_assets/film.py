@@ -1,13 +1,14 @@
-"""La «película» de las imágenes del README y del tutorial.
+"""The "film" of the images in the README and the tutorial.
 
-Un diálogo corto en alemán entre los dos amigos de scripts/store_assets/scene.svg,
-con cortes de plano y la voz de Piper. Todo es nuestro: ni un fotograma ni una
-frase de nadie más.
+A short dialogue in German between the two friends of scripts/store_assets/scene.svg,
+with shot cuts and the Piper voice. Everything is ours: not one frame or sentence
+from anyone else.
 
     LINGUAMINER_DIR=/tmp/lm-docs/data python scripts/docs_assets/film.py \\
         --scene /tmp/lm-docs/scene.png --out /tmp/lm-docs
 
-Escribe film1.mp4, film2.mp4 y sus .srt. scene.png es scene.svg a 3840×2400 (ver README.md).
+It writes film1.mp4, film2.mp4 and their .srt. scene.png is scene.svg at 3840×2400
+(see README.md).
 """
 import argparse
 import subprocess
@@ -20,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app import media, sample  # noqa: E402
 
-# Recortes en las unidades de scene.svg (1280×800): ancho, alto, x, y. Todos 16:9
+# Crops in the units of scene.svg (1280×800): width, height, x, y. All 16:9
 SHOTS = {
     "wide": (1280, 720, 0, 80),
     "two": (896, 504, 210, 280),
@@ -79,7 +80,7 @@ def build(episode: str, scene: Path, out: Path) -> None:
             t += real
         listing = Path(td) / "list.txt"
         listing.write_text("".join(f"file '{p}'\n" for p in parts), encoding="utf-8")
-        # keyframes seguidos: las capturas saltan a un instante exacto
+        # consecutive keyframes: the screenshots jump to an exact instant
         subprocess.run([ff, "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-g", "5",
                         "-c:a", "aac", "-movflags", "+faststart", str(out / f"film{episode}.mp4")],
@@ -92,6 +93,6 @@ if __name__ == "__main__":
     p.add_argument("--scene", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
-    # dos ffmpeg a la vez: cada episodio es independiente
+    # two ffmpeg at once: each episode is independent
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(lambda e: build(e, a.scene, a.out), EPISODES))

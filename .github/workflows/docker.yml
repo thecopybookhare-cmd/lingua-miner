@@ -23,9 +23,9 @@ on:
       - ".github/workflows/docker.yml"
   workflow_dispatch:
 
-# Dos compilaciones de main a la vez se pisaban la etiqueta «latest»: ganaba
-# la que terminaba última, aunque fuera la de un commit anterior. En cola y en
-# orden: como mucho una en marcha y una esperando, siempre la más reciente.
+# Two builds of main at once trod on each other's "latest" tag: the one that
+# finished last won, even if it was from an earlier commit. Queued and in order:
+# at most one running and one waiting, always the most recent.
 concurrency:
   group: docker-${{ github.ref }}
   cancel-in-progress: false
@@ -52,10 +52,9 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # Un health check en verde no basta: la primera versión de esto
-      # arrancaba, respondía a /api/health y devolvía 403 a cualquier acción
-      # de administración, porque el navegador llega desde la puerta de enlace
-      # de Docker y no desde 127.0.0.1.
+      # A green health check isn't enough: the first version of this started,
+      # answered /api/health and returned 403 to any admin action, because the
+      # browser arrives from Docker's gateway and not from 127.0.0.1.
       - name: Smoke test
         run: |
           set -eu
@@ -77,14 +76,14 @@ jobs:
           echo "health: ok"
 
           curl -fsS -o /dev/null http://127.0.0.1:8977/
-          echo "interfaz: ok"
+          echo "interface: ok"
 
           code=$(post_settings 8977)
-          [ "$code" = 200 ] || { echo "acción de admin desde fuera: $code"; docker logs lm; exit 1; }
-          echo "acción de administración desde fuera del contenedor: $code"
+          [ "$code" = 200 ] || { echo "admin action from outside: $code"; docker logs lm; exit 1; }
+          echo "admin action from outside the container: $code"
 
           curl -fsS -o /dev/null http://127.0.0.1:8977/api/diagnostics
-          echo "informe de fallos sin .git: ok"
+          echo "problem report without .git: ok"
 
           docker exec lm python -c "
           import importlib.util as u, sys
@@ -92,26 +91,26 @@ jobs:
                 'pt_core_news_sm','it_core_news_sm','ru_core_news_sm','nl_core_news_sm',
                 'zh_core_web_sm','ja_core_news_sm','ko_core_news_sm']
           miss = [m for m in ms if u.find_spec(m) is None]
-          print('spaCy: faltan', miss) if miss else print('spaCy: los', len(ms), 'modelos dentro')
+          print('spaCy: missing', miss) if miss else print('spaCy: all', len(ms), 'models inside')
           sys.exit(1 if miss else 0)"
 
           docker exec lm python -c "
           import sys
           from app import ytdlp
           p = ytdlp.deno_path()
-          print('Deno para yt-dlp:', p)
+          print('Deno for yt-dlp:', p)
           sys.exit(0 if p else 1)"
 
           docker exec lm sh -c 'test "$(id -u)" != 0 && touch /data/.w && rm /data/.w'
-          echo "usuario sin privilegios, /data escribible: ok"
+          echo "unprivileged user, /data writable: ok"
 
-          # control: sin la variable, la puerta de invitados sigue cerrando
+          # control: without the variable, the guest door still closes
           docker run -d --name lm-guest -e LINGUAMINER_TRUST_ALL_CLIENTS=0 \
             -p 127.0.0.1:8978:8977 linguaminer:test
           wait_up 8978 lm-guest
           code=$(post_settings 8978)
-          [ "$code" = 403 ] || { echo "sin la variable esperaba 403, llegó $code"; exit 1; }
-          echo "sin la variable la puerta sigue cerrada: $code"
+          [ "$code" = 403 ] || { echo "without the variable, expected 403 and got $code"; exit 1; }
+          echo "without the variable the door stays closed: $code"
 
       - name: Tags
         id: meta

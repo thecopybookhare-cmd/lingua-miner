@@ -1,4 +1,4 @@
-"""Exportar tarjetas a .apkg: lo que Anki importa sin AnkiConnect."""
+"""Exporting cards to .apkg: what Anki imports without AnkiConnect."""
 import io
 import json
 import sqlite3
@@ -31,7 +31,7 @@ def _card(paraula, frase, audio=None, image=None):
 
 
 def _open(raw: bytes, tmp_path):
-    """Lo que vería Anki al importar: la colección, sus notas y los medios."""
+    """What Anki would see on import: the collection, its notes and the media."""
     z = zipfile.ZipFile(io.BytesIO(raw))
     media = json.loads(z.read("media"))                  # {"0": "a.mp3", ...}
     files = {name: z.read(idx) for idx, name in media.items()}
@@ -57,7 +57,7 @@ def test_apkg_has_the_cards_their_media_and_note_type(c, tmp_path):
     assert flds[0] == "gos" and flds[2] == "El gos borda"
     assert "[sound:a1.mp3]" in flds and '<img src="i1.gif">' in flds
     assert files == {"a1.mp3": b"audio", "i1.gif": b"clip"}
-    # el mismo tipo de nota que crea AnkiConnect, en el mazo configurado
+    # the same note type AnkiConnect creates, in the configured deck
     model = next(iter(models.values()))
     assert model["name"] == config.NOTE_TYPE
     assert [f["name"] for f in model["flds"]] == config.NOTE_FIELDS
@@ -75,14 +75,14 @@ def test_only_cards_not_yet_in_anki_by_default(c, tmp_path):
     pending, *_ = _open(c.get("/api/cards/export.apkg").content, tmp_path)
     assert [n[1].split("\x1f")[0] for n in pending] == ["gos"]
     everything, *_ = _open(c.get("/api/cards/export.apkg?all=1").content, tmp_path)
-    assert sorted(n[1].split("\x1f")[0] for n in everything) == ["gat", "gos"]   # sin la duplicada
+    assert sorted(n[1].split("\x1f")[0] for n in everything) == ["gat", "gos"]   # without the duplicate
 
 
 def test_importing_twice_updates_instead_of_duplicating(c, tmp_path):
     _card("gos", "El gos borda")
     first, *_ = _open(c.get("/api/cards/export.apkg").content, tmp_path)
     again, *_ = _open(c.get("/api/cards/export.apkg").content, tmp_path)
-    assert [n[0] for n in first] == [n[0] for n in again]          # mismo guid
+    assert [n[0] for n in first] == [n[0] for n in again]          # same guid
 
 
 def test_missing_media_does_not_break_the_export(c, tmp_path):
@@ -97,7 +97,7 @@ def test_nothing_to_export(c):
 
 
 def test_desktop_window_allows_downloads():
-    # sin esto el audio condensado (y el .apkg) no se descargaban en el Mac
+    # without this the condensed audio (and the .apkg) didn't download on the Mac
     class FakeWebview:
         settings = {"ALLOW_DOWNLOADS": False}
     desktop._configure_webview(FakeWebview)

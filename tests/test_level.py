@@ -1,10 +1,10 @@
-"""Tu nivel por listas de palabras, como Language Reactor.
+"""Your level by word lists, like Language Reactor.
 
-El usuario (24-dic-2026): «yo no lo haría de esa forma, solamente poniendo el
-número; te ponen una lista de palabras y tú eliges hasta qué palabra sientes
-que conoces todas». Para enseñar la lista, tiene que estar bien: antes «is»,
-«was» y «are» contaban como tres palabras que ningún subtítulo usa (allí son
-«be»), y en catalán «molt» marcaba «moldre».
+The user (24 Dec 2026): "I wouldn't do it that way, just typing in the number;
+they give you a list of words and you choose up to which word you feel you know
+them all". To show the list, it has to be right: before, «is», «was» and «are»
+counted as three words that no subtitle uses (there they are «be»), and in
+Catalan «molt» marked «moldre».
 """
 import json
 import sqlite3
@@ -16,7 +16,7 @@ import app.main as main
 from app import config, forms, languages, nlp, spacy_models, vocab, wikdict
 from tests.fakebrowser import needs_node, run_page
 
-# palabra: (lema según spaCy, categorías del diccionario)
+# word: (lemma according to spaCy, parts of speech in the dictionary)
 WORDS = {
     "the": ("the", "det"), "is": ("be", "verb"), "a": ("a", "det"), "s": ("s", "noun"), "be": ("be", "verb"),
     "5": ("", ""), "was": ("be", "verb"), "don't": ("", ""), "london": ("london", "name"), "dogs": ("dog", ""),
@@ -43,19 +43,20 @@ def words(tmp_path, monkeypatch):
 
 
 def test_each_word_once_in_its_dictionary_form(words):
-    """Los números, las letras sueltas, los nombres propios, lo que spaCy parte en
-    dos y lo que no está en el diccionario no son palabras que aprender."""
+    """Numbers, single letters, proper names, what spaCy splits in two and what
+    isn't in the dictionary are not words to learn."""
     assert [w for w, _ in vocab.words()] == ["the", "be", "a", "dog", "luire", "home"]
     assert vocab.ranks() == {"the": 1, "be": 2, "a": 3, "dog": 4, "luire": 5, "home": 6}
 
 
 def test_a_strange_dictionary_form_is_shown_as_it_is_heard(words):
-    """En francés spaCy dice que «lui» es «luire»: así se guarda, pero no se enseña."""
+    """In French spaCy says «lui» is «luire»: it is stored that way, but not
+    shown."""
     assert dict(vocab.words()) == {"the": "the", "be": "be", "a": "a", "dog": "dog", "luire": "him", "home": "home"}
 
 
 FRENCH = {
-    # forma: (lema de spaCy, categorías de la forma en el diccionario)
+    # form: (spaCy lemma, parts of speech of the form in the dictionary)
     "père": ("pèr", "noun"), "pense": ("pense", ""), "pensais": ("pensai", ""), "sais": ("sai", ""),
     "vais": ("vai", "verb"), "espère": ("espèr", ""), "aime": ("aime", "verb"), "verte": ("verte", ""),
     "paris": ("pari", "name noun"), "commence": ("commence", ""), "gagne": ("gagne", "noun"),
@@ -63,8 +64,8 @@ FRENCH = {
 
 
 def test_french_forms_go_to_their_verb(words):
-    """El modelo del francés, con la palabra suelta, inventa lemas («pèr»,
-    «vai»). En los subtítulos esas palabras son «père» y «aller»."""
+    """The French model, given the word on its own, invents lemmas («pèr»,
+    «vai»). In subtitles those words are «père» and «aller»."""
     verbs = {v: {"verb"} for v in "penser savoir aller espérer aimer commencer gagner".split()}
     cats = {w: set(p.split()) for w, (_, p) in FRENCH.items() if p} | verbs | {"pari": {"noun"}}
     words.setattr(languages, "active_code", lambda: "fr")
@@ -72,7 +73,7 @@ def test_french_forms_go_to_their_verb(words):
     words.setattr("wordfreq.zipf_frequency", lambda w, code: {"paris": 5.9, "pari": 4.3}.get(w, 5.0))
     words.setattr(nlp, "base_forms", lambda ws: [FRENCH[w][0] for w in ws])
     words.setattr(wikdict, "categories", lambda ws: {w: cats[w] for w in ws if w in cats})
-    # «verte» no está en el diccionario («vert», sí); «París» es un nombre propio
+    # «verte» isn't in the dictionary («vert» is); «París» is a proper name
     assert [w for w, _ in vocab.words()] == ["père", "penser", "savoir", "aller", "espérer", "aimer", "commencer", "gagne"]
 
 
@@ -98,7 +99,8 @@ def test_catalan_and_german_forms(words):
         words.setattr("wordfreq.top_n_list", lambda c, n: list(top))
         words.setattr(nlp, "base_forms", lambda ws: [top[w] for w in ws])
         return vocab.words()
-    # «copa» no es del verbo «copar», y «gracies» es «gràcies» sin su acento
+    # «copa» isn't from the verb «copar», and «gracies» is «gràcies» without its
+    # accent
     assert listed("ca", {"tenim": "tenir", "copa": "copar", "gràcies": "gràcies", "gracies": "graciar"}) == [
         ("tenir", "tenir"), ("copa", "copa"), ("gràcies", "gràcies")]
     assert listed("de", {"muss": "muss", "weniger": "weniger"}) == [("müssen", "müssen"), ("weniger", "weniger")]
@@ -115,7 +117,7 @@ def test_without_a_dictionary_nothing_is_thrown_away(words):
 
 
 def _listed(words, code, top, cats=None):
-    """La lista de un idioma. top: {forma: lema}; cats: {palabra: categorías}."""
+    """A language's list. top: {form: lemma}; cats: {word: parts of speech}."""
     cats = {w: set(c.split()) for w, c in (cats or {}).items()}
     words.setattr(languages, "active_code", lambda: code)
     words.setattr("wordfreq.top_n_list", lambda c, n: list(top)[:n])
@@ -127,8 +129,8 @@ def _listed(words, code, top, cats=None):
 
 
 def test_a_small_dictionary_does_not_throw_words_away(words):
-    """El del italiano y el del portugués traen unos miles de palabras: que falte
-    una no quiere decir que no exista. Los nombres propios que sí trae, fuera."""
+    """The Italian and Portuguese ones have a few thousand words: one being missing
+    doesn't mean it doesn't exist. The proper names they do have, out."""
     top = {w: w for w in "casa gatto roma vedere tavolo forchetta".split()}
     assert [w for w, _ in _listed(words, "it", top, {"casa": "noun", "gatto": "noun", "roma": "name"})] == [
         "casa", "gatto", "vedere", "tavolo", "forchetta"]
@@ -137,22 +139,22 @@ def test_a_small_dictionary_does_not_throw_words_away(words):
 
 
 def test_foreign_words_are_left_out_when_the_dictionary_is_small(words):
-    """Una de cada quince palabras de la lista del portugués era inglesa o
-    española («the», «world», «las»): salen en los textos de los que se cuenta."""
+    """One in every fifteen words of the Portuguese list was English or Spanish
+    («the», «world», «las»): they appear in the texts it is counted from."""
     ranks = {"pt": ["casa", "team", "the", "mano"], "en": ["the", *map(str, range(20)), "team", "casa"],
              "es": ["mano", *map(str, range(30)), "casa"]}
     words.setattr(vocab, "_RATIO", 2)
     small = {"mano": "noun"}
     rows = _listed(words, "pt", {w: w for w in ranks["pt"]}, small)
-    assert [w for w, _ in rows] == ["casa", "team", "the", "mano"]          # con las mismas listas, ninguna sobra
+    assert [w for w, _ in rows] == ["casa", "team", "the", "mano"]          # with the same lists, none is left over
     words.setattr(vocab, "_RANK_LISTS", {c: {w: i for i, w in enumerate(ws, 1)} for c, ws in ranks.items()})
-    # «mano» es más corriente en español, pero está en el diccionario
+    # «mano» is more common in Spanish, but it is in the dictionary
     assert [w for w, _ in vocab._make("pt")] == ["casa", "team", "mano"]
 
 
 def test_without_a_dictionary_invented_lemmas_are_left_out(words):
-    """El modelo del español dice que «estado» es de «estadir», que no existe.
-    El japonés y el coreano dan siempre raíces, que wordfreq no trae."""
+    """The Spanish model says «estado» is from «estadir», which doesn't exist.
+    Japanese and Korean always give stems, which wordfreq doesn't have."""
     freq = {"estado": 5.9, "estadir": 0.0, "fue": 6.0, "ser": 6.1, "食べる": 5.0, "食べ": 0.0}
     top = {"estado": "estadir", "fue": "ser"}
 
@@ -166,9 +168,9 @@ def test_without_a_dictionary_invented_lemmas_are_left_out(words):
 
 
 def test_the_list_goes_up_to_c2(words):
-    """El usuario (24-dic-2026): «podría llegar hasta las 10.000 o 15.000, donde
-    creas que puedes llegar como nivel C1, C2». Se mira por tandas: solo se
-    pasan por el modelo las formas que hacen falta."""
+    """The user (24 Dec 2026): "it could go up to 10,000 or 15,000, wherever you
+    think you can reach as C1, C2 level". It is checked in batches: only the
+    forms needed are passed through the model."""
     seen = []
     words.setattr("wordfreq.top_n_list", lambda code, n: [f"w{i}x" for i in range(n)])
     words.setattr(nlp, "base_forms", lambda ws: seen.extend(ws) or list(ws))
@@ -181,33 +183,34 @@ def test_the_list_goes_up_to_c2(words):
     ("ja", {"dvd": "dvd", "は": "は", "ヮ": "ヮ", "φ": "φ", "人": "人", "カメラ": "カメラ"}),
     ("ru", {"google": "google", "и": "и", "г": "г", "дом": "дом"})])
 def test_other_alphabets_keep_only_their_own_words(words, code, top):
-    """En las listas del coreano, el chino, el japonés y el ruso se cuelan
-    palabras inglesas y letras sueltas."""
+    """English words and single letters slip into the Korean, Chinese, Japanese and
+    Russian lists."""
     good = {"ko": ["사람"], "zh": ["的", "问题"], "ja": ["は", "人", "カメラ"], "ru": ["и", "дом"]}[code]
     assert [w for w, _ in _listed(words, code, top)] == good
 
 
 def test_korean_verbs_are_shown_as_in_the_dictionary(words):
-    """El modelo da la raíz («노랗») y así se guarda; el diccionario trae «노랗다»."""
+    """The model gives the stem («노랗») and it is stored that way; the dictionary
+    has «노랗다»."""
     assert _listed(words, "ko", {"노랗": "노랗", "사람": "사람"}, {"노랗다": "adj", "사람": "noun"}) == [
         ("노랗", "노랗다"), ("사람", "사람")]
 
 
 def test_cantonese_uses_the_characters_of_its_subtitles(words):
-    """La lista de frecuencias está en simplificado y los subtítulos cantoneses,
-    en tradicional: marcar «电梯» no servía de nada. Lo que el diccionario no
-    trae («时间») se pasa letra a letra, como en las palabras que sí trae."""
+    """The frequency list is in simplified and Cantonese subtitles in traditional:
+    marking «电梯» was useless. What the dictionary doesn't have («时间») is
+    converted character by character, as in the words it does have."""
     top = {w: w for w in ("电梯", "时间", "人")}
     assert _listed(words, "yue", top, {"電梯": "noun", "時候": "noun", "房間": "noun", "人": "noun"}) == [
         ("電梯", "電梯"), ("時間", "時間"), ("人", "人")]
-    assert [w for w, _ in _listed(words, "yue", top)] == ["电梯", "时间", "人"]       # sin diccionario
+    assert [w for w, _ in _listed(words, "yue", top)] == ["电梯", "时间", "人"]       # no dictionary
 
 
 def test_the_list_is_kept_and_made_again_when_a_dictionary_arrives(words):
     calls = []
     words.setattr(nlp, "base_forms", lambda ws: calls.append(1) or [WORDS[w][0] for w in ws])
     vocab.words()
-    vocab._WORDS.clear()                  # la app se cerró y se volvió a abrir
+    vocab._WORDS.clear()                  # the app was closed and opened again
     assert vocab.ranks()["be"] == 2 and len(calls) == 1
     words.setattr(wikdict, "signature", lambda: ["uno", "dos"])
     vocab.words()
@@ -215,7 +218,7 @@ def test_the_list_is_kept_and_made_again_when_a_dictionary_arrives(words):
 
 
 def test_making_the_list_reads_the_settings_once(words):
-    """El idioma se leía del disco por cada palabra: 160.000 veces."""
+    """The language was read from disk for every word: 160,000 times."""
     reads = []
     real = config.read_settings
     words.setattr(config, "read_settings", lambda: reads.append(1) or real())
@@ -223,12 +226,12 @@ def test_making_the_list_reads_the_settings_once(words):
     vocab.words()
     assert len(reads) < 5
     config.SETTINGS_PATH.write_text(json.dumps({"language": "fr"}), encoding="utf-8")
-    assert languages.active_code() == "fr"        # y después vuelve a mirarlo
+    assert languages.active_code() == "fr"        # and afterwards looks at it again
 
 
 def test_the_french_index_is_searched_by_word(monkeypatch):
-    """spaCy guarda las 60.000 palabras del francés en una lista y la recorre
-    entera por cada una que analiza."""
+    """spaCy keeps French's 60,000 words in a list and walks the whole of it for
+    every one it analyses."""
     index = {"noun": ["père", "mère"], "verb": ["aller"]}
 
     class Lemmatizer:
@@ -246,8 +249,8 @@ def test_the_french_index_is_searched_by_word(monkeypatch):
 
 
 def test_a_model_without_that_index_loads_all_the_same(monkeypatch):
-    """Los del italiano, el portugués, el neerlandés y el alemán aprenden los
-    lemas y no llevan listas: con el arreglo del francés dejaban de cargar."""
+    """The Italian, Portuguese, Dutch and German ones learn the lemmas and carry no
+    lists: with the French fix they stopped loading."""
     class Model:
         pipe_names = ["lemmatizer"]
         get_pipe = staticmethod(lambda name: object())
@@ -278,7 +281,7 @@ class _Parse:
         self.tag, self.normal_form = type("Tag", (), {"POS": kind}), base
 
 
-# lo que dice pymorphy3 de cada palabra, por orden
+# what pymorphy3 says for each word, in order
 RUSSIAN = {
     "меня": [("NPRO", "я")], "его": [("ADJF", "его"), ("NPRO", "он")], "были": [("VERB", "быть"), ("NOUN", "быль")],
     "которые": [("ADJF", "который")], "том": [("ADJF", "тот"), ("NOUN", "том")], "стать": [("INFN", "стать")],
@@ -293,8 +296,8 @@ RUSSIAN = {
     ("больше", "NUM", "больше"), ("недостатка", "NOUN", "недостаток"), ("неё", "NOUN", "она"),
     ("всего", "ADV", "всего")])
 def test_russian_words_the_model_leaves_as_they_are(monkeypatch, form, pos, lemma):
-    """spaCy no lematiza los auxiliares, ni los pronombres si no le cuadra el
-    caso: «меня» y «мне» contaban como palabras distintas de «я»."""
+    """spaCy doesn't lemmatise auxiliaries, or pronouns if the case doesn't fit:
+    «меня» and «мне» counted as words different from «я»."""
     class Lemmatizer:
         class _morph:
             parse = staticmethod(lambda w: [_Parse(*x) for x in RUSSIAN[w.lower()]])
@@ -305,12 +308,12 @@ def test_russian_words_the_model_leaves_as_they_are(monkeypatch, form, pos, lemm
     monkeypatch.setattr(nlp, "_spacy", lambda: Model())
     monkeypatch.setattr(forms, "lookup", lambda w: [])
     assert nlp._correct(form, form.lower(), pos) == (lemma, pos)
-    assert nlp._correct(form, "otro", pos) == ("otro", pos)                 # lo que sí lematiza, se respeta
+    assert nlp._correct(form, "otro", pos) == ("otro", pos)                 # what it does lemmatise is respected
 
 
 def test_a_verb_with_its_pronoun_is_the_verb(monkeypatch):
-    """El modelo del español dice que «hablarle» es «hablar él», y el del
-    coreano, que «있» es «+있»: ninguno está en el diccionario."""
+    """The Spanish model says «hablarle» is «hablar él», and the Korean one that
+    «있» is «+있»: neither is in the dictionary."""
     monkeypatch.setattr(languages, "profile", lambda: {"wordfreq": "es"})
     assert nlp._head_morpheme("hablar él") == "hablar" and nlp._head_morpheme("ay ") == "ay"
     monkeypatch.setattr(languages, "profile", lambda: {"wordfreq": "ko", "lemma_split": "+"})
@@ -323,7 +326,7 @@ def test_base_forms_without_a_model(monkeypatch):
     assert nlp.base_forms(["és", "casa", "5"]) == ["ser", "casa", ""]
 
 
-# ---------- marcar hasta donde llegas ----------
+# ---------- marking how far you get ----------
 
 def _statuses():
     return main.db.word_statuses(main.CON, "en")
@@ -334,7 +337,7 @@ def test_it_marks_up_to_there_except_the_ones_you_tapped(words):
     main.db.set_word_status(main.CON, "dog", "learning", "en")
     main.db.set_word_status(main.CON, "be", "known", "en")
     r = c.post("/api/words/bulk-known", json={"top_n": 5, "skip": ["be", "a", "dog"]}).json()
-    # «be» estaba en conocidas y has dicho que no; «dog» la estás aprendiendo
+    # «be» was in known words and you've said no; you are learning «dog»
     assert (r["marked"], sorted(r["lemmas"]), r["forgotten"]) == (2, ["luire", "the"], ["be"])
     assert _statuses() == {"the": "known", "luire": "known", "dog": "learning"}
 
@@ -355,7 +358,7 @@ def test_the_page_gets_the_words_in_order(words):
                                             ["dog", "dog", ""], ["luire", "him", ""], ["home", "home", ""]]}
 
 
-# ---------- la ventana ----------
+# ---------- the window ----------
 
 def _list(known=(), learning=(), n=1200):
     return {"language": "en", "words": [
@@ -388,21 +391,21 @@ def test_you_go_list_by_list_until_you_stop_knowing_them(tmp_path):
     assert second["sum"] == "Según esto, conoces unas 100 palabras de inglés: más o menos un A1."
     assert (second["save"], second["off"]) == ("Marcar 100 como conocidas", False)
     assert (tapped["no"], tapped["next"]) == (["w101"], "Conozco las demás")
-    # la que has tocado no cuenta
+    # the one you have tapped doesn't count
     assert third["sum"] == "Según esto, conoces unas 199 palabras de inglés: más o menos un A1."
 
 
 @needs_node
 def test_it_opens_where_you_left_it(tmp_path):
-    """Las primeras 200 ya las marcaste, menos dos: no se te vuelven a preguntar,
-    y esas dos siguen sin conocer."""
+    """You already marked the first 200, except two: you aren't asked about them
+    again, and those two remain unknown."""
     known = set(range(1, 201)) - {7, 150}
     now, saved = _window(tmp_path, [
         "await openLevel(); return see();",
         "$('lv-next').onclick(); return LV.skip.size + ' ' + see().save;"], _list(known, learning={7, 201}))
     assert now["range"] == "Palabras 201–300" and now["off"]
     assert now["sum"] == "Según esto, conoces unas 198 palabras de inglés: más o menos un A1."
-    assert saved == "1 Marcar 99 como conocidas"          # la 201 la estás aprendiendo
+    assert saved == "1 Marcar 99 como conocidas"          # you are learning number 201
 
 
 @needs_node
@@ -418,9 +421,9 @@ def test_you_can_jump_to_a_later_list_and_the_last_one_ends(tmp_path):
 
 @needs_node
 def test_the_lists_are_grouped_by_level(tmp_path):
-    """El usuario: «donde creas que puedes llegar como nivel C1, C2; investiga
-    bien». Los cortes salen de Milton y Alexiou (2009) hasta el B2 y de Milton
-    (2022) para el C1 y el C2."""
+    """The user: "wherever you think you can reach as C1, C2 level; research it
+    well". The cut-offs come from Milton and Alexiou (2009) up to B2 and from
+    Milton (2022) for C1 and C2."""
     groups, b2, c1, c2 = _window(tmp_path, [
         "await openLevel(); return [...$('lv-bands').innerHTML.matchAll(/class=\"lv-name\" data-i=\"(\\d+)\"[^>]*>(\\w+)</g)]"
         ".map((m) => m[2] + ' ' + (lvFrom(+m[1]) + 1));",
@@ -441,7 +444,7 @@ def test_saving_sends_how_far_and_the_ones_you_tapped(tmp_path):
         "   return real(u, o); };"
         " await levelSave(); return body;"], _list(),
         **{"POST /api/words/bulk-known": {"marked": 99, "lemmas": [], "forgotten": []}})
-    assert sent == {"top_n": 100, "skip": ["w3"]}         # la 150 es de la lista que no has pasado
+    assert sent == {"top_n": 100, "skip": ["w3"]}         # number 150 is from the list you haven't gone through
 
 
 @needs_node
@@ -452,8 +455,8 @@ def test_a_list_that_does_not_arrive_says_so(tmp_path):
 
 
 def test_korean_verbs_are_found_by_their_stem(tmp_path, monkeypatch):
-    """El modelo da la raíz («모르») y el diccionario trae el verbo con «다»: el
-    popup se quedaba sin definición."""
+    """The model gives the root («모르») and the dictionary has the verb with «다»: the
+    popup was left with no definition."""
     db = tmp_path / "ko.sqlite"
     rows = [("모르다", "verb", "to not know"), ("사", "num", "four"), ("사다", "verb", "to buy")]
     wikdict.build_from_lines([json.dumps({"word": w, "pos": p, "senses": [{"glosses": [g]}]}) for w, p, g in rows], db)
@@ -461,6 +464,6 @@ def test_korean_verbs_are_found_by_their_stem(tmp_path, monkeypatch):
     monkeypatch.setattr(wikdict, "_cons", lambda: [con])
     monkeypatch.setattr(languages, "active_code", lambda: "ko")
     assert wikdict.lookup("모르") == [("to not know", "verb")] == wikdict.lookup("모르다")
-    assert wikdict.lookup("사") == [("four", "num")]                        # si la palabra está, es esa
+    assert wikdict.lookup("사") == [("four", "num")]                        # if the word is there, it's that one
     monkeypatch.setattr(languages, "active_code", lambda: "ja")
     assert wikdict.lookup("모르") == []

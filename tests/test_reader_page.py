@@ -1,5 +1,5 @@
-"""«Lector» y «Biblioteca»: los libros van en la suya y los vídeos en la otra,
-aunque el servidor los mande en una sola lista."""
+""""Reader" and "Library": books go in theirs and videos in the other,
+even though the server sends them in a single list."""
 import app.main as main
 from tests.fakebrowser import needs_node, run_page, server
 
@@ -28,7 +28,7 @@ def test_books_and_videos_live_in_their_own_page(tmp_path):
 
 
 def test_the_last_book_read_goes_first(tmp_path):
-    """«Seguir leyendo» enseña el último que se leyó, no el último añadido."""
+    """"Keep reading" shows the last one that was read, not the last one added."""
     con = main.db.connect(tmp_path / "t.db")
     main.CON = con
     old, new = _session("Vell", "text", 100), _session("Nou", "text", 100)

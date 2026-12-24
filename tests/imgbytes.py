@@ -1,5 +1,5 @@
-"""Cabeceras de imagen armadas a mano para las pruebas: lo justo para que se
-lea el tamaño, sin librerías de imagen (la app tampoco las tiene)."""
+"""Hand-built image headers for the tests: just enough for the size to be read,
+without image libraries (the app doesn't have them either)."""
 
 
 def _riff(chunk: bytes) -> bytes:
@@ -8,27 +8,27 @@ def _riff(chunk: bytes) -> bytes:
 
 
 def vp8x(w: int, h: int) -> bytes:
-    """WebP extendido (el animado de asbplayer): lienzo en 24 bits, menos uno."""
+    """Extended WebP (asbplayer's animated one): canvas in 24 bits, minus one."""
     payload = bytes([0x12, 0, 0, 0]) + (w - 1).to_bytes(3, "little") + (h - 1).to_bytes(3, "little")
     return _riff(b"VP8X" + len(payload).to_bytes(4, "little") + payload)
 
 
 def vp8(w: int, h: int) -> bytes:
-    """WebP con pérdida: 14 bits de ancho y de alto tras el código 9d 01 2a."""
+    """Lossy WebP: 14 bits of width and of height after the code 9d 01 2a."""
     payload = (b"\x00\x00\x00" + b"\x9d\x01\x2a" + w.to_bytes(2, "little")
                + h.to_bytes(2, "little") + b"\x00" * 4)
     return _riff(b"VP8 " + len(payload).to_bytes(4, "little") + payload)
 
 
 def vp8l(w: int, h: int) -> bytes:
-    """WebP sin pérdida: firma 0x2f, después ancho−1 y alto−1 en 14 bits cada uno."""
+    """Lossless WebP: signature 0x2f, then width−1 and height−1 in 14 bits each."""
     bits = (w - 1) | ((h - 1) << 14)
     payload = b"\x2f" + bits.to_bytes(4, "little") + b"\x00" * 4
     return _riff(b"VP8L" + len(payload).to_bytes(4, "little") + payload)
 
 
 def jpeg(w: int, h: int, sof: int = 0xC0, before: bytes = b"") -> bytes:
-    """JPEG con un SOF (SOF0 por defecto); `before`: segmentos que van antes."""
+    """JPEG with an SOF (SOF0 by default); `before`: segments that go ahead of it."""
     sof_payload = (b"\x08" + h.to_bytes(2, "big") + w.to_bytes(2, "big")
                    + b"\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01")
     return (b"\xff\xd8" + before + bytes([0xFF, sof])
@@ -36,7 +36,7 @@ def jpeg(w: int, h: int, sof: int = 0xC0, before: bytes = b"") -> bytes:
 
 
 def segment(marker: int, data: bytes) -> bytes:
-    """Un segmento JPEG cualquiera (APP1, DHT…), con su longitud."""
+    """Any JPEG segment (APP1, DHT…), with its length."""
     return bytes([0xFF, marker]) + (len(data) + 2).to_bytes(2, "big") + data
 
 

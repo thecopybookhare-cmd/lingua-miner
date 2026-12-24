@@ -11,8 +11,8 @@ import requests
 
 from . import config, sqlshare
 
-_TXT_PATH = config.MODELS_DIR / "diccionari-lt.txt"   # nombre legado (ca)
-_DB_PATH = config.MODELS_DIR / "forms.sqlite"         # nombre legado (ca)
+_TXT_PATH = config.MODELS_DIR / "diccionari-lt.txt"   # legacy name (ca)
+_DB_PATH = config.MODELS_DIR / "forms.sqlite"         # legacy name (ca)
 
 _CON = None
 _TRIED = False
@@ -31,8 +31,8 @@ def _pos_of(tag: str) -> str:
 
 def build(txt: str, db_path: Path):
     """One-shot dump of diccionari.txt into an indexed SQLite file.
-    Guarda también el tag morfológico crudo (VMIP3S00…) para las tablas de
-    conjugación, e indexa por lema."""
+    Also stores the raw morphological tag (VMIP3S00…) for the conjugation
+    tables, and indexes by lemma."""
     if db_path.exists():
         db_path.unlink()
     con = sqlite3.connect(str(db_path))
@@ -61,7 +61,7 @@ def _has_tag_column(dbp: Path) -> bool:
 
 
 def _paths(code: str) -> tuple[Path, Path]:
-    if code == "ca":            # rutas legadas de instalaciones previas
+    if code == "ca":            # legacy paths from earlier installs
         return _TXT_PATH, _DB_PATH
     return (config.MODELS_DIR / f"diccionari-lt-{code}.txt",
             config.MODELS_DIR / f"forms-{code}.sqlite")
@@ -79,7 +79,7 @@ def _con():
             url = languages.PROFILES[code].get("forms_url")
             txt, dbp = _paths(code)
             if dbp.exists() and not _has_tag_column(dbp):
-                dbp.unlink()          # esquema viejo sin 'tag' → reconstruir
+                dbp.unlink()          # old schema without 'tag' → rebuild
             if not dbp.exists():
                 if not url:
                     _CON = None
@@ -109,8 +109,8 @@ def lookup(form: str) -> list[tuple[str, str]]:
 
 
 def verb_forms(lemma: str) -> list[tuple[str, str]]:
-    """[(form, tag)] de todas las formas verbales de un lema (tag empieza por V).
-    Vacío si no hay diccionario de formas para el idioma activo."""
+    """[(form, tag)] of all the verb forms of a lemma (tag starts with V).
+    Empty if there is no form dictionary for the active language."""
     con = _con()
     if con is None or not lemma:
         return []

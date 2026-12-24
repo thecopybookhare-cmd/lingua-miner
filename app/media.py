@@ -10,9 +10,9 @@ from . import jobs
 FFMPEG = "ffmpeg"
 BROWSER_OK = {".mp4", ".m4v", ".mov", ".webm", ".mp3", ".m4a", ".wav", ".aac", ".ogg"}
 
-# Resolución multiplataforma de ffmpeg/ffprobe: primero el PATH (brew/apt/
-# winget); si no está, static-ffmpeg descarga binarios estáticos una única vez
-# (clave en Windows, donde instalar ffmpeg a mano era la mayor fricción).
+# Cross-platform resolution of ffmpeg/ffprobe: first the PATH (brew/apt/
+# winget); if not there, static-ffmpeg downloads static binaries once (key on
+# Windows, where installing ffmpeg by hand was the biggest friction).
 _EXES: dict[str, str] = {}
 
 
@@ -26,13 +26,13 @@ def _exe(name: str) -> str:
             ff, fp = _sf.get_or_fetch_platform_executables_else_raise()
             path = ff if name == "ffmpeg" else fp
         except Exception:
-            path = name                   # que el error hable de "ffmpeg"
+            path = name                   # so the error mentions "ffmpeg"
     _EXES[name] = path
     return path
 
 
 def _static_ready() -> bool:
-    """¿Está ya bajado el ffmpeg que trae la app? Sin bajarlo."""
+    """Is the ffmpeg the app brings already downloaded? Without downloading it."""
     try:
         from static_ffmpeg import run as _sf
         return (Path(_sf.get_platform_dir()) / "installed.crumb").exists()
@@ -49,8 +49,9 @@ _FETCH: dict = {"thread": None}
 
 
 def ffmpeg_available() -> bool:
-    """¿Hay ffmpeg? Si falta, se baja en segundo plano y se contesta ya: son
-    42-72 MB, y la guía del primer día espera esta respuesta para salir."""
+    """Is there ffmpeg? If missing, it downloads in the background and the answer
+    comes at once: it's 42-72 MB, and the first-day guide waits for this
+    response to show."""
     if shutil.which("ffmpeg") or _static_ready():
         return True
 
@@ -66,9 +67,9 @@ def ffmpeg_available() -> bool:
     return False
 
 
-# Recorta silencio de cabeza y cola dejando ~0.1 s de aire (VAD por umbral de
-# ffmpeg, sin dependencias). areverse permite tratar el final como si fuera el
-# principio. Umbral conservador (-40 dB) para no comerse habla suave.
+# Trims leading and trailing silence leaving ~0.1 s of air (ffmpeg threshold
+# VAD, no dependencies). areverse lets the end be treated as if it were the
+# start. Conservative threshold (-40 dB) so as not to eat soft speech.
 _SILENCEREMOVE = (
     "silenceremove=start_periods=1:start_silence=0.1:start_threshold=-40dB:"
     "detection=peak,areverse,"
@@ -78,12 +79,12 @@ _SILENCEREMOVE = (
 
 
 class Remote(str):
-    """Una URL que ffmpeg tiene que pedir con las cabeceras de la extracción.
+    """A URL that ffmpeg has to request with the extraction's headers.
 
-    Hay sitios que solo sirven el archivo al navegador con que se extrajo
-    (ok.ru firma sus mp4 con srcAg=CHROME), y a ffmpeg, que se presenta como
-    «Lavf», le responden 400. Es un str para que llegue a ffmpeg por las
-    mismas funciones de siempre, sin cambiarles la firma."""
+    Some sites only serve the file to the browser it was extracted with (ok.ru
+    signs its mp4 files with srcAg=CHROME), and answer 400 to ffmpeg, which
+    presents itself as "Lavf". It is a str so that it reaches ffmpeg through
+    the same functions as always, without changing their signatures."""
 
     headers: dict
 
@@ -94,7 +95,7 @@ class Remote(str):
 
 
 def _input(src) -> list[str]:
-    """«-i src», con las cabeceras HTTP delante si src las lleva."""
+    """«-i src», with the HTTP headers in front if src carries them."""
     headers = getattr(src, "headers", None)
     if not headers:
         return ["-i", src]
@@ -137,12 +138,12 @@ def animated_clip(src, start, end, out, max_dur=6.0, timeout=90):
 
 
 def merge_ranges(ranges, gap: float = 0.6, pad: float = 0.15):
-    """Une tramos de diálogo cercanos (y añade aire) para que el audio
-    condensado suene natural y el comando de ffmpeg no sea kilométrico."""
+    """Merges nearby stretches of dialogue (and adds air) so the condensed audio
+    sounds natural and the ffmpeg command isn't miles long."""
     out: list[list[float]] = []
     for a, b in sorted((float(a), float(b)) for a, b in ranges):
         if b <= a:
-            continue                       # tramo degenerado: no es diálogo
+            continue                       # degenerate stretch: not dialogue
         a, b = max(0.0, a - pad), b + pad
         if out and a - out[-1][1] <= gap:
             out[-1][1] = max(out[-1][1], b)
@@ -152,11 +153,11 @@ def merge_ranges(ranges, gap: float = 0.6, pad: float = 0.15):
 
 
 def condensed_audio(src: str, ranges, out: str, timeout: float = 1800) -> float:
-    """Audio condensado: solo los tramos con diálogo, concatenados en un mp3.
+    """Condensed audio: only the stretches with dialogue, concatenated into an mp3.
 
-    Es la escucha pasiva del método de inmersión: un capítulo de 50 min queda
-    en ~20 min de puro diálogo para el móvil. `aselect` en una sola pasada
-    (nada de miles de ficheros temporales). Devuelve la duración resultante.
+    It is the immersion method's passive listening: a 50 min episode becomes
+    ~20 min of pure dialogue for the phone. `aselect` in a single pass (no
+    thousands of temporary files). Returns the resulting duration.
     """
     rs = merge_ranges(ranges)
     if not rs:
@@ -170,12 +171,13 @@ def condensed_audio(src: str, ranges, out: str, timeout: float = 1800) -> float:
 
 def download_window(src: str, start: float, dur: float, out: str,
                     timeout: float = 120) -> None:
-    """Copia (sin recodificar) la ventana [start, start+dur] a un mp4 local.
+    """Copies (without re-encoding) the window [start, start+dur] to a local mp4.
 
-    Para fuentes en streaming: hace UN solo seek de red y deja el material en
-    disco. Sin esto, el GIF (que decodifica varios segundos de vídeo HD desde
-    el stream) tardaba minutos y agotaba el timeout, cayendo a solo-imagen.
-    -avoid_negative_ts make_zero: la ventana empieza en t=0 (offsets relativos).
+    For streaming sources: it makes a SINGLE network seek and leaves the
+    material on disk. Without this, the GIF (which decodes several seconds of
+    HD video from the stream) took minutes and used up the timeout, falling
+    back to image only.
+    -avoid_negative_ts make_zero: the window starts at t=0 (relative offsets).
     """
     _run([_exe("ffmpeg"), "-y", "-ss", str(round(max(0.0, start), 3)),
           *_input(src), "-t", str(round(dur, 3)), "-c", "copy",
@@ -184,8 +186,8 @@ def download_window(src: str, start: float, dur: float, out: str,
 
 
 def listen_cmd(src, out: str, start: float = 0.0, length: float = 0.0) -> list[str]:
-    """Solo el audio, como lo oye Whisper (16 kHz, mono), contando el avance
-    por la salida estándar. Con start/length, solo ese tramo."""
+    """Only the audio, as Whisper hears it (16 kHz, mono), reporting progress on
+    standard output. With start/length, only that stretch."""
     seek = ["-ss", f"{start:.3f}"] if start > 0 else []
     cut = ["-t", f"{length:.3f}"] if length > 0 else []
     return [_exe("ffmpeg"), "-y", "-nostdin", "-v", "error", *seek, *_input(src), *cut,
@@ -195,10 +197,10 @@ def listen_cmd(src, out: str, start: float = 0.0, length: float = 0.0) -> list[s
 
 def extract_audio(src, out: str, duration: float = 0, progress=None,
                   timeout: float = 3600, start: float = 0.0, length: float = 0.0) -> None:
-    """Baja el audio de un stream a un wav local para Whisper.
+    """Downloads a stream's audio to a local wav for Whisper.
 
-    progress(p) recibe el avance de 0 a 1. Una película de ok.ru en su versión
-    de 240p son 205 MB: un par de minutos sin aviso parecería colgado."""
+    progress(p) receives progress from 0 to 1. A film from ok.ru in its 240p
+    version is 205 MB: a couple of minutes without notice would look hung."""
     import threading
     proc = subprocess.Popen(listen_cmd(src, out, start, length), stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True)
@@ -211,7 +213,7 @@ def extract_audio(src, out: str, duration: float = 0, progress=None,
                 continue
             try:
                 p = int(line.split("=", 1)[1]) / 1e6 / duration
-            except ValueError:            # «N/A» antes del primer paquete
+            except ValueError:            # "N/A" before the first packet
                 continue
             p = min(1.0, max(0.0, p))
             if p > last:
@@ -227,8 +229,8 @@ def extract_audio(src, out: str, duration: float = 0, progress=None,
         progress(1.0)
 
 
-# Sin timeout, una URL de stream caducada deja a ffmpeg colgado minutos y
-# bloquea la biblioteca (miniaturas) o el minado enteros.
+# Without a timeout, an expired stream URL leaves ffmpeg hung for minutes and
+# blocks the library (thumbnails) or the whole mining.
 def _run(cmd: list[str], timeout: float = 90):
     subprocess.run(cmd, check=True, capture_output=True, timeout=timeout)
 
@@ -259,7 +261,7 @@ def ensure_browser_playable(src: Path, out_dir: Path) -> Path:
     out = out_dir / (src.stem + ".mp4")
     if out.exists():
         return out
-    # remux/transcode de archivos locales grandes: legítimamente lento
+    # remux/transcode of large local files: legitimately slow
     try:
         _run([_exe("ffmpeg"), "-y", "-i", str(src), "-c", "copy",
               "-movflags", "+faststart", str(out)], timeout=1800)

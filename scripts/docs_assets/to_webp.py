@@ -1,9 +1,9 @@
-"""Fotogramas de clips.js → un WebP animado por carpeta, y uno quieto por captura.
+"""Frames from clips.js → one animated WebP per folder, and a still one per screenshot.
 
-    python scripts/docs_assets/to_webp.py /tmp/lm-docs/frames docs/screenshots [nombre…]
+    python scripts/docs_assets/to_webp.py /tmp/lm-docs/frames docs/screenshots [name…]
 
-Usa img2webp y cwebp (`brew install webp`, `apt install webp`). WebP y no GIF: los
-degradados salen limpios y pesa la cuarta parte. GitHub los muestra igual.
+Uses img2webp and cwebp (`brew install webp`, `apt install webp`). WebP and not GIF:
+gradients come out clean and it weighs a quarter. GitHub shows it just the same.
 """
 import subprocess
 import sys

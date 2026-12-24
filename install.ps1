@@ -1,16 +1,16 @@
-# LinguaMiner — instalación en Windows (PowerShell).
-# No requiere instalar Python ni ffmpeg a mano: uv aporta Python y
-# static-ffmpeg descarga ffmpeg solo. Ejecuta con:
+# LinguaMiner - install on Windows (PowerShell).
+# No need to install Python or ffmpeg by hand: uv provides Python and
+# static-ffmpeg downloads ffmpeg by itself. Run with:
 #   powershell -ExecutionPolicy Bypass -File install.ps1
-# Los textos que ve el usuario van en ASCII: PowerShell 5.1 lee los .ps1 sin
-# BOM como ANSI y convertía los acentos en basura.
+# The texts the user sees are in ASCII: PowerShell 5.1 reads .ps1 files without
+# a BOM as ANSI and turned accents into garbage.
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 Write-Host "== LinguaMiner install (Windows) =="
 
-# $ErrorActionPreference NO aborta cuando falla un programa externo: solo
-# afecta a los cmdlets. Sin mirar $LASTEXITCODE, un `uv` que fallara pasaba
-# desapercibido y la instalación terminaba diciendo "listo" con la app rota.
+# $ErrorActionPreference does NOT abort when an external program fails: it only
+# affects cmdlets. Without looking at $LASTEXITCODE, a failing `uv` went
+# unnoticed and the install ended saying "done" with the app broken.
 function Assert-Ok([string]$What) {
   if ($LASTEXITCODE -ne 0) {
     Write-Host ""
@@ -21,13 +21,13 @@ function Assert-Ok([string]$What) {
   }
 }
 
-# 1) uv (gestor de Python; se instala solo si falta)
-# Con winget, no bajando el script de uv para ejecutarlo: eso es lo que hace
-# saltar a Windows Defender (lo marca como troyano).
+# 1) uv (Python manager; installed by itself if missing)
+# With winget, not by downloading the uv script to run it: that is what sets off
+# Windows Defender (it flags it as a trojan).
 function Update-Path {
-  # winget no refresca el PATH de esta ventana. Si no puede crear su enlace en
-  # WinGet\Links, añade la carpeta del paquete al PATH del usuario: por eso se
-  # relee. ~\.local\bin es donde lo dejaba este instalador antes.
+  # winget doesn't refresh this window's PATH. If it can't create its link in
+  # WinGet\Links, it adds the package folder to the user's PATH: that is why it
+  # is reread. ~\.local\bin is where this installer used to leave it.
   $env:Path = "$env:USERPROFILE\.local\bin;" + $env:Path + ";" +
               [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" +
               [Environment]::GetEnvironmentVariable("Path", "User") + ";" +
@@ -49,20 +49,20 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
   }
 }
 
-# 2) entorno + dependencias con las versiones exactas de uv.lock: la misma
-# combinación que pasó los tests, no lo último que haya salido hoy. Así se
-# colaron PyAV 19 (#8) y la yt-dlp del 403 (#9). uv instala Python 3.12 si
-# hace falta. --inexact: no borrar los paquetes que la app instala en el venv
-# (los que piden los modelos de spaCy de japonés, chino y ruso).
-# Aquí ya no se bajan modelos: el asistente de primer arranque pregunta antes
-# qué idioma estudias. Antes todo el mundo se bajaba los de catalán.
+# 2) environment + dependencies with the exact versions of uv.lock: the same
+# combination that passed the tests, not the latest released today. That is how
+# PyAV 19 (#8) and the yt-dlp with the 403 (#9) slipped in. uv installs Python
+# 3.12 if needed. --inexact: don't delete the packages the app installs in the
+# venv (the ones the Japanese, Chinese and Russian spaCy models ask for).
+# Models are no longer downloaded here: the first-run wizard first asks which
+# language you study. Before, everyone downloaded the Catalan ones.
 Write-Host "-- Installing dependencies --"
 uv sync --frozen --inexact --no-dev --python 3.12
 Assert-Ok "installing the dependencies"
 
-# 3) comprobación de arranque
-# Si la app no puede ni importarse, la ventana salía en blanco y el usuario no
-# tenía forma de saber por qué. Mejor fallar aquí, con el error delante.
+# 3) startup check
+# If the app can't even be imported, the window came up blank and the user had
+# no way of knowing why. Better to fail here, with the error in front.
 Write-Host "-- Checking that the app starts --"
 .\.venv\Scripts\python.exe -c "from app.main import app"
 if ($LASTEXITCODE -ne 0) {
@@ -74,7 +74,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 Write-Host "   ok"
 
-# 4) acceso directo en el menú Inicio (con icono propio)
+# 4) shortcut in the Start menu (with its own icon)
 try {
   $StartDir = [Environment]::GetFolderPath('StartMenu')
   $Lnk = Join-Path $StartDir "Programs\LinguaMiner.lnk"

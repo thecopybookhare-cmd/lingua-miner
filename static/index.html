@@ -15,14 +15,15 @@
 <meta name="apple-mobile-web-app-title" content="LinguaMiner">
 <link rel="stylesheet" href="/style.css?v=1.46.0">
 <script>
-  // Incrustada sobre Netflix (la extensión de LinguaMiner): la clase
-  // va antes de pintar, para que la biblioteca no aparezca encima del vídeo.
+  // Embedded on top of the video (LinguaMiner's extension): the class goes in
+  // before painting, so that the library doesn't appear over the video.
   if (/[?&]embed=(netflix|disney)(&|$)/.test(location.search)) document.documentElement.classList.add("embed");
 </script>
 </head>
 <body>
-<!-- sprite de iconos (estilo Lucide: 24×24, trazo 2, sin relleno) -->
-<!-- Iconos con trazos de Lucide (ISC) y Feather (MIT): ver THIRD_PARTY_NOTICES.md -->
+<!-- icon sprite (Lucide style: 24×24, stroke 2, no fill) -->
+<!-- Icons with strokes from Lucide (ISC) and Feather (MIT):
+     see THIRD_PARTY_NOTICES.md -->
 <svg hidden xmlns="http://www.w3.org/2000/svg">
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
@@ -77,7 +78,7 @@
     <button id="anki-badge" type="button" data-state="wait"><i class="dot"></i><span class="anki-label">Anki…</span><small class="anki-sub" hidden></small></button>
   </div>
 </nav>
-<!-- con la ventana estrecha, la barra va encima y esto oscurece la página -->
+<!-- with a narrow window the sidebar goes on top and this darkens the page -->
 <div id="sb-scrim" hidden></div>
 
 <div id="page-area">
@@ -177,7 +178,7 @@
       <div id="video-wrap">
         <video id="video" playsinline></video>
         <div id="overlay-sub">
-          <!-- lo que contesta a una tecla o a un botón de la ventana de palabra: junto a la línea -->
+          <!-- what answers a key or a button of the word window: next to the line -->
           <div id="line-toast" role="status" hidden></div>
           <div id="overlay-ca"></div>
           <div id="overlay-es" hidden></div>
@@ -325,7 +326,8 @@
 </main>
 </section>
 
-<!-- Streaming (Netflix y Disney+): la guía paso a paso. Cada paso se marca solo (/api/netflix/guide) -->
+<!-- Streaming (Netflix and Disney+): the step-by-step guide. Each step ticks itself
+     (/api/netflix/guide) -->
 <section id="page-netflix" class="page" hidden>
   <div class="page-body">
     <h2 class="page-h" id="nfp-title" data-i18n="nfp.h">Netflix y Disney+ con LinguaMiner</h2>
@@ -744,12 +746,12 @@
 </div><!-- #page-area -->
 </div><!-- #app -->
 
-<!-- fuera de #app: los avisos tienen que verse igual en cualquier página, en
-     el reproductor y en el lector -->
+<!-- outside #app: notices have to look the same on any page, in the player and
+     in the reader -->
 <div id="toast" hidden></div>
-<!-- solo incrustada sobre Netflix: «esperando subtítulos», «conecta asbplayer»… -->
+<!-- only embedded over Netflix: "waiting for subtitles", "connect asbplayer"… -->
 <div id="embed-note" hidden></div>
-<!-- solo incrustada sobre Netflix: la comprensión del episodio, baja al llevar el ratón arriba -->
+<!-- only embedded over Netflix: episode comprehension, drops when the mouse goes up -->
 <div id="nf-bar" class="comp" hidden title="Palabras de este episodio que ya conoces (morado), que estás aprendiendo (amarillo) y nuevas (rojo). Las ignoradas no cuentan." data-i18n-title="tip.nf_bar">
   <div class="comp-track"><span class="comp-k"></span><span class="comp-l"></span><span class="comp-n"></span><i class="comp-mark" style="left:60%"></i><i class="comp-mark" style="left:75%"></i><i class="comp-mark" style="left:90%"></i></div>
   <span id="nf-bar-text" class="comp-text"></span>
@@ -810,8 +812,8 @@
 </dialog>
 
 <script>
-  // PWA: registra el service worker (solo en contexto seguro: localhost o
-  // https del modo compartir por Tailscale). Falla en silencio donde no aplica.
+  // PWA: registers the service worker (only in a secure context: localhost, or the
+  // https of share mode through Tailscale). Fails quietly where it doesn't apply.
   if ("serviceWorker" in navigator && !/[?&]embed=/.test(location.search)
       && (location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname))) {
     window.addEventListener("load", () => {

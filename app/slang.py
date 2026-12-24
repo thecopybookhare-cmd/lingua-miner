@@ -1,14 +1,14 @@
-"""Argot y lenguaje coloquial, del Wikcionario en inglés (vía kaikki.org).
+"""Slang and colloquial language, from the English Wiktionary (via kaikki.org).
 
-Las fuentes en español casi no traen lo que se oye en una serie: «vénère»
-(verlan de «énervé», cabreado) salía como «venera», del verbo vénérer. El
-Wikcionario en inglés sí lo trae y lo marca. De él se guardan solo las
-acepciones de argot, coloquiales, vulgares o de verlan, con su etiqueta; la
-definición está en inglés y se pasa al español con el traductor en → es.
+The Spanish sources barely have what you hear in a series: «vénère» (verlan of
+«énervé», pissed off) came out as «venera», from the verb vénérer. The English
+Wiktionary does have it and labels it. From it only the slang, colloquial,
+vulgar or verlan senses are kept, with their label; the definition is in
+English and is turned into Spanish with the en → es translator.
 
-Se baja una vez, en segundo plano (el extracto francés: 59 MB comprimidos),
-y se filtra según llega: en el disco queda solo el índice. Mientras tanto,
-lookup() devuelve [] y pending() es cierto.
+It is downloaded once, in the background (the French extract: 59 MB
+compressed), and filtered as it arrives: only the index stays on disk.
+Meanwhile, lookup() returns [] and pending() is true.
 """
 import json
 import re
@@ -22,29 +22,29 @@ import requests
 from . import config, failures, sqlshare, translate
 from .slang_es import FIXED
 
-_CONS: dict = {}          # (code, base) -> conexión sqlite (o None: no hay o falló)
-_THREADS: dict = {}       # (code, base) -> hilo que lo está bajando
-_FAILED_AT: dict = {}      # (code, base) -> cuándo falló la última descarga
+_CONS: dict = {}          # (code, base) -> sqlite connection (or None: there is none or it failed)
+_THREADS: dict = {}       # (code, base) -> thread that is downloading it
+_FAILED_AT: dict = {}      # (code, base) -> when the last download failed
 _LOCK = threading.Lock()
-_ES: dict = {}            # (definición, categoría) -> español
+_ES: dict = {}            # (definition, category) -> Spanish
 
-# De más a menos concreta: «relou» es argot y también verlan.
+# From most to least specific: «relou» is slang and also verlan.
 _LABELS = (("verlan", ("verlan",)),
            ("vulgar", ("vulgar",)),
            ("slang", ("slang", "argot")),
            ("colloquial", ("colloquial", "informal", "familiar")))
 _GONE = {"obsolete", "archaic", "dated", "historical"}
-# De fuera de Francia: detrás de lo demás, que lo normal es ver cine francés
+# From outside France: behind the rest, since what one watches is French cinema
 _ABROAD = {"quebec", "canada", "north-america", "louisiana", "acadian", "belgium",
            "switzerland", "africa", "new-england", "missouri"}
-# Lo gramatical y las explicaciones («used to emphasize a statement») no son
-# traducciones: en «sur» o «dans» solo estorbaban
+# Grammar notes and explanations ("used to emphasize a statement") aren't
+# translations: in «sur» or «dans» they only got in the way
 _WORDS = {"noun", "verb", "adj", "adv", "intj", "phrase", "name", "proverb", "num"}
 _EXPLAINS = re.compile(r"^(?:used |indicat|introduc|express(?:es|ing) |marks |abbreviation |"
                        r"contraction |initialism |clipping )", re.I)
-# «se barrer»: la acepción solo vale con «me», «te», «se»…
+# «se barrer»: the sense only holds with «me», «te», «se»…
 _REFLEXIVE = {"reflexive", "pronominal"}
-# De las que más se oyen, y que el Wikcionario no marca como coloquiales
+# Some of the most often heard, which Wiktionary doesn't mark as colloquial
 _EXTRA = (("foutre", "to not give a damn, to make fun", "vulgar"),
           ("ficher", "to not give a damn, to make fun", "colloquial"),
           ("planter", "to get it wrong", "colloquial"),
@@ -54,7 +54,7 @@ _RESPELLED = re.compile(r"(?:spelling|form) of ([^\W\d_][\w'’-]*)", re.UNICODE
 
 
 def _names(sense: dict) -> set[str]:
-    """Todo lo que dice de qué registro es una acepción, en minúsculas."""
+    """Everything that says which register a sense belongs to, in lower case."""
     cats = [c.get("name", "") if isinstance(c, dict) else c
             for c in sense.get("categories") or []]
     raw = [*(sense.get("tags") or []), *(sense.get("raw_tags") or []),
@@ -69,8 +69,8 @@ def _label(names: set[str]) -> str:
 
 
 def build(lines, db_path: Path):
-    """Índice slang(word, pos, gloss, label, abroad, refl) de un JSONL de
-    kaikki, y verbs(form, verb): las formas de los verbos que salen en él."""
+    """Index slang(word, pos, gloss, label, abroad, refl) from a kaikki JSONL,
+    and verbs(form, verb): the forms of the verbs that appear in it."""
     tmp = db_path.with_suffix(".part")
     tmp.unlink(missing_ok=True)
     con = sqlite3.connect(str(tmp))
@@ -99,14 +99,14 @@ def build(lines, db_path: Path):
             if not gloss:
                 continue
             if "form-of" in names:
-                # «vénères», plural de «vénère». Las formas de un verbo, no:
-                # llegan por su infinitivo
+                # «vénères», plural of «vénère». Verb forms, no:
+                # those are reached through their infinitive
                 to = (s.get("form_of") or [{}])[0].get("word") or ""
                 if to and pos in ("noun", "adj"):
                     con.execute("INSERT INTO respelled VALUES (?,?,?)", (word, to.lower(), pos))
                 continue
             m = _RESPELLED.search(gloss)
-            if m:                        # «Pre-1990 spelling of souler.»
+            if m:                        # "Pre-1990 spelling of souler."
                 con.execute("INSERT INTO respelled VALUES (?,?,?)",
                             (word, m[1].lower(), pos))
                 continue
@@ -126,10 +126,10 @@ def build(lines, db_path: Path):
     con.commit()
     con.execute("VACUUM")
     con.close()
-    tmp.replace(db_path)         # atómico: un corte no deja un índice a medias
+    tmp.replace(db_path)         # atomic: an interruption doesn't leave a half-built index
 
 
-# ---------- la descarga ----------
+# ---------- the download ----------
 
 def _key() -> tuple[str, str]:
     from . import languages
@@ -159,7 +159,7 @@ def _fetch(key: tuple, url: str, dbp: Path):
     con = None
     try:
         if not dbp.exists():
-            # requests lo pide comprimido y lo descomprime según llega
+            # requests asks for it compressed and decompresses it as it arrives
             with requests.get(url, stream=True, timeout=600) as r:
                 r.raise_for_status()
                 build(r.iter_lines(chunk_size=1 << 16), dbp)
@@ -180,25 +180,25 @@ def _fetch(key: tuple, url: str, dbp: Path):
 
 
 def pending() -> bool:
-    """¿Se está bajando el del par activo?"""
+    """Is the one for the active pair being downloaded?"""
     return _key() in _THREADS
 
 
 def prepare():
-    """Lo deja listo, esperando a la descarga si hace falta."""
+    """Gets it ready, waiting for the download if need be."""
     if _key() in _FAILED_AT:
-        _FAILED_AT[_key()] = 0.0            # quien pulsa «Descargar» no espera la pausa
+        _FAILED_AT[_key()] = 0.0            # whoever presses "Download" doesn't wait out the pause
     _con()
     th = _THREADS.get(_key())
     if th:
         th.join()
 
 
-# ---------- la consulta ----------
+# ---------- the lookup ----------
 
-# Suelta, la definición se traduce mal («chick» → «polluelo», «to like» →
-# «a como»). Dentro de una frase corta se sabe qué palabra es, y luego se
-# quita la frase.
+# On its own, the definition is translated badly («chick» → «polluelo», «to like» →
+# «a como»). Inside a short sentence it's clear which word it is, and the
+# sentence is removed afterwards.
 _FRAME = {"verb": ("They want to {}.", re.compile(r"^(?:ellos |ellas )?quieren ", re.I)),
           "noun": ("This is a {}.", re.compile(
               r"^(?:est[aeo]|él|ella)? ?es (?:una? |el |la )?", re.I)),
@@ -209,7 +209,7 @@ _ARTICLE = re.compile(r"^(?:una?|el|la) ", re.I)
 
 
 def _pieces(gloss: str) -> list[str]:
-    """«a terrible task, drudge (hard work); problem» → sus sinónimos sueltos."""
+    """«a terrible task, drudge (hard work); problem» → its synonyms one by one."""
     text = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", gloss).rsplit(": ", 1)[-1]
     parts = [" ".join(p.split()).strip(" .") for p in re.split(r"[,;]", text)]
     parts = [re.sub(r"^(?:to|an?|the) ", "", p, flags=re.I) for p in parts]
@@ -217,7 +217,7 @@ def _pieces(gloss: str) -> list[str]:
 
 
 def _spanish(gloss: str, pos: str) -> str:
-    """La definición en español, o en inglés si el traductor no está."""
+    """The definition in Spanish, or in English if the translator isn't there."""
     if (gloss, pos) in _ES:
         return _ES[gloss, pos]
     parts = _pieces(gloss)
@@ -237,14 +237,14 @@ def _spanish(gloss: str, pos: str) -> str:
     english = {p.lower() for p in parts}
     items = dict.fromkeys(_ARTICLE.sub("", p.strip(" .")).strip()
                           for p in re.split(r"[,;]", out.lower()))
-    # «rozzer», «podunk»: lo que el traductor ha dejado tal cual no ayuda
+    # «rozzer», «podunk»: what the translator has left as it was doesn't help
     good = [i for i in items if i and i not in english] or [i for i in items if i]
     _ES[gloss, pos] = ", ".join(good[:2]) or gloss
     return _ES[gloss, pos]
 
 
 def lookup(term: str, limit: int = 4) -> list[dict]:
-    """[{es, pos, label, en, refl}]: las acepciones coloquiales de la palabra."""
+    """[{es, pos, label, en, refl}]: the colloquial senses of the word."""
     con = _con()
     if con is None or not term or not term.strip():
         return []
@@ -255,8 +255,8 @@ def lookup(term: str, limit: int = 4) -> list[dict]:
              "refl": bool(refl)} for g, p, label, refl in rows]
 
 
-# «me», «te», «se»… del mismo sujeto. «Ça me vénère» y «il me casse les pieds»
-# no lo son, y en «il s'est cassé la jambe» lo que se rompe es la pierna.
+# «me», «te», «se»… of the same subject. «Ça me vénère» and «il me casse les pieds»
+# aren't, and in «il s'est cassé la jambe» what gets broken is the leg.
 _SUBJECT = (r"(?:\bj(?:e\s+(?:n['’]|\w+\s+){0,3}|['’]\s*)(?:me\s+|m['’]\s*)"
             r"|\bt(?:u\s+(?:n['’]|\w+\s+){0,3})(?:te\s+|t['’]\s*)"
             r"|\b(?:se\s+|s['’]\s*)"
@@ -266,7 +266,7 @@ _OBJECT = r"(?!\s+(?:l[ea]s?|une?|des|du|mon|ma|mes|ton|ta|tes|son|sa|ses)\b|\s+
 
 
 def reflexive(selection: str, sentence: str) -> bool:
-    """¿El verbo va con su propio «me», «te», «se»…? «Je me barre», «casse-toi»."""
+    """Does the verb take its own «me», «te», «se»…? «Je me barre», «casse-toi»."""
     word = re.escape(selection.strip())
     if re.search(rf"\b{word}\s?-\s?toi\b", sentence, re.I):
         return True
@@ -276,7 +276,7 @@ def reflexive(selection: str, sentence: str) -> bool:
 
 
 def infinitive(form: str) -> str:
-    """«barre» → «barrer», si es un verbo con acepciones coloquiales."""
+    """«barre» → «barrer», if it is a verb with colloquial senses."""
     con = _con()
     row = con and con.execute("SELECT verb FROM verbs WHERE form=? ORDER BY EXISTS (SELECT 1"
                               " FROM slang WHERE word=verb AND refl) DESC, length(verb)",
@@ -285,7 +285,7 @@ def infinitive(form: str) -> str:
 
 
 def infinitives(form: str) -> list[str]:
-    """Todos los verbos de los que puede ser la forma: «suis» → être y suivre."""
+    """All the verbs the form can belong to: «suis» → être and suivre."""
     con = _con()
     return [r[0] for r in con.execute("SELECT verb FROM verbs WHERE form=?",
                                       (form.strip().lower(),))] if con else []

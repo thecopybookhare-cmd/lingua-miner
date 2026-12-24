@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
-# LinguaMiner en un contenedor: el servidor web, sin la ventana de escritorio.
-# Se abre en el navegador del anfitrión (http://localhost:8977). La biblioteca,
-# las tarjetas en cola y los modelos descargados viven en /data.
+# LinguaMiner in a container: the web server, without the desktop window.
+# Opened in the host's browser (http://localhost:8977). The library, the queued
+# cards and the downloaded models live in /data.
 
-# Solo la lista de dependencias, con las versiones exactas de uv.lock: la
-# misma combinación que pasó los tests. Copiar pyproject.toml al final, no
-# aquí, evita que cambiar el número de versión reinstale 2 GB y once modelos.
+# Only the dependency list, with the exact versions of uv.lock: the same
+# combination that passed the tests. Copying pyproject.toml at the end, not here,
+# keeps a version number change from reinstalling 2 GB and eleven models.
 FROM python:3.12-slim AS deps
 COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
 COPY pyproject.toml uv.lock /src/
@@ -17,8 +17,8 @@ LABEL org.opencontainers.image.source="https://github.com/thecopybookhare-cmd/li
       org.opencontainers.image.description="Turn the videos you watch into Anki flashcards — offline, 12 languages" \
       org.opencontainers.image.licenses="MIT"
 
-# ffmpeg del sistema (media.py lo prefiere al binario estático descargable) y
-# espeak-ng para la transcripción fonética de las palabras
+# system ffmpeg (media.py prefers it to the downloadable static binary) and
+# espeak-ng for the phonetic transcription of words
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg espeak-ng \
  && rm -rf /var/lib/apt/lists/*
@@ -27,14 +27,14 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
 
 WORKDIR /app
 
-# dependencias antes que el código: tocar la app no las reinstala
+# dependencies before the code: touching the app doesn't reinstall them
 COPY --from=deps /requirements.txt ./
 RUN uv pip install --system --no-cache -r requirements.txt
 
-# Los modelos de spaCy son paquetes de Python. Descargados en tiempo de
-# ejecución se perderían al recrear el contenedor, y el asistente de primer
-# arranque no avisa cuando faltan: la app caería al tokenizador regex sin
-# decir nada. Van dentro de la imagen. (El cantonés usa el de chino.)
+# The spaCy models are Python packages. Downloaded at run time they would be lost
+# on recreating the container, and the first-run wizard doesn't warn when they are
+# missing: the app would fall back to the regex tokenizer without saying anything.
+# They go inside the image. (Cantonese uses the Chinese one.)
 RUN for m in ca_core_news_sm fr_core_news_sm en_core_web_sm es_core_news_sm de_core_news_sm \
              pt_core_news_sm it_core_news_sm ru_core_news_sm nl_core_news_sm \
              zh_core_web_sm ja_core_news_sm ko_core_news_sm; do \
@@ -42,7 +42,7 @@ RUN for m in ca_core_news_sm fr_core_news_sm en_core_web_sm es_core_news_sm de_c
     done \
  && rm -rf /root/.cache
 
-# pyproject.toml al final: diagnostics.py lee de ahí la versión
+# pyproject.toml at the end: diagnostics.py reads the version from there
 COPY pyproject.toml ./
 COPY app ./app
 COPY static ./static
@@ -51,9 +51,9 @@ RUN useradd --create-home --uid 1000 linguaminer \
  && mkdir -p /data && chown linguaminer:linguaminer /data
 USER linguaminer
 
-# LINGUAMINER_ANKI_HOST: Anki corre en el anfitrión, no aquí dentro.
-# LINGUAMINER_TRUST_ALL_CLIENTS: el navegador llega desde la puerta de enlace
-# de Docker, no desde 127.0.0.1; el control de acceso es el puerto publicado.
+# LINGUAMINER_ANKI_HOST: Anki runs on the host, not in here.
+# LINGUAMINER_TRUST_ALL_CLIENTS: the browser arrives from Docker's gateway, not
+# from 127.0.0.1; the access control is the published port.
 ENV PYTHONUNBUFFERED=1 \
     LINGUAMINER_DIR=/data \
     LINGUAMINER_ANKI_HOST=host.docker.internal \

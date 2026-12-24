@@ -1,8 +1,8 @@
-"""Los modismos corrientes van delante de la palabra suelta, y a la tarjeta.
+"""Common idioms go ahead of the single word, and onto the card.
 
-«Il a pété un câble» enseñaba «pedar, peer», aunque la línea dijera «Se ha
-vuelto loco»; y «casser les pieds», «romper», porque el traductor también lo
-decía al pie de la letra.
+«Il a pété un câble» showed «pedar, peer», even though the line said «Se ha
+vuelto loco»; and «casser les pieds», «romper», because the translator also said
+it literally.
 """
 import pytest
 
@@ -22,7 +22,7 @@ LEMMAS_HERE = {"pété": ("péter", "VERB"), "casser": ("casser", "VERB"), "marr
     ("fais", "T'en fais pas.", "No te preocupes.", "s'en faire", "preocuparse"),
     ("auberge", "On n'est pas sortis de l'auberge.", "No salimos del albergue.", "sortir de l'auberge", "salir del apuro"),
     ("même", "Je viens quand même.", "Vengo de todos modos.", "quand même", "de todas formas, aun así"),
-    ("lapin", "Il a posé un lapin.", "Puso un conejo.", "poser un lapin", "dejar plantado"),       # también en WikDict
+    ("lapin", "Il a posé un lapin.", "Puso un conejo.", "poser un lapin", "dejar plantado"),       # in WikDict too
 ])
 def test_the_idiom_goes_first(fr, word, sentence, line, entry, es):  # noqa: F811
     for w, v in LEMMAS_HERE.items():
@@ -45,7 +45,7 @@ def test_the_word_alone_is_not_the_idiom(fr, word, sentence):  # noqa: F811
 
 
 @pytest.mark.parametrize("word, sentence", [
-    ("coup", "Il sait quoi du coup d'Adèle ?"),            # el golpe de Adèle, no «así que»
+    ("coup", "Il sait quoi du coup d'Adèle ?"),            # Adèle's blow, not «así que»
     ("fais", "Je t'en fais une belle."),                   # te hago una
     ("chier", "Je me suis fait chier dessus."),
 ])
@@ -56,11 +56,11 @@ def test_what_comes_next_can_say_it_is_not_the_idiom(fr, word, sentence):  # noq
 
 
 @pytest.mark.parametrize("word, sentence, entry", [
-    ("heure", "À tout à l'heure.", "à tout à l'heure"),        # hasta luego, no «hace un rato»
+    ("heure", "À tout à l'heure.", "à tout à l'heure"),        # goodbye, not «hace un rato»
     ("heure", "Il était là tout à l'heure.", "tout à l'heure"),
     ("dit", "Ça te dit quelque chose ?", "ça te dit quelque chose"),       # ¿te suena?
     ("dit", "Ça te dit, un café ?", "ça te dit"),
-    ("faites", "Vous en faites pas.", "s'en faire"),         # y no «en fait»
+    ("faites", "Vous en faites pas.", "s'en faire"),         # and not «en fait»
 ])
 def test_the_longest_and_most_exact_one_wins(fr, word, sentence, entry):  # noqa: F811
     for w, v in {**LEMMAS_HERE, "faites": ("faire", "VERB")}.items():
@@ -86,10 +86,10 @@ def test_the_list_is_well_written(code):
     assert all(n and es and "=" not in es and len(expressions.split(n)) > 1 for n, _, es in rows)
 
 
-# ---------- la categoría de la ventana ----------
+# ---------- the window's part of speech ----------
 
 @pytest.mark.parametrize("word, sentence, pos", [
-    ("relou", "Cette meuf est trop relou.", "ADJ"),       # decía «nombre propio»
+    ("relou", "Cette meuf est trop relou.", "ADJ"),       # it said «nombre propio»
     ("Paris", "Je vis à Paris.", "PROPN"),
 ])
 def test_a_word_in_small_letters_is_no_proper_noun(fr, word, sentence, pos):  # noqa: F811

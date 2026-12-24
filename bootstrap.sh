@@ -1,12 +1,12 @@
 #!/bin/bash
-# LinguaMiner — instalación de UN comando (macOS / Linux). Uso:
+# LinguaMiner — ONE-command install (macOS / Linux). Usage:
 #   curl -LsSf https://raw.githubusercontent.com/thecopybookhare-cmd/lingua-miner/main/bootstrap.sh | bash
 #
-# En un Mac baja LinguaMiner.app de la última versión, comprueba su huella, la
-# deja en ~/Applications y la abre: ella misma baja lo que le falta, con su
-# ventana. No hacen falta ni Git ni las herramientas de Apple, ni permisos de
-# administrador. Si la última versión no trae la app para Mac, hace lo de Linux:
-# clona el repo y ejecuta install.sh.
+# On a Mac it downloads LinguaMiner.app from the latest version, checks its hash,
+# puts it in ~/Applications and opens it: the app itself downloads what it is
+# missing, with its window. No Git, no Apple tools and no administrator
+# permissions needed. If the latest version doesn't bring the Mac app, it does
+# what it does on Linux: clones the repo and runs install.sh.
 set -euo pipefail
 
 REPO="${LINGUAMINER_REPO:-https://github.com/thecopybookhare-cmd/lingua-miner.git}"
@@ -14,7 +14,7 @@ DEST="${LINGUAMINER_HOME:-$HOME/LinguaMiner}"
 RELEASE="${LINGUAMINER_RELEASE:-https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download}"
 APP="$HOME/Applications/LinguaMiner.app"
 MARK="$HOME/Library/Application Support/LinguaMinerProgram/code/.mac-app"
-IDIOMA=es        # el de siempre en Linux; en un Mac, el del sistema
+IDIOMA=es        # the usual one on Linux; on a Mac, the system's
 TMP=""
 
 # say "español" "català" "english"
@@ -23,7 +23,7 @@ say() {
 }
 die() { echo >&2; say "$@" >&2; exit 1; }
 
-# El primer idioma del Mac que tengamos; si no hay ninguno, inglés.
+# The Mac's first language that we have; if there is none, English.
 mac_language() {
   local l
   IDIOMA=en
@@ -32,8 +32,8 @@ mac_language() {
   done
 }
 
-# Antes de bajar nada: onnxruntime, que hace falta para transcribir, no existe
-# para Intel ni para macOS 13. Una Terminal con Rosetta dice x86_64 en un M1.
+# Before downloading anything: onnxruntime, needed to transcribe, doesn't exist
+# for Intel or for macOS 13. A Terminal with Rosetta says x86_64 on an M1.
 check_mac() {
   local macos
   if [ "$(uname -m)" != arm64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ]; then
@@ -49,8 +49,8 @@ check_mac() {
   fi
 }
 
-# fetch ARCHIVO [opciones de curl]: lo baja a $TMP. 1 si la versión no lo trae;
-# cualquier otro fallo es de la conexión o de GitHub, y se para.
+# fetch FILE [curl options]: downloads it to $TMP. 1 if the version doesn't bring
+# it; any other failure is the connection's or GitHub's, and it stops.
 fetch() {
   local name="$1" code
   shift
@@ -69,7 +69,7 @@ app_is_open() {
   curl -sf --noproxy '*' --max-time 3 -o /dev/null "http://127.0.0.1:${LINGUAMINER_PORT:-8977}/api/health"
 }
 
-# Baja la app y comprueba su huella. 1 si la última versión no la trae.
+# Downloads the app and checks its hash. 1 if the latest version doesn't bring it.
 download_mac_app() {
   local want got
   fetch SHA256SUMS -s || return 1
@@ -139,8 +139,8 @@ install_with_git() {
   exec ./install.sh
 }
 
-# Todo en funciones y la llamada al final: si la descarga de este archivo se
-# corta, bash no ejecuta medio instalador.
+# Everything in functions and the call at the end: if the download of this file
+# is cut off, bash doesn't run half an installer.
 main() {
   if [ "$(uname)" = Darwin ]; then
     mac_language
@@ -157,8 +157,8 @@ main() {
           "Ja tens LinguaMiner, i l'app de l'última versió encara s'està preparant. Prova-ho d'aquí a uns minuts." \
           "You already have LinguaMiner, and the app for the latest version is still being prepared. Try again in a few minutes."
     fi
-    # `git` está en todos los Mac, pero en los que no tienen las herramientas de
-    # Apple solo sirve para pedir que se instalen.
+    # `git` is on every Mac, but on those without Apple's tools it only serves to ask
+    # for them to be installed.
     if ! xcode-select -p >/dev/null 2>&1; then
       say "macOS te va a pedir instalar las «herramientas de línea de comandos»: acepta y, cuando termine, pega la línea otra vez." \
           "macOS et demanarà instal·lar les «eines de línia d'ordres»: accepta-ho i, quan acabi, torna a enganxar la línia." \

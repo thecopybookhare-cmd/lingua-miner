@@ -6,12 +6,12 @@ from . import config, jobs
 
 
 def progress_of(d: dict) -> tuple[float | None, str, tuple]:
-    """(fracción 0-0.9 o None, clave de traducción, argumentos) desde yt-dlp.
+    """(fraction 0-0.9 or None, translation key, arguments) from yt-dlp.
 
-    Los descargadores por fragmentos (DASH/HLS de 3cat, y mucho YouTube) no
-    dan `total_bytes` — hay que usar fragment_index/count. Si no hay ninguna
-    referencia de total, devolvemos None pero SIEMPRE un mensaje con los MB
-    ya descargados, para que la barra nunca quede muda."""
+    Fragment downloaders (3cat's DASH/HLS, and much of YouTube) don't give
+    `total_bytes`: you have to use fragment_index/count. If there is no total to
+    refer to at all, we return None but ALWAYS a message with the MB downloaded
+    so far, so that the bar is never left mute."""
     status = d.get("status")
     if status == "finished":
         return 0.9, "job.preparing", ()
@@ -37,15 +37,15 @@ def download(jid: str, url: str) -> dict:
         if frac is not None:
             jobs.set_progress(jid, frac, key=clave, args=args)
         else:
-            # sin fracción fiable: mantener la barra donde está, pero
-            # actualizar el mensaje (MB descargados) para que se vea vida
+            # no reliable fraction: keep the bar where it is, but update the message
+            # (MB downloaded) so there are signs of life
             jobs.set_message(jid, "", key=clave, args=args)
 
-    # El idioma de los subtítulos venía fijado a "ca" desde que la app se
-    # llamaba CatalàMiner: quien estudiaba otra cosa se descargaba el vídeo sin
-    # subtítulos y acababa transcribiendo con Whisper sin necesidad. Se pide el
-    # idioma activo, y también sus variantes regionales (pt-BR, zh-Hans…), que
-    # es como YouTube etiqueta buena parte de su catálogo.
+    # The subtitle language was hard-coded to "ca" since the app was called
+    # CatalàMiner: whoever studied something else downloaded the video without
+    # subtitles and ended up transcribing with Whisper for no reason. The active
+    # language is requested, and also its regional variants (pt-BR, zh-Hans…),
+    # which is how YouTube labels a good part of its catalogue.
     from . import languages
     try:
         lang = languages.active_code() or "en"
@@ -57,26 +57,27 @@ def download(jid: str, url: str) -> dict:
         "format": "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b",
         "outtmpl": str(config.DL_DIR / "%(title).80s-%(id)s.%(ext)s"),
         "writesubtitles": True,
-        "writeautomaticsub": True,   # fallback: subs autogenerados de YouTube
+        "writeautomaticsub": True,   # fallback: YouTube's auto-generated subs
         "subtitleslangs": [x for t in languages.sub_tags(lang) for x in (t, f"{t}-.*")],
         "subtitlesformat": "vtt",
         "noplaylist": True,
-        # Una página que es una lista (podcast de Deutschlandfunk) se bajaría
-        # entera: 100 episodios. Solo el primero, el más reciente.
+        # A page that is a list (Deutschlandfunk podcast) would be downloaded
+        # whole: 100 episodes. Only the first, the most recent one.
         "playlist_items": "1",
         "progress_hooks": [hook],
         "quiet": True,
-        "noprogress": True,          # la barra ya va por el hook; en consola era ruido
+        "noprogress": True,          # the bar is already fed by the hook; on the console it was noise
     }
-    # Juntar vídeo y audio (bv*+ba) necesita ffmpeg. Sin uno en el PATH, la app
-    # usa el de static-ffmpeg, pero yt-dlp no lo encontraba solo: «requested
-    # merging of multiple formats but ffmpeg is not installed».
+    # Merging video and audio (bv*+ba) needs ffmpeg. Without one on the PATH, the
+    # app uses static-ffmpeg's, but yt-dlp didn't find it by itself: "requested
+    # merging of multiple formats but ffmpeg is not installed".
     from . import media
     ff = media._exe("ffmpeg")
     if Path(ff).is_absolute():
         opts["ffmpeg_location"] = ff
-    # En YouTube, el mismo vídeo se descarga o da 403 según el cliente con que
-    # se pida (ver ytdlp.py): se prueban en orden, igual que en «Ver online».
+    # On YouTube, the same video downloads or gives 403 depending on the client it
+    # is requested with (see ytdlp.py): they are tried in order, as in "Watch
+    # online".
     last = None
     for args in ytdlp.youtube_attempts(url):
         try:
@@ -90,15 +91,15 @@ def download(jid: str, url: str) -> dict:
         except yt_dlp.utils.DownloadError as e:
             last = e
     else:
-        # Sin esto llegaba «ERROR: unable to download video data: HTTP
-        # Error 403: Forbidden», que no dice qué hacer.
+        # Without this you got "ERROR: unable to download video data: HTTP
+        # Error 403: Forbidden", which doesn't say what to do.
         if ytdlp.is_blocked(last):
             raise jobs.JobError("err.geo_blocked", ytdlp.BLOCKED_MSG) from last
         raise last
-    # yt-dlp nombra el archivo con la etiqueta exacta que sirvió YouTube
-    # ("ja", "pt-BR"…), así que se busca cualquiera que empiece por el idioma.
+    # yt-dlp names the file with the exact tag YouTube served ("ja", "pt-BR"…), so
+    # any one starting with the language is looked for.
     stem = media.with_suffix("")
-    tags = languages.sub_tags(lang)          # ARD los etiqueta «deu», no «de»
+    tags = languages.sub_tags(lang)          # ARD labels them «deu», not «de»
     vtt = next((q for t in tags
                 for q in stem.parent.glob(f"{glob.escape(stem.name)}.{t}*.vtt")), None)
     manual = any(k == t or k.startswith(t + "-")

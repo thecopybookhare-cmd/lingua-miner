@@ -1,10 +1,10 @@
-"""La guía de Netflix: el archivo de ajustes para asbplayer y lo que la guía
-necesita saber para marcar sola cada paso.
+"""The Netflix guide: the settings file for asbplayer and what the guide needs
+to know to tick off each step by itself.
 
-asbplayer no deja que otro programa cambie sus ajustes, pero importa un
-archivo parcial (Ajustes → Otros → «Importar Ajustes») y solo cambia las
-claves que trae. LinguaMiner lo hace con todo puesto, para que nadie tenga
-que tocar doce ajustes a mano.
+asbplayer doesn't let another program change its settings, but it imports a
+partial file (Settings → Misc → "Import Settings") and only changes the keys it
+carries. LinguaMiner provides it with everything set, so that nobody has to
+adjust twelve settings by hand.
 """
 import json
 
@@ -29,7 +29,7 @@ def _anki_closed(monkeypatch):
     monkeypatch.setattr(anki, "find_port", lambda p=None: (None, {}))
 
 
-# ---------- el archivo «Ajustes para asbplayer» ----------
+# ---------- the "LinguaMiner settings for asbplayer" file ----------
 
 def test_asbplayer_settings_file_has_everything(monkeypatch):
     _anki_closed(monkeypatch)
@@ -66,14 +66,14 @@ def test_settings_file_follows_the_port(monkeypatch):
 
 
 def test_settings_file_uses_the_note_type_in_anki(monkeypatch):
-    # quien instaló antes del cambio de nombre tiene «CatalaMiner»
+    # whoever installed before the rename has «CatalaMiner»
     monkeypatch.setattr(anki, "find_port", lambda p=None: (8765, {}))
     monkeypatch.setattr(anki, "model_in_use", lambda: "CatalaMiner")
     assert _client().get("/api/asbplayer/settings-file").json()["noteType"] == "CatalaMiner"
     assert config.NOTE_TYPE == "LinguaMiner"
 
 
-# ---------- lo que la guía sabe ----------
+# ---------- what the guide knows ----------
 
 def _hub(monkeypatch, **kw):
     from tests.test_netflix import FakeHub
@@ -146,7 +146,7 @@ def test_guide_reports_the_last_image(monkeypatch):
     assert g["image"] == {"width": 3420, "height": 2148} and g["big_image"]
 
 
-# ---------- abrir la carpeta de la extensión ----------
+# ---------- opening the extension folder ----------
 
 def test_reveal_extension_opens_the_folder(monkeypatch):
     import sys
@@ -154,7 +154,7 @@ def test_reveal_extension_opens_the_folder(monkeypatch):
     monkeypatch.setattr(main.subprocess, "Popen", lambda cmd, **kw: calls.append(cmd))
     r = _client().post("/api/netflix/reveal-extension")
     assert r.status_code == 200 and r.json()["ok"]
-    folder = config.EXTENSION_DIR             # señalada, no abierta: es lo que hay que elegir
+    folder = config.EXTENSION_DIR             # selected, not opened: it is what has to be chosen
     assert calls == [{"darwin": ["open", "-R", str(folder)],
                       "win32": f'explorer /select,"{folder}"'}.get(
                           sys.platform, ["xdg-open", str(folder.parent)])]
@@ -175,9 +175,9 @@ def test_reveal_is_host_only():
 
 
 def test_the_guide_warns_before_overwriting_asbplayer_settings():
-    # el archivo cambia los ajustes de Anki de asbplayer y apaga sus
-    # subtítulos en todas las webs: quien ya usa asbplayer con Anki tiene que
-    # saberlo antes (revisión final de la rama, dic-2026)
+    # the file changes asbplayer's Anki settings and turns off its subtitles on
+    # every website: whoever already uses asbplayer with Anki has to know that
+    # beforehand (final review of the branch, Dec 2026)
     import re
     from pathlib import Path
     src = (Path(__file__).resolve().parent.parent / "static" / "i18n.js").read_text(encoding="utf-8")

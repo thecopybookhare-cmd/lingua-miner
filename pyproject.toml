@@ -8,23 +8,23 @@ dependencies = [
   "python-multipart>=0.0.9",
   "requests>=2.32",
   "faster-whisper>=1.0",
-  # PyAV 19 quitó el parámetro metadata_errors que faster-whisper 1.2.1 (la
-  # última) le pasa a av.open() para leer el audio: «Transcribir» fallaba con
-  # TypeError en toda instalación nueva desde el 29-sep-2026 (issue #8).
-  # Quitar el tope solo cuando faster-whisper publique el arreglo.
+  # PyAV 19 removed the metadata_errors parameter that faster-whisper 1.2.1 (the
+  # latest) passes to av.open() to read the audio: "Transcribe" failed with
+  # TypeError on every new install since 29 Sep 2026 (issue #8).
+  # Remove the cap only when faster-whisper publishes the fix.
   "av>=11,<19",
   "ctranslate2>=4.0",
   "sentencepiece>=0.2",
   "huggingface_hub>=0.23",
-  # [default] trae yt-dlp-ejs y deno el binario oficial de Deno: sin un motor
-  # de JavaScript, yt-dlp pierde el formato de YouTube que el navegador puede
-  # reproducir y «Ver online» se queda en 0:00 (ver app/ytdlp.py)
+  # [default] brings yt-dlp-ejs, and deno the official Deno binary: without a
+  # JavaScript engine, yt-dlp loses the YouTube format the browser can play and
+  # "Watch online" stays at 0:00 (see app/ytdlp.py)
   "yt-dlp[default]>=2026.8.19",
   "deno>=2.0",
   "spacy>=3.7",
-  # [cjk]: sin estos extras wordfreq no tokeniza chino (jieba), japonés ni
-  # coreano (MeCab), y devuelve frecuencia 0 para TODAS sus palabras, lo que
-  # apaga la recomendación i+1 sin dar ningún error
+  # [cjk]: without these extras wordfreq doesn't tokenize Chinese (jieba), Japanese
+  # or Korean (MeCab), and returns frequency 0 for ALL their words, which turns
+  # off the i+1 recommendation without any error
   "wordfreq[cjk]>=3.1",
   "pywebview>=5.0",
   "qrcode>=7.4",
@@ -32,7 +32,7 @@ dependencies = [
   "pyglossary>=5.0",
   "static-ffmpeg>=2.5",
   "platformdirs>=4.0",
-  # exportar tarjetas a .apkg sin AnkiConnect (app/apkg.py)
+  # export cards to .apkg without AnkiConnect (app/apkg.py)
   "genanki>=0.13",
 ]
 
@@ -53,7 +53,7 @@ target-version = "py312"
 [tool.ruff.lint]
 # E/W pycodestyle, F pyflakes, I import-sort, UP pyupgrade, B bugbear
 select = ["E", "W", "F", "I", "UP", "B"]
-# E501 líneas largas; B008 File()/Depends() en defaults es idiomático en FastAPI
+# E501 long lines; B008 File()/Depends() in defaults is idiomatic in FastAPI
 ignore = ["E501", "B008"]
 
 [tool.pytest.ini_options]

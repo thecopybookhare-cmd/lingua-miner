@@ -1,4 +1,4 @@
-"""AnkiConnect cerrado tiene que descartarse rápido, también en Windows."""
+"""A closed AnkiConnect has to be ruled out quickly, on Windows too."""
 import socket
 
 from app import anki
@@ -35,8 +35,8 @@ def test_real_closed_port_is_fast():
 
 
 def test_configured_port_beats_a_cached_one(monkeypatch):
-    """Con anki_port puesto, un AnkiConnect descubierto antes en otro puerto
-    no puede llevarse las tarjetas."""
+    """With anki_port set, an AnkiConnect discovered earlier on another port
+    must not get the cards."""
     monkeypatch.setattr(anki, "_PORT", 8767)
     monkeypatch.setattr(anki, "probe", lambda p: "ok" if p == 8767 else "down")
     assert anki.find_port(65000)[0] is None

@@ -1,15 +1,15 @@
-// Las imágenes del README y del tutorial, para una página de Playwright (la
-// herramienta «run code» de su MCP, o `await clips(page)` en un script).
-// Cada clip es un guion: se mueve un ratón dibujado y se guarda un fotograma
-// por paso, con lo que dura en el nombre (0007_1200.png). Ver README.md.
+// The images for the README and the tutorial, for a Playwright page (the "run
+// code" tool of its MCP, or `await clips(page)` in a script).
+// Each clip is a script: a drawn mouse is moved and one frame is saved per step,
+// with its duration in the name (0007_1200.png). See README.md.
 async (page) => {
   const APP = "http://127.0.0.1:8979", ANKI = "http://127.0.0.1:65010";
-  const OUT = "/tmp/lm-docs/frames/";                  // cámbialo si usas otra carpeta
-  const WANT = [];                                     // vacío: todos
-  let H = 580;                                         // lo que se guarda: debajo no hay nada
+  const OUT = "/tmp/lm-docs/frames/";                  // change it if you use another folder
+  const WANT = [];                                     // empty: all
+  let H = 580;                                         // what gets saved: there is nothing below
   let name = "", n = 0, pos = [600, 540];
 
-  // ---------- grabar ----------
+  // ---------- recording ----------
   const frame = async (ms) => {
     await page.screenshot({ path: `${OUT}${name}/${String(n++).padStart(4, "0")}_${Math.round(ms)}.png`,
       clip: { x: 0, y: 0, width: 1200, height: H } });
@@ -23,7 +23,7 @@ async (page) => {
       c.innerHTML = '<svg width="26" height="30" viewBox="0 0 26 30"><path d="M3 2v21l5.6-5 3.5 8.2 4-1.7-3.5-8.1h7.6z" fill="#111" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>';
       document.body.append(c);
     }
-    // «Reanudado en 0:12» taparía el vídeo en todos los clips
+    // "Resumed at 0:12" would cover the video in every clip
     if (!document.getElementById("demo-css")) document.head.insertAdjacentHTML("beforeend", '<style id="demo-css">#toast{display:none!important}</style>');
     c.style.transform = `translate(${x - 3}px, ${y - 2}px)`;
   }, pos);
@@ -49,7 +49,7 @@ async (page) => {
     await page.mouse.click(...pos, { button });
     await page.evaluate(() => document.getElementById("demo-ring")?.remove());
   };
-  // la tecla que se pulsa, dibujada abajo en el centro
+  // the key being pressed, drawn at the bottom centre
   const key = async (k, label = k.toUpperCase()) => {
     await page.evaluate((l) => {
       const d = document.createElement("div"); d.id = "demo-key"; d.textContent = l;
@@ -62,7 +62,7 @@ async (page) => {
     await page.evaluate(() => document.getElementById("demo-key")?.remove());
   };
 
-  // ---------- la app ----------
+  // ---------- the app ----------
   const load = async (url) => {
     await page.goto("about:blank"); await page.goto(url);
     await page.waitForTimeout(1200); await cursor();
@@ -71,12 +71,12 @@ async (page) => {
     await page.evaluate((t) => { const v = document.getElementById("video"); v.muted = true; v.pause(); v.currentTime = t; }, t);
     await page.waitForTimeout(wait);
   };
-  const play = async (from, to, step = 0.25) => {        // sin prisa: un fotograma por paso
+  const play = async (from, to, step = 0.25) => {        // no rush: one frame per step
     for (let t = from; t < to; t += step) { await seek(t, 90); await frame(step * 1000); }
   };
-  const open = async (t, side = false) => {              // el episodio 1, con el vídeo grande
+  const open = async (t, side = false) => {              // episode 1, with the large video
     await load(APP + "/");
-    // la app recuerda la barra lateral de una vez para otra
+    // the app remembers the sidebar from one time to the next
     const shown = await page.evaluate(() => document.getElementById("sidebar").getBoundingClientRect().right > 0);
     if (shown !== side) await page.click("#sb-toggle");
     await page.locator(".scard", { hasText: "Folge 1" }).first().click();
@@ -94,7 +94,7 @@ async (page) => {
   };
   const reset = (lemma, status = "unknown") => page.request.post(APP + "/api/words/status", { data: { lemma, status } });
 
-  const card = async () => {                             // la tarjeta en Anki, por delante y por detrás
+  const card = async () => {                             // the card in Anki, front and back
     await page.setViewportSize({ width: 1200, height: H });
     await load(ANKI + "/card.html"); await page.waitForTimeout(400);
     await page.evaluate(() => document.getElementById("demo-cursor").remove());
@@ -141,11 +141,11 @@ async (page) => {
       await page.waitForTimeout(400); await frame(1500);
       await page.evaluate(() => document.getElementById("vocab-level-btn").scrollIntoView({ block: "center" }));
       await page.waitForTimeout(300); await move(await at("#vocab-level-btn")); await click(); await page.waitForTimeout(600);
-      await page.click("#lv-back"); await page.waitForTimeout(300); await frame(2600);   // 1.001–1.500: palabras de todos los días
+      await page.click("#lv-back"); await page.waitForTimeout(300); await frame(2600);   // 1,001–1,500: everyday words
     },
     "06-settings": async () => {
       await load(APP + "/#ajustes"); await page.waitForTimeout(600);
-      await page.evaluate(() => { document.getElementById("set-port").value = ""; });      // el del Anki de mentira
+      await page.evaluate(() => { document.getElementById("set-port").value = ""; });      // the fake Anki's one
       await frame(1800);
       for (const id of ["sec-ajustes-anki", "sec-ajustes-deepl"]) {
         await page.evaluate((id) => document.getElementById(id).scrollIntoView({ block: "start" }), id);
@@ -158,9 +158,9 @@ async (page) => {
       await reset("welle"); await open(14.6); await popup("Wellen");
       await page.keyboard.press("q"); await page.waitForTimeout(1800); await card();
     },
-    // la guía, como el primer día: sin vídeos y con Anki cerrado hasta que se abre
+    // the guide, as on day one: no videos and Anki closed until it is opened
     "00-guide": async () => {
-      H = 760; await page.setViewportSize({ width: 1200, height: H });    // el paso de asbplayer es el más alto
+      H = 760; await page.setViewportSize({ width: 1200, height: H });    // the asbplayer step is the tallest
       await open(0, true);
       const checks = { ffmpeg: true, espeak: true, spacy: true, translator: true, forms: true, dictionary: true, tts: true, anki: false };
       await page.route("**/api/setup-status", (r) => r.fulfill({ json: { checks, ready: checks.anki, has_sessions: false } }));
@@ -168,24 +168,24 @@ async (page) => {
       await page.route("**/api/netflix/guide", async (r) => { const j = await (await r.fetch()).json(); await r.fulfill({ json: { ...j, asb: false, ext: false } }); });
       await load(APP + "/"); await page.evaluate(() => { GUIDE.where = SETTINGS.guide_where = null; guideGo("how"); }); await page.waitForTimeout(300); await frame(2300);
       const next = async () => { await move(await at("#gd-next"), 8); await click(); await page.waitForTimeout(350); };
-      await next(); await frame(1500);                                    // el idioma, ya bajado
+      await next(); await frame(1500);                                    // the language, already downloaded
       await next(); await frame(900);
       await move(await at('.gd-choice[data-v="netflix"]')); await click(); await page.waitForTimeout(400); await frame(2300);
-      await next(); await frame(2300); await next(); await frame(2300);    // la extensión, la primera tarjeta
-      await next(); await frame(2300);                                    // y Anki, que se marca solo al abrirlo
+      await next(); await frame(2300); await next(); await frame(2300);    // the extension, the first card
+      await next(); await frame(2300);                                    // and Anki, which ticks itself on opening it
       checks.anki = true; await page.waitForTimeout(3200); await frame(2000);
       await page.unrouteAll(); H = 580; await page.setViewportSize({ width: 1200, height: 700 });
     },
   };
 
-  CLIPS["demo-light"] = CLIPS.demo;                    // el del README, para quien tiene GitHub en claro
+  CLIPS["demo-light"] = CLIPS.demo;                    // the README one, for whoever has GitHub in light mode
 
-  // capturas sueltas
+  // single screenshots
   const STILLS = {
     reader: async () => {
       await load(APP + "/#lector"); await page.locator("#books [data-open]").first().click();
       await page.waitForTimeout(1200);
-      await page.mouse.move(1180, 600); await page.waitForTimeout(500);   // que no quede encima de una palabra
+      await page.mouse.move(1180, 600); await page.waitForTimeout(500);   // so it isn't left on top of a word
       await page.locator('#reader-page .t:text-is("Kugel")').nth(1).click(); await page.waitForTimeout(3500);
     },
     "reader-sentence": async () => { await page.keyboard.press("Escape"); await page.click("#reader-mode"); await page.waitForTimeout(2500); },

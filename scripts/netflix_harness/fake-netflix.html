@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Netflix</title>
-<!-- Arnés del overlay: hace de netflix.com/watch/<id> para probar la
-     extensión sin Netflix. Ver scripts/netflix_harness/README.md. -->
+<!-- Overlay harness: stands in for netflix.com/watch/<id> to test the extension
+     without Netflix. See scripts/netflix_harness/README.md. -->
 <style>
   html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: system-ui, sans-serif; }
   .watch-video { position: relative; width: 100vw; height: 100vh; }
@@ -16,7 +16,7 @@
   .bar button, .bar input { font-size: 14px; }
   [data-uia="video-title"] { display: flex; gap: 6px; align-items: baseline; }
   [data-uia="video-title"] h4 { margin: 0; }
-  /* ?clean=1: para las capturas de la ficha, sin nada del arnés a la vista */
+  /* ?clean=1: for the store listing screenshots, with nothing of the harness in view */
   .clean .bar, .clean .player-timedtext { visibility: hidden; }
 </style>
 </head>
@@ -35,11 +35,11 @@
 <script>
   const q = new URLSearchParams(location.search);
   document.body.classList.toggle("clean", !!q.get("clean"));
-  // lo único de la API de extensiones que usa content.js
+  // the only part of the extensions API that content.js uses
   Object.defineProperty(window, "chrome", { configurable: true, writable: true, value: {
     runtime: {
       id: "harness",
-      // los interruptores del arnés (serve.py) pasan de la dirección al overlay
+      // the harness's switches (serve.py) go from the address to the overlay
       getURL: (p) => "/ext/" + p + (p === "overlay.html" ? "?" + ["oldext", "store"]
         .filter((k) => q.get(k)).map((k) => `${k}=${q.get(k)}`).join("&") : ""),
       onMessage: { addListener(fn) { window.__toggle = () => new Promise((res) => fn({ type: "toggle" }, {}, res)); } },
@@ -47,13 +47,13 @@
     storage: { local: { get(defaults, cb) { cb({ ...defaults, port: Number(q.get("port")) || defaults.port }); } } },
   } });
   let v = document.getElementById("v");
-  // el reproductor «de Netflix» con el que salta page.js
+  // the pretend Netflix player that page.js seeks with
   window.__seeks = [];
   window.netflix = { appContext: { state: { playerApp: { getAPI: () => ({ videoPlayer: {
     getAllPlayerSessionIds: () => ["s1"],
     getVideoPlayerBySessionId: () => ({ seek: (ms) => { window.__seeks.push(ms); v.currentTime = ms / 1000; } }),
   } }) } } } };
-  // los atajos y clics «de Netflix»: lo que LinguaMiner captura no llega aquí
+  // the pretend Netflix shortcuts and clicks: what LinguaMiner catches doesn't get here
   window.__netflixKeys = [];
   window.__netflixClicks = 0;
   document.addEventListener("keydown", (e) => {
@@ -66,7 +66,7 @@
   document.getElementById("next").onclick = async () => {
     await fetch(`http://127.0.0.1:${q.get("ctl") || 8991}/episode/2`, { mode: "no-cors" }).catch(() => {});
     history.pushState({}, "", "/watch/81234568" + location.search);
-    // como Netflix entre episodios: el <video> desaparece un momento y vuelve otro
+    // like Netflix between episodes: the <video> goes away for a moment and another comes
     const box = v.parentElement, next = v.nextSibling;
     v.remove();
     await new Promise((r) => setTimeout(r, 1200));
@@ -80,7 +80,7 @@
 <script src="/ext/page.js"></script>
 <script src="/ext/content.js"></script>
 <script>
-  // ?dup=1: como si hubiera dos copias de la extensión instaladas
+  // ?dup=1: as if two copies of the extension were installed
   if (new URLSearchParams(location.search).get("dup")) {
     for (const f of ["page.js", "content.js"]) {
       document.body.appendChild(Object.assign(document.createElement("script"), { src: `/ext/${f}?dup` }));

@@ -1,4 +1,4 @@
-"""Tutoriales: la guía vive dentro de la app, en capítulos cortos."""
+"""Tutorials: the guide lives inside the app, in short chapters."""
 import re
 from pathlib import Path
 

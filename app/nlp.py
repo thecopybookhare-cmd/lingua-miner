@@ -7,10 +7,10 @@ import re
 
 _WORD = re.compile(r"[\w·]+(?:['’][\w·]+)*", re.UNICODE)
 
-# Qué cuenta como palabra de vocabulario: letras con apóstrofos/guiones/punt
-# volat interiores («n'hi», «anem-hi», «l·l», «peut-être») y elisiones al
-# borde («l'», «'s»). Números y engendros de subs automáticos («què?-no»,
-# «tant.-i») quedan fuera del panel de palabras y del % conocido.
+# What counts as a vocabulary word: letters with inner apostrophes/hyphens/punt
+# volat («n'hi», «anem-hi», «l·l», «peut-être») and elisions at the edge
+# («l'», «'s»). Numbers and oddities from auto subs («què?-no», «tant.-i») stay
+# out of the word panel and the known %.
 _WORDLIKE = re.compile(r"['’]?[^\W\d_]+(?:[·'’-][^\W\d_]+)*['’]?", re.UNICODE)
 
 
@@ -18,35 +18,35 @@ def is_wordlike(text: str) -> bool:
     return bool(_WORDLIKE.fullmatch(text))
 
 
-_NLPS: dict = {}   # modelo spaCy por idioma
+_NLPS: dict = {}   # spaCy model per language
 
-# Bump para re-tokenizar transcripciones guardadas con lemas antiguos.
-# v2: is_word estricto (fuera números y tokens con puntuación interna) + ws.
-# v3: verbos separables del alemán («fängt … an» → «anfangen»).
-# v4: infinitivos alemanes comprobados («komm» → «kommen»).
-# v5: se vuelve a traducir la línea con palabras escritas sin sus acentos
-#     («Adeu» → «Adéu»): su traducción guardada dejaba la palabra tal cual.
-# v6: en español y coreano, el lema es una sola palabra («hablar él» → «hablar»);
-#     en español, los verbos con pronombre o al empezar la frase («Dime» → «decir»),
-#     y en ruso, los pronombres («меня» → «я»).
+# Bump to re-tokenize saved transcripts with old lemmas.
+# v2: strict is_word (no numbers or tokens with inner punctuation) + ws.
+# v3: German separable verbs («fängt … an» → «anfangen»).
+# v4: German infinitives checked («komm» → «kommen»).
+# v5: a line with words written without their accents («Adeu» → «Adéu») is
+#     translated again: its saved translation left the word as is.
+# v6: in Spanish and Korean, the lemma is a single word («hablar él» → «hablar»);
+#     in Spanish, verbs with a pronoun or at the start of the sentence
+#     («Dime» → «decir»), and in Russian, pronouns («меня» → «я»).
 TOK_VERSION = 6
 
 _POS_EQ = {("VERB", "AUX"), ("AUX", "VERB")}
 
 
-# Qué entradas del diccionario ruso (OpenCorpora) valen para cada categoría de
-# spaCy, por orden
+# Which entries of the Russian dictionary (OpenCorpora) are valid for each
+# spaCy category, in order
 _RU_KINDS = {"PRON": ("NPRO", "ADJF"), "DET": ("ADJF",), "ADJ": ("ADJF", "ADJS"), "NUM": ("NUMR", "ADJF"),
              "AUX": ("VERB", "INFN"), "VERB": ("VERB", "INFN"), "NOUN": ("NOUN",), "PROPN": ("NOUN",)}
 
 
 def _russian_base(form: str, pos: str) -> str:
-    """El lema de una palabra que el modelo del ruso ha dejado como estaba.
+    """The lemma of a word that the Russian model has left as it was.
 
-    spaCy no lematiza los auxiliares («были»), ni lo demás cuando el caso o el
-    género que adivina no son los del diccionario: «меня», «которые» y
-    «недостатка» contaban como palabras aparte. Con los demás idiomas no hace
-    nada: solo el lematizador del ruso lleva ese diccionario."""
+    spaCy doesn't lemmatize auxiliaries («были»), nor the rest when the case or
+    gender it guesses aren't the dictionary's: «меня», «которые» and
+    «недостатка» counted as separate words. With other languages it does
+    nothing: only the Russian lemmatizer carries that dictionary."""
     model = _spacy()
     if pos not in _RU_KINDS or "lemmatizer" not in getattr(model, "pipe_names", ()):
         return form
@@ -60,7 +60,7 @@ def _russian_base(form: str, pos: str) -> str:
     for kind in _RU_KINDS[pos]:
         if kind in found:
             return form if form in found[kind] else found[kind][0]
-    # spaCy se ha equivocado de categoría: la primera que se decline o conjugue
+    # spaCy got the category wrong: the first one that declines or conjugates
     bases = [b for kind, bs in found.items() if kind in {"NPRO", "ADJF", "NOUN", "VERB", "NUMR"} for b in bs]
     return bases[0] if bases else form
 
@@ -87,13 +87,13 @@ def _correct(form: str, lemma: str, pos: str) -> tuple[str, str]:
 
 
 def _head_morpheme(lemma: str) -> str:
-    """La primera palabra del lema, para los modelos de spaCy que encadenan varias.
+    """The first word of the lemma, for the spaCy models that chain several.
 
-    El español dice que «hablarle» es «hablar él», que no está en ningún
-    diccionario. El coreano devuelve «영화+를» (nombre + partícula) y «좋+ㄴ». Como el estado
-    de cada palabra se guarda por lema, sin esto la misma palabra con dos
-    partículas distintas contaría como dos palabras diferentes y nunca llegaría
-    a marcarse como conocida.
+    Spanish says that «hablarle» is «hablar él», which is in no dictionary.
+    Korean returns «영화+를» (noun + particle) and «좋+ㄴ». Since each word's
+    status is stored by lemma, without this the same word with two different
+    particles would count as two different words and would never get marked as
+    known.
     """
     from . import languages
     sep = languages.profile().get("lemma_split", " ")
@@ -106,13 +106,13 @@ _UNSET = object()
 def _spacy():
     from . import languages, spacy_models
     code = languages.active_code()
-    # get() y no `in` + []: forget_models() puede vaciar el dict desde el
-    # hilo del job de descarga mientras otra petición tokeniza
+    # get() and not `in` + []: forget_models() may empty the dict from the
+    # download job's thread while another request tokenizes
     model = _NLPS.get(code, _UNSET)
     if model is _UNSET:
         prof = languages.PROFILES[code]
-        # El parser solo hace falta para unir la partícula separable con su
-        # verbo; cuesta ~0,3 ms por frase.
+        # The parser is only needed to join the separable particle with its verb;
+        # it costs ~0.3 ms per sentence.
         off = ["ner"] if prof.get("separable_particles") else ["parser", "ner"]
         model = _NLPS[code] = spacy_models.load(prof["spacy"], disable=off)
         if model and "lemmatizer" in model.pipe_names:
@@ -121,9 +121,9 @@ def _spacy():
 
 
 def _index_as_sets(lookups) -> None:
-    """Las palabras del lematizador, en conjuntos: spaCy las trae en listas, y
-    el francés recorre la suya entera por cada palabra que analiza. Hay modelos
-    que aprenden los lemas y no las llevan (italiano, portugués, neerlandés)."""
+    """The lemmatizer's words, in sets: spaCy brings them as lists, and French
+    walks its whole list for every word it analyses. There are models that
+    learn the lemmas and don't carry them (Italian, Portuguese, Dutch)."""
     if lookups and lookups.has_table("lemma_index"):
         index = lookups.get_table("lemma_index")
         for pos in list(index):
@@ -131,8 +131,8 @@ def _index_as_sets(lookups) -> None:
 
 
 def forget_models() -> None:
-    """Olvida los modelos cargados y los que faltaban: tras bajar uno, la
-    siguiente frase ya lo usa, sin reiniciar la app."""
+    """Forgets the loaded models and the missing ones: after downloading one, the
+    next sentence already uses it, without restarting the app."""
     _NLPS.clear()
 
 
@@ -148,12 +148,12 @@ _ZIPF_WARNED: set = set()
 
 
 def zipf(word: str) -> float:
-    """Frecuencia Zipf de la palabra en el idioma activo.
+    """Zipf frequency of the word in the active language.
 
-    Devolver 0.0 en silencio ocultaba un fallo grave: el chino necesita jieba
-    (wordfreq[jieba]) para tokenizar, y sin él TODAS las palabras salían con
-    zipf 0 — o sea, la recomendación i+1 dejaba de funcionar entera sin que
-    nada lo dijera. Ahora se avisa una vez por idioma.
+    Returning 0.0 silently hid a serious failure: Chinese needs jieba
+    (wordfreq[jieba]) to tokenize, and without it ALL words came out with zipf
+    0; that is, the whole i+1 recommendation stopped working without anything
+    saying so. Now it warns once per language.
     """
     from . import languages
     lang = languages.profile()["wordfreq"]
@@ -171,10 +171,11 @@ def zipf(word: str) -> float:
 
 
 def _zipf_of(surface: str, lemma: str) -> float:
-    """Frecuencia de la forma; si no está en la lista, la del lema.
+    """Frequency of the form; if it isn't in the list, the lemma's.
 
-    En coreano «봤어요» no aparece (es una forma conjugada) y salía con 0, o
-    sea, descartada por rara cuando es de lo más común. El lema sí está.
+    In Korean «봤어요» doesn't appear (it's a conjugated form) and came out as
+    0, that is, discarded as rare when it's among the most common. The lemma is
+    there.
     """
     z = zipf(surface)
     if z <= 0 and lemma and lemma != surface.lower():
@@ -183,8 +184,8 @@ def _zipf_of(surface: str, lemma: str) -> float:
 
 
 def naive_tokenize(text: str) -> list[dict]:
-    # "ws": espacio original tras el token — el frontend reconstruye el texto
-    # exacto (contracciones como «dels» no se parten en «d els»)
+    # "ws": original whitespace after the token; the frontend rebuilds the exact
+    # text (contractions like «dels» aren't split into «d els»)
     toks, i = [], 0
     for m in _WORD.finditer(text):
         if m.start() > i:
@@ -215,9 +216,9 @@ _UMLAUT = str.maketrans("äöü", "aou")
 
 
 def _infinitive_guesses(form: str, lemma: str) -> list[str]:
-    """Infinitivos posibles de un verbo conjugado. spaCy sm falla a veces
-    («stehst» → «stehsen», el imperativo «Komm» → «komm»): se prueba también
-    quitando la desinencia, con y sin la metafonía («fängt» → «fangen»)."""
+    """Possible infinitives of a conjugated verb. spaCy sm sometimes fails
+    («stehst» → «stehsen», the imperative «Komm» → «komm»): it also tries
+    removing the ending, with and without the umlaut («fängt» → «fangen»)."""
     f = form.lower()
     out = [lemma.lower()]
     for suf in ("est", "st", "et", "t", "e", "en", "n", ""):
@@ -232,11 +233,11 @@ def _infinitive_guesses(form: str, lemma: str) -> list[str]:
 
 
 def _checked_infinitive(form: str, lemma: str, wf: str) -> str:
-    """Infinitivo alemán fiable para la clave del estado de la palabra.
+    """Reliable German infinitive for the word status key.
 
-    spaCy sm deja a veces la forma conjugada («Komm» → «komm») o inventa una
-    («stehst» → «stehsen»). Un infinitivo acaba en -n y existe: si no, gana
-    el candidato más frecuente en wordfreq."""
+    spaCy sm sometimes leaves the conjugated form («Komm» → «komm») or makes
+    one up («stehst» → «stehsen»). An infinitive ends in -n and exists: if not,
+    the most frequent candidate in wordfreq wins."""
     import wordfreq
     if lemma.endswith("n") and wordfreq.zipf_frequency(lemma, wf) > 0:
         return lemma
@@ -246,13 +247,13 @@ def _checked_infinitive(form: str, lemma: str, wf: str) -> str:
 
 
 def _separable_lemmas(doc) -> dict:
-    """{índice del token: (infinitivo, partícula)} para los verbos separables.
+    """{token index: (infinitive, particle)} for separable verbs.
 
-    En «Der Film fängt um acht Uhr an» el parser engancha «an» a «fängt»
-    (dep «svp»); el verbo es «anfangen», no «fangen» (capturar). Los dos
-    tokens se quedan con el mismo lema, así que tocar cualquiera de los dos
-    abre «anfangen». Entre los candidatos gana el más frecuente en wordfreq:
-    descarta «aufstehsen» sin depender de ningún diccionario descargado."""
+    In «Der Film fängt um acht Uhr an» the parser attaches «an» to «fängt»
+    (dep «svp»); the verb is «anfangen», not «fangen» (to catch). Both tokens
+    get the same lemma, so touching either of the two opens «anfangen». Among
+    the candidates the most frequent in wordfreq wins: it rules out
+    «aufstehsen» without depending on any downloaded dictionary."""
     from . import languages
     prof = languages.profile()
     if not prof.get("separable_particles"):
@@ -291,10 +292,10 @@ def tokenize(text: str) -> list[dict]:
             lemma, pos = sep[tok.i][0], "VERB"
         elif is_word:
             lemma, pos = _correct(tok.text, tok.lemma_.lower(), tok.pos_)
-            # Sin lematizador (zh_core_web_sm no trae) spaCy devuelve "" y el
-            # estado de la palabra se guarda POR LEMA: sin esto, en chino no
-            # se podría marcar ninguna palabra. La forma superficial es el
-            # lema en los idiomas sin flexión, así que es la caída correcta.
+            # Without a lemmatizer (zh_core_web_sm has none) spaCy returns "" and the
+            # word status is stored BY LEMMA: without this, no word could be
+            # marked in Chinese. The surface form is the lemma in languages
+            # without inflection, so it is the right fallback.
             lemma = lemma or tok.text.lower()
             lemma = _head_morpheme(lemma)
             if check_verbs and pos in ("VERB", "AUX"):
@@ -303,15 +304,15 @@ def tokenize(text: str) -> list[dict]:
              "zipf": _zipf_of(tok.text, lemma) if is_word else 0.0,
              "ws": tok.whitespace_}
         if is_word and tok.i in sep:
-            d["sep"] = sep[tok.i][1]           # la partícula: «an» de «anfangen»
+            d["sep"] = sep[tok.i][1]           # the particle: the «an» of «anfangen»
         toks.append(d)
     return toks
 
 
 def base_forms(words: list[str]) -> list[str]:
-    """El lema de cada palabra suelta, o "" si no es una palabra: un número, o
-    lo que los subtítulos parten en dos («don't»). Para las listas de
-    frecuencia: miles de una vez."""
+    """The lemma of each standalone word, or "" if it isn't a word: a number, or
+    what subtitles split in two («don't»). For the frequency lists: thousands
+    at once."""
     from . import forms, languages
     model, prof = _spacy(), languages.profile()
     if model is None:
@@ -326,20 +327,20 @@ def base_forms(words: list[str]) -> list[str]:
         lemma = _head_morpheme(lemma or w.lower())
         if prof.get("verb_infinitive_check") and pos in ("VERB", "AUX"):
             lemma = _checked_infinitive(tok.text, lemma, prof["wordfreq"])
-        # el alemán pone «--» de lema a lo que no conoce
+        # German gives "--" as the lemma of what it doesn't know
         out.append(lemma if any(c.isalpha() for c in lemma) else w.lower())
     return out
 
 
 def selection_info(text: str, context: str = "") -> dict:
-    """{lemma, pos, separable} de una palabra o expresión seleccionada
-    (separable: la partícula si es un verbo separable, «an»; si no, "").
+    """{lemma, pos, separable} of a selected word or expression
+    (separable: the particle if it is a separable verb, «an»; if not, "").
 
     When `context` (the full sentence) is given, the selection is located
     inside it and lemma/POS are taken from the in-context analysis — an
     isolated "gos" gets mis-lemmatized as the verb "gosar", but inside
-    "El gos corre" spaCy tags it correctly as a noun. Lo mismo hace falta para
-    los verbos separables: «fängt» solo no dice nada de «an».
+    "El gos corre" spaCy tags it correctly as a noun. The same is needed for
+    separable verbs: «fängt» alone says nothing about «an».
     """
     target = [t["t"].lower() for t in tokenize(text) if t["is_word"]]
     if context and target:
@@ -364,9 +365,9 @@ def selection_info(text: str, context: str = "") -> dict:
 
 
 def grammar(word: str, context: str = "") -> dict:
-    """{plural, gender} de una palabra dentro de su frase: «claus» es plural y
-    femenino. Vacío si no hay modelo, si el modelo no lo dice o si se
-    seleccionó más de una palabra."""
+    """{plural, gender} of a word inside its sentence: «claus» is plural and
+    feminine. Empty if there is no model, if the model doesn't say or if more
+    than one word was selected."""
     model = _spacy()
     if not model or not word.strip() or " " in word.strip():
         return {}
@@ -379,12 +380,12 @@ def grammar(word: str, context: str = "") -> dict:
 
 
 def other_lemmas(word: str, context: str = "") -> list[tuple[str, str]]:
-    """Otros lemas de la palabra si su categoría fuera otra: [(lema, categoría)].
+    """Other lemmas of the word if its category were different: [(lemma, category)].
 
-    Para cuando el lema que da spaCy no está en ningún diccionario: en
-    «Toi, tu kiffes.» dice «kiffe», sustantivo, y como verbo sale «kiffer»,
-    que sí está. Solo con los modelos que lematizan por reglas (el francés);
-    vacío con los demás, sin modelo o con más de una palabra."""
+    For when the lemma spaCy gives is in no dictionary: in «Toi, tu kiffes.» it
+    says «kiffe», noun, and as a verb you get «kiffer», which is there. Only
+    with models that lemmatize by rules (French); empty with the others, with
+    no model or with more than one word."""
     model = _spacy()
     w = word.strip()
     if not model or not w or " " in w:
@@ -418,8 +419,8 @@ _FR_CLITICS = (r"(?:(?:ne|me|te|se|nous|vous|le|la|les|lui|leur|y|en)\s+|[nmtsl]
 
 
 def after_subject(word: str, sentence: str) -> bool:
-    """¿Va detrás de su sujeto, y es por tanto un verbo? «Il dupe», «je t'en
-    veux», «elle se lave». Solo francés."""
+    """Does it come after its subject, and is therefore a verb? «Il dupe», «je
+    t'en veux», «elle se lave». French only."""
     from . import languages
     return languages.active_code() == "fr" and bool(re.search(
         rf"(?<![\w-])(?:(?:je|tu|il|elle|on|ils|elles)\s+|j['’]\s*){_FR_CLITICS}"

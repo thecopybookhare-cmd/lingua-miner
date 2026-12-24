@@ -1,16 +1,16 @@
 #!/bin/bash
-# Genera ~/Applications/LinguaMiner.app apuntando a este checkout. La que se
-# reparte la compila installer/mac/build.sh.
+# Generates ~/Applications/LinguaMiner.app pointing to this checkout. The one that
+# is distributed is built by installer/mac/build.sh.
 set -e
 cd "$(dirname "$0")"
 REPO="$(pwd)"
 APP="$HOME/Applications/LinguaMiner.app"
 VER="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)"
 VER="${VER:-0.0.0}"
-rm -rf "$APP"        # si es la que se reparte, mezcladas quedaría la firma rota
+rm -rf "$APP"        # if it is the distributed one, mixing them would break the signature
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-# icono del Dock/Finder
+# Dock/Finder icon
 if [ -f "$REPO/assets/AppIcon.icns" ]; then
   cp "$REPO/assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 fi

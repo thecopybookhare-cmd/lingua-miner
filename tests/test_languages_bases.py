@@ -1,11 +1,11 @@
-"""Un idioma puede no tener traductor al español.
+"""A language may have no translator into Spanish.
 
-Hasta el italiano y el ruso, `bases()` daba por hecho que el español siempre
-estaba: devolvía `["es", ...]` sin comprobar nada, y `available()` exigía
-`translate_repo`/`translate_zip`, que son justamente el traductor →es. Con eso,
-un idioma que solo traduce al inglés (el ruso: no hay CT2 ru→es ni zip Marian
-en Tatoeba) no aparecía como activable, y si aparecía ofrecía una base española
-que no existe.
+Until Italian and Russian, `bases()` assumed Spanish was always there: it
+returned `["es", ...]` without checking anything, and `available()` required
+`translate_repo`/`translate_zip`, which are precisely the →es translator. With
+that, a language that only translates into English (Russian: there is no CT2
+ru→es or Marian zip on Tatoeba) didn't show up as one you could activate, and if
+it did it offered a Spanish base that doesn't exist.
 """
 import pytest
 
@@ -25,7 +25,7 @@ def test_italian_offers_both_bases():
 
 @pytest.mark.parametrize("code", ["ca", "fr", "en", "de", "pt", "it"])
 def test_spanish_stays_first_for_everyone_else(code):
-    """Ningún idioma que ya tenía español lo pierde con el cambio."""
+    """No language that already had Spanish loses it with the change."""
     assert L.bases(code)[0] == "es"
 
 
@@ -37,7 +37,7 @@ def test_every_activable_language_has_at_least_one_base():
 
 
 def test_base_code_falls_back_to_an_available_base(tmp_path, monkeypatch):
-    """Con el ruso activo y 'es' guardado, no puede devolver 'es'."""
+    """With Russian active and 'es' saved, it cannot return 'es'."""
     from app import config
     p = tmp_path / "settings.json"
     p.write_text('{"language": "ru", "base_language": "es"}', encoding="utf-8")
@@ -57,7 +57,7 @@ def test_translate_spec_resolves_for_russian(tmp_path, monkeypatch):
 
 
 def test_new_profiles_are_complete():
-    """Un perfil a medias rompe en runtime, no al importar."""
+    """A half-made profile breaks at runtime, not on import."""
     need = ["name", "wordfreq", "espeak", "spacy", "whisper_models",
             "default_whisper", "translate_dir", "piper_voice"]
     for code in ("it", "ru"):
@@ -67,20 +67,20 @@ def test_new_profiles_are_complete():
 
 
 def test_italian_reuses_the_romance_model_with_the_spanish_token():
-    """it→es sale del modelo multilingüe itc-itc, igual que pt→es: sin el
-    token >>spa<< traduciría a un idioma romance cualquiera."""
+    """it→es comes from the multilingual itc-itc model, like pt→es: without the
+    >>spa<< token it would translate into some random Romance language."""
     it = L.PROFILES["it"]
     assert it["translate_token"] == ">>spa<<"
     assert it["translate_zip"] == L.PROFILES["pt"]["translate_zip"]
     assert it["translate_dir"] != L.PROFILES["pt"]["translate_dir"]
 
 
-# ---------- chino: el caso que más se puede romper en silencio ----------
+# ---------- Chinese: the case most likely to break silently ----------
 
 def test_chinese_needs_spacy_and_says_so():
-    """Sin zh_core_web_sm el tokenizador de reserva devuelve la frase entera
-    como UN token, porque el chino no separa palabras con espacios. El perfil
-    lo marca para que no se trate como opcional."""
+    """Without zh_core_web_sm the fallback tokeniser returns the whole sentence as
+    ONE token, because Chinese doesn't separate words with spaces. The profile
+    marks it so that it isn't treated as optional."""
     zh = L.PROFILES["zh"]
     assert zh["spacy"] == "zh_core_web_sm"
     assert zh.get("spacy_required") is True
@@ -94,8 +94,8 @@ def test_chinese_offers_english_only():
 
 
 def test_chinese_frequencies_need_jieba():
-    """wordfreq no tokeniza chino sin jieba, y sin frecuencias la
-    recomendación i+1 se apaga entera sin dar ningún error."""
+    """wordfreq doesn't tokenise Chinese without jieba, and without frequencies the
+    i+1 recommendation switches off entirely without any error."""
     import wordfreq
     assert wordfreq.zipf_frequency("电影", "zh") > 4.0, (
         "wordfreq devuelve 0 para el chino: falta el extra [jieba]")
@@ -112,23 +112,23 @@ def test_jieba_is_declared_as_a_dependency():
         "japonés y el coreano")
 
 
-# ---------- glosas del Wikcionario según la base ----------
+# ---------- Wiktionary glosses by base ----------
 
 def test_every_language_has_english_glosses():
-    """Con base inglesa antes no había NINGUNA definición: las acepciones de
-    Apertium y las glosas del Wikcionario eran fuentes español→X y se
-    ocultaban, dejando solo la traducción neural de la frase."""
+    """With English base there used to be NO definition: the Apertium senses and
+    the Wiktionary glosses were Spanish→X sources and were hidden, leaving only
+    the neural translation of the sentence."""
     faltan = [c for c, p in L.PROFILES.items()
               if "en" in L.bases(c) and not p.get("wikdict_url_en")]
     assert not faltan, f"sin glosas inglesas: {faltan}"
 
 
 def test_english_gloss_urls_point_at_english_wiktionary():
-    """kaikki /dictionary/ es el Wikcionario inglés; el sqlite X-en de WikDict
-    trae traducciones al inglés (el español lo usa: su JSONL pesa ~1 GB)."""
+    """kaikki /dictionary/ is the English Wiktionary; WikDict's X-en sqlite has
+    translations into English (Spanish uses it: its JSONL weighs ~1 GB)."""
     for code, p in L.PROFILES.items():
         u = p.get("wikdict_url_en")
-        if not u or code in ("zh", "yue"):         # CC-CEDICT y CC-Canto: test_cedict.py
+        if not u or code in ("zh", "yue"):         # CC-CEDICT and CC-Canto: test_cedict.py
             continue
         assert (u.startswith("https://kaikki.org/dictionary/")
                 or (u.startswith("https://download.wikdict.com/")
@@ -146,11 +146,11 @@ def test_wikdict_picks_the_file_that_matches_the_base(tmp_path, monkeypatch):
         assert url and esperado in url, (base, url)
 
 
-# ---------- neerlandés y cantonés ----------
+# ---------- Dutch and Cantonese ----------
 
 def test_dutch_is_complete_except_for_the_spanish_base():
     nl = L.PROFILES["nl"]
-    assert L.bases("nl") == ["en"]        # no hay CT2 nl→es ni zip Tatoeba
+    assert L.bases("nl") == ["en"]        # there is no CT2 nl→es or Tatoeba zip
     assert nl["spacy"] == "nl_core_news_sm"
     assert nl["wordfreq"] == "nl"
     assert nl["piper_voice"]
@@ -158,9 +158,9 @@ def test_dutch_is_complete_except_for_the_spanish_base():
 
 
 def test_cantonese_translates_through_nllb_not_opus():
-    """No existe OPUS-MT para el cantonés (yue-eng/ da 404 en Tatoeba). NLLB-200
-    sí lo cubre, y necesita otra forma de invocarse: token de ORIGEN al inicio
-    y el de destino forzado como prefijo del decodificador."""
+    """There is no OPUS-MT for Cantonese (yue-eng/ gives 404 on Tatoeba). NLLB-200
+    does cover it, and needs a different way of being called: SOURCE token at the
+    start and the target one forced as the decoder prefix."""
     spec = L.PROFILES["yue"]["translate_bases"]["en"]
     assert "nllb" in spec, "el cantonés debe declarar el par NLLB"
     assert spec["nllb"] == {"src": "yue_Hant", "tgt": "eng_Latn"}
@@ -168,7 +168,7 @@ def test_cantonese_translates_through_nllb_not_opus():
 
 
 def test_cantonese_uses_a_cantonese_whisper_model():
-    """Whisper genérico transcribe cantonés como si fuera mandarín."""
+    """Generic Whisper transcribes Cantonese as if it were Mandarin."""
     wm = L.PROFILES["yue"]["whisper_models"]
     assert L.PROFILES["yue"]["default_whisper"] == "yue-small"
     assert "cantonese" in wm["yue-small"].lower()
@@ -176,8 +176,9 @@ def test_cantonese_uses_a_cantonese_whisper_model():
 
 
 def test_cantonese_borrows_chinese_frequencies_on_purpose():
-    """No hay lista cantonesa; se usa la china, que cubre el tradicional y
-    parte del vocabulario cantonés. Es aproximado y está documentado."""
+    """There is no Cantonese list; the Chinese one is used, which covers
+    traditional and part of the Cantonese vocabulary. It is approximate and
+    documented."""
     yue = L.PROFILES["yue"]
     assert yue["wordfreq"] == "zh"
     assert yue.get("spacy_required") is True
@@ -187,18 +188,18 @@ def test_cantonese_borrows_chinese_frequencies_on_purpose():
 
 
 def test_profiles_without_piper_voice_are_explicit():
-    """piper_voice None es una decisión (no hay voz yue), no un olvido:
-    piper_tts.speak() devuelve '' y la app no se rompe."""
+    """piper_voice None is a decision (there is no yue voice), not an oversight:
+    piper_tts.speak() returns '' and the app doesn't break."""
     for code, p in L.PROFILES.items():
         assert "piper_voice" in p, f"{code} no declara piper_voice"
 
 
-# ---------- japonés y coreano ----------
+# ---------- Japanese and Korean ----------
 
 def test_japanese_and_korean_need_mecab_not_just_jieba():
-    """wordfreq tokeniza chino con jieba pero japonés y coreano con MeCab. Sin
-    el extra correcto devuelve 0 para todo y apaga la recomendación sin avisar,
-    igual que pasó con el chino."""
+    """wordfreq tokenises Chinese with jieba but Japanese and Korean with MeCab.
+    Without the right extra it returns 0 for everything and switches off the
+    recommendation without warning, just as happened with Chinese."""
     import wordfreq
     assert wordfreq.zipf_frequency("映画", "ja") > 4.0, "falta MeCab para el japonés"
     assert wordfreq.zipf_frequency("영화", "ko") > 4.0, "falta MeCab-ko para el coreano"
@@ -206,13 +207,13 @@ def test_japanese_and_korean_need_mecab_not_just_jieba():
 
 def test_japanese_requires_spacy_like_chinese():
     ja = L.PROFILES["ja"]
-    assert ja.get("spacy_required") is True   # tampoco separa con espacios
+    assert ja.get("spacy_required") is True   # doesn't separate with spaces either
     assert L.bases("ja") == ["en"]
 
 
 def test_korean_splits_morpheme_lemmas():
-    """ko_core_news_sm devuelve 영화+를; el estado se guarda por lema, así que
-    la misma palabra con dos partículas contaría como dos palabras."""
+    """ko_core_news_sm returns 영화+를; the state is stored by lemma, so the same
+    word with two particles would count as two words."""
     assert L.PROFILES["ko"]["lemma_split"] == "+"
     assert L.bases("ko") == ["en"]
 
@@ -228,8 +229,8 @@ def test_head_morpheme_only_applies_where_declared(tmp_path, monkeypatch):
 
 
 def test_zipf_falls_back_to_the_lemma(monkeypatch):
-    """En idiomas aglutinantes la forma conjugada no está en la lista y salía
-    con 0, o sea descartada por rara siendo cotidiana."""
+    """In agglutinative languages the conjugated form isn't in the list and came
+    out as 0, that is, discarded as rare despite being everyday."""
     from app import nlp
     monkeypatch.setattr(nlp, "zipf", lambda w: 5.0 if w == "lema" else 0.0)
     assert nlp._zipf_of("formarara", "lema") == 5.0

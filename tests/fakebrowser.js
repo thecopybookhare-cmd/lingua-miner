@@ -1,21 +1,21 @@
-// Un navegador de mentira para probar la interfaz en node, sin navegador.
+// A fake browser for testing the interface in node, without a browser.
 //
-// Carga los scripts de index.html, en su orden, sobre un DOM
-// permisivo: getElementById da un elemento que acepta cualquier propiedad o
-// método, y su atributo `hidden` de partida es el de index.html. El HTML que
-// se asigna a innerHTML no se interpreta: el test lo lee tal cual.
+// Loads the scripts of index.html, in their order, on a permissive
+// DOM: getElementById returns an element that accepts any property or
+// method, and its initial `hidden` attribute is the one in index.html. HTML
+// assigned to innerHTML is not parsed: the test reads it as is.
 //
-// El servidor lo pone el test (respuestas reales, sacadas de la app con
-// TestClient). Un GET va por su ruta («/api/settings»); lo demás, por método
-// y ruta («POST /api/settings»), porque guardar no devuelve lo mismo que leer.
-// Un POST sin respuesta puesta contesta un error, como un servidor que falla,
-// y sale en `unanswered`: repetir la del GET hacía que la página guardara sin
-// parar el idioma base del primer arranque. Las rutas de `hold` esperan a un
-// paso {"reply": ruta}: así se decide en qué orden llegan. Un paso {"eval":
-// código} corre dentro de la página como cuerpo de una función async; lo que
-// devuelve con `return` sale en `results`.
+// The test provides the server (real responses, taken from the app with
+// TestClient). A GET goes by its path ("/api/settings"); everything else, by
+// method and path ("POST /api/settings"), because saving doesn't return what
+// reading does. A POST with no response set answers with an error, like a
+// failing server, and shows up in `unanswered`: repeating the GET one made the
+// page save the base language of the first launch over and over. The paths in
+// `hold` wait for a {"reply": path} step: that sets the order they arrive in.
+// An {"eval": code} step runs inside the page as the body of an async
+// function; what it hands back with `return` shows up in `results`.
 //
-// Uso: node fakebrowser.js <carpeta static> <escenario.json>  → JSON por stdout
+// Usage: node fakebrowser.js <static folder> <scenario.json>  → JSON on stdout
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -28,7 +28,7 @@ const HIDDEN = new Set();
 for (const m of html.matchAll(/<[a-z][^>]*\bid="([^"]+)"[^>]*>/g))
   if (/\shidden[\s>=]/.test(m[0])) HIDDEN.add(m[1]);
 
-// cualquier propiedad existe, cualquier llamada vale; no es una promesa
+// any property exists, any call works; it is not a promise
 function anything() {
   const store = new Map();
   return new Proxy(function () {}, {
@@ -54,7 +54,7 @@ function element(id) {
     textContent: "", innerHTML: "", title: "", children: [], dataset: {},
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
     style: { setProperty() {} },
-    // lo de dentro de un elemento de index.html se da por presente
+    // whatever is inside an element of index.html is taken as present
     querySelectorAll: () => [], querySelector: () => element(""),
     addEventListener() {}, removeEventListener() {},
   });
@@ -65,9 +65,9 @@ function byId(id) {
   return ELEMENTS.get(id);
 }
 
-const waiting = [];                 // peticiones retenidas: {route, answer}
+const waiting = [];                 // held requests: {route, answer}
 const errors = [];
-const unanswered = [];              // «POST /ruta» que el test no contestó
+const unanswered = [];              // "POST /path" that the test did not answer
 const route = (url, opts) => {
   const path = String(url).split("?")[0];
   const method = String((opts && opts.method) || "GET").toUpperCase();
@@ -75,12 +75,12 @@ const route = (url, opts) => {
 };
 const sandbox = {
   console, URL, URLSearchParams, EventTarget, Intl,
-  Event,                              // el de node: RemoteVideo (embed.js) los reparte de verdad
+  Event,                              // node's one: RemoteVideo (embed.js) really dispatches them
   performance: { now: () => performance.now() }, FormData: class {}, Blob: class {},
   MutationObserver: class { observe() {} disconnect() {} },
   ResizeObserver: class { observe() {} disconnect() {} },
-  // los temporizadores no mantienen vivo el proceso; los intervalos de la
-  // app (Anki cada 15 s, estados cada 10 min) no se disparan
+  // timers don't keep the process alive; the app's intervals (Anki every
+  // 15 s, states every 10 min) don't fire
   setTimeout: (f, ms, ...a) => setTimeout(f, ms, ...a).unref(),
   clearTimeout, setInterval: () => 0, clearInterval() {},
   requestAnimationFrame: () => 0, cancelAnimationFrame() {},
@@ -113,7 +113,7 @@ const sandbox = {
         unanswered.push(r);
         body = { error: "sin respuesta en la prueba", error_key: "err.test" };
       }
-      // el JSON se interpreta dentro de la página: sus arrays son los suyos
+      // the JSON is parsed inside the page: its arrays are the page's own
       const answer = () => resolve({
         ok: true, status: 200, json: async () => parse(JSON.stringify(body ?? {})),
       });
@@ -128,7 +128,7 @@ vm.createContext(sandbox);
 const parse = vm.runInContext("JSON.parse", sandbox);
 process.on("unhandledRejection", (e) => errors.push(String((e && e.stack) || e)));
 
-// los mismos scripts que index.html, en su orden
+// the same scripts as index.html, in their order
 const SCRIPTS = [...html.matchAll(/<script src="\/([\w.-]+\.js)/g)].map((m) => m[1]);
 for (const f of SCRIPTS) {
   try {
@@ -138,7 +138,7 @@ for (const f of SCRIPTS) {
   }
 }
 
-const settle = async () => {          // que terminen las promesas en marcha
+const settle = async () => {          // let the promises in flight finish
   for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
 };
 

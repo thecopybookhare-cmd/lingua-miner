@@ -1,25 +1,25 @@
-// La guía de instalación: un paso por pantalla, con un dibujo de dónde hay que
-// pulsar. Cada paso se marca solo con lo que ve el servidor, y ninguno cierra
-// el paso al siguiente. Usa los ayudantes de app.js, que se carga después.
+// The setup guide: one step per screen, with a drawing of where to click. Each
+// step ticks itself with what the server sees, and none blocks the way to the
+// next. It uses app.js's helpers, which loads afterwards.
 
 const ANKICONNECT = "2055492159";
 const ASB_STORE = "https://chromewebstore.google.com/detail/asbplayer-language-learni/hkledmpjpaehamkiehglnbelcpdflcab";
 
 const GUIDE = {
-  open: false,         // la abrió la persona (si no, sale sola la primera vez)
-  away: false,         // se fue a poner su vídeo: la guía espera a que lo tenga
+  open: false,         // opened by the person (else auto on 1st run)
+  away: false,         // went to add their video: guide waits for it
   step: null,
   where: null,         // "own" | "netflix"
-  seen: false,         // ya pasó de «Qué hace cada pieza»
-  busy: false,         // bajando el idioma
-  job: null,           // la última descarga que se siguió
+  seen: false,         // already past "What each piece does"
+  busy: false,         // downloading language
+  job: null,           // the last download that was followed
   st: null,            // /api/setup-status
   nf: null,            // /api/netflix/guide
   timer: null,
 };
 
-// Anki, al final: instalarlo son veinte pasos, y la primera tarjeta puede
-// esperar en la cola. Primero se ve para qué sirve la app.
+// Anki, at the end: installing it is twenty steps, and the first card can wait
+// in the queue. First you see what the app is for.
 function guideSteps(where = GUIDE.where) {
   return ["how", "lang", "where", ...(where === "netflix" ? ["asb", "ext"] : []), "first", "anki"];
 }
@@ -31,7 +31,7 @@ const langReady = (st = GUIDE.st) => {
 
 function guideDone(step) {
   switch (step) {
-    case "how": return GUIDE.seen || langReady();      // quien ya bajó el idioma pasó por aquí
+    case "how": return GUIDE.seen || langReady();      // whoever got the language already came here
     case "lang": return langReady();
     case "anki": return !!GUIDE.st?.checks.anki;
     case "where": return !!GUIDE.where;
@@ -41,14 +41,14 @@ function guideDone(step) {
   }
 }
 
-// ¿Está todo? Lo de asbplayer y la extensión solo se sabe mientras hay un
-// episodio abierto: con episodios en la biblioteca, ya funcionó.
+// Is everything there? asbplayer and the extension are only known while an
+// episode is open: with episodes in the library, it has worked already.
 const guideFinished = () => guideSteps().every((s) =>
   guideDone(s) || (["asb", "ext"].includes(s) && GUIDE.nf?.episodes > 0));
 
-// ---------- los dibujos ----------
-// Ventanitas con lo justo: lo que hay que pulsar lleva el borde violeta. Van
-// con aria-hidden: el texto de al lado dice lo mismo.
+// ---------- the drawings ----------
+// Little windows with the bare minimum: what has to be clicked has the violet
+// border. They are aria-hidden: the text next to them says the same.
 const gdWin = (title, body) =>
   `<div class="gd-win"><div class="gd-bar"><i></i><i></i><i></i><span>${esc(title)}</span></div><div class="gd-in">${body}</div></div>`;
 const gdPiece = (ic, name, what) =>
@@ -79,28 +79,28 @@ const GUIDE_PICS = {
 
 const guideKey = () => (SETTINGS?.keymap?.mine || "q").toUpperCase();
 
-// ---------- qué hay que hacer ----------
+// ---------- what needs doing ----------
 const gdBtn = (act, label, cls = "") =>
   `<button type="button" class="${cls || "small"}" data-gd="${act}">${esc(label)}</button>`;
-// con `chrome`, la página se abre en Chrome (openInChrome, en app.js): en
-// Safari las extensiones no se pueden instalar
+// with `chrome`, the page opens in Chrome (openInChrome, in app.js): extensions
+// can't be installed in Safari
 const gdLink = (url, label, chrome = "") =>
   `<a class="gd-link" href="${esc(url)}" target="_blank" rel="noopener"${chrome ? ` data-chrome="${chrome}"` : ""}>${esc(label)}</a>`;
 const gdList = (...items) => `<ol class="gd-list">${items.map((i) => `<li>${i}</li>`).join("")}</ol>`;
 
-// El catalán salía ya puesto, y quien pulsaba «Descargar» sin mirar se bajaba
-// el idioma que no era: hasta que se elige uno no hay ninguno elegido.
+// Catalan came preselected, and anyone pressing "Download" without looking got
+// the wrong language: until one is chosen, none is selected.
 const langChosen = () => !!SETTINGS?.language_chosen || langReady() || GUIDE.busy;
 const langOptions = () => (langChosen() ? $("set-language").innerHTML
   : `<option value="" selected disabled>${esc(t("gd.lang_pick"))}</option>` +
     $("set-language").innerHTML.replace(/ selected(="")?/g, ""));
 
-// Con la extensión de la tienda, Disney+ no saldría: esa pide solo Netflix.
+// With the store extension, Disney+ wouldn't work: that one only asks for Netflix.
 const siteButtons = (cls = "") => gdBtn("netflix", t("nfp.open"), cls) +
   (GUIDE.nf?.ext_store_url ? "" : " " + gdBtn("disney", t("nfp.open_disney"), cls));
 
-// El último paso siempre ofrece algo que pulsar: el ejemplo donde lo hay, y un
-// vídeo propio en todos los idiomas.
+// The last step always offers something to press: the sample where there is one,
+// and a video of your own in every language.
 function firstButtons() {
   if (GUIDE.where === "netflix") return siteButtons("primary");
   if (!langReady() && !GUIDE.busy)
@@ -138,18 +138,18 @@ const GUIDE_BODY = {
     esc(t("gd.first_1")), esc(t("gd.first_2")), esc(t("gd.first_3", guideKey()))) + firstButtons(),
 };
 
-const GUIDE_STATE = {          // [mientras falta, cuando está]
+const GUIDE_STATE = {          // [while missing, when it's there]
   lang: ["", "gd.lang_ok"], anki: ["gd.anki_wait", "gd.anki_ok"],
   asb: ["gd.asb_wait", "gd.asb_ok"], ext: ["gd.ext_wait", "gd.ext_ok"],
 };
-// los que se marcan solos: mientras falten, se vuelve a preguntar
+// the ones that tick themselves: while missing, ask again
 const GUIDE_WAITS = ["lang", "anki", "asb", "ext", "first"];
 
-// ---------- pintar ----------
-// Cada 2,5 s llega el estado: solo se cambia lo que cambió, para no quitarle el
-// foco a quien está eligiendo el idioma o leyendo con un lector de pantalla. Se
-// compara con lo último que se escribió, no con la página: el navegador devuelve
-// <use></use> donde se escribió <use/>, y parecía siempre distinto.
+// ---------- painting ----------
+// The state arrives every 2.5 s: only what changed is changed, so as not to take
+// focus from someone choosing the language or reading with a screen reader. It
+// compares with what was last written, not with the page: the browser returns
+// <use></use> where <use/> was written, and it always looked different.
 const GD_SHOWN = new Map();
 function gdSet(id, prop, value) {
   if (GD_SHOWN.get(id) === value) return;
@@ -172,12 +172,12 @@ function renderGuide() {
   gdSet("gd-state", "textContent", key ? t(key) : "");
   $("gd-state").classList.toggle("ok", done);
   $("gd-back").hidden = s === "how";
-  // asbplayer y la extensión no se marcan hasta abrir un episodio: a quien ya
-  // los instaló, «Seguir sin esto» le decía que se había dejado algo
+  // asbplayer and the extension aren't ticked until an episode is opened: to those
+  // who had installed them, "Continue without this" said they'd left something out
   const last = s === steps.at(-1), ext = s === "asb" || s === "ext";
   const free = s === "how" || s === "where" || ext || (s === "lang" && GUIDE.busy);
   gdSet("gd-next", "textContent", t(last ? "gd.close" : done || free ? "gd.next" : "gd.skip"));
-  // un solo botón lleno: el que toca ahora
+  // a single filled button: the one that's next
   $("gd-next").classList.toggle("primary", done || s === "how" || ext);
 }
 
@@ -185,11 +185,11 @@ function guideGo(step) {
   if (GUIDE.step === "how" && step !== "how") GUIDE.seen = true;
   GUIDE.step = step;
   renderGuide();
-  $("gd-title").focus();                  // el paso nuevo se lee desde el título
+  $("gd-title").focus();                  // the new step is read from the title
   if (GUIDE_WAITS.includes(step)) refreshOnboarding();
 }
 
-// `alone`: sin la biblioteca debajo (no hay nada en ella, o la abrió la persona)
+// `alone`: without the library underneath (it's empty, or the person opened it)
 function guideShow(on, alone = on) {
   $("guide").hidden = !on;
   if (alone) $("app").dataset.guide = "on"; else delete $("app").dataset.guide;
@@ -202,21 +202,22 @@ function guidePoll() {
   if (GUIDE_WAITS.includes(GUIDE.step) && !guideDone(GUIDE.step)) refreshOnboarding();
 }
 
-// Dónde se quedó: se guarda sin avisos ni repintar los Ajustes
+// Where they left off: saved with no notices and without repainting Settings
 function guideSave(partial) {
   if (!SETTINGS) return;
   Object.assign(SETTINGS, partial);
   api("/api/settings", { method: "POST", body: JSON.stringify(partial) }).catch(() => {});
 }
 
-// Con el estado recién llegado. ¿Toca la guía? Sale sola la primera vez y
-// sigue hasta que se acaba o se cierra: antes desaparecía con el primer vídeo,
-// y quien aún no tenía Anki se quedaba con una lista de piezas técnicas. A
-// quien ya usaba la app no le sale nunca, salvo que la abra desde Tutoriales.
+// With the freshly arrived state. Is it time for the guide? It comes up by itself
+// the first time and stays until finished or closed: before, it vanished with the
+// first video, and whoever didn't have Anki yet was left with a list of technical
+// pieces. It never appears to someone already using the app, unless they open it
+// from Tutorials.
 async function syncGuide(st) {
   const before = GUIDE.st;
   GUIDE.st = st;
-  if (before && before.checks.anki !== st.checks.anki) refreshAnki();    // la barra, a la vez
+  if (before && before.checks.anki !== st.checks.anki) refreshAnki();    // the sidebar, too
   GUIDE.where ??= SETTINGS?.guide_where || null;
   if (st.has_sessions) GUIDE.away = false;
   const fresh = !st.has_sessions && !(st.has_cards && langReady());
@@ -226,7 +227,7 @@ async function syncGuide(st) {
   }
   if (GUIDE.where === "netflix") GUIDE.nf = await api("/api/netflix/guide").catch(() => GUIDE.nf);
   if (fresh && !SETTINGS?.guide) guideSave({ guide: "on" });
-  // vuelve con su primera tarjeta hecha: a lo que falte
+  // they return with their first card made: to what's missing
   if (GUIDE.step === "first" && before && !before.has_cards && st.has_cards) GUIDE.step = null;
   if (!GUIDE.open && !fresh && GUIDE.step === null && guideFinished()) {
     guideSave({ guide: "done" });
@@ -238,7 +239,7 @@ async function syncGuide(st) {
   return true;
 }
 
-// Cerrada: si ya hay vídeos, no vuelve sola
+// Closed: if there are videos, it doesn't come back by itself
 function closeGuide() {
   GUIDE.open = false;
   if (GUIDE.st?.has_sessions && SETTINGS?.guide === "on") guideSave({ guide: "done" });
@@ -269,7 +270,7 @@ const GUIDE_DO = {
     guideGo(s[s.indexOf("where") + 1]);
   },
   download: () => setupDownload(),
-  // a su biblioteca, con el cursor donde se pega el enlace
+  // to their library, with the cursor where the link is pasted
   link: () => {
     GUIDE.away = true; GUIDE.open = false;
     guideShow(false);
@@ -294,7 +295,7 @@ function initGuide() {
   $("guide").onchange = async (e) => {
     if (e.target.dataset.gd !== "lang") return;
     await saveSettings({ language: e.target.value });
-    loadSessions();                       // también pinta la guía otra vez
+    loadSessions();                       // also paints the guide again
   };
   $("gd-back").onclick = () => { const s = guideSteps(); guideGo(s[Math.max(0, s.indexOf(GUIDE.step) - 1)]); };
   $("gd-next").onclick = () => {

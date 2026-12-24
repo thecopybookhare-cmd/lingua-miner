@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# ¿La pantalla y el audio se capturan, o el DRM los deja en negro/silencio?
-# Uso: pon el video reproduciendo A PANTALLA COMPLETA y corre esto.
+# Are screen and audio captured, or does DRM leave them black/silent?
+# Usage: play the video IN FULL SCREEN and run this.
 set -u
 OUT=/tmp/captura_test.mp4
 
-# --- detectar los índices de dispositivo (no los hardcodeamos: cambian) ---
+# --- detect the device indexes (we don't hardcode them: they change) ---
 DEVS=$(ffmpeg -f avfoundation -list_devices true -i "" 2>&1)
 VID=$(echo "$DEVS" | sed -n '/video devices/,/audio devices/p' \
       | sed -n 's/.*\[\([0-9]*\)\] Capture screen 0.*/\1/p' | head -1)
@@ -17,8 +17,8 @@ echo "Dispositivos: pantalla=[$VID]  audio=[$AUD]"
 echo "Capturando 4 segundos… (que el video esté corriendo AHORA)"
 sleep 2
 
-# BlackHole 16ch se presenta como 9.1.6 y AAC no soporta esa distribución:
-# tomamos los dos primeros canales, que es donde escribe una salida estéreo.
+# BlackHole 16ch presents itself as 9.1.6 and AAC doesn't support that layout:
+# we take the first two channels, which is where a stereo output writes.
 ffmpeg -hide_banner -loglevel error -y \
   -f avfoundation -framerate 15 -capture_cursor 0 -i "${VID}:${AUD}" -t 4 \
   -vf "scale=1280:-2" -c:v h264_videotoolbox -b:v 3M \
@@ -27,7 +27,7 @@ ffmpeg -hide_banner -loglevel error -y \
 
 echo
 echo "── VIDEO ─────────────────────────────"
-# OJO: metadata=print escribe a nivel info — no poner -loglevel error aquí.
+# CAREFUL: metadata=print writes at info level; don't put -loglevel error here.
 STATS=$(ffmpeg -hide_banner -i "$OUT" \
      -vf "signalstats,metadata=print:key=lavfi.signalstats.YAVG" -f null - 2>&1 \
      | sed -n 's/.*YAVG=\([0-9.]*\).*/\1/p')

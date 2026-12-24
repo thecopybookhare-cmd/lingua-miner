@@ -1,9 +1,9 @@
-"""Más contexto en la tarjeta: definición editable, ejemplos y notas.
+"""More context on the card: editable definition, examples and notes.
 
-Lo pidieron en Reddit: que la tarjeta tenga sitio para el contexto de la
-palabra y para ejemplos. La definición ya llegaba a Anki pero no se veía ni
-se podía tocar en el editor; los ejemplos de tus otros vídeos solo salían
-en el popup; y no había dónde apuntar nada propio.
+It was requested on Reddit: that the card have room for the word's context and
+for examples. The definition already reached Anki but couldn't be seen or
+edited in the editor; examples from your other videos only appeared in the
+popup; and there was nowhere to note anything of your own.
 """
 import json
 
@@ -33,7 +33,7 @@ def _client(tmp_path):
     return c
 
 
-# ---------- plantilla y nota ----------
+# ---------- template and note ----------
 
 def test_examples_and_notes_go_on_the_back_only():
     for layout in anki.CARD_LAYOUTS:
@@ -69,7 +69,7 @@ def test_an_old_note_type_gets_both_new_fields(monkeypatch):
     assert [f for a, f in calls if a == "modelFieldAdd"] == ["Exemples", "Notes"]
 
 
-# ---------- del editor a la base de datos ----------
+# ---------- from the editor to the database ----------
 
 def test_editor_text_is_stored_as_safe_html():
     assert main._html_lines("uno\n\n  dos  \n") == "uno<br>dos"
@@ -102,12 +102,12 @@ def test_a_cleared_definition_stays_cleared(tmp_path, monkeypatch):
     base = {"session_id": sid, "segment_index": 0, "paraula": "Kunst", "lema": "kunst",
             "frase": "Die Kunst."}
     c.post("/api/cards", json={**base, "definicio": ""})
-    c.post("/api/cards", json=base)              # cliente antiguo: sin el campo
+    c.post("/api/cards", json=base)              # old client: without the field
     defs = sorted(x["definicio"] for x in main.db.pending_cards(main.CON))
     assert defs == ["", "del diccionario"]
 
 
-# ---------- ejemplos de tus vídeos ----------
+# ---------- examples from your videos ----------
 
 def test_examples_come_from_other_content_and_skip_the_card_sentence(tmp_path):
     _client(tmp_path)

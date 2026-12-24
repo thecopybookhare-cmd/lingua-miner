@@ -1,10 +1,10 @@
-"""El primer minuto de un usuario nuevo, tras una instalación de verdad.
+"""The first minute of a new user, after a real install.
 
-Lo usa install-test.yml justo después de ejecutar install.sh / install.ps1.
-Lo primero que hace alguien nuevo es instalar, y ningún workflow lo probaba:
-el CI corría los tests, no los instaladores. Por ahí se colaron el instalador
-de Windows que cerraba la ventana (#2) y Transcribir roto en toda instalación
-nueva (#8). Corre con el python que acaba de dejar el instalador.
+install-test.yml uses it right after running install.sh / install.ps1.
+The first thing someone new does is install, and no workflow tested it: CI ran
+the tests, not the installers. That is how the Windows installer that closed the
+window (#2) and Transcribe broken on every new install (#8) slipped through. It
+runs with the python the installer has just left.
 """
 import importlib.util
 import socket
@@ -30,13 +30,13 @@ def step(name, fn):
 
 
 def server():
-    # un puerto libre: el 8977 puede ser la app de verdad, ya abierta
+    # a free port: 8977 may be the real app, already open
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     base = f"http://127.0.0.1:{port}"
-    # la salida de uvicorn va a un archivo, no a una tubería: una tubería que
-    # nadie lee se llena y bloquea al proceso, y si falla hace falta el log
+    # uvicorn's output goes to a file, not a pipe: a pipe nobody reads fills up
+    # and blocks the process, and if it fails the log is needed
     log = Path(tempfile.gettempdir()) / f"smoke-uvicorn-{port}.log"
     with log.open("w", encoding="utf-8") as out:
         p = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app",
@@ -88,8 +88,8 @@ def transcription():
     dur = len(decode_audio(path)) / 16000
     segs = transcribe.transcribe("smoke", path, "small", dur)
     text = " ".join(s["text"] for s in segs).lower()
-    # la voz de Piper es de baja calidad y Whisper small no es perfecto: se
-    # oyó «xirona» por «Girona». Lo que importa es que reconozca el habla.
+    # the Piper voice is low quality and Whisper small isn't perfect: it heard
+    # «xirona» for «Girona». What matters is that it recognises speech.
     heard = [w for w in ("quan", "vivia", "girona", "aprendre", "català", "sèries") if w in text]
     assert len(heard) >= 3, f"only recognised {heard} in: {text!r}"
     return f"«{text[:60]}»"
@@ -107,13 +107,13 @@ def youtube():
 
 
 def closed_port():
-    # Cuánto tarda el sistema en dar por cerrado un puerto local, sin límite
-    # nuestro: en Windows no es inmediato, y por eso anki.probe() lo comprueba
-    # primero con 0,3 s.
+    # How long the system takes to give up on a closed local port, with no limit of
+    # ours: on Windows it isn't immediate, which is why anki.probe() checks it
+    # first with 0.3 s.
     from app import anki
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]            # libre, o sea: nadie escucha
+        port = s.getsockname()[1]            # free, that is: nobody listening
     t = time.time()
     try:
         socket.create_connection(("127.0.0.1", port), timeout=10).close()

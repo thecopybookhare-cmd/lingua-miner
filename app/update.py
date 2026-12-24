@@ -1,10 +1,11 @@
-"""Actualización de la app: git fetch/pull sobre el propio checkout.
+"""App update: git fetch/pull on its own checkout.
 
-En Linux, y en los Mac de antes, el bootstrap clona el repo: actualizar = git
-pull. Las otras dos no llevan git. La de Windows (LinguaMiner-Setup.exe) baja el
-instalador de la versión nueva y lo ejecuta; la de Mac baja el código nuevo y lo
-instala su lanzador (installer/mac/launcher.swift). Si no es ninguna (zip
-suelto), se informa y no se toca nada.
+On Linux, and on Macs installed the old way, the bootstrap clones the repo:
+updating = git pull. The other two don't have git. The Windows one
+(LinguaMiner-Setup.exe) downloads the new version's installer and runs it; the
+Mac one downloads the new code and its launcher installs it
+(installer/mac/launcher.swift). If it is neither (loose zip), it says so and
+touches nothing.
 """
 import hashlib
 import json
@@ -25,8 +26,8 @@ from . import config
 REPO_DIR = Path(__file__).resolve().parent.parent
 LATEST = "https://api.github.com/repos/thecopybookhare-cmd/lingua-miner/releases/latest"
 SETUP_EXE = "LinguaMiner-Setup.exe"
-# Para el Mac, sin la API: tiene un límite por hora y por conexión.
-MAC_RELEASE = (os.environ.get("LINGUAMINER_RELEASE")          # solo para pruebas
+# For the Mac, without the API: it has a limit per hour and per connection.
+MAC_RELEASE = (os.environ.get("LINGUAMINER_RELEASE")          # for tests only
                or "https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download")
 MAC_SRC = "LinguaMiner-src.tar.gz"
 
@@ -41,13 +42,13 @@ def is_git_checkout() -> bool:
 
 
 def is_installed() -> bool:
-    """¿La instaló LinguaMiner-Setup.exe? Deja su desinstalador en la carpeta."""
+    """Was it installed by LinguaMiner-Setup.exe? It leaves its uninstaller in the folder."""
     return sys.platform.startswith("win") and (REPO_DIR / "unins000.exe").exists()
 
 
 def is_mac_app() -> bool:
-    """¿La instaló LinguaMiner.app? Su lanzador deja esta marca, con la versión,
-    cuando el código y las librerías están completos."""
+    """Was it installed by LinguaMiner.app? Its launcher leaves this mark, with the
+    version, when the code and the libraries are complete."""
     return sys.platform == "darwin" and (REPO_DIR / ".mac-app").exists()
 
 
@@ -56,8 +57,8 @@ def _numbers(version: str) -> tuple[int, ...]:
 
 
 def _latest_setup() -> tuple[str, dict | None]:
-    """(versión publicada, su instalador). El .exe se adjunta unos minutos
-    después de publicar: hasta entonces, None."""
+    """(published version, its installer). The .exe is attached a few minutes
+    after publishing: until then, None."""
     r = requests.get(LATEST, timeout=30, headers={"Accept": "application/vnd.github+json"})
     r.raise_for_status()
     data = r.json()
@@ -66,7 +67,8 @@ def _latest_setup() -> tuple[str, dict | None]:
 
 
 def _download(url: str, sha256: str, dest: Path) -> bool:
-    """Baja `url` a `dest`. Si no es el archivo publicado, lo borra y da False."""
+    """Downloads `url` to `dest`. If it isn't the published file, deletes it and returns
+    False."""
     got = hashlib.sha256()
     r = requests.get(url, stream=True, timeout=60)
     r.raise_for_status()
@@ -92,10 +94,10 @@ def _check_installed() -> dict:
 
 
 def _apply_installed() -> dict:
-    """Baja el instalador nuevo, comprueba que es el publicado y lo lanza.
+    """Downloads the new installer, checks it is the published one and launches it.
 
-    La app se cierra: tiene cargados los archivos que el instalador cambia.
-    Él espera a que termine (/UPDATE=1) y la vuelve a abrir."""
+    The app closes: it has loaded the files the installer changes. The installer
+    waits for it to finish (/UPDATE=1) and opens it again."""
     try:
         latest, asset = _latest_setup()
         if asset is None:
@@ -115,8 +117,8 @@ def _apply_installed() -> dict:
 
 
 def _mac_release() -> tuple[str, str] | None:
-    """(versión publicada, huella de su código), o None si la última versión no
-    trae los archivos del Mac: se adjuntan unos minutos después de publicar."""
+    """(published version, hash of its code), or None if the latest release doesn't
+    have the Mac files: they are attached a few minutes after publishing."""
     r = requests.get(f"{MAC_RELEASE}/SHA256SUMS", timeout=30)
     if r.status_code == 404:
         return None
@@ -139,11 +141,12 @@ def _check_mac() -> dict:
 
 
 def _apply_mac() -> dict:
-    """Baja el código nuevo, comprueba que es el publicado y se cierra. Lo
-    instala el lanzador al volver a abrirse la app, con su ventana de progreso:
-    prepara la versión nueva aparte, y si algo falla la de ahora sigue entera."""
+    """Downloads the new code, checks it is the published one and closes. The
+    launcher installs it when the app is opened again, with its progress window:
+    it prepares the new version separately, and if something fails the current
+    one stays intact."""
     from . import diagnostics
-    app = os.environ.get("LINGUAMINER_APP", "")         # la pone el lanzador
+    app = os.environ.get("LINGUAMINER_APP", "")         # set by the launcher
     if not app or not Path(app, "Contents").is_dir():
         return {"error": "abre LinguaMiner desde su icono y vuelve a intentarlo"}
     try:
@@ -158,9 +161,10 @@ def _apply_mac() -> dict:
         part = folder / "descarga"
         if not _download(f"{MAC_RELEASE}/{MAC_SRC}", sha, part):
             return {"error": "el archivo llegó dañado; vuelve a intentarlo"}
-        part.replace(folder / f"{latest}.tar.gz")       # el lanzador busca este nombre
-        # Mientras la app siga abierta, `open` solo la pondría delante. Y recién
-        # cerrada, macOS a veces aún la da por abierta y falla: se repite una vez.
+        part.replace(folder / f"{latest}.tar.gz")       # the launcher looks for this name
+        # While the app is still open, `open` would only bring it to the front. And
+        # just after closing, macOS sometimes still thinks it is open and fails:
+        # it is repeated once.
         subprocess.Popen(["/bin/sh", "-c", 'while kill -0 "$1" 2>/dev/null; do sleep 0.3; done; '
                           'open "$2" || { sleep 2; open "$2"; }', "sh", str(os.getpid()), app],
                          start_new_session=True)
@@ -172,37 +176,36 @@ def _apply_mac() -> dict:
 
 
 def close_app() -> None:
-    """Cierra la app cuando la ventana ya recibió la respuesta."""
+    """Closes the app once the window has received the response."""
     def bye():
         try:
             import webview
             for w in list(webview.windows):
                 w.destroy()
         except Exception:                                # noqa: BLE001
-            pass                              # sin ventana (modo navegador)
+            pass                              # no window (browser mode)
         time.sleep(3)
         os._exit(0)
     threading.Timer(1.5, bye).start()
 
 
 def is_shallow() -> bool:
-    """El bootstrap clona con --depth 1. En un clon superficial la historia
-    está cortada, y ahí `rev-list HEAD..origin/main` puede fallar en vez de
-    contar."""
+    """The bootstrap clones with --depth 1. In a shallow clone the history is cut
+    off, and there `rev-list HEAD..origin/main` can fail instead of counting."""
     r = _git("rev-parse", "--is-shallow-repository")
     return r.stdout.strip() == "true"
 
 
 def check() -> dict:
-    """¿Hay algo nuevo publicado? Compara SHAs, no cuenta commits.
+    """Is there anything new published? Compares SHAs, doesn't count commits.
 
-    Antes esto hacía `git fetch` + `rev-list --count HEAD..origin/main` y se
-    quedaba con stdout sin mirar el código de salida. En un clon superficial
-    —que es como instala el bootstrap— rev-list falla, stdout viene vacío,
-    int("" or 0) da 0, y la app anunciaba «estás al día» a alguien que iba
-    dos versiones por detrás. Comparar el SHA local con el que publica
-    ls-remote no necesita historia conectada, ni fetch, ni refs de
-    seguimiento: funciona igual en un clon superficial y en uno completo.
+    This used to do `git fetch` + `rev-list --count HEAD..origin/main` and took
+    stdout without looking at the exit code. In a shallow clone (which is how
+    the bootstrap installs) rev-list fails, stdout comes back empty,
+    int("" or 0) gives 0, and the app told someone two versions behind that they
+    were "up to date". Comparing the local SHA with the one ls-remote publishes
+    needs no connected history, no fetch and no tracking refs: it works the same
+    in a shallow clone and in a full one.
     """
     if is_installed():
         return _check_installed()
@@ -225,7 +228,7 @@ def check() -> dict:
     return {
         "git": True,
         "current": local[:7],
-        "behind": 0 if remote == local else 1,   # hay algo nuevo, sí o no
+        "behind": 0 if remote == local else 1,   # something new, yes or no
         "latest": remote[:7],
     }
 
@@ -281,16 +284,16 @@ def notice() -> dict:
 
 
 def apply() -> dict:
-    """git pull --ff-only. Avisa si cambiaron las dependencias (reinstalar)."""
+    """git pull --ff-only. Warns if the dependencies changed (reinstall)."""
     if is_installed():
         return _apply_installed()
     if is_mac_app():
         return _apply_mac()
     if not is_git_checkout():
         return {"error": "la instalación no es un checkout de git"}
-    # Un clon superficial no puede hacer fast-forward contra una historia que
-    # no tiene. Se completa una vez —tarda unos segundos— y a partir de ahí
-    # las actualizaciones son un pull normal.
+    # A shallow clone can't fast-forward against history it doesn't have. It is
+    # completed once (takes a few seconds) and from then on updates are a normal
+    # pull.
     if is_shallow():
         u = _git("fetch", "--unshallow", "origin", "main", timeout=300)
         if u.returncode != 0:
@@ -314,10 +317,10 @@ def apply() -> dict:
 
 
 def _uv() -> str | None:
-    """uv, aunque no esté en el PATH: abierta con doble clic, la app no hereda
-    el de la terminal, y los instaladores lo dejan en ~/.local/bin. La
-    instalada con el .exe trae el suyo en su carpeta, y la de Mac dentro de la
-    .app."""
+    """uv, even if it isn't on the PATH: opened with a double click, the app doesn't
+    inherit the terminal's, and the installers leave it in ~/.local/bin. The one
+    installed with the .exe brings its own in its folder, and the Mac one inside
+    the .app."""
     for own in (REPO_DIR / "uv.exe",
                 Path(os.environ.get("LINGUAMINER_APP", ""), "Contents", "MacOS", "uv")):
         if own.is_file():
@@ -334,22 +337,22 @@ def _uv() -> str | None:
 
 
 def install_deps() -> str | None:
-    """Instala lo que pide el pyproject nuevo en el venv de la app.
+    """Installs what the new pyproject asks for into the app's venv.
 
-    Antes, cualquier cambio de dependencias obligaba a cada usuario a volver a
-    ejecutar el instalador a mano, que es justo donde se pierde quien no es
-    técnico, y el arreglo habitual cuando YouTube rompe yt-dlp es subirle la
-    versión. None si fue bien; si no, el error, y la app pide el instalador
-    como antes. No se usa en Windows: bloquea los paquetes compilados que la
-    app tiene cargados y la instalación podría quedar a medias."""
+    Before, any change of dependencies forced every user to run the installer
+    again by hand, which is exactly where non-technical people get lost, and the
+    usual fix when YouTube breaks yt-dlp is bumping its version. None if it went
+    well; otherwise, the error, and the app asks for the installer as before.
+    Not used on Windows: it locks the compiled packages the app has loaded and
+    the installation could be left half done."""
     uv = _uv()
     if not uv:
         return "no encontré uv"
-    # Las versiones exactas de uv.lock, como los instaladores: la combinación
-    # probada, no lo último de hoy. --inexact conserva los paquetes que la app
-    # instala en el venv (los que piden los modelos de spaCy de japonés, chino
-    # y ruso: app/spacy_models.py); UV_PROJECT_ENVIRONMENT apunta al venv que
-    # está corriendo, sea cual sea.
+    # The exact versions in uv.lock, like the installers: the tested combination,
+    # not today's latest. --inexact keeps the packages the app installs into the
+    # venv (the ones the Japanese, Chinese and Russian spaCy models require:
+    # app/spacy_models.py); UV_PROJECT_ENVIRONMENT points at the venv that is
+    # running, whichever it is.
     try:
         r = subprocess.run([uv, "sync", "--frozen", "--inexact", "--no-dev"],
                            cwd=REPO_DIR, capture_output=True, text=True, timeout=900,
@@ -360,10 +363,10 @@ def install_deps() -> str | None:
 
 
 def installer_hint() -> str:
-    """Qué ejecutar cuando hay dependencias nuevas y la app no puede
-    instalarlas sola. En Windows, el instalador de doble clic con su ruta
-    completa: «ejecuta install.ps1» no le dice nada a quien no usa la
-    terminal, y el .cmd está en la carpeta de la app."""
+    """What to run when there are new dependencies and the app can't install them
+    by itself. On Windows, the double-click installer with its full path: "run
+    install.ps1" means nothing to someone who doesn't use the terminal, and the
+    .cmd is in the app folder."""
     if sys.platform.startswith("win"):
         return str(REPO_DIR / "LinguaMiner-Setup.cmd")
     return "./install.sh"

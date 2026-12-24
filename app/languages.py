@@ -1,7 +1,7 @@
-"""Perfiles de idioma: todo lo específico de un idioma vive aquí.
+"""Language profiles: everything specific to a language lives here.
 
-Un perfil es activable cuando tiene traductor validado (translate_repo).
-El francés queda preparado pero inactivo hasta validar su traductor →es.
+A profile can be activated when it has a validated translator (translate_repo).
+French is set up but inactive until its →es translator is validated.
 """
 
 from contextlib import contextmanager
@@ -18,15 +18,15 @@ PROFILES = {
         "whisper_models": config.WHISPER_MODELS,
         "default_whisper": config.DEFAULT_WHISPER,
         "translate_repo": config.TRANSLATE_REPO,
-        "translate_dir": "translate-cat-spa",     # compat con instalaciones previas
+        "translate_dir": "translate-cat-spa",     # compat with earlier installs
         "bidix_url": config.BIDIX_URL,
         "bidix_file": "apertium-spa-cat.dix",     # compat
         "forms_url": config.FORMS_URL,
         "wikdict_url": ("https://kaikki.org/eswiktionary/Catal%C3%A1n/"
                         "kaikki.org-dictionary-Catal%C3%A1n.jsonl"),
-        # glosas en inglés (Wikcionario EN vía kaikki)
+        # glosses in English (EN Wiktionary via kaikki)
         "wikdict_url_en": "https://kaikki.org/dictionary/Catalan/kaikki.org-dictionary-Catalan.jsonl",
-        # voz neural Piper (ONNX) para la pronunciación; ruta en rhasspy/piper-voices
+        # Piper neural voice (ONNX) for pronunciation; path in rhasspy/piper-voices
         "piper_voice": "ca/ca_ES/upc_ona/x_low/ca_ES-upc_ona-x_low.onnx",
         "sources": [
             {"name": "3Cat", "kind": "tv", "url": "https://www.3cat.cat/3cat/",
@@ -35,7 +35,7 @@ PROFILES = {
              "url": "https://www.3cat.cat/3cat/podcasts/",
              "note": "Podcasts de Catalunya Ràdio", "note_en": "Podcasts from Catalunya Ràdio"},
         ],
-        # idiomas base alternativos: traductor estudio→base (además del es)
+        # alternative base languages: study→base translator (besides es)
         "translate_bases": {
             "en": {"repo": "gaudi/opus-mt-ca-en-ctranslate2",
                    "dir": "translate-cat-eng", "eos": True},
@@ -48,7 +48,7 @@ PROFILES = {
         "spacy": "fr_core_news_sm",
         "whisper_models": {"small": "small", "large-v3": "large-v3"},
         "default_whisper": "small",
-        # OPUS-MT fr→es convertido a CTranslate2 (Marian → necesita </s>).
+        # OPUS-MT fr→es converted to CTranslate2 (Marian → needs </s>).
         "translate_repo": "gaudi/opus-mt-fr-es-ctranslate2",
         "translate_eos": True,
         "translate_dir": "translate-fra-spa",
@@ -56,17 +56,17 @@ PROFILES = {
                       "master/apertium-fra-spa.fra-spa.dix"),
         "bidix_file": "apertium-fra-spa.dix",
         "bidix_src": "l",                         # <l>=fra, <r>=spa (fra→spa)
-        "forms_url": None,                        # spaCy fr_core_news_sm lematiza
+        "forms_url": None,                        # spaCy fr_core_news_sm lemmatises
         "wikdict_url": ("https://kaikki.org/eswiktionary/Franc%C3%A9s/"
                         "kaikki.org-dictionary-Franc%C3%A9s.jsonl"),
-        # glosas en inglés (Wikcionario EN vía kaikki)
+        # glosses in English (EN Wiktionary via kaikki)
         "wikdict_url_en": "https://kaikki.org/dictionary/French/kaikki.org-dictionary-French.jsonl",
-        # El bidix (27.000 entradas) y el extracto del Wikcionario español
-        # (7.600 palabras) no traen «sournois», «ficeler» ni «kiffer»; WikDict
-        # sí (13 MB, del Wikcionario francés vía DBnary, CC BY-SA).
+        # The bidix (27,000 entries) and the Spanish Wiktionary extract
+        # (7,600 words) don't have «sournois», «ficeler» or «kiffer»; WikDict
+        # does (13 MB, from the French Wiktionary via DBnary, CC BY-SA).
         "wikdict_extra": {"es": "https://download.wikdict.com/dictionaries/sqlite/2/fr-es.sqlite3"},
-        # Argot y coloquial («vénère», «relou», «galère»): las fuentes en
-        # español no lo traen. 59 MB comprimidos, una vez (ver slang.py).
+        # Slang and colloquial («vénère», «relou», «galère»): the Spanish-language
+        # sources don't have it. 59 MB compressed, once (see slang.py).
         "slang_url": {"es": "https://kaikki.org/dictionary/French/kaikki.org-dictionary-French.jsonl"},
         "piper_voice": "fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx",
         "sources": [
@@ -94,14 +94,14 @@ PROFILES = {
         "translate_repo": "michaelfeil/ct2fast-opus-mt-en-es",   # OPUS-MT en→es CT2
         "translate_eos": True,
         "translate_dir": "translate-eng-spa",
-        "bidix_url": None,                        # sentidos vía Wikcionario
+        "bidix_url": None,                        # senses via Wiktionary
         "bidix_file": "apertium-eng-spa.dix",
-        "forms_url": None,                        # spaCy en_core_web_sm lematiza
+        "forms_url": None,                        # spaCy en_core_web_sm lemmatises
         "wikdict_url": ("https://kaikki.org/eswiktionary/Ingl%C3%A9s/"
                         "kaikki.org-dictionary-Ingl%C3%A9s.jsonl"),
-        # El extracto del Wikcionario español se queda corto con los phrasal
-        # verbs y las expresiones («run out of», «put up with»): trae unas 800.
-        # WikDict, 24.000 (17 MB, CC BY-SA).
+        # The Spanish Wiktionary extract falls short on phrasal verbs and
+        # expressions («run out of», «put up with»): it has about 800. WikDict,
+        # 24,000 (17 MB, CC BY-SA).
         "wikdict_extra": {"es": "https://download.wikdict.com/dictionaries/sqlite/2/en-es.sqlite3"},
         "piper_voice": "en/en_US/amy/low/en_US-amy-low.onnx",
         "sources": [
@@ -119,18 +119,18 @@ PROFILES = {
         "spacy": "es_core_news_sm",
         "whisper_models": {"small": "small", "large-v3": "large-v3"},
         "default_whisper": "small",
-        # Estudiar español solo tiene sentido con base inglesa: la base
-        # española sería traducir el idioma a sí mismo.
+        # Studying Spanish only makes sense with an English base: the Spanish base
+        # would be translating the language into itself.
         "translate_repo": None,
         "translate_zip": None,
         "translate_dir": "translate-spa-eng",
         "bidix_url": None,
         "bidix_file": "apertium-spa-eng.dix",
-        "forms_url": None,                    # spaCy es_core_news_sm lematiza
+        "forms_url": None,                    # spaCy es_core_news_sm lemmatises
         "wikdict_url": None,
-        # El extracto inglés de kaikki para el español pesa ~1 GB (el idioma
-        # con más entradas del Wikcionario); WikDict empaqueta las mismas
-        # traducciones es→en en un sqlite de 11 MB.
+        # kaikki's English extract for Spanish weighs ~1 GB (the language with
+        # most entries in Wiktionary); WikDict packs the same es→en translations
+        # into an 11 MB sqlite.
         "wikdict_url_en": "https://download.wikdict.com/dictionaries/sqlite/2/es-en.sqlite3",
         "piper_voice": "es/es_ES/davefx/medium/es_ES-davefx-medium.onnx",
         "sources": [
@@ -158,26 +158,26 @@ PROFILES = {
         "translate_dir": "translate-deu-spa",
         "bidix_url": None,
         "bidix_file": "apertium-deu-spa.dix",
-        "forms_url": None,                        # spaCy de_core_news_sm lematiza
+        "forms_url": None,                        # spaCy de_core_news_sm lemmatises
         "wikdict_url": ("https://kaikki.org/eswiktionary/Alem%C3%A1n/"
                         "kaikki.org-dictionary-Alem%C3%A1n.jsonl"),
-        # glosas en inglés (Wikcionario EN vía kaikki)
+        # glosses in English (EN Wiktionary via kaikki)
         "wikdict_url_en": "https://kaikki.org/dictionary/German/kaikki.org-dictionary-German.jsonl",
-        # El sqlite de WikDict de→es trae 65.544 palabras alemanas; el extracto
-        # del Wikcionario español, 3.920. Van los dos: definiciones donde las
-        # hay y traducciones para todo lo demás (Kühlschrank, doch, anfangen…).
+        # WikDict's de→es sqlite has 65,544 German words; the Spanish Wiktionary
+        # extract, 3,920. Both are used: definitions where there are any and
+        # translations for everything else (Kühlschrank, doch, anfangen…).
         "wikdict_extra": {"es": "https://download.wikdict.com/dictionaries/sqlite/2/de-es.sqlite3"},
-        # Género y formas de ~100.000 sustantivos (Wikcionario alemán, CC BY-SA)
-        # para mostrar «der Handschuh» al tocar «Handschuhe». Fijado a un commit.
+        # Gender and forms of ~100,000 nouns (German Wiktionary, CC BY-SA) to show
+        # «der Handschuh» when «Handschuhe» is tapped. Pinned to a commit.
         "noun_lexicon": ("https://raw.githubusercontent.com/gambolputty/german-nouns/"
                          "8386d23dcf1847906f0f2988d3b0b82ef46975aa/german_nouns/nouns.csv"),
         "noun_articles": {"m": "der", "f": "die", "n": "das"},
-        "noun_indefinite": {"m": "ein", "f": "eine", "n": "ein"},   # para traducir
-        # «Der Film fängt um acht an» es «anfangen», no «fangen»
+        "noun_indefinite": {"m": "ein", "f": "eine", "n": "ein"},   # for translating
+        # «Der Film fängt um acht an» is «anfangen», not «fangen»
         "separable_particles": True,
-        "separable_purpose": "um {p}zu{v}",   # para traducir: «um aufzustehen»
-        "verb_purpose": "um zu {v}",          # y el resto: «um zu wissen»
-        "verb_infinitive_check": True,        # «komm» → «kommen» en la clave
+        "separable_purpose": "um {p}zu{v}",   # for translating: «um aufzustehen»
+        "verb_purpose": "um zu {v}",          # and the rest: «um zu wissen»
+        "verb_infinitive_check": True,        # «komm» → «kommen» in the key
         "piper_voice": "de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx",
         "sources": [
             {"name": "DW", "kind": "tv", "url": "https://www.dw.com/de/",
@@ -203,26 +203,26 @@ PROFILES = {
     "pt": {
         "name": "Português",
         "wordfreq": "pt",
-        "espeak": "pt",                       # espeak-ng: pt = europeo (pt-br = BR)
+        "espeak": "pt",                       # espeak-ng: pt = European (pt-br = BR)
         "spacy": "pt_core_news_sm",
         "whisper_models": {"small": "small", "large-v3": "large-v3"},
         "default_whisper": "small",
-        # No existe un OPUS-MT pt→es bilingüe ni un CT2 pre-hecho; se usa el
-        # modelo multilingüe romance (itc-itc): se baja el zip Marian y se
-        # convierte a CT2 (torch-free) con el token de destino >>spa<<.
+        # There is no bilingual OPUS-MT pt→es nor a ready-made CT2; the Romance
+        # multilingual model (itc-itc) is used: the Marian zip is downloaded and
+        # converted to CT2 (torch-free) with the target token >>spa<<.
         "translate_repo": None,
         "translate_zip": ("https://object.pouta.csc.fi/Tatoeba-MT-models/"
                           "itc-itc/opus-2020-07-07.zip"),
         "translate_token": ">>spa<<",
         "translate_eos": True,
         "translate_dir": "translate-por-spa",
-        "bidix_url": None,                    # sentidos vía Wikcionario (español)
+        "bidix_url": None,                    # senses via Wiktionary (Spanish)
         "bidix_file": "apertium-spa-por.dix",
-        "forms_url": None,                    # spaCy pt_core_news_sm lematiza
+        "forms_url": None,                    # spaCy pt_core_news_sm lemmatises
         "wikdict_url": ("https://kaikki.org/eswiktionary/Portugu%C3%A9s/"
                         "kaikki.org-dictionary-Portugu%C3%A9s.jsonl"),
-        # voz neural europea (pt_PT), no brasileña
-        # glosas en inglés (Wikcionario EN vía kaikki)
+        # European neural voice (pt_PT), not Brazilian
+        # glosses in English (EN Wiktionary via kaikki)
         "wikdict_url_en": "https://kaikki.org/dictionary/Portuguese/kaikki.org-dictionary-Portuguese.jsonl",
         "piper_voice": "pt/pt_PT/tug%C3%A3o/medium/pt_PT-tug%C3%A3o-medium.onnx",
         "sources": [
@@ -243,20 +243,20 @@ PROFILES = {
         "spacy": "it_core_news_sm",
         "whisper_models": {"small": "small", "large-v3": "large-v3"},
         "default_whisper": "small",
-        # mismo modelo romance multilingüe que el portugués (itc-itc), solo
-        # cambia el token de destino; si ya lo bajaste para pt, se reaprovecha
+        # same Romance multilingual model as Portuguese (itc-itc), only the target
+        # token changes; if you already downloaded it for pt, it is reused
         "translate_repo": None,
         "translate_zip": ("https://object.pouta.csc.fi/Tatoeba-MT-models/"
                           "itc-itc/opus-2020-07-07.zip"),
         "translate_token": ">>spa<<",
         "translate_eos": True,
         "translate_dir": "translate-ita-spa",
-        "bidix_url": None,                    # sentidos vía Wikcionario (español)
+        "bidix_url": None,                    # senses via Wiktionary (Spanish)
         "bidix_file": "apertium-spa-ita.dix",
-        "forms_url": None,                    # spaCy it_core_news_sm lematiza
+        "forms_url": None,                    # spaCy it_core_news_sm lemmatises
         "wikdict_url": ("https://kaikki.org/eswiktionary/Italiano/"
                         "kaikki.org-dictionary-Italiano.jsonl"),
-        # glosas en inglés (Wikcionario EN vía kaikki)
+        # glosses in English (EN Wiktionary via kaikki)
         "wikdict_url_en": "https://kaikki.org/dictionary/Italian/kaikki.org-dictionary-Italian.jsonl",
         "piper_voice": "it/it_IT/paola/medium/it_IT-paola-medium.onnx",
         "sources": [
@@ -278,18 +278,18 @@ PROFILES = {
         "spacy": "ru_core_news_sm",
         "whisper_models": {"small": "small", "large-v3": "large-v3"},
         "default_whisper": "small",
-        # No hay OPUS-MT ru→es en CT2 ni zip Marian en Tatoeba (comprobado:
-        # rus-spa/ da 404). Este idioma solo ofrece base inglesa; en cuanto
-        # exista un ru→es se añade aquí y bases() lo recoge solo.
+        # There is no OPUS-MT ru→es in CT2 nor a Marian zip on Tatoeba (checked:
+        # rus-spa/ returns 404). This language only offers an English base; as
+        # soon as a ru→es exists it is added here and bases() picks it up.
         "translate_repo": None,
         "translate_zip": None,
         "translate_dir": "translate-rus-spa",
         "bidix_url": None,
         "bidix_file": "apertium-spa-rus.dix",
-        "forms_url": None,                    # spaCy ru_core_news_sm lematiza
+        "forms_url": None,                    # spaCy ru_core_news_sm lemmatises
         "wikdict_url": ("https://kaikki.org/eswiktionary/Ruso/"
                         "kaikki.org-dictionary-Ruso.jsonl"),
-        # glosas en inglés (Wikcionario EN vía kaikki)
+        # glosses in English (EN Wiktionary via kaikki)
         "wikdict_url_en": "https://kaikki.org/dictionary/Russian/kaikki.org-dictionary-Russian.jsonl",
         "piper_voice": "ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx",
         "sources": [],
@@ -305,17 +305,17 @@ PROFILES = {
         "spacy": "nl_core_news_sm",
         "whisper_models": {"small": "small", "large-v3": "large-v3"},
         "default_whisper": "small",
-        # Solo base inglesa: no hay CT2 nl→es pre-hecho ni zip Marian en
-        # Tatoeba (nld-spa/ da 404). El nl→en sí existe convertido.
+        # English base only: there is no ready-made CT2 nl→es nor a Marian zip on
+        # Tatoeba (nld-spa/ returns 404). nl→en does exist converted.
         "translate_repo": None,
         "translate_zip": None,
         "translate_dir": "translate-nld-spa",
         "bidix_url": None,
         "bidix_file": "apertium-spa-nld.dix",
-        "forms_url": None,                    # spaCy nl_core_news_sm lematiza
+        "forms_url": None,                    # spaCy nl_core_news_sm lemmatises
         "wikdict_url": ("https://kaikki.org/eswiktionary/Neerland%C3%A9s/"
                         "kaikki.org-dictionary-Neerland%C3%A9s.jsonl"),
-        # glosas en inglés (Wikcionario EN vía kaikki)
+        # glosses in English (EN Wiktionary via kaikki)
         "wikdict_url_en": "https://kaikki.org/dictionary/Dutch/kaikki.org-dictionary-Dutch.jsonl",
         "piper_voice": "nl/nl_NL/mls/medium/nl_NL-mls-medium.onnx",
         "sources": [
@@ -339,24 +339,24 @@ PROFILES = {
         "name": "中文",
         "wordfreq": "zh",
         "espeak": "cmn",
-        # OBLIGATORIO, no opcional como en los demás: el chino no separa las
-        # palabras con espacios, así que sin este modelo el tokenizador de
-        # reserva devuelve la frase entera como un solo token y no hay nada
-        # que minar. Ver docs/adding-a-language.md.
+        # MANDATORY, not optional as in the others: Chinese doesn't separate words
+        # with spaces, so without this model the fallback tokeniser returns the
+        # whole sentence as a single token and there is nothing to mine. See
+        # docs/adding-a-language.md.
         "spacy": "zh_core_web_sm",
         "spacy_required": True,
         "whisper_models": {"small": "small", "large-v3": "large-v3"},
         "default_whisper": "small",
-        # sin zh→es: Tatoeba no tiene zho-spa (404) ni hay CT2 pre-hecho
+        # no zh→es: Tatoeba has no zho-spa (404) and there is no ready-made CT2
         "translate_repo": None,
         "translate_zip": None,
         "translate_dir": "translate-zho-spa",
         "bidix_url": None,
         "bidix_file": "apertium-spa-zho.dix",
         "forms_url": None,
-        "wikdict_url": None,                  # las glosas de kaikki son es→X
-        # CC-CEDICT, el de los estudiantes de chino: 4 MB. El extracto del
-        # Wikcionario inglés pesa 1,16 GB
+        "wikdict_url": None,                  # kaikki's glosses are es→X
+        # CC-CEDICT, the one students of Chinese use: 4 MB. The English Wiktionary
+        # extract weighs 1.16 GB
         "wikdict_url_en": "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip",
         "piper_voice": "zh/zh_CN/huayan/medium/zh_CN-huayan-medium.onnx",
         "sources": [
@@ -373,16 +373,16 @@ PROFILES = {
     },
     "ja": {
         "name": "日本語",
-        # wordfreq necesita MeCab para el japonés; sin él devuelve 0 para todo
-        # y la recomendación i+1 se apaga en silencio. De ahí wordfreq[cjk].
+        # wordfreq needs MeCab for Japanese; without it, it returns 0 for everything
+        # and the i+1 recommendation switches off silently. Hence wordfreq[cjk].
         "wordfreq": "ja",
         "espeak": "ja",
-        # obligatorio: el japonés tampoco separa palabras con espacios
+        # mandatory: Japanese doesn't separate words with spaces either
         "spacy": "ja_core_news_sm",
         "spacy_required": True,
         "whisper_models": {"small": "small", "large-v3": "large-v3"},
         "default_whisper": "small",
-        "translate_repo": None,           # no hay ja→es en CT2
+        "translate_repo": None,           # there is no ja→es in CT2
         "translate_zip": None,
         "translate_dir": "translate-jpn-spa",
         "bidix_url": None,
@@ -391,13 +391,13 @@ PROFILES = {
         "wikdict_url": None,
         "wikdict_url_en": ("https://kaikki.org/dictionary/Japanese/"
                            "kaikki.org-dictionary-Japanese.jsonl"),
-        # Sin voz, y no por falta de modelo: existe ja_JA-hi_fi_captain, pero usa
-        # phoneme_type "japanese", que necesita piper>=1.7 MÁS el fonemizador
-        # pyopenjtalk-plus. Ese paquete no publica rueda para macOS Apple
-        # Silicon, así que añadirlo obligaría a compilar C++ en la mayoría de
-        # los Mac de hoy y reventaría la instalación para todos. Ver
+        # No voice, and not for lack of a model: ja_JA-hi_fi_captain exists, but
+        # uses phoneme_type "japanese", which needs piper>=1.7 PLUS the
+        # pyopenjtalk-plus phonemiser. That package publishes no wheel for macOS
+        # Apple Silicon, so adding it would force compiling C++ on most Macs
+        # today and would break the install for everyone. See
         # docs/adding-a-language.md.
-        "piper_voice": None,              # rhasspy/piper-voices no trae ja
+        "piper_voice": None,              # rhasspy/piper-voices has no ja
         "sources": [
             {"name": "NHK", "kind": "tv", "url": "https://www.nhk.or.jp/",
              "note": "Televisión pública japonesa",
@@ -414,15 +414,15 @@ PROFILES = {
     },
     "ko": {
         "name": "한국어",
-        "wordfreq": "ko",                 # MeCab-ko, vía wordfreq[cjk]
-        # ko_core_news_sm encadena morfemas en el lema (영화+를); el estado de
-        # la palabra se guarda por lema, así que nos quedamos con el primero
+        "wordfreq": "ko",                 # MeCab-ko, via wordfreq[cjk]
+        # ko_core_news_sm chains morphemes in the lemma (영화+를); the word status is
+        # saved per lemma, so we keep the first one
         "lemma_split": "+",
         "espeak": "ko",
         "spacy": "ko_core_news_sm",
         "whisper_models": {"small": "small", "large-v3": "large-v3"},
         "default_whisper": "small",
-        "translate_repo": None,           # no hay ko→es en CT2
+        "translate_repo": None,           # there is no ko→es in CT2
         "translate_zip": None,
         "translate_dir": "translate-kor-spa",
         "bidix_url": None,
@@ -447,28 +447,28 @@ PROFILES = {
     },
     "yue": {
         "name": "粵語",
-        # No hay lista de frecuencias cantonesa: wordfreq solo trae "zh". Sirve
-        # (el chino cubre el carácter tradicional y hasta palabras propias del
-        # cantonés: 睇 3.38, 唔 4.10) pero son frecuencias de chino en general,
-        # así que subestima lo que en cantonés hablado es cotidiano. La
-        # recomendación funciona, con ese sesgo. Ver docs/adding-a-language.md.
+        # There is no Cantonese frequency list: wordfreq only has "zh". It works
+        # (Chinese covers traditional characters and even Cantonese-only words:
+        # 睇 3.38, 唔 4.10) but they are frequencies of Chinese in general, so it
+        # underestimates what is everyday in spoken Cantonese. The
+        # recommendation works, with that bias. See docs/adding-a-language.md.
         "wordfreq": "zh",
         "espeak": "yue",
-        # zh_core_web_sm segmenta cantonés escrito de forma aproximada: está
-        # entrenado en mandarín. Es lo mejor que hay y sin él no habría nada
-        # que minar, porque el chino no separa palabras con espacios.
+        # zh_core_web_sm segments written Cantonese only roughly: it is trained on
+        # Mandarin. It is the best there is and without it there would be nothing
+        # to mine, because Chinese doesn't separate words with spaces.
         "spacy": "zh_core_web_sm",
         "spacy_required": True,
-        # Whisper genérico transcribe cantonés como si fuera mandarín; estos
-        # están afinados para cantonés y ya vienen en CTranslate2.
+        # Generic Whisper transcribes Cantonese as if it were Mandarin; these are
+        # fine-tuned for Cantonese and already come in CTranslate2.
         "whisper_models": {
             "yue-small": "JackyHoCL/whisper-small-cantonese-yue-english-ct2",
             "yue-large": "JackyHoCL/whisper-large-v3-turbo-cantonese-yue-english-ct2",
             "large-v3": "large-v3",
         },
         "default_whisper": "yue-small",
-        # Ni OPUS-MT ni Tatoeba tienen cantonés (yue-eng/ da 404). NLLB-200 sí
-        # lo cubre como yue_Hant, y hay conversión CTranslate2 hecha.
+        # Neither OPUS-MT nor Tatoeba has Cantonese (yue-eng/ returns 404). NLLB-200
+        # does cover it as yue_Hant, and there is a CTranslate2 conversion made.
         "translate_repo": None,
         "translate_zip": None,
         "translate_dir": "translate-yue-spa",
@@ -476,12 +476,12 @@ PROFILES = {
         "bidix_file": "apertium-spa-yue.dix",
         "forms_url": None,
         "wikdict_url": None,
-        # CC-Canto trae lo propio del cantonés y se usa con CC-CEDICT, que trae
-        # lo demás. El extracto del Wikcionario son solo pronunciaciones: las
-        # palabras cantonesas están en el del chino
+        # CC-Canto has what is specific to Cantonese and is used with CC-CEDICT,
+        # which has the rest. The Wiktionary extract is only pronunciations:
+        # Cantonese words are in the Chinese one
         "wikdict_url_en": "https://cantonese.org/cccanto-170202.zip",
         "wikdict_extra": {"en": "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip"},
-        "piper_voice": None,                  # rhasspy/piper-voices no trae yue
+        "piper_voice": None,                  # rhasspy/piper-voices has no yue
         "sources": [
             {"name": "RTHK 香港電台", "kind": "tv", "url": "https://www.rthk.hk/",
              "note": "Radiotelevisión pública de Hong Kong",
@@ -499,11 +499,11 @@ PROFILES = {
     },
 }
 
-# nombres de los idiomas base para la UI
+# base language names for the UI
 BASE_NAMES = {"es": "Español", "en": "English"}
 
-# Códigos ISO 639-2 con que algunos sitios etiquetan los subtítulos: ARD
-# Mediathek los da como «deu», y buscando solo «de» no se encontraban nunca.
+# ISO 639-2 codes some sites label subtitles with: ARD Mediathek gives them as
+# "deu", and searching only for "de" they were never found.
 _ISO3 = {"de": ("deu", "ger"), "es": ("spa",), "ca": ("cat",), "fr": ("fra", "fre"),
          "en": ("eng",), "pt": ("por",), "it": ("ita",), "ru": ("rus",),
          "nl": ("nld", "dut"), "zh": ("zho", "chi", "cmn"), "ja": ("jpn",),
@@ -511,19 +511,19 @@ _ISO3 = {"de": ("deu", "ger"), "es": ("spa",), "ca": ("cat",), "fr": ("fra", "fr
 
 
 def sub_tags(code: str) -> list[str]:
-    """Etiquetas de subtítulos que valen para un idioma: «de», «deu», «ger»."""
+    """Subtitle labels that count for a language: "de", "deu", "ger"."""
     return [code, *(t for t in _ISO3.get(code, ()) if t != code)]
 
 
 def has_spanish_base(code: str) -> bool:
-    """¿Existe traductor de este idioma al español? No todos lo tienen: para
-    el ruso no hay ni CT2 pre-hecho ni zip Marian en Tatoeba."""
+    """Is there a translator from this language into Spanish? Not all have one:
+    for Russian there is neither a ready-made CT2 nor a Marian zip on Tatoeba."""
     p = PROFILES.get(code) or {}
     return bool(p.get("translate_repo") or p.get("translate_zip"))
 
 
 def available(code: str) -> bool:
-    """Activable si tiene traductor a CUALQUIER base, no solo al español."""
+    """Can be activated if it has a translator into ANY base, not only Spanish."""
     p = PROFILES.get(code)
     return bool(p and (has_spanish_base(code) or p.get("translate_bases")))
 
@@ -537,8 +537,8 @@ _HELD: ContextVar[str] = ContextVar("held", default="")
 
 @contextmanager
 def held(code: str):
-    """Mientras dure, el idioma activo es este y no se vuelve a leer del disco:
-    para lo que lo pregunta por cada una de miles de palabras."""
+    """While it lasts, the active language is this one and is not read from disk
+    again: for whatever asks for it for each of thousands of words."""
     token = _HELD.set(code)
     try:
         yield
@@ -562,10 +562,10 @@ def profile() -> dict:
 
 
 def bases(code: str | None = None) -> list[str]:
-    """Idiomas base disponibles para un idioma de estudio.
+    """Base languages available for a study language.
 
-    El español ya no se da por hecho: un idioma sin traductor →es (el ruso)
-    solo ofrece las bases que declare en translate_bases.
+    Spanish is no longer taken for granted: a language without a →es translator
+    (Russian) only offers the bases it declares in translate_bases.
     """
     c = code or active_code()
     p = PROFILES.get(c) or {}
@@ -575,15 +575,15 @@ def bases(code: str | None = None) -> list[str]:
 
 
 def base_code() -> str:
-    """Idioma base activo (al que se traduce).
+    """Active base language (the one translated into).
 
-    "auto" (por defecto en instalaciones nuevas) sigue al idioma de interfaz:
-    solo quien tenga la interfaz en español traduce a español, el resto a
-    inglés. Antes el español era el valor por defecto para todo el mundo, lo
-    que no tiene sentido para quien llega desde un README en inglés.
+    "auto" (the default on new installs) follows the interface language: only
+    those with the interface in Spanish translate into Spanish, the rest into
+    English. Before, Spanish was the default for everyone, which makes no sense
+    for someone arriving from an English README.
 
-    Si el valor guardado no existe para el idioma de estudio actual, cae a la
-    primera base que sí exista — que no siempre es el español.
+    If the saved value doesn't exist for the current study language, it falls
+    back to the first base that does, which is not always Spanish.
     """
     try:
         s = config.read_settings()
@@ -597,12 +597,12 @@ def base_code() -> str:
 
 
 def translate_spec() -> dict:
-    """repo/dir/eos del traductor del par (estudio, base) activo."""
+    """repo/dir/eos of the translator for the active (study, base) pair."""
     return spec_of(profile(), base_code())
 
 
 def spec_of(p: dict, base: str) -> dict:
-    """repo/dir/eos del traductor de un perfil hacia un idioma base."""
+    """repo/dir/eos of a profile's translator into a base language."""
     alt = (p.get("translate_bases") or {}).get(base)
     if alt:
         return alt
@@ -612,6 +612,6 @@ def spec_of(p: dict, base: str) -> dict:
 
 
 def spanish_sources_active() -> bool:
-    """Las acepciones Apertium y las glosas del Wikcionario son fuentes en
-    español: solo tienen sentido con base es."""
+    """The Apertium senses and the Wiktionary glosses are Spanish-language
+    sources: they only make sense with base es."""
     return base_code() == "es"

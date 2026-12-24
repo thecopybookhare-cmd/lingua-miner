@@ -1,8 +1,8 @@
 name: Windows .exe
 
-# Compila LinguaMiner-Setup.exe y lo prueba en otro Windows, limpio y con
-# Defender encendido: instalar, abrir, actualizar, usar y desinstalar. No
-# publica nada: el .exe queda como «artifact» de la ejecución una semana.
+# Builds LinguaMiner-Setup.exe and tests it on another Windows, clean and with
+# Defender on: install, open, update, use and uninstall. It publishes nothing:
+# the .exe remains as an "artifact" of the run for a week.
 on:
   push:
     branches: ["prueba/windows-exe"]
@@ -72,6 +72,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: capturas
+          name: screenshots
           path: shots
           retention-days: 7

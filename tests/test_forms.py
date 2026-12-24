@@ -22,7 +22,7 @@ def test_build_and_lookup(tmp_path, monkeypatch):
     monkeypatch.setattr(forms, "_TRIED", True)
     monkeypatch.setattr(forms, "_LANG", "ca")
     assert forms.lookup("ets") == [("ser", "VERB")]
-    assert forms.lookup("Ets") == [("ser", "VERB")]        # cae a minúscula
+    assert forms.lookup("Ets") == [("ser", "VERB")]        # falls back to lowercase
     assert forms.lookup("gossos") == [("gos", "NOUN")]
     assert ("casa", "NOUN") in forms.lookup("casa")
     assert ("casar", "VERB") in forms.lookup("casa")
@@ -37,4 +37,4 @@ def test_proper_noun_helpers(tmp_path, monkeypatch):
     assert forms.known_exact("Barcelona") is True
     assert forms.known_exact("Ets") is False
     assert forms.knows_lower("Ets") is True
-    assert forms.knows_lower("Barcelona") is False   # "barcelona" no existe
+    assert forms.knows_lower("Barcelona") is False   # "barcelona" does not exist

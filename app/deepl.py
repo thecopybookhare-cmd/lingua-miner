@@ -1,12 +1,13 @@
-"""DeepL con la clave del usuario: opcional, y apagado mientras no la ponga.
+"""DeepL with the user's key: optional, and off until they enter one.
 
-Entiende el contexto mejor que los modelos que corren aquí, pero la línea sale
-del ordenador y gasta un cupo. Por eso solo se le pide la línea de la palabra
-que se abre y la de la tarjeta, con las de alrededor como contexto (que DeepL
-no cobra). Cualquier fallo devuelve '' y traduce el modelo de siempre.
+It understands context better than the models that run here, but the line
+leaves the computer and uses up a quota. So it is only asked for the line of
+the word being opened and the card's line, with the surrounding ones as context
+(which DeepL does not charge for). Any failure returns '' and the usual model
+translates.
 
-La clave va en su propio archivo, que solo puede leer el usuario; ni los
-ajustes ni la página la enseñan nunca.
+The key goes in its own file, readable only by the user; neither the settings
+nor the page ever show it.
 """
 import json
 import os
@@ -23,10 +24,10 @@ _KEY_SHAPE = re.compile(r"[A-Za-z0-9:_-]{30,100}")
 _TIMEOUT = (3, 6)
 
 _LOCK = threading.Lock()
-_MEMO: dict = {}          # (texto, de, a) -> traducción: la tarjeta repite la del popup
-_NO_PAIR: set = set()     # pares que DeepL no tiene
+_MEMO: dict = {}          # (text, from, to) -> translation: the card repeats the popup's one
+_NO_PAIR: set = set()     # pairs DeepL doesn't have
 _BLOCK = {"until": 0.0, "why": ""}
-# La clave rechazada no se vuelve a probar hasta que cambie o se reinicie
+# A rejected key is not tried again until it changes or the app restarts
 _PAUSE = {"key": 1e9, "quota": 3600.0, "net": 60.0}
 
 
@@ -51,18 +52,18 @@ def enabled() -> bool:
 
 
 def _call(method: str, host: str, key: str, path: str, body: dict | None = None):
-    # sin seguir redirecciones: la clave no va a otro sitio
+    # no redirects followed: the key goes nowhere else
     return requests.request(method, host + path, json=body, timeout=_TIMEOUT,
                             allow_redirects=False,
                             headers={"Authorization": f"DeepL-Auth-Key {key}"})
 
 
 def save(key: str) -> dict:
-    """Comprueba la clave con DeepL y la guarda. Devuelve status()."""
+    """Checks the key with DeepL and saves it. Returns status()."""
     key = key.strip()
     if not _KEY_SHAPE.fullmatch(key):
         raise BadKey
-    # las gratuitas acaban en «:fx» y tienen su propia dirección
+    # free keys end in ":fx" and have their own address
     hosts = (FREE, PRO) if key.endswith(":fx") else (PRO, FREE)
     for host in hosts:
         try:
@@ -113,7 +114,7 @@ def _status(usage: dict | None) -> dict:
 
 
 def status() -> dict:
-    """Para Ajustes: si hay clave, lo gastado y qué falla. Nunca la clave."""
+    """For Settings: if there is a key, the amount used and what is failing. Never the key."""
     s = _saved()
     if not s:
         return {"set": False}
@@ -125,7 +126,7 @@ def status() -> dict:
 
 
 def translate(text: str, context: str = "") -> str:
-    """La línea traducida, o '' si no hay clave o DeepL no puede."""
+    """The translated line, or '' if there is no key or DeepL can't."""
     from . import languages
     s, text = _saved(), text.strip()
     if not s or not text:
@@ -153,7 +154,7 @@ def translate(text: str, context: str = "") -> str:
     except (requests.RequestException, ValueError, KeyError, IndexError) as e:
         _block("net", type(e).__name__)
         return ""
-    if r.status_code == 400:               # «source_lang not supported»
+    if r.status_code == 400:               # "source_lang not supported"
         _NO_PAIR.add((src, tgt))
     else:
         _block({401: "key", 403: "key", 456: "quota"}.get(r.status_code, "net"),

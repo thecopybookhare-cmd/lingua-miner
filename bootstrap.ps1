@@ -2,10 +2,10 @@
 # installs everything. Usage:
 #   irm https://raw.githubusercontent.com/thecopybookhare-cmd/lingua-miner/main/bootstrap.ps1 | iex
 #
-# NOTA: nada de `exit` aquí dentro. Cuando esto llega por `| iex`, `exit` no
-# termina el script: cierra la ventana de PowerShell entera, y el usuario nunca
-# llega a leer POR QUÉ falló (era el bug del issue #2: se veía el banner y la
-# ventana desaparecía). `return` sale del bloque y deja el mensaje en pantalla.
+# NOTE: no `exit` in here. When this arrives through `| iex`, `exit` doesn't end
+# the script: it closes the whole PowerShell window, and the user never gets to
+# read WHY it failed (that was the bug of issue #2: the banner showed and the
+# window vanished). `return` leaves the block and keeps the message on screen.
 $ErrorActionPreference = "Stop"
 
 $Repo = if ($env:LINGUAMINER_REPO) { $env:LINGUAMINER_REPO } else { "https://github.com/thecopybookhare-cmd/lingua-miner.git" }
@@ -19,7 +19,7 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
   if (Get-Command winget -ErrorAction SilentlyContinue) {
     Write-Host "Installing it for you with winget..." -ForegroundColor Yellow
     winget install --id Git.Git -e --source winget --accept-source-agreements --accept-package-agreements
-    # winget no refresca el PATH de esta sesión: hay que releerlo a mano.
+    # winget doesn't refresh this session's PATH: it has to be reread by hand.
     $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" +
                 [Environment]::GetEnvironmentVariable("Path", "User")
   }
@@ -39,13 +39,13 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 if (Test-Path (Join-Path $Dest ".git")) {
   Write-Host "-- Updating the copy in $Dest --"
   git -C $Dest pull --ff-only
-  # tolerante como la versión de bash: si no se puede actualizar, seguimos
+  # tolerant like the bash version: if it can't be updated, we carry on
   if ($LASTEXITCODE -ne 0) { Write-Host "(could not update; continuing with what is there)" }
 } else {
   Write-Host "-- Cloning into $Dest --"
   git clone --depth 1 $Repo $Dest
-  # $ErrorActionPreference no aborta con programas externos: sin esto, un
-  # clone fallido seguía adelante y el error que veía el usuario era otro
+  # $ErrorActionPreference doesn't abort on external programs: without this, a
+  # failed clone carried on and the error the user saw was a different one
   if ($LASTEXITCODE -ne 0) {
     Write-Host ""
     Write-Host "ERROR: could not clone $Repo" -ForegroundColor Red

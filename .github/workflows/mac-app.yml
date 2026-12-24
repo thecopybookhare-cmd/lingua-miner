@@ -1,9 +1,9 @@
 name: Mac app
 
-# Compila LinguaMiner.app y la prueba en otro Mac, limpio y sin herramientas de
-# Apple (de mentira: ver test.sh): instalar con la línea de la guía, abrir,
-# actualizar, usar y desinstalar. No publica nada: los archivos quedan como
-# «artifact» de la ejecución una semana.
+# Builds LinguaMiner.app and tests it on another Mac, clean and without Apple's
+# tools (faked: see test.sh): install with the line from the guide, open, update,
+# use and uninstall. It publishes nothing: the files remain as an "artifact" of
+# the run for a week.
 on:
   push:
     branches: ["prueba/mac-app"]
@@ -56,12 +56,12 @@ jobs:
       - name: Install, open, update, use, uninstall
         env:
           LINGUAMINER_PORT: "8977"
-        run: installer/mac/test.sh dist "$RUNNER_TEMP/prueba"
+        run: installer/mac/test.sh dist "$RUNNER_TEMP/test"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: capturas
+          name: screenshots
           path: |
-            ${{ runner.temp }}/prueba/shots
-            ${{ runner.temp }}/prueba/*.log
+            ${{ runner.temp }}/test/shots
+            ${{ runner.temp }}/test/*.log
           retention-days: 7

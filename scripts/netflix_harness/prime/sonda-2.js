@@ -1,10 +1,10 @@
-// Sonda 2 de Prime Video: los relojes. Se pega 10 s después de la primera, con
-// la película en marcha y los controles a la vista (mover el ratón justo antes).
-// Mira 3 segundos y termina sola. Las mismas reglas que la primera: solo lee.
+// Prime Video probe 2: the clocks. Paste it 10 s after the first one, with the
+// film running and the controls in view (move the mouse just before). It watches
+// for 3 seconds and ends by itself. Same rules as the first: read only.
 //
-// Sirve también para comparar dos momentos: antes y después de un salto hecho a
-// mano, de un anuncio, o de pasar de episodio (¿cambian src, dur, ruta?).
-// Si la consola devuelve «Promise», se repite poniendo «await » delante.
+// It also serves to compare two moments: before and after a manual seek, an ad,
+// or moving to another episode (do src, duration or path change?).
+// If the console returns "Promise", repeat it with "await " in front.
 (async () => {
   const out = { v: "sonda-prime-2" };
   try {
@@ -12,7 +12,8 @@
     const r3 = (n) => (typeof n === "number" && isFinite(n) ? Math.round(n * 1000) / 1000 : String(n));
     const seguro = (fn, si_no) => { try { return fn(); } catch (e) { return si_no; } };
     const area = (x) => seguro(() => { const b = x.getBoundingClientRect(); return b.width * b.height; }, 0);
-    // un número de tres cifras: dice si algo es lo mismo que en otra pasada, no lo que es
+    // a three-digit number: tells whether something is the same as in another run,
+    // not what it is
     const huella = (t) => { let h = 7; for (const c of String(t)) h = (h * 31 + c.charCodeAt(0)) % 65521; return h % 1000; };
     const SEL = '[id^="dv-web-player"], .dv-player-fullscreen, .webPlayerSDKContainer';
     const elige = () => {
@@ -25,7 +26,7 @@
     const v = elige();
     if (!v) { out.nada = "sin <video>"; return JSON.stringify(out); }
     const rep = v.closest(SEL) || document.body;
-    // el elemento más pequeño que lleva los relojes
+    // the smallest element that carries the clocks
     const reloj = () => {
       let mejor = null;
       for (const e of rep.querySelectorAll('[class*="tim" i], span, div')) {
@@ -49,7 +50,7 @@
       await new Promise((ok) => setTimeout(ok, 50));
       muestras++;
       const cs = reloj(), clave = cs ? cs.join() : "";
-      // justo cuando el reloj de la pantalla cambia de segundo se sabe el adelanto exacto
+      // right when the on-screen clock changes second, the exact lead is known
       if (cs && clave !== ultimo && ultimo) saltos.push(r3(v.currentTime - segundos(cs[0])));
       ultimo = clave;
       const s = dice(".atvwebplayersdk-captions-text"), a = dice(".asbplayer-subtitles");

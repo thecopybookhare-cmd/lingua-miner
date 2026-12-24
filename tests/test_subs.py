@@ -32,22 +32,22 @@ def test_parse_vtt():
 
 
 def test_clean_auto_collapses_rolling_captions():
-    # ventana rodante típica de YouTube: cada cue repite la línea anterior
+    # typical YouTube rolling window: each cue repeats the previous line
     segs = [
         {"start": 0.0, "end": 2.0, "text": "hola a tothom"},
-        {"start": 2.0, "end": 2.1, "text": "hola a tothom"},          # duplicado
+        {"start": 2.0, "end": 2.1, "text": "hola a tothom"},          # duplicate
         {"start": 2.1, "end": 4.0, "text": "hola a tothom com esteu"},
         {"start": 4.0, "end": 6.0, "text": "com esteu molt bé gràcies"},
-        {"start": 6.0, "end": 6.5, "text": "   "},                    # vacío
+        {"start": 6.0, "end": 6.5, "text": "   "},                    # empty
     ]
     from app import subs as subs_mod
     out = subs_mod.clean_auto(segs)
     assert [s["text"] for s in out] == \
         ["hola a tothom", "com esteu", "molt bé gràcies"]
-    assert out[0]["end"] == 2.1        # el duplicado extendió el final
+    assert out[0]["end"] == 2.1        # the duplicate extended the end
 
 
-# WebVTT con identificadores de texto: salía «… gegrillt!" sub9» en pantalla
+# WebVTT with text identifiers: «… gegrillt!" sub9» showed on screen
 VTT_IDS = """WEBVTT
 
 NOTE generado por el sitio,
@@ -80,7 +80,7 @@ def test_note_blocks_are_skipped():
 
 
 def test_text_after_a_blank_right_after_the_timing_is_kept():
-    """SRT mal formados: tiempo, línea en blanco y luego el texto."""
+    """Malformed SRT: time, blank line and then the text."""
     segs = parse_subtitles("1\n00:00:01,000 --> 00:00:02,000\n\nHallo\n")
     assert segs == [{"start": 1.0, "end": 2.0, "text": "Hallo"}]
 
@@ -128,8 +128,8 @@ def test_old_subtitle_sessions_are_cleaned_when_reopened(tmp_path):
 
 
 def test_lines_out_of_order_are_sorted_by_time():
-    # archivos que traen primero los rótulos y luego el diálogo: «siguiente»
-    # saltaba hacia atrás
+    # files that list the on-screen signs first and then the dialogue: "next"
+    # jumped backwards
     segs = parse_subtitles(
         "1\n00:00:08,000 --> 00:00:09,000\nCartel\n\n"
         "2\n00:00:01,000 --> 00:00:02,000\nHola\n\n"

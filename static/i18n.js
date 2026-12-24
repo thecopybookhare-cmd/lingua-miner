@@ -1,6 +1,6 @@
-// i18n ligero: t(clave) + applyI18n() sobre [data-i18n]/[data-i18n-ph]/
-// [data-i18n-title]. El español es la fuente; catalán e inglés se derivan.
-// UILANG lo fija setUILang() desde SETTINGS.ui_lang.
+// lightweight i18n: t(key) + applyI18n() over [data-i18n]/[data-i18n-ph]/
+// [data-i18n-title]. Spanish is the source; Catalan and English derive from it.
+// setUILang() sets UILANG from SETTINGS.ui_lang.
 const I18N = {
   es: {
     "ts.anki_port": "AnkiConnect encontrado en el puerto {0}",
@@ -2227,8 +2227,8 @@ function t(key, ...args) {
   args.forEach((a, i) => { s = s.replaceAll("{"+ i + "}", a); });
   return s;
 }
-// Con número: «1 tarjeta», «0 tarjetas». En es, ca y en solo el 1 va en
-// singular, con la clave terminada en .one; el plural es la clave a secas.
+// With a number: "1 tarjeta", "0 tarjetas". In es, ca and en only 1 is singular,
+// with the key ending in .one; the plural is the bare key.
 function tn(key, n) {
   return t(n === 1 ? key + ".one" : key, n);
 }
@@ -2238,12 +2238,12 @@ function applyI18n(root = document) {
   root.querySelectorAll("[data-i18n-title]").forEach((el) => { el.title = t(el.dataset.i18nTitle); });
   root.querySelectorAll("[data-i18n-aria]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nAria)); });
   root.querySelectorAll("[data-i18n-href]").forEach((el) => { el.href = t(el.dataset.i18nHref); });
-  // placeholder de contenteditable (CSS :empty::before con attr(data-ph))
+  // contenteditable placeholder (CSS :empty::before with attr(data-ph))
   root.querySelectorAll("[data-i18n-dph]").forEach((el) => { el.dataset.ph = t(el.dataset.i18nDph); });
 }
-// "auto" (por defecto en instalaciones nuevas) resuelve contra el idioma del
-// navegador: el README está en inglés, así que quien llega de fuera no debería
-// encontrarse la interfaz en español sin saber que hay selector.
+// "auto" (the default on new installs) resolves against the browser language:
+// the README is in English, so someone coming from outside shouldn't find the
+// interface in Spanish without knowing there is a selector.
 function detectUILang() {
   for (const tag of navigator.languages || [navigator.language || ""]) {
     const base = String(tag).toLowerCase().split("-")[0];

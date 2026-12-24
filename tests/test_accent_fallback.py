@@ -1,10 +1,11 @@
-"""Palabras escritas sin sus acentos: «Adeu» por «adéu».
+"""Words written without their accents: «Adeu» for «adéu».
 
-Caso real (29-nov-2026, Netflix, «Génesis» T1E1, subtítulos en catalán): la
-línea era «Escol… Sí, sí. D'acord. Adeu.». El diccionario solo conoce «adéu»,
-así que la tarjeta salió sin definición y con ParaulaES «adeo»: el traductor,
-con la palabra sin acento, se inventa una. Con «adéu» dice «adiós». La frase
-salía «Escol… Sí, sí. De acuerdo. Adeu.»: «Adeu» se quedaba sin traducir.
+Real case (29 Nov 2026, Netflix, «Génesis» S1E1, Catalan subtitles): the
+line was «Escol… Sí, sí. D'acord. Adeu.». The dictionary only knows «adéu»,
+so the card came out with no definition and with ParaulaES «adeo»: the
+translator, given the word without its accent, makes one up. With «adéu» it says
+«adiós». The sentence came out «Escol… Sí, sí. De acuerdo. Adeu.»: «Adeu» was
+left untranslated.
 """
 import json
 import sqlite3
@@ -19,8 +20,8 @@ from app import config, forms, languages, wikdict
 GLOSSES = [
     ("adéu", "intj", "Adiós"),
     ("camí", "noun", "Camino."),
-    ("soc", "verb", "Soy."),             # sin acento desde la reforma de 2016
-    ("te", "pron", "Te."),               # «te» y «té» existen las dos
+    ("soc", "verb", "Soy."),             # unaccented since the 2016 reform
+    ("te", "pron", "Te."),               # «te» and «té» both exist
     ("té", "verb", "Tiene."),
     ("cantar", "verb", "Cantar."),
     ("cantés", "verb", "Cantase."),
@@ -28,18 +29,18 @@ GLOSSES = [
     ("itàlia", "name", "Italia."),
     ("sèpia", "noun", "Sepia."),
     ("sépia", "noun", "Sepia (variante)."),
-    ("mes", "noun", "Mes."),             # «més» (más) no tiene glosas, pero existe
+    ("mes", "noun", "Mes."),             # «més» (more) has no glosses, but it exists
     ("salvà", "name", "Salvà."),
     ("anglès", "adj", "Inglés."),
-    ("かき", "noun", "Caqui."),          # «かぎ» (llave) no está
-    ("мои", "pron", "Míos."),            # «мой» (mío) no está
+    ("かき", "noun", "Caqui."),          # «かぎ» (key) is not there
+    ("мои", "pron", "Míos."),            # «мой» (my) is not there
 ]
 
-# El bidix de Apertium: lemas que existen, tengan glosas o no.
+# The Apertium bidix: lemmas that exist, whether or not they have glosses.
 BIDIX = {"adéu": [("adiós", "ij")], "més": [("más", "adv")],
          "salvar": [("salvar", "vblex")], "angle": [("ángulo", "n")]}
 
-# El diccionario de formas de Softcatalà, en pequeño: forma, lema, etiqueta.
+# The Softcatalà forms dictionary, in miniature: form, lemma, tag.
 FORMS = """adeu adeu I
 adéu adéu I
 salva salva NCFS000
@@ -47,7 +48,7 @@ salva salvar VMIP3S00
 angles angle1 NCMP000
 """
 
-# El traductor de verdad (CT2) no está en CI: lo que dijo en el caso real.
+# The real translator (CT2) is not in CI: what it said in the real case.
 MT = {"adeu": "adeo", "adéu": "adiós", "te": "te", "té": "tiene",
       "itàlia": "Italia", "italià": "italiano"}
 
@@ -60,7 +61,7 @@ def _mt(text: str) -> str:
 
 
 def _mt_sentence(text: str) -> str:
-    """Como el traductor de verdad con esta línea: lo que no conoce, tal cual."""
+    """Like the real translator with this line: what it doesn't know, as is."""
     for ca, es in (("D'acord", "De acuerdo"), ("Adéu", "Adiós")):
         text = text.replace(ca, es)
     return text
@@ -68,7 +69,7 @@ def _mt_sentence(text: str) -> str:
 
 @pytest.fixture
 def glosses(tmp_path, monkeypatch):
-    """Índice de glosas hecho con el constructor de verdad, para catalán → español."""
+    """Gloss index built with the real builder, for Catalan → Spanish."""
     config.SETTINGS_PATH.write_text(
         json.dumps({"language": "ca", "base_language": "es"}), encoding="utf-8")
     dbp = tmp_path / "wikdict-ca.sqlite"
@@ -85,7 +86,7 @@ def glosses(tmp_path, monkeypatch):
 
 @pytest.fixture
 def forms_dict(tmp_path, monkeypatch):
-    """El diccionario de formas, construido como el de verdad."""
+    """The forms dictionary, built like the real one."""
     dbp = tmp_path / "forms.sqlite"
     forms.build(FORMS, dbp)
     monkeypatch.setattr(forms, "_CON", sqlite3.connect(str(dbp), check_same_thread=False))
@@ -107,19 +108,19 @@ def _session(tmp_path, source_type: str = "file", lines=(LINE,)) -> str:
         duration_secs=10, transcript_json=json.dumps(segs))
 
 
-# ---------- wikdict: entradas que solo cambian en los acentos ----------
+# ---------- wikdict: entries that differ only in accents ----------
 
 def test_respellings_find_the_entry_written_with_accents(glosses):
     assert wikdict.respellings("adeu") == ["adéu"]
-    assert wikdict.respellings("Adeu") == ["adéu"]            # inicio de frase
-    assert wikdict.respellings("adéu") == ["adéu"]      # acento como marca aparte (NFD)
+    assert wikdict.respellings("Adeu") == ["adéu"]            # start of sentence
+    assert wikdict.respellings("adéu") == ["adéu"]      # accent as a separate mark (NFD)
     assert wikdict.respellings("cami") == ["camí"]
     assert wikdict.respellings("zzz") == []
 
 
 def test_respellings_also_drop_an_accent_the_entry_does_not_have(glosses):
-    # la reforma de 2016 quitó acentos diacríticos («sóc» → «soc»), y los
-    # textos de antes aún los llevan
+    # the 2016 reform removed diacritic accents («sóc» → «soc»), and texts
+    # from before still carry them
     assert wikdict.respellings("sóc") == ["soc"]
 
 
@@ -128,13 +129,13 @@ def test_respellings_list_every_candidate(glosses):
 
 
 def test_marks_that_make_another_letter_are_not_accents(glosses):
-    # el dakuten (ぎ = き + ゛) y la breve de la й también son marcas
-    # combinables, pero sin ellas es otra palabra
+    # the dakuten (ぎ = き + ゛) and the breve of й are also combining marks,
+    # but without them it is a different word
     assert wikdict.respellings("かぎ") == []
     assert wikdict.respellings("мой") == []
 
 
-# ---------- el popup y la tarjeta ----------
+# ---------- the popup and the card ----------
 
 @patch("app.main.ipa.ipa", return_value="")
 @patch("app.main.translate.sentence", return_value="Escol… Sí, sí. De acuerdo. Adeu.")
@@ -151,39 +152,39 @@ def test_popup_for_adeu_uses_the_entry_of_adeu_with_accent(_si, _tr, _sen, _ipa,
 
 def test_card_for_adeu_gets_definition_and_translation(glosses):
     info = _info("Adeu", lemma="adeu")
-    assert main._card_word(info) == "adiós"                         # ParaulaES: era «adeo»
-    assert main._definition_text("Adeu", "adeu", "") == "Adiós"     # Definicio: vacía
+    assert main._card_word(info) == "adiós"                         # ParaulaES: was «adeo»
+    assert main._definition_text("Adeu", "adeu", "") == "Adiós"     # Definicio: empty
     assert info["lemma"] == "adeu"
 
 
 def test_an_exact_entry_is_never_respelled(glosses):
-    # «te» tiene entrada: no se cambia por «té» (tiene)
+    # «te» has an entry: it isn't swapped for «té» (has)
     info = _info("te", pos="PRON")
     assert (info["gloss_key"], info["word_es"]) == ("te", "te")
     assert main._definition_text("te", "te", "PRON") == "Te."
-    # «cantes» no tiene entrada, pero su lema sí: gana «cantar», no «cantés»
+    # «cantes» has no entry, but its lemma does: «cantar» wins, not «cantés»
     assert _info("cantes", pos="VERB", lemma="cantar")["gloss_key"] == "cantar"
     assert main._definition_text("cantes", "cantar", "VERB") == "Cantar."
 
 
 def test_a_word_the_bidix_knows_is_not_respelled(glosses):
-    # el diccionario de glosas del catalán tiene unas 3.200 palabras: le falta
-    # «més» y tiene «mes» (el mes del año). El bidix sí conoce «més».
+    # the Catalan gloss dictionary has about 3,200 words: it lacks «més»
+    # and has «mes» (month of the year). The bidix does know «més».
     assert _info("més", pos="ADV")["gloss_key"] == "més"
     assert main._definition_text("més", "més", "ADV") == ""
 
 
 def test_every_lemma_of_the_form_counts(glosses, forms_dict):
-    # «salva» es también una forma de «salvar», y Softcatalà numera los
-    # homógrafos: «angles» → «angle1» («angle» en el bidix)
+    # «salva» is also a form of «salvar», and Softcatalà numbers the
+    # homographs: «angles» → «angle1» («angle» in the bidix)
     assert _info("salva")["gloss_key"] == "salva"
     assert _info("angles", lemma="angle1")["gloss_key"] == "angle"
-    assert _info("Adeu", lemma="adeu")["gloss_key"] == "adéu"       # «adeu» no existe
+    assert _info("Adeu", lemma="adeu")["gloss_key"] == "adéu"       # «adeu» does not exist
 
 
 def test_a_failing_dictionary_leaves_the_card_as_before(glosses, monkeypatch):
-    # dos lecturas a la vez en la misma conexión (PR #24): sin glosas, pero
-    # la tarjeta se hace igual
+    # two reads at once on the same connection (PR #24): no glosses, but
+    # the card still gets made
     def broken(term):
         raise sqlite3.InterfaceError("bad parameter or other API misuse")
     monkeypatch.setattr(wikdict, "respellings", broken)
@@ -207,7 +208,7 @@ def test_without_a_category_the_most_frequent_spelling_wins(glosses, monkeypatch
     assert _info("sepia")["gloss_key"] == "sépia"
 
 
-# ---------- la traducción de la frase ----------
+# ---------- the sentence translation ----------
 
 @patch("app.main.ipa.ipa", return_value="")
 @patch("app.main.translate.sentence", side_effect=_mt_sentence)
@@ -217,7 +218,7 @@ def test_without_a_category_the_most_frequent_spelling_wins(glosses, monkeypatch
 def test_popup_sentence_gets_the_accent_back(_si, _tr, _sen, _ipa, glosses):
     r = TestClient(main.app).post(
         "/api/lookup", json={"selection": "Adeu", "sentence": LINE}).json()
-    assert r["sentence_es"] == LINE_ES                    # era «… De acuerdo. Adeu.»
+    assert r["sentence_es"] == LINE_ES                    # was «… De acuerdo. Adeu.»
 
 
 def test_cards_and_dual_subtitles_translate_the_line_with_its_accent(glosses, tmp_path,
@@ -240,26 +241,27 @@ def test_cards_and_dual_subtitles_translate_the_line_with_its_accent(glosses, tm
 
 def test_a_netflix_card_from_asbplayer_translates_the_line_with_its_accent(glosses,
                                                                           monkeypatch):
-    # el caso real llegó por asbplayer: la nota trae la frase y no su traducción
+    # the real case came through asbplayer: the note has the sentence and not
+    # its translation
     monkeypatch.setattr(main.translate, "sentence", _mt_sentence)
     note = {"modelName": config.NOTE_TYPE,
             "fields": {"Paraula": "", "Frase": LINE, "FraseES": ""}}
     card = main._enrich_note(note)
-    assert note["fields"]["FraseES"] == LINE_ES          # era «… De acuerdo. Adeu.»
+    assert note["fields"]["FraseES"] == LINE_ES          # was «… De acuerdo. Adeu.»
     assert card["frase_es"] == LINE_ES
 
 
 def test_a_line_translated_before_the_fix_is_translated_again(glosses, tmp_path,
                                                              monkeypatch):
-    # la traducción de cada línea se guarda en la sesión (subtítulos dobles):
-    # la de «Adeu» se vuelve a pedir al abrirla; las demás se quedan
+    # each line's translation is saved in the session (dual subtitles): the
+    # one for «Adeu» is requested again on opening it; the others stay
     monkeypatch.setattr(main.translate, "sentence", _mt_sentence)
     sid = _session(tmp_path, lines=(LINE, "D'acord."))
     segs = json.loads(main.db.get_session(main.CON, sid)["transcript_json"])
     segs[0].update(text_es="Escol… Sí, sí. De acuerdo. Adeu.", es_b="es")
     segs[1].update(text_es="De acuerdo.", es_b="es", es_v=main._ES_V)
     main.db.update_transcript(main.CON, sid, json.dumps(segs), "-", "srt",
-                              tok_version=4)          # la versión de antes del arreglo
+                              tok_version=4)          # the version from before the fix
     c = TestClient(main.app)
     got = c.get(f"/api/sessions/{sid}").json()["transcript"]
     assert "text_es" not in got[0]
@@ -268,7 +270,7 @@ def test_a_line_translated_before_the_fix_is_translated_again(glosses, tmp_path,
 
 
 def test_respelling_keeps_the_case_and_leaves_real_or_ambiguous_words(glosses):
-    with patch("app.main.translate.sentence", side_effect=lambda t: t):   # lo que se traduce
+    with patch("app.main.translate.sentence", side_effect=lambda t: t):   # what gets translated
         assert main._sentence_es("Adeu, adeu! ADEU!") == "Adéu, adéu! ADÉU!"
-        # «més» existe; «Italia» podría ser «italià» o «itàlia»
+        # «més» exists; «Italia» could be «italià» or «itàlia»
         assert main._sentence_es("N'hi ha més a Italia.") == "N'hi ha més a Italia."

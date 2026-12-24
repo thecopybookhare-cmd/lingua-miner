@@ -1,4 +1,4 @@
-"""scripts/build_extension.py: el paquete que se sube a la Chrome Web Store."""
+"""scripts/build_extension.py: the package uploaded to the Chrome Web Store."""
 import importlib.util
 import io
 import json

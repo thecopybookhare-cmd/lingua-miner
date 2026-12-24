@@ -1,9 +1,9 @@
-"""Importar vocabulario ya sabido desde otra herramienta.
+"""Importing vocabulary already known from another tool.
 
-Quien viene de Migaku o jpdb con miles de palabras ve su primer vídeo rojo
-entero si la app las trata como nuevas — y ahí es donde se abandona una
-herramienta. El lector es deliberadamente tolerante en vez de soportar
-formatos concretos: no tengo exportaciones reales para verificar sus esquemas.
+Someone coming from Migaku or jpdb with thousands of words sees their first
+video entirely red if the app treats them as new, and that is where a tool gets
+abandoned. The reader is deliberately tolerant instead of supporting specific
+formats: I have no real exports to check their schemas against.
 """
 import pytest
 
@@ -47,8 +47,8 @@ def test_our_own_export_is_readable_too():
 
 @pytest.mark.parametrize("estado", ["new", "learning", "ignored", "suspended"])
 def test_words_the_source_says_you_do_not_know_are_skipped(estado):
-    """Importar como conocida una palabra que estás aprendiendo la sacaría de
-    las recomendaciones justo cuando más falta hacen."""
+    """Importing as known a word you are learning would take it out of the
+    recommendations just when they are most needed."""
     raw = f'[{{"word":"sí","state":"known"}},{{"word":"no","state":"{estado}"}}]'
     assert W.parse(raw) == ["sí"]
 
@@ -59,7 +59,7 @@ def test_status_column_in_csv_is_honoured():
 
 
 def test_notes_in_brackets_are_stripped():
-    """Las exportaciones suelen traer «palabra (traducción)»."""
+    """Exports usually carry "word (translation)"."""
     assert W.parse("gos (perro)\ncasa [house]\n映画（えいが）") == ["gos", "casa", "映画"]
 
 
@@ -72,12 +72,13 @@ def test_empty_input_is_empty_not_an_error():
 
 
 def test_broken_json_falls_back_instead_of_exploding():
-    """Un archivo a medias no debe reventar la importación."""
+    """A half-finished file must not blow up the import."""
     assert W.parse('["gos", "casa"') != []
 
 
 def test_bom_does_not_become_part_of_the_first_word():
-    """Excel guarda CSV con BOM y sin esto la primera palabra sale con basura."""
+    """Excel saves CSV with a BOM and without this the first word comes out with
+    junk."""
     assert W.parse("﻿gos\ncasa") == ["gos", "casa"]
 
 
@@ -109,13 +110,13 @@ def test_import_endpoint_rejects_a_file_with_no_words(tmp_path):
     assert "palabra" in r.json()["error"]
 
 
-# ---------- el lema de una palabra suelta ----------
+# ---------- the lemma of a lone word ----------
 
 class _Formas:
-    """Doble del diccionario de formas. Con datos reales «gos» devuelve
-    [('gos', NOUN), ('gosar', VERB)] y «coneixes» devuelve [('conèixer',
-    VERB)] — el conftest lo desactiva a propósito, así que aquí se prueba la
-    lógica, no que el archivo esté descargado."""
+    """Double of the forms dictionary. With real data «gos» returns
+    [('gos', NOUN), ('gosar', VERB)] and «coneixes» returns [('conèixer',
+    VERB)]; conftest disables it on purpose, so what is tested here is the
+    logic, not that the file is downloaded."""
 
     TABLA = {"gos": [("gos", "NOUN"), ("gosar", "VERB")],
              "coneixes": [("conèixer", "VERB")]}
@@ -126,24 +127,24 @@ class _Formas:
 
 
 def test_isolated_words_are_not_lemmatised_by_guesswork():
-    """spaCy necesita contexto: con «gos» a pelo devuelve «gosar» (atreverse),
-    no «gos» (perro). Importar así marcaba miles de lemas equivocados, y venía
-    pasando desde que existe el sembrado desde mazos de Anki. El diccionario
-    de formas manda porque su primer candidato sí es el correcto."""
+    """spaCy needs context: with a bare «gos» it returns «gosar» (to dare), not
+    «gos» (dog). Importing like that marked thousands of wrong lemmas, and it
+    had been happening since seeding from Anki decks has existed. The forms
+    dictionary rules because its first candidate is the right one."""
     from app import nlp, vocab
     assert vocab._lemma_of("gos", _Formas, nlp) == "gos"
 
 
 def test_inflected_forms_still_reach_their_lemma():
-    """Arreglar lo de arriba no puede costar la lematización de verdad."""
+    """Fixing the above must not cost the real lemmatisation."""
     from app import nlp, vocab
     assert vocab._lemma_of("coneixes", _Formas, nlp) == "conèixer"
 
 
 def test_without_a_forms_dictionary_the_word_is_kept_as_is():
-    """Sin diccionario de formas, quedarse en la superficie es peor que
-    lematizar bien pero mucho mejor que marcar una palabra que el usuario no
-    ha dicho conocer."""
+    """Without a forms dictionary, staying with the surface form is worse than
+    lemmatising well but much better than marking a word the user hasn't said
+    they know."""
     from app import nlp, vocab
 
     class SinFormas:

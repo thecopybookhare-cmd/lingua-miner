@@ -1,8 +1,8 @@
-"""Los diccionarios del chino y del cantonés: CC-CEDICT y CC-Canto.
+"""The Chinese and Cantonese dictionaries: CC-CEDICT and CC-Canto.
 
-El cantonés bajaba del Wikcionario un archivo que solo trae pronunciaciones
-(«Jyutping transcription of 凳») y caracteres raros: el popup no tenía ni una
-definición. El del chino pesaba 1,16 GB; CC-CEDICT, 4 MB.
+Cantonese downloaded from Wiktionary a file that only has pronunciations
+("Jyutping transcription of 凳") and rare characters: the popup had not a single
+definition. The Chinese one weighed 1.16 GB; CC-CEDICT, 4 MB.
 """
 import io
 import json
@@ -45,7 +45,7 @@ def _zip(text):
 
 @pytest.fixture
 def lang(tmp_path, monkeypatch):
-    """Elige el idioma, con unos diccionarios que «se bajan» de mentira."""
+    """Picks the language, with fake dictionaries that "get downloaded"."""
     class Resp:
         def __init__(self, url):
             self.content = _zip(CANTO if "canto" in url else CEDICT)
@@ -68,49 +68,49 @@ def lang(tmp_path, monkeypatch):
 
 def test_chinese_words_are_found_in_both_scripts(lang):
     assert lang("zh") == ["https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.zip"]
-    want = [("question", ""), ("problem", ""), ("issue", "")]       # sin el clasificador («CL:個|个[ge4]»)
+    want = [("question", ""), ("problem", ""), ("issue", "")]       # without the classifier ("CL:個|个[ge4]")
     assert wikdict.lookup("问题") == want == wikdict.lookup("問題")
-    # las referencias, en los caracteres del idioma y sin el pinyin con números
+    # the references, in the language's characters and without numbered pinyin
     assert wikdict.lookup("电梯") == [("elevator (see also 升降机)", "")]
 
 
 def test_surnames_and_variants_go_last(lang):
-    """«王» es antes un rey que un apellido, y «台», una plataforma."""
+    """«王» is a king before a surname, and «台», a platform."""
     lang("zh")
     assert [g for g, _ in wikdict.lookup("王")] == ["king or monarch", "best or strongest of its type", "surname Wang"]
-    # «variante de 台» no dice nada de «台»
+    # "variant of 台" says nothing about «台»
     assert [g for g, _ in wikdict.lookup("台")] == ["classical name for 颱", "platform"]
     assert [g for g, _ in wikdict.lookup("臺")][-1] == "old variant of 台"
 
 
 def test_the_usual_reading_goes_first(lang):
-    """«看» es «mirar» antes que «cuidar», que es la lectura con menos sentidos.
-    Las partículas, al revés: «了» casi nunca es «terminar»."""
+    """«看» is "to look" before "to look after", which is the reading with fewer
+    senses. Particles, the other way round: «了» is hardly ever "to finish"."""
     lang("zh")
-    assert [g for g, _ in wikdict.lookup("看")] == ["to look at; to see", "to read", "to look after"]  # la repetida, en su sitio
+    assert [g for g, _ in wikdict.lookup("看")] == ["to look at; to see", "to read", "to look after"]  # the repeated one, in its place
     assert [g for g, _ in wikdict.lookup("了")] == ["(completed action marker)", "to finish", "to settle"]
 
 
 def test_people_and_cities_are_names(lang):
-    """Para la lista de nivel. Los países se quedan: con ellos van los idiomas,
-    los meses y los días de la semana, que en chino también son palabras."""
+    """For the level list. Countries stay: with them go languages, months and
+    days of the week, which in Chinese are words too."""
     lang("zh")
     assert wikdict.categories(["广州", "香港", "王"]) == {"广州": {"name"}, "香港": {""}, "王": {"", "name"}}
 
 
 def test_cantonese_has_its_own_words_and_the_common_ones(lang):
     assert [u.split("/")[2] for u in lang("yue")] == ["cantonese.org", "www.mdbg.net"]
-    # lo propio del cantonés, primero; y cada definición, una vez
+    # Cantonese-specific first; and each definition, once
     assert [g for g, _ in wikdict.lookup("睇")] == [
         "to look at (Cantonese)", "to look down upon (classical)", "to see", "(verb) to catch"]
     assert [g for g, _ in wikdict.lookup("問題")] == ["question", "problem", "issue"]
     assert wikdict.lookup("電梯") == [("elevator (see also 升降機)", "")]
-    assert wikdict.lookup("佢") == [("he / she / it (Cantonese)", "")]      # una sola definición
-    assert "电梯" not in wikdict.headwords()       # de ahí salen los caracteres de la lista de nivel
+    assert wikdict.lookup("佢") == [("he / she / it (Cantonese)", "")]      # a single definition
+    assert "电梯" not in wikdict.headwords()       # that's where the level list's characters come from
 
 
 def test_the_old_files_make_way(lang, tmp_path):
-    """Quien ya tenía el del Wikcionario se habría quedado con él."""
+    """Anyone who already had the Wiktionary one would have been left with it."""
     for name in ("wikdict-yue-en.sqlite", "wikdict-zh-en.sqlite", "wikdict-de-en.sqlite"):
         (tmp_path / name).write_bytes(b"")
     lang("yue")
@@ -119,9 +119,9 @@ def test_the_old_files_make_way(lang, tmp_path):
 
 
 def test_a_letter_with_several_traditional_forms_takes_the_usual_one(monkeypatch):
-    """Pesan más las palabras que más se usan: «里» es «裡» (dentro) por «這裡», y
-    «只» se queda en «只» (solo) por «只是», aunque haya más palabras con «隻».
-    Antes ganaba la última por orden de código."""
+    """The most used words weigh more: «里» is «裡» (inside) because of «這裡», and
+    «只» stays «只» (only) because of «只是», even if there are more words with
+    «隻». Before, the last one in code order won."""
     monkeypatch.setattr(vocab, "_RANK_LISTS", {"zh": {w: i for i, w in enumerate(
         "只 里 这里 只是 怎么 公里 电梯".split(), 1)}})
     monkeypatch.setattr(wikdict, "headwords", lambda: {

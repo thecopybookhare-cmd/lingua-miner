@@ -94,8 +94,8 @@ def test_sync_statuses_from_anki(_up, intervals, tmp_path):
 @patch("app.main.anki.note_intervals")
 @patch("app.main.anki.is_up", return_value=True)
 def test_a_word_with_two_cards_does_not_flip_on_every_sync(_up, intervals, tmp_path):
-    # una tarjeta aprendida y otra reciente: pasaba de conocida a aprendiendo
-    # y vuelta en cada sincronización. Manda la que mejor te sabes.
+    # one learnt card and another recent one: it went from known to learning and
+    # back on every sync. The one you know best decides.
     c = client(tmp_path)
     sid = db.create_session(main.CON, title="V", source_type="local",
                             media_path="/x", srt_source="srt",
@@ -136,7 +136,7 @@ def test_the_sync_respects_what_you_mark_by_hand(_up, intervals, tmp_path):
     assert sync() == 0
     st = db.word_statuses(main.CON)
     assert st == {"jove": "known", "madura": "learning", "altra": "learning"}
-    # al reabrir la app tampoco vuelve a «aprendiendo» la que dejaste como nueva
+    # nor does reopening the app put back to "learning" the one you set as new
     assert "nova" not in db.word_statuses(db.connect(tmp_path / "app.db"))
 
 
@@ -148,14 +148,14 @@ def test_anki_leads_again_when_it_agrees_or_you_make_another_card(_up, intervals
     _card(main.CON, sid, "casa", note_id=1)
     _card(main.CON, sid, "gat", note_id=2)
     intervals.return_value = {1: 3, 2: 40}
-    for w in ("casa", "gat"):     # «aprendiendo» a mano
+    for w in ("casa", "gat"):     # "learning" by hand
         c.post("/api/words/status", json={"lemma": w, "status": "learning"})
     c.post("/api/anki/sync-statuses")
     intervals.return_value = {1: 30, 2: 40}
     c.post("/api/anki/sync-statuses")
     st = db.word_statuses(main.CON)
     assert st == {"casa": "known", "gat": "learning"}, "casa ha madurado en Anki"
-    db.mark_learning_if_new(main.CON, "gat")       # otra tarjeta
+    db.mark_learning_if_new(main.CON, "gat")       # another card
     c.post("/api/anki/sync-statuses")
     assert db.word_statuses(main.CON)["gat"] == "known"
 

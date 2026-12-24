@@ -1,7 +1,7 @@
-"""El armazón de la app: barra lateral, barra de título y páginas (Nativa, PR 2).
+"""The app's shell: sidebar, title bar and pages (Nativa, PR 2).
 
-Se lee el HTML como árbol (html.parser) para comprobar qué va dentro de qué, y
-el CSS con los ayudantes de tests/test_style_tokens.py.
+The HTML is read as a tree (html.parser) to check what goes inside what, and
+the CSS with the helpers in tests/test_style_tokens.py.
 """
 import re
 from html.parser import HTMLParser
@@ -22,7 +22,7 @@ NAV_KEYS = ["nav.library", "nav.netflix", "nav.reader", "nav.words", "nav.stats"
             "nav.settings"]
 
 
-# ---------- el HTML como árbol ----------
+# ---------- the HTML as a tree ----------
 
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
         "source", "track", "wbr"}
@@ -92,10 +92,10 @@ def _keys_inside(node, attr="data-i18n"):
     return [n.attrs[attr] for n in node.walk() if attr in n.attrs]
 
 
-# ---------- la barra lateral ----------
+# ---------- the sidebar ----------
 
 def test_the_app_name_heads_the_sidebar():
-    """El nombre de la app, arriba de la barra: no es un enlace ni se traduce."""
+    """The app's name, at the top of the bar: not a link and not translated."""
     nav = _by_id("sidebar")
     first = nav.children[0]
     assert first.attrs.get("id") == "side-brand"
@@ -114,7 +114,7 @@ def test_destinations():
         assert key in _keys_inside(a), (a.attrs["data-page"], key)
     for p in PAGES:
         assert re.search(rf'<a href="#{p}" data-page="{p}"', HTML), p
-    # el grupo «Tu progreso», entre Palabras y Estadísticas
+    # the "Your progress" group, between Words and Statistics
     seq = [n for n in nav.walk()
            if (n.tag == "a" and "data-page" in n.attrs) or "side-group" in n.classes]
     names = [n.attrs.get("data-page", "group") for n in seq]
@@ -122,7 +122,7 @@ def test_destinations():
     g = names.index("group")
     assert names[g - 1] == "palabras" and names[g + 1] == "estadisticas", names
     assert seq[g].attrs.get("data-i18n") == "nav.progress"
-    # abajo: Tutoriales, Ajustes y el estado de Anki
+    # at the bottom: Tutorials, Settings and the Anki status
     foot = [n for n in nav.walk() if "side-foot" in n.classes]
     assert len(foot) == 1
     foot = foot[0]
@@ -136,8 +136,8 @@ def test_anki_status_in_the_sidebar():
     assert badge.tag == "button"
     assert re.search(r'<button id="anki-badge"[^>]*>', HTML)
     assert badge.attrs.get("type") == "button"
-    assert badge.attrs.get("data-state") == "wait"      # ni rojo ni verde hasta preguntar
-    assert "badge" not in badge.classes              # R6: ya no es una chapa
+    assert badge.attrs.get("data-state") == "wait"      # neither red nor green until asked
+    assert "badge" not in badge.classes              # R6: no longer a badge
     kids = [n for n in badge.walk()]
     assert any("dot" in n.classes for n in kids)
     assert any("anki-label" in n.classes for n in kids)
@@ -158,10 +158,10 @@ def test_refresh_anki_writes_the_state():
                 "tip.anki_up", "tip.anki_badge"):
         assert f't("{key}"' in body or f'"{key}"' in body, key
     assert ".anki-label" in body and ".anki-sub" in body
-    assert "className" not in body                   # sin las clases de .badge
+    assert "className" not in body                   # without the .badge classes
 
 
-# ---------- las páginas ----------
+# ---------- the pages ----------
 
 def test_pages():
     for p in PAGES:
@@ -171,7 +171,7 @@ def test_pages():
     lib = _by_id("page-biblioteca")
     for i in ("home", "player"):
         assert lib.contains(_by_id(i)), i
-    # el lector tiene su página: la lista de libros y el libro abierto
+    # the reader has its page: the book list and the open book
     for i in ("books", "reader", "text-input"):
         assert _by_id("page-lector").contains(_by_id(i)), i
     for p in [p for p in PAGES[1:] if p != "lector"]:
@@ -190,7 +190,7 @@ def test_app_holds_the_shell():
     assert app.attrs.get("data-view") == "list"
     assert [n.attrs.get("id") for n in app.children] == ["sidebar", "sb-scrim", "page-area"]
     assert "hidden" in _by_id("sb-scrim").attrs
-    # los avisos, las hojas y los diálogos se quedan fuera: tapan cualquier página
+    # notices, sheets and dialogs stay outside: they cover any page
     for i in ("toast", "embed-note", "nf-bar", "help-view", "conj-view", "progress-pill",
               "level-dlg", "port-dlg"):
         assert not app.contains(_by_id(i)), i
@@ -212,7 +212,7 @@ def test_pages_keep_their_ids():
     h2 = [n for n in nf.walk() if n.tag == "h2"]
     assert len(h2) == 1 and "page-h" in h2[0].classes
     assert h2[0].attrs.get("data-i18n") == "nfp.h"
-    # la guía, plegada debajo, conserva su título
+    # the guide, collapsed underneath, keeps its title
     guide = _by_id("nf-guide")
     assert guide.tag == "details" and guide.contains(_by_id("nf-guide-body"))
     assert [n.attrs.get("data-i18n") for n in guide.children if n.tag == "summary"] == ["nfg.title"]
@@ -235,7 +235,7 @@ def test_every_referenced_id_exists():
     assert not missing, f"app.js pide ids que no existen: {missing}"
 
 
-# ---------- la barra de título ----------
+# ---------- the title bar ----------
 
 def test_titlebar():
     tb = _by_id("titlebar")
@@ -259,11 +259,11 @@ def test_titlebar():
     assert _by_id("home").contains(_by_id("search-results"))
 
 
-# ---------- el CSS ----------
+# ---------- the CSS ----------
 
 def _top(selector, prop):
-    """Como _decl, pero solo reglas de primer nivel (sin @media) y con el
-    selector exacto: lo que vale en una ventana ancha."""
+    """Like _decl, but only top-level rules (no @media) and with the exact
+    selector: what applies in a wide window."""
     found = None
     for prelude, body in _blocks(_css()):
         if prelude.startswith("@"):
@@ -299,12 +299,12 @@ def test_shell_css():
 def test_title_right_follows_the_view():
     not_player = '#app:not([data-page="biblioteca"][data-view="player"])'
     not_reader = ':not([data-page="lector"][data-view="reader"])'
-    # la chapa de «a tu nivel» sale con el vídeo y con el libro; la de
-    # «siguiente recomendada» solo con el vídeo (nextRec() maneja V)
+    # the "at your level" badge shows with the video and with the book; the
+    # "next recommended" one only with the video (nextRec() handles V)
     assert _decl(f"{not_player} #rec-chip", "display") == "none"
     assert _decl(f"{not_player}{not_reader} #comp", "display") == "none"
     assert _decl(f"{not_player} #comp", "display") is None
-    # la búsqueda, con la lista de la biblioteca (también con un libro abierto detrás)
+    # the search, with the library list (also with an open book behind)
     for sel in ('#app:not([data-page="biblioteca"]) #lib-search-sec',
                 '#app[data-view="player"] #lib-search-sec'):
         assert _decl(sel, "display") == "none", sel
@@ -317,9 +317,9 @@ def test_reader_render_updates_the_comprehension_chip():
 
 
 def _layer_rules():
-    """Las reglas del bloque de la capa de Netflix (de su comentario al final)."""
+    """The rules of the Netflix overlay block (from its comment to the end)."""
     raw = _raw()
-    return _rules(_strip_comments(raw[raw.index("/* ---------- incrustada sobre Netflix"):]))
+    return _rules(_strip_comments(raw[raw.index("/* ---------- embedded over Netflix"):]))
 
 
 def test_embed_has_no_shell():
@@ -338,11 +338,11 @@ def test_embed_has_no_shell():
 
 
 def _subject(selector):
-    """La última parte compuesta de un selector: a quién se aplica la regla."""
+    """The last compound part of a selector: what the rule applies to."""
     return re.split(r"\s*[>+~]\s*|\s+", selector.strip())[-1]
 
 
-# #app, #page-area y las páginas (.page o su id), no .page-body ni .page-h
+# #app, #page-area and the pages (.page or its id), not .page-body or .page-h
 _PAGE_IDS = "|".join(PAGES)
 SHELL = re.compile(rf"(?:^|[^\w-])(?:#app|#page-area|\.page|#page-(?:{_PAGE_IDS}))(?![\w-])")
 TRAPS = ("z-index", "transform", "filter", "backdrop-filter", "perspective", "contain",
@@ -357,16 +357,16 @@ def test_fake_fullscreen_covers_the_shell():
         zs = [int(d["z-index"]) for sels, d in rules if "z-index" in d
               and any(s == sel or s.endswith(" " + sel) for s in sels)]
         assert zs and max(zs) < fs, (sel, zs)
-    # un antecesor con estas propiedades atrapa el vídeo «fijo» debajo de la barra
+    # an ancestor with these properties traps the "fixed" video under the bar
     bad = [(s, p) for sels, d in rules for s in sels if SHELL.search(_subject(s))
            for p in TRAPS if p in d]
     assert not bad, bad
 
 
-# ---------- «Configuración» pasa a «Ajustes» ----------
+# ---------- "Configuración" becomes "Ajustes" ----------
 
 def test_settings_is_called_ajustes_in_spanish():
-    # la única que queda es el botón de AnkiConnect dentro de Anki, que no es nuestro
+    # the only one left is the AnkiConnect button inside Anki, which isn't ours
     anki_own = "AnkiConnect → Configuración"
     for path in (STATIC / "i18n.js", ROOT / "app" / "main.py", ROOT / "app" / "ytdlp.py",
                  STATIC / "index.html"):
@@ -377,14 +377,14 @@ def test_settings_is_called_ajustes_in_spanish():
     assert not re.search(r'"hdr\.(stats|settings)"', I18N_JS)
 
 
-# ---------- la navegación (tarea 3) ----------
+# ---------- navigation (task 3) ----------
 
 EMBED_JS = (STATIC / "embed.js").read_text(encoding="utf-8")
 NAV_JS = (STATIC / "nav.js").read_text(encoding="utf-8")
 
 
 def _close(src, start, open_ch, close_ch):
-    """Índice del cierre que empareja con la apertura en `start`."""
+    """Index of the closing bracket that matches the opening one at `start`."""
     depth = 0
     for i in range(start, len(src)):
         if src[i] == open_ch:
@@ -397,7 +397,7 @@ def _close(src, start, open_ch, close_ch):
 
 
 def _fn(name):
-    """El cuerpo, con sus llaves, de `function name(…) {…}` en app.js."""
+    """The body, braces included, of `function name(…) {…}` in app.js."""
     head = f"function {name}("
     i = APP_JS.index(head)
     params_end = _close(APP_JS, i + len(head) - 1, "(", ")")
@@ -415,8 +415,8 @@ def _keydown_handlers():
 
 def test_rerenders_do_not_navigate():
     calls = re.findall(r"openSession\(SESSION\.id[^\n]*", APP_JS)
-    # el fin de una transcripción ya no reabre la sesión: refreshTranscript
-    # cambia las líneas en su sitio (transcripción mientras se mira)
+    # the end of a transcription no longer reopens the session: refreshTranscript
+    # swaps the lines in place (transcribing while watching)
     assert len(calls) >= 3, calls
     for c in calls:
         assert c.startswith("openSession(SESSION.id, { reload: true })"), c
@@ -449,10 +449,10 @@ def test_keys_use_keystarget():
     assert "LMNav.keysTarget(" in body
     assert 'if ($("player").hidden ||' not in body
     assert '!$("reader").hidden' not in body
-    # el atajo de la barra va antes de mirar si se escribe en un campo
+    # the sidebar shortcut is handled before checking whether a field is being typed in
     assert body.index("LMNav.isSidebarShortcut(") < body.index('e.target.tagName === "INPUT"')
     assert 'sbStep("escape")' in body
-    # la hoja de atajos (?) no depende de la página
+    # the shortcut sheet (?) doesn't depend on the page
     assert body.index('e.key === "?"') < body.index("LMNav.keysTarget(")
 
 
@@ -467,20 +467,20 @@ def test_back_buttons_become_the_crumb():
 def test_page_title_follows_the_page_and_the_language():
     for key in NAV_KEYS:
         assert f'"{key}"' in APP_JS, key
-    # el título se vuelve a pintar al cambiar el idioma de la interfaz
+    # the title is repainted when the interface language changes
     apply = _fn("applySettings")
     assert apply.index("setUILang(") < apply.index("renderTitlebar()")
-    # sus títulos de antes ya no los usa nadie
+    # nobody uses their old titles any more
     assert not re.search(r'"(set|stats)\.title"', I18N_JS + APP_JS + HTML)
 
 
-# ---------- arreglos de la tarea 3 (ronda 1) ----------
+# ---------- task 3 fixes (round 1) ----------
 
 def test_new_page_starts_at_the_top():
     body = _fn("showPage")
     assert "scrollTo(0, 0)" in body
     line = next(ln for ln in body.splitlines() if "scrollTo(0, 0)" in ln)
-    # solo al pulsar para ir a otra página; Atrás y Adelante, el navegador
+    # only on clicking to go to another page; Back and Forward, the browser
     assert "push" in line and "old !== page" in line, line
 
 
@@ -500,7 +500,7 @@ def test_same_address_is_not_pushed_twice():
     assert "location.hash" in line, line
 
 
-# ---------- la biblioteca ----------
+# ---------- the library ----------
 
 def test_library_actions_row():
     row = [n for n in _by_id("home").walk() if "new-session" in n.classes]
@@ -509,7 +509,7 @@ def test_library_actions_row():
     open_file = _by_id("open-file")
     assert open_file.tag == "label" and "filebtn" in open_file.classes
     assert open_file.contains(_by_id("file-input"))
-    book = _by_id("text-input").parent                 # los libros, en Lector
+    book = _by_id("text-input").parent                 # the books, in Reader
     assert book.tag == "label" and _by_id("page-lector").contains(book)
     yt = [n for n in row.walk() if "yt" in n.classes]
     assert len(yt) == 1
@@ -553,15 +553,15 @@ def test_empty_library_has_one_highlighted_action():
         assert needle in body, needle
     assert '$("onb-download").classList.toggle("primary"' in body
     assert "sampleShown" in body and "dlShown" in body
-    # el botón del ejemplo se decide al llegar las sesiones y al llegar los
-    # ajustes; las dos veces, después, se decide cuál es el relleno
+    # the sample button is decided when the sessions arrive and when the settings
+    # arrive; both times, afterwards, it is decided which one is the filled one
     sample = _fn("syncSampleCta")
     assert sample.index("syncLibraryPrimary()") > sample.index('$("sample-cta").hidden =')
     assert "syncSampleCta()" in _fn("loadSessions")
     assert "syncSampleCta()" in _fn("applySettings")
     onb = _fn("refreshOnboarding")
     assert onb.rindex("syncLibraryPrimary()") > onb.index('$("onb-download").hidden =')
-    assert onb.count("syncLibraryPrimary()") == 3   # también en cada salida temprana
+    assert onb.count("syncLibraryPrimary()") == 3   # also on every early exit
     assert re.search(r"if \(!s\) \{[^}]*syncLibraryPrimary\(\)", onb)
     assert re.search(r'\$\("onb-dismiss"\)\.onclick = \(\) => \{[^}]*syncLibraryPrimary\(\)', APP_JS)
 
@@ -573,7 +573,7 @@ def test_onboarding_is_a_grouped_list():
     assert _decl("#onboarding .onb-card", "box-shadow") in (None, "none")
 
 
-# ---------- Ajustes ----------
+# ---------- Settings ----------
 
 SETTINGS_ORDER = ["set.sec_lang", "set.sec_anki", "set.sec_subs", "set.sec_play",
                   "set.sec_cardaudio", "set.sec_dict", "set.sec_mac", "set.sec_deepl", "set.sec_userdict", "set.sec_rec",
@@ -584,7 +584,7 @@ SETTINGS_ORDER = ["set.sec_lang", "set.sec_anki", "set.sec_subs", "set.sec_play"
 def test_the_deepl_key_is_never_shown():
     key = _by_id("set-deepl-key")
     assert key.attrs["type"] == "password" and key.attrs["autocomplete"] == "off"
-    # antes de pegarla se dice qué se envía y a quién
+    # before pasting it, it says what gets sent and to whom
     note = next(n for n in _by_id("sec-ajustes-deepl").walk()
                 if n.attrs.get("data-i18n") == "set.deepl_desc")
     assert note.tag == "p"
@@ -600,7 +600,7 @@ def test_settings_order():
     assert idioma.tag == anki.tag == "section" and page.contains(idioma) and page.contains(anki)
     assert [n.attrs["data-i18n"] for n in idioma.walk() if n.tag == "h3"] == ["set.sec_lang"]
     assert [n.attrs["data-i18n"] for n in anki.walk() if n.tag == "h3"] == ["set.sec_anki"]
-    # lo que sale de Ajustes se mueve entero a su página
+    # what leaves Settings moves to its page as a whole
     assert _by_id("asb-section").tag == "section"
     assert _by_id("page-netflix").contains(_by_id("asb-section"))
     assert _by_id("seed-section").tag == "section"
@@ -617,7 +617,8 @@ def test_settings_language_rows_and_base_note():
         assert row.tag == "div" and "set-row" in row.classes and "hidden" in row.attrs, i
         assert idioma.contains(row), i
     assert idioma.contains(_by_id("set-ui-lang"))
-    # la nota no cabe en una fila flex: va debajo de las filas, y se oculta con la fila base
+    # the note doesn't fit in a flex row: it goes under the rows, and hides with the
+    # base row
     note = _by_id("set-base-note")
     assert idioma.contains(note) and not _by_id("set-base-section").contains(note)
     assert note.tag == "p" and "dim" in note.classes
@@ -636,7 +637,8 @@ def test_settings_groups_css():
     assert _decl("#page-ajustes .set-row", "justify-content") == "space-between"
     assert _decl("#page-ajustes .set-row", "min-height") == "40px"
     assert _decl("#page-ajustes .set-row + .set-row", "border-top") == "1px solid var(--line)"
-    # la barra de título es fija: sin esto, al saltar a una sección su título queda debajo
+    # the title bar is fixed: without this, on jumping to a section its title ends up
+    # underneath
     assert _decl('.page [id^="sec-"]', "scroll-margin-top") == "60px"
 
 
@@ -656,13 +658,13 @@ def test_netflix_page():
     assert page.contains(asb)
     nodes = list(page.walk())
     assert nodes.index(asb) > nodes.index(guide)
-    # el botón de «abrir la guía» sobra: la guía es la página
+    # the "open the guide" button is redundant: the guide is the page
     assert "asb-open-guide" not in HTML and "asb-open-guide" not in APP_JS
     assert "asb_open_guide" not in HTML + APP_JS + I18N_JS
     assert "const PAGE_LEAVERS = { netflix: closeNfGuide };" in APP_JS
     body = _fn("refreshNfGuide")
     assert 'PAGE !== "netflix"' in body and 'page-netflix").hidden' not in body
-    # closeNfGuide solo lo llaman PAGE_LEAVERS y refreshNfGuide; «Abrir aquí» no
+    # only PAGE_LEAVERS and refreshNfGuide call closeNfGuide; "Open here" doesn't
     assert "closeNfGuide();" in body
     h = APP_JS.index('$("nf-offer-open").onclick')
     assert "closeNfGuide" not in APP_JS[h:APP_JS.index("\n};", h)]
@@ -678,7 +680,7 @@ def test_netflix_steps_are_a_grouped_list():
     assert _decl(".nfg-step", "border") is None
     assert _decl(".nfg-step", "border-radius") is None
     assert _decl(".nfg-step + .nfg-step", "border-top") == "1px solid var(--line)"
-    # asbplayer lleva el mismo aspecto de grupo que una sección de Ajustes
+    # asbplayer has the same grouped look as a Settings section
     for p, v in (("background", "var(--surf)"), ("border", "1px solid var(--line)"),
                  ("border-radius", "10px")):
         assert _decl("#page-netflix #asb-section", p) == v, p
@@ -697,7 +699,7 @@ def test_asbplayer_toast_points_to_the_streaming_page():
     assert "Netflix y otras webs" not in HTML
 
 
-# ---------- Estadísticas ----------
+# ---------- Statistics ----------
 
 STATS_KEYS = {
     "stats.cards": ("tarjetas", "targetes", "cards"),
@@ -738,7 +740,7 @@ def test_stats_text_is_translated():
             assert f'"{key}": "{v}"' in I18N_JS, (key, v)
 
 
-# ---------- Tu nivel ----------
+# ---------- Your level ----------
 
 LEVEL_KEYS = {
     "level.known": ("Conoces {0} palabras de {1}", "Coneixes {0} paraules en {1}",
@@ -790,7 +792,7 @@ def test_level_page():
     assert bar.attrs.get("role") == "img"
     assert [n.tag + "." + n.attrs.get("class", "") for n in bar.children] == [
         "span.k", "span.l"]
-    # la leyenda, la escala y la carga, en este orden
+    # the legend, the scale and the loading, in this order
     keys = _keys_inside(body)
     order = [keys.index(k) for k in (
         "level.legend_known", "level.legend_learning", "level.scale_h", "lvl.vhard",
@@ -833,11 +835,11 @@ def test_level_bar_css():
     assert _decl(".lvl-rows", "border") == "1px solid var(--line)"
     assert _decl(".lvl-rows", "border-radius") == "10px"
     assert _decl(".lvl-rows", "box-shadow") in (None, "none")
-    # una línea solo entre filas visibles: la de Anki puede estar escondida
+    # a line only between visible rows: the Anki one may be hidden
     sel = ".lvl-row:not([hidden]) ~ .lvl-row:not([hidden])"
     assert _decl(sel, "border-top") == "1px solid var(--line)"
     assert _decl(".lvl-row + .lvl-row", "border-top") is None
-    # el botón de archivo mide lo mismo que «Elegir…»
+    # the file button is the same size as "Choose…"
     assert _decl("#page-nivel .filebtn.small", "font-size") == "12px"
     assert _decl("#page-nivel .filebtn.small", "padding") == "6px 10px"
 
@@ -853,13 +855,13 @@ def test_level_loader():
     src = _load_level_src()
     assert '"/api/stats"' in src
     assert "loadSeedDecks()" in src
-    # R23: sin palabras, los anchos son 0 % y no NaN
+    # R23: with no words, the widths are 0 % and not NaN
     assert "total ?" in src or "total >" in src or "total ||" in src
-    # R25: si falla, el texto de error y nunca «undefined»
+    # R25: if it fails, the error text and never "undefined"
     assert 't("stats.error")' in src and "catch" in src and "status_counts" in src
-    # se recarga al cerrar el diálogo, y al terminar una importación
+    # it reloads on closing the dialog, and when an import finishes
     assert 'PAGE === "nivel"' in APP_JS
-    assert APP_JS.count("refreshLevel()") >= 3  # diálogo, mazo y lista
+    assert APP_JS.count("refreshLevel()") >= 3  # dialog, deck and list
 
 
 def test_level_text_is_translated():
@@ -877,10 +879,11 @@ def test_seed_status_is_not_written_by_the_deck_loader():
     assert "errMsg(" not in body
     clear = '$("seed-status").textContent = ""'
     assert body.count(clear) == 2
-    # solo se vacía sin mazos y en el catch: con mazos, el resultado de la importación se queda
+    # it is only emptied with no decks and in the catch: with decks, the import result
+    # stays
     assert "if (!decks.length) " + clear in body
     assert "catch { $(\"seed-anki\").hidden = true; " + clear in body
-    # el mazo elegido sobrevive a la reconstrucción de las opciones
+    # the chosen deck survives the rebuilding of the options
     assert "const prev = sel.value" in body and "decks.includes(prev)" in body
 
 
@@ -892,7 +895,7 @@ def test_file_buttons_are_keyboard_reachable():
     assert _decl(".filebtn:has(input:focus-visible)", "outline") == "2px solid var(--acc)"
 
 
-# ---------- Tutoriales ----------
+# ---------- Tutorials ----------
 
 TUT_KEYS = {
     "tut.first_h": ("Haz tu primera tarjeta en un minuto",
@@ -918,12 +921,12 @@ def test_tutorials_page():
     h2 = [n for n in first.walk() if n.tag == "h2"][0]
     assert "page-h" in h2.classes and h2.attrs.get("data-i18n") == "tut.first_h"
     p = _by_id("tut-first-p")
-    assert p.tag == "p" and "data-i18n" not in p.attrs  # lo llena loadTutorials
+    assert p.tag == "p" and "data-i18n" not in p.attrs  # filled by loadTutorials
     btn = _by_id("tut-sample")
     assert btn.tag == "button" and "primary" in btn.classes
     assert btn.attrs.get("data-i18n") == "tut.try" or "tut.try" in _keys_inside(btn)
     assert sum("primary" in n.classes for n in page.walk()) == 1
-    # después: h3 de atajos, la lista y el enlace
+    # after: the shortcuts h3, the list and the link
     h3 = kids[1]
     assert h3.tag == "h3" and h3.attrs.get("data-i18n") == "help.title"
     assert kids[2].tag == "div" and kids[2].attrs.get("id") == "tut-keys"
@@ -933,7 +936,7 @@ def test_tutorials_page():
     assert a.attrs.get("href") == (
         "https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/tutorial.md")
     assert a.attrs.get("data-i18n") == "tut.more"
-    # el bloque del ejemplo es una lista agrupada
+    # the sample block is a grouped list
     assert _decl("#tut-first", "border") == "1px solid var(--line)"
     assert _decl("#tut-first", "background") == "var(--surf)"
 
@@ -948,13 +951,13 @@ def test_tutorials_wiring():
     src = m.group(0)
     assert 'renderHelp($("tut-keys"))' in src
     assert "has_sample" in src and 't("tut.first_p", activeLangName())' in src
-    # R28: al recargar en #tutoriales, los ajustes llegan tarde
+    # R28: on reload at #tutoriales, the settings arrive late
     ap = re.search(r"function applySettings\(\) \{.*?\n\}\n", APP_JS, re.S).group(0)
     assert ap.rstrip().endswith('if (PAGE === "tutoriales") loadTutorials();\n}')
     for key, vals in TUT_KEYS.items():
         found = re.findall(rf'"{re.escape(key)}": "([^"]*)"', I18N_JS)
         assert tuple(found) == vals, key
-    # los atajos también se estilan dentro de la página
+    # the shortcuts are also styled inside the page
     assert "#tut-keys .help-cols" in _raw() and "#tut-keys h3" in _raw()
 
 
@@ -964,18 +967,18 @@ def test_tutorials_guide_link_is_ink_underlined():
     assert _decl(sel, "text-decoration") == "underline"
 
 
-# ---------- ronda de arreglos 2: barra de título estrecha y ventana de la palabra ----------
+# ---------- fix round 2: narrow title bar and the word popup ----------
 
 def test_titlebar_chips_shrink_instead_of_overflowing():
-    # a 400 px el medidor se encoge con puntos suspensivos y no empuja la página
+    # at 400 px the meter shrinks with an ellipsis and doesn't push the page
     assert _decl(".comp-text", "white-space") == "nowrap"
     assert _decl(".comp-text", "overflow") == "hidden"
     assert _decl(".comp-text", "text-overflow") == "ellipsis"
     assert _decl(".comp", "min-width") == "0"
-    assert _decl("#title-right", "flex") == "none"   # el título cede, no el medidor
+    assert _decl("#title-right", "flex") == "none"   # the title gives way, not the meter
     assert _decl("#title-right", "min-width") == "0"
     assert _decl("#page-title", "min-width") == "0"
-    # el botón de la barra y la miga siguen a la vista
+    # the bar button and the breadcrumb stay in view
     assert _decl("#sb-toggle", "flex-shrink") == "0"
     assert _decl("#crumb", "flex-shrink") == "0"
 
@@ -986,17 +989,17 @@ def test_word_popup_stays_inside_the_window():
     assert "#titlebar" in body or 'getElementById("titlebar")' in body or '$("titlebar")' in body
     assert "getBoundingClientRect" in body
     assert "fullscreenElement" in body and "fake-fs" in body and "EMBED" in body
-    # arriba: sitio hasta la barra; abajo: sitio hasta el borde de la ventana
+    # above: space up to the bar; below: space up to the window edge
     assert re.search(r"rect\.top\s*-\s*gap\s*-\s*topLimit", body)
-    # (fuera del vídeo el límite de abajo sigue siendo el borde de la ventana)
+    # (outside the video the bottom limit is still the window edge)
     assert re.search(r"bottomLimit\s*-\s*rect\.bottom\s*-\s*gap", body)
     assert re.search(r"innerHeight\s*-\s*8", body)
 
 
-# ---------- la tanda final de arreglos ----------
+# ---------- the final run of fixes ----------
 
 def test_focus_is_released_from_the_hidden_page():
-    """I2: una página que se esconde no se queda con el foco (Espacio, F, letras)."""
+    """I2: a page that gets hidden doesn't keep the focus (Space, F, letters)."""
     m = re.search(r"function releaseFocus\([^)]*\) \{.*?\n\}\n", APP_JS, re.S)
     assert m, "no encuentro releaseFocus"
     body = m.group(0)
@@ -1009,12 +1012,12 @@ def test_focus_is_released_from_the_hidden_page():
 
 
 def test_reader_title_is_not_repeated_under_the_title_bar():
-    """M2: el título del libro ya está en la barra de título."""
+    """M2: the book's title is already in the title bar."""
     assert "reader-title" not in HTML + APP_JS + _raw()
 
 
 def test_session_opened_from_another_page_starts_at_the_top():
-    """M3: enterSession reinicia el scroll cuando la página cambia de verdad."""
+    """M3: enterSession resets the scroll when the page really changes."""
     m = re.search(r"function enterSession\(.*?\n\}\n", APP_JS, re.S)
     body = m.group(0)
     assert body.index("from = PAGE;") < body.index("if (opts.reload) return;") < body.index("showPage(")
@@ -1022,38 +1025,38 @@ def test_session_opened_from_another_page_starts_at_the_top():
 
 
 def test_settings_has_one_filled_button():
-    """M1: la actualización es la única acción llena de Ajustes."""
+    """M1: the update is the only filled action in Settings."""
     page = _by_id("page-ajustes")
     assert [n.attrs["id"] for n in page.walk() if "primary" in n.classes] == ["update-apply"]
 
 
 def test_settings_does_not_load_the_seed_decks():
-    """M7: los mazos de siembra viven en Tu nivel."""
+    """M7: the seeding decks live in Your level."""
     m = re.search(r"async function openSettings\(\) \{.*?\n\}\n", APP_JS, re.S)
     assert "loadSeedDecks" not in m.group(0)
 
 
 def test_export_link_is_styled_like_the_guide_link():
-    """T5: el enlace de exportar no usa el azul del navegador."""
+    """T5: the export link doesn't use the browser's blue."""
     assert _decl("#set-export", "color") == "var(--ink)"
     assert _decl("#set-export", "text-decoration") == "underline"
     assert _decl("#set-export", "text-underline-offset") == ".2em"
 
 
 def test_filebtn_ring_is_keyboard_only():
-    """T8: el aro de «Abrir archivo» no sale tras un clic."""
+    """T8: the ring of "Open file" doesn't appear after a click."""
     assert _decl(".filebtn:focus-within", "outline") is None
     assert _decl(".filebtn:has(input:focus-visible)", "outline") == "2px solid var(--acc)"
 
 
 def test_catalan_points_at_the_page_the_sidebar_names():
-    """M5: la barra lateral dice «Configuració», no «Ajustos»."""
+    """M5: the sidebar says "Configuració", not "Ajustos"."""
     assert "canvia'l a Configuració" in I18N_JS
     assert "canvia'l als Ajustos" not in I18N_JS
 
 
 def test_word_rows_fit_a_narrow_window():
-    # a 420 px se cortaba el principio de la palabra y no salía la traducción
+    # at 420 px the start of the word was cut off and the translation didn't show
     css = _raw()
     narrow = css[css.index("#wl-more { display: block"):].split("@media (max-width: 640px) {", 1)[1][:420]
     assert ".wl-lv, .wl-d { display: none; }" in narrow

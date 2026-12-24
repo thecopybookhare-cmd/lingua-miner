@@ -1,4 +1,4 @@
-"""segmap.js: recolocar el índice de una línea cuando llegan líneas nuevas."""
+"""segmap.js: relocating a line's index when new lines arrive."""
 import json
 import shutil
 import subprocess
@@ -50,9 +50,9 @@ def test_duplicate_starts_map_to_themselves_in_order():
     assert _run(s, new, [0, 1, 2]) == [1, 2, 3]
 
 
-# ---------- qué línea suena y cuál es la siguiente ----------
-# Subtítulos que se pisan: la 2 empieza antes de que acabe la 1, y la 4 cabe
-# entera dentro de la 3. La D volvía una y otra vez al principio de la 2 (dic-2026).
+# ---------- which line is playing and which is next ----------
+# Overlapping subtitles: 2 starts before 1 ends, and 4 fits entirely inside 3.
+# D went back to the start of 2 again and again (Dec 2026).
 OVERLAP = [
     {"start": 2.0, "end": 4.0}, {"start": 4.5, "end": 7.0}, {"start": 6.5, "end": 9.0},
     {"start": 9.5, "end": 14.0}, {"start": 10.5, "end": 11.5}, {"start": 14.5, "end": 16.5}]
@@ -66,7 +66,7 @@ def _call(fn, segs, *args):
 
 
 def test_the_line_you_jumped_to_stays_the_current_one():
-    # recién llegado a la 2 (6,51 s), la 1 aún no ha terminado
+    # just arrived at 2 (6.51 s), 1 hasn't finished yet
     assert _call("at", OVERLAP, 6.51, 2) == 2
     assert _call("at", OVERLAP, 10.51, 4) == 4
 
@@ -78,7 +78,7 @@ def test_without_a_current_line_the_first_one_that_sounds():
 
 
 def test_landing_just_before_the_line_is_still_that_line():
-    # hay reproductores que saltan unas centésimas antes de lo pedido
+    # some players jump a few hundredths before what was asked
     segs = [{"start": 1, "end": 5}, {"start": 5, "end": 8}]
     assert _call("at", segs, 4.97, 1) == 1
     assert _call("at", segs, 4.5, 1) == 0
@@ -95,7 +95,7 @@ def test_next_goes_through_overlapping_lines_and_ends():
 
 
 def test_next_skips_a_line_that_already_sounded_inside_this_one():
-    # a 12 s la 4 (10,5–11,5) ya pasó: volver a ella sería repetir
+    # at 12 s, 4 (10.5–11.5) is already over: going back to it would be a repeat
     assert _call("next", OVERLAP, 12.0, 3) == 5
 
 

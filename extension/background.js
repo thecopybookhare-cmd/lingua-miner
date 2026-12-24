@@ -1,11 +1,11 @@
-// La extensión de LinguaMiner: el icono de la extensión enciende y apaga los
-// subtítulos de LinguaMiner en esa pestaña. La insignia dice «off» cuando
-// están apagados. Y al instalarla abre la página que cuenta qué falta: sin la
-// app LinguaMiner, la extensión sola no enseña nada.
+// The LinguaMiner extension: the extension icon turns the LinguaMiner subtitles
+// on and off in that tab. The badge says "off" when they are off. And on install
+// it opens the page that tells you what is missing: without the LinguaMiner app,
+// the extension shows nothing on its own.
 const WELCOME = "https://thecopybookhare-cmd.github.io/lingua-miner/extension.html";
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
-  if (reason === "install") chrome.tabs.create({ url: WELCOME });   // al actualizar, no
+  if (reason === "install") chrome.tabs.create({ url: WELCOME });   // on update, no
 });
 
 chrome.action.onClicked.addListener(async (tab) => {
@@ -14,6 +14,6 @@ chrome.action.onClicked.addListener(async (tab) => {
     const r = await chrome.tabs.sendMessage(tab.id, { type: "toggle" });
     await chrome.action.setBadgeText({ tabId: tab.id, text: r && r.enabled === false ? "off" : "" });
   } catch (e) {
-    // no es una pestaña de Netflix ni de Disney+: no hay nada que encender
+    // not a Netflix or Disney+ tab: there is nothing to turn on
   }
 });

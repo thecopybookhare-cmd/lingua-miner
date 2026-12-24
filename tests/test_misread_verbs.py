@@ -1,7 +1,7 @@
-"""Las órdenes y los verbos irregulares que el analizador toma por otra cosa.
+"""Imperatives and irregular verbs that the analyser takes for something else.
 
-«Ferme ta gueule» salía «firme»; «Mets ton manteau», «plato»; «Halt die
-Klappe», «la parada». Las categorías y los lemas son los que dio spaCy.
+«Ferme ta gueule» came out as «firme»; «Mets ton manteau», «plato»; «Halt die
+Klappe», «la parada». The parts of speech and lemmas are the ones spaCy gave.
 """
 import pytest
 
@@ -72,7 +72,7 @@ def test_other_languages_are_left_alone(lang):
 
 
 def test_some_forms_are_nothing_else(lang):
-    """«Què vols per sopar?» salía «¿Qué vuelos…?»: la línea no puede decidir."""
+    """"Què vols per sopar?" came out as «¿Qué vuelos…?»: the line can't decide."""
     lang("ca")
     assert verbforms.sure("vols") and not verbforms.sure("compra")
     lang("fr")

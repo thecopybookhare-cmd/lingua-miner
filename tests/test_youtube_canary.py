@@ -1,4 +1,4 @@
-"""El canario de YouTube: que suene cuando debe, y solo entonces."""
+"""The YouTube canary: it should go off when it must, and only then."""
 import importlib.util
 from pathlib import Path
 
@@ -19,9 +19,9 @@ def _run(monkeypatch, statuses, deno="/venv/bin/deno"):
 
 @pytest.mark.parametrize("statuses,code", [
     (["ok", "ok", "ok"], 0),
-    (["ok", "broken", "blocked"], 0),          # un vídeo concreto puede fallar
-    (["broken", "broken", "blocked"], 1),      # roto de verdad: abre issue
-    (["blocked", "blocked", "blocked"], 2),    # IPs de GitHub: no concluyente
+    (["ok", "broken", "blocked"], 0),          # one particular video can fail
+    (["broken", "broken", "blocked"], 1),      # really broken: opens an issue
+    (["blocked", "blocked", "blocked"], 2),    # GitHub IPs: inconclusive
 ])
 def test_exit_codes(monkeypatch, capsys, statuses, code):
     assert _run(monkeypatch, statuses) == code

@@ -1,11 +1,11 @@
 name: Extension zip
 
-# El paquete de la extensión para la Chrome Web Store. Cuando cambia respecto a
-# la versión que la tienda ya publicó (app/config.py), sale como una release
-# aparte, «extension-v<versión>», para descargarlo y subirlo en el panel de
-# Google. Va sin marcarla como la última: el instalador de Windows cuelga de
-# releases/latest. Un .zip publicado no se sustituye nunca: si la extensión
-# cambia otra vez con el mismo número, esto falla.
+# The extension package for the Chrome Web Store. When it changes from the
+# version the store already published (app/config.py), it goes out as a separate
+# release, "extension-v<version>", to download it and upload it in Google's
+# dashboard. It is not marked as the latest: the Windows installer hangs from
+# releases/latest. A published .zip is never replaced: if the extension changes
+# again with the same number, this fails.
 on:
   push:
     branches: [main]
@@ -34,18 +34,16 @@ jobs:
           TAG="extension-v$VER"
           if gh release view "$TAG" >/dev/null 2>&1; then
             if gh release view "$TAG" --json body -q .body | grep -q "$FP"; then
-              echo "$TAG ya tiene este paquete"
+              echo "$TAG already has this package"
               exit 0
             fi
-            echo "::error::la extensión cambió otra vez con el mismo número: sube la versión"
+            echo "::error::the extension changed again with the same number: raise its version"
             exit 1
           fi
           python3 scripts/build_extension.py
           gh release create "$TAG" "dist/linguaminer-extension-$VER.zip" \
-            --title "Extensión $VER para la Chrome Web Store" \
-            --notes "Este es el paquete que se sube a la Chrome Web Store. No es para instalarlo a mano.
+            --title "Extension $VER for the Chrome Web Store" \
+            --notes "This is the package that goes to the Chrome Web Store. It isn't meant to be installed by hand.
 
-          This is the package that goes to the Chrome Web Store. It isn't meant to be installed by hand.
-
-          Huella: $FP" \
+          Fingerprint: $FP" \
             --latest=false --target "$GITHUB_SHA"

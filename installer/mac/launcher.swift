@@ -1,22 +1,22 @@
-// El programa de LinguaMiner.app: el gemelo de LinguaMiner-Setup.exe en el Mac.
+// The program of LinguaMiner.app: the Mac twin of LinguaMiner-Setup.exe.
 //
-// La .app lleva dentro uv y el código de la app. La primera vez enseña una
-// ventana y baja Python y las librerías, con las versiones exactas de uv.lock:
-// así pesa poco, y no hay que repartir copias de lo que publican otros
-// (piper-tts y pyglossary son GPL). Después abre la app sin enseñar nada.
+// The .app carries uv and the app's code. The first time it shows a window and
+// downloads Python and the libraries, with the exact versions in uv.lock: that way
+// it is small, and nobody hands out copies of what others publish (piper-tts and
+// pyglossary are GPL). After that it opens the app without showing anything.
 //
-// Las actualizaciones no cambian la .app: app/update.py deja el código nuevo en
-// la carpeta `update` y aquí se instala. Se prepara aparte, en `code.new`, y solo
-// ocupa el sitio de `code` cuando está entero y arranca.
+// Updates don't change the .app: app/update.py leaves the new code in the `update`
+// folder and it is installed from here. It is prepared apart, in `code.new`, and only
+// takes the place of `code` once it is complete and starts.
 //
-// Todo va en ~/Library/Application Support/LinguaMinerProgram. Las palabras y las
-// tarjetas están en otra carpeta (LinguaMiner), que esto no toca nunca.
+// Everything goes in ~/Library/Application Support/LinguaMinerProgram. The words and
+// the cards are in another folder (LinguaMiner), which this never touches.
 //
-//   LinguaMiner --install                 instala sin ventana; 20 si no pudo
-//   LinguaMiner --open                    abre la versión que haya, sin actualizar
-//   LinguaMiner --snapshot x.png [error]  la ventana, a un archivo
+//   LinguaMiner --install                 installs without a window; 20 if it couldn't
+//   LinguaMiner --open                    opens the version there is, without updating
+//   LinguaMiner --snapshot x.png [error]  the window, to a file
 //
-// Lo compila installer/mac/build.sh.
+// installer/mac/build.sh compiles it.
 import AppKit
 
 let repo = "https://github.com/thecopybookhare-cmd/lingua-miner"
@@ -61,7 +61,7 @@ let texts = [
         "quit": "Surt de LinguaMiner",
     ],
 ]
-/// El primer idioma del usuario que tengamos.
+/// The first of the user's languages that we have.
 let language = (UserDefaults.standard.stringArray(forKey: "AppleLanguages") ?? [])
     .compactMap { $0.split(separator: "-").first.map(String.init) }
     .first { texts[$0] != nil } ?? "en"
@@ -75,7 +75,7 @@ let uv = bundle.bundleURL.appendingPathComponent("Contents/MacOS/uv")
 let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
 let program = URL(fileURLWithPath: home)
     .appendingPathComponent("Library/Application Support/LinguaMinerProgram")
-// Siempre la misma ruta: Chrome recuerda dónde está la extensión, code/extension
+// Always the same path: Chrome remembers where the extension is, code/extension
 let code = program.appendingPathComponent("code")
 let next = program.appendingPathComponent("code.new")
 let old = program.appendingPathComponent("code.old")
@@ -83,11 +83,11 @@ let waiting = program.appendingPathComponent("update")
 let cache = program.appendingPathComponent("uv-cache")
 let logFile = program.appendingPathComponent("install.log")
 let python = ".venv/bin/python"
-/// Lleva la versión, y solo está en una carpeta completa. app/update.py la mira.
+/// Holds the version, and is only in a complete folder. app/update.py looks at it.
 let mark = ".mac-app"
 
-/// Python, las librerías y su caché, dentro de la carpeta del programa: ni PATH,
-/// ni otro Python. La app lo hereda, y con ello su propio uso de uv.
+/// Python, the libraries and their cache, inside the program's folder: no PATH and
+/// no other Python. The app inherits it, and with it its own use of uv.
 let environment: [String: String] = {
     var env = ProcessInfo.processInfo.environment
     for name in ["PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "UV_PYTHON"] {
@@ -115,8 +115,8 @@ func installedVersion() -> String? {
     return try? String(contentsOf: code.appendingPathComponent(mark), encoding: .utf8)
 }
 
-/// Lo que hay que instalar, si lo hay: la versión más nueva entre la que trae la
-/// .app y la que bajó app/update.py. Nunca una más vieja que la instalada.
+/// What has to be installed, if anything: the newest version between the one in the
+/// .app and the one app/update.py downloaded. Never older than the installed one.
 func pending() -> Source? {
     let own = Source(
         version: bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0",
@@ -142,7 +142,7 @@ func log(_ line: String) {
 
 var child: Process?
 
-/// Ejecuta algo y avisa de cada línea. Devuelve el código de salida y la última.
+/// Runs something and reports each line. Returns the exit code and the last line.
 func run(_ exe: URL, _ args: [String], input: Data? = nil, extra: [String: String] = [:],
          line: (String) -> Void) -> (Int32, String) {
     let p = Process(), out = Pipe(), inp = Pipe()
@@ -179,8 +179,8 @@ func run(_ exe: URL, _ args: [String], input: Data? = nil, extra: [String: Strin
     return (p.terminationStatus, last)
 }
 
-/// Pone la versión preparada en su sitio. Si se cortó a medias (un apagón), lo
-/// termina la próxima vez: la marca dice que `code.new` está completa.
+/// Puts the prepared version in its place. If it was cut halfway (a power cut), the
+/// next run finishes it: the mark says that `code.new` is complete.
 func swap() throws {
     guard fm.fileExists(atPath: next.appendingPathComponent(mark).path) else { return }
     try? fm.removeItem(at: old)
@@ -201,8 +201,8 @@ func install(_ new: Source, status: (String) -> Void, line: (String) -> Void) th
     try "LinguaMiner \(new.version), macOS \(ProcessInfo.processInfo.operatingSystemVersionString)\n"
         .write(to: logFile, atomically: true, encoding: .utf8)
 
-    // Se parte de las librerías que ya hay, así solo se baja lo que cambia. La
-    // copia no ocupa: en APFS comparte los datos con la original.
+    // It starts from the libraries already there, so only what changes is downloaded.
+    // The copy takes no space: on APFS it shares the data with the original.
     let venv = next.appendingPathComponent(".venv")
     let current = code.appendingPathComponent(".venv")
     if !fm.fileExists(atPath: venv.path), fm.fileExists(atPath: current.path) {
@@ -213,17 +213,17 @@ func install(_ new: Source, status: (String) -> Void, line: (String) -> Void) th
     }
     for f in try fm.contentsOfDirectory(at: next, includingPropertiesForKeys: nil)
         where f.lastPathComponent != ".venv" { try fm.removeItem(at: f) }
-    // Leído a memoria y por una tubería: `tar` pasa la marca de cuarentena del
-    // archivo a todo lo que saca de él, y macOS bloquearía esos programas.
+    // Read into memory and sent through a pipe: `tar` passes the file's quarantine
+    // mark on to everything it takes out, and macOS would block those programs.
     try step(URL(fileURLWithPath: "/usr/bin/tar"), ["xzf", "-"], input: Data(contentsOf: new.archive))
     if !fm.isExecutableFile(atPath: next.appendingPathComponent(python).path) {
-        // --relocatable: esta carpeta cambia de nombre al terminar
+        // --relocatable: this folder is renamed at the end
         try step(uv, ["venv", "--clear", "--relocatable", "--no-progress", ".venv"])
     }
     try step(uv, ["sync", "--frozen", "--inexact", "--no-dev", "--no-install-project", "--no-progress"])
 
     status(t("checking"))
-    // Importar la app crea y migra su base de datos: aquí, con una de usar y tirar
+    // Importing the app creates and migrates its database: here, a throwaway one
     let lent = fm.temporaryDirectory.appendingPathComponent("linguaminer-\(UUID().uuidString)")
     defer { try? fm.removeItem(at: lent) }
     try step(next.appendingPathComponent(python), ["-c", "from app.main import app"],
@@ -243,9 +243,9 @@ func tryInstall(_ new: Source, status: (String) -> Void, line: (String) -> Void)
     catch { log("\(error)"); return Failure(text: t("failed"), detail: error.localizedDescription) }
 }
 
-// ---------- abrir la app ----------
+// ---------- opening the app ----------
 
-/// Este mismo proceso pasa a ser Python: el Dock lo sigue viendo como LinguaMiner.
+/// This same process becomes Python: the Dock keeps seeing it as LinguaMiner.
 func openApp() -> Never {
     chdir(code.path)
     for name in ProcessInfo.processInfo.environment.keys where environment[name] == nil { unsetenv(name) }
@@ -267,8 +267,8 @@ func reopen(_ args: [String] = []) -> Never {
     exit(0)
 }
 
-/// Un issue ya redactado, como el de la app: no se envía nada hasta que quien lo
-/// lee pulsa enviar. Sin su carpeta personal, que lleva su nombre.
+/// An issue already written, like the app's: nothing is sent until whoever reads it
+/// presses submit. Without their home folder, which carries their name.
 func reportURL() -> URL {
     let lines = ((try? String(contentsOf: logFile, encoding: .utf8)) ?? "")
         .replacingOccurrences(of: home, with: "~").split(separator: "\n")
@@ -280,7 +280,7 @@ func reportURL() -> URL {
     return url.url!
 }
 
-// ---------- la ventana ----------
+// ---------- the window ----------
 
 final class Setup: NSObject, NSApplicationDelegate {
     let source: Source
@@ -321,7 +321,7 @@ final class Setup: NSObject, NSApplicationDelegate {
         window.title = "LinguaMiner"
         window.contentView = stack
         working()
-        window.setContentSize(stack.fittingSize)    // sin tamaño, centraba su borde izquierdo
+        window.setContentSize(stack.fittingSize)    // without a size, it centred its left edge
         window.center()
     }
 
@@ -371,7 +371,7 @@ final class Setup: NSObject, NSApplicationDelegate {
         go()
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { true }
-    // Cerrar la ventana para la descarga; la próxima vez sigue donde se quedó
+    // Closing the window stops the download; next time it goes on from there
     func applicationWillTerminate(_ n: Notification) { child?.terminate() }
 }
 

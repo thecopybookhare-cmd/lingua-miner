@@ -1,9 +1,9 @@
-"""Las palabras que más usa el Wikcionario en inglés para explicar el argot,
-con su español de la calle.
+"""The words the English Wiktionary uses most to explain slang, with their
+everyday Spanish.
 
-El traductor las resuelve mal o demasiado finas: «cop» es «oficial de policía»,
-«dough» es «masa» y «chick», «polluelo». Salen de contar las definiciones del
-índice francés; lo que no está aquí lo traduce él.
+The translator renders them badly or too formally: «cop» is «oficial de
+policía», «dough» is «masa» and «chick», «polluelo». They come from counting the
+definitions in the French index; whatever isn't here the translator handles.
 """
 
 _LINES = {
@@ -224,7 +224,7 @@ eh: stresses or emphasizes a fact or event
 """,
 }
 
-# categoría -> {inglés: español}
+# category -> {English: Spanish}
 FIXED = {pos: {en.strip(): es for line in text.strip().splitlines()
                for es, _, words in [line.partition(": ")] for en in words.split(",")}
          for pos, text in _LINES.items()}

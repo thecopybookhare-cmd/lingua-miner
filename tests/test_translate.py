@@ -8,14 +8,14 @@ def test_detok_joins_sentencepiece_pieces():
 
 
 def test_find_sp_prefers_source_spm(tmp_path):
-    # OPUS-MT trae source.spm + target.spm: se codifica con el de origen
+    # OPUS-MT ships source.spm + target.spm: encoding uses the source one
     (tmp_path / "source.spm").write_bytes(b"")
     (tmp_path / "target.spm").write_bytes(b"")
     assert _find_sp(tmp_path).name == "source.spm"
 
 
 def test_find_sp_falls_back_to_shared_model(tmp_path):
-    # Softcatalà trae un único sp_m.model compartido
+    # Softcatalà ships a single shared sp_m.model
     (tmp_path / "sp_m.model").write_bytes(b"")
     assert _find_sp(tmp_path).name == "sp_m.model"
 
@@ -48,8 +48,8 @@ def test_sentence_keeps_proper_nouns(monkeypatch):
 
 
 def test_every_sentence_of_a_line_is_translated(monkeypatch):
-    """Con dos frases en una línea el modelo de francés devolvía solo una:
-    pasaba en una de cada siete líneas con varias frases."""
+    """With two sentences on one line the French model returned only one: it
+    happened in one of every seven lines with several sentences."""
     from app import translate
     asked = []
     monkeypatch.setattr(translate, "translate",
@@ -71,7 +71,7 @@ def test_a_dot_that_ends_no_sentence_does_not_split(monkeypatch):
 
 
 def test_one_sentence_that_fails_leaves_the_whole_line_to_the_model(monkeypatch):
-    """Media traducción no es una traducción."""
+    """Half a translation is not a translation."""
     from app import translate
     monkeypatch.setattr(translate, "translate",
                         lambda t: "" if t == "Hein ?" else f"<{t}>")
@@ -79,11 +79,12 @@ def test_one_sentence_that_fails_leaves_the_whole_line_to_the_model(monkeypatch)
 
 
 def test_a_lowercase_letter_of_any_alphabet_does_not_start_a_sentence(monkeypatch):
-    """«Но... я не знаю.» se partía en dos: solo se miraban las minúsculas latinas."""
+    """"Но... я не знаю." was split in two: only Latin lowercase letters were
+    checked."""
     from app import translate
     monkeypatch.setattr(translate, "translate", lambda t: f"<{t}>")
     for line in ("Но... я не знаю.", "Bon... œuvre d'art.", "Tak... żaden."):
         assert translate.sentence(line) == f"<{line}>", line
     assert translate.sentence("Но... Я не знаю.") == "<Но...> <Я не знаю.>"
-    # sin mayúsculas en el idioma, cada signo sigue acabando su frase
+    # with no capitals in the language, each mark still ends its sentence
     assert translate.sentence("真的! 我不知道.") == "<真的!> <我不知道.>"

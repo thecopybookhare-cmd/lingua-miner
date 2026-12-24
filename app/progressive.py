@@ -1,15 +1,16 @@
-"""Transcripción por ventanas: qué tramo oír, qué líneas guardar y por dónde seguir.
+"""Windowed transcription: which stretch to hear, which lines to keep and where
+to carry on.
 
-Lógica pura, sin hilos ni disco: `run` solo llama a las funciones que recibe."""
-CHUNK = 300.0     # segundos que avanza cada ventana
-PAD = 15.0        # audio extra al final, para no cortar la última frase
-LEAD = 2.0        # empezar un poco antes de donde está el vídeo
-MIN_GAP = 1.0     # huecos menores cuentan como hechos
-_MERGE = 0.5      # tramos más cerca que esto se unen
+Pure logic, no threads or disk: `run` only calls the functions it receives."""
+CHUNK = 300.0     # seconds each window advances
+PAD = 15.0        # extra audio at the end, so as not to cut the last sentence
+LEAD = 2.0        # start a bit before where the video is
+MIN_GAP = 1.0     # smaller gaps count as done
+_MERGE = 0.5      # stretches closer than this are merged
 
 
 def add(cov, lo, hi):
-    """Lista nueva de tramos con [lo, hi] mezclado, ordenada y unida."""
+    """New list of stretches with [lo, hi] mixed in, sorted and merged."""
     out = []
     for a, b in sorted([list(map(float, c)) for c in cov] + [[float(lo), float(hi)]]):
         if out and a - out[-1][1] < _MERGE:
@@ -20,7 +21,7 @@ def add(cov, lo, hi):
 
 
 def done(cov, dur):
-    """Segundos cubiertos dentro de [0, dur]."""
+    """Seconds covered within [0, dur]."""
     return sum(max(0.0, min(b, dur) - max(a, 0.0)) for a, b in cov)
 
 
@@ -40,7 +41,7 @@ def _gaps(cov, dur):
 
 
 def gap_at(cov, t, dur):
-    """El hueco que contiene t, o el siguiente, o el primero desde 0."""
+    """The gap that contains t, or the next one, or the first from 0."""
     gaps = _gaps(cov, dur)
     for lo, hi in gaps:
         if lo <= t < hi:
@@ -52,7 +53,7 @@ def gap_at(cov, t, dur):
 
 
 def keep(segs, a, w, last):
-    """Las líneas que se guardan de la ventana [a, w] y dónde empieza la siguiente."""
+    """The lines kept from window [a, w] and where the next one starts."""
     if last:
         return [s for s in segs if s["start"] < w - 0.3], w
     kept, dropped = [], []
@@ -68,15 +69,16 @@ def keep(segs, a, w, last):
 
 
 def run(*, dur, start, cov, listen, save, focus=lambda: None, progress=lambda p: None):
-    """Recorre los huecos desde `start`, ventana a ventana. Devuelve los tramos hechos.
+    """Goes through the gaps from `start`, window by window. Returns the
+    stretches done.
 
-    listen(a, w) da las líneas del tramo en tiempo absoluto; save(líneas, cov)
-    recibe las que se guardan y los tramos ya cubiertos."""
+    listen(a, w) gives the stretch's lines in absolute time; save(lines, cov)
+    receives those that are kept and the stretches already covered."""
     cov = [list(c) for c in cov]
     cursor = max(0.0, start - LEAD)
     while True:
         f = focus()
-        # solo salta a un hueco de verdad: no a un resto menor que MIN_GAP ni al final
+        # only jump to a real gap: not to a remainder under MIN_GAP nor to the end
         if (f is not None and f < dur and not cursor <= f < cursor + CHUNK
                 and not is_covered(cov, f)):
             hole = gap_at(cov, f, dur)
@@ -87,7 +89,7 @@ def run(*, dur, start, cov, listen, save, focus=lambda: None, progress=lambda p:
             return cov
         lo, hi_gap = gap
         a = cursor if lo <= cursor < hi_gap else lo
-        if hi_gap - a < MIN_GAP:       # cola mínima: se da por hecha sin oírla
+        if hi_gap - a < MIN_GAP:       # minimum tail: taken as done without hearing it
             cov = add(cov, a, hi_gap)
             save([], cov)
             progress(min(1.0, done(cov, dur) / dur))

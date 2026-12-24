@@ -1,9 +1,9 @@
 name: Release assets
 
-# Los instaladores van adjuntos a cada release, así
-# «releases/latest/download/LinguaMiner-Setup.exe» apunta siempre al último, y
-# bootstrap.sh encuentra igual la app de Mac. El .cmd se mantiene: hay enlaces a
-# él, y quien instaló con él sigue usándolo.
+# The installers are attached to every release, so
+# "releases/latest/download/LinguaMiner-Setup.exe" always points to the latest,
+# and bootstrap.sh finds the Mac app just the same. The .cmd is kept: there are
+# links to it, and whoever installed with it still uses it.
 on:
   release:
     types: [published]
@@ -37,8 +37,8 @@ jobs:
       - name: Build
         shell: pwsh
         run: ./installer/windows/build.ps1
-      # Las copias instaladas se actualizan con este archivo, y solo si su
-      # huella es la que GitHub calcula al recibirlo.
+      # Installed copies update with this file, and only if its hash is the one
+      # GitHub computes on receiving it.
       - name: Attach LinguaMiner-Setup.exe
         shell: pwsh
         env:
@@ -55,8 +55,8 @@ jobs:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
       - name: Build
         run: installer/mac/build.sh
-      # SHA256SUMS al final: mientras no está, bootstrap.sh y la app dan por hecho
-      # que esta versión aún no tiene archivos para Mac.
+      # SHA256SUMS at the end: while it is missing, bootstrap.sh and the app assume
+      # this version has no Mac files yet.
       - name: Attach the Mac app
         env:
           GH_TOKEN: ${{ github.token }}

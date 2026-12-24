@@ -1,17 +1,17 @@
-// Las páginas de listas y números: Lector (los libros), Palabras y Estadísticas.
-// app.js lleva lo demás (el vídeo, el libro abierto, la ventana de la palabra);
-// este archivo se carga antes y usa sus ayudantes al pintar ($, api, esc, t…).
+// The pages of lists and numbers: Reader (the books), Words and Statistics.
+// app.js handles the rest (the video, the open book, the word window); this file
+// loads first and uses its helpers when painting ($, api, esc, t…).
 
-// ---------- números y fechas en el idioma de la interfaz ----------
+// ---------- numbers and dates in the interface language ----------
 const fmtInt = (n) => new Intl.NumberFormat(UILANG, { useGrouping: "always" }).format(n);
 const fmtPct = (n) => `${new Intl.NumberFormat(UILANG, { maximumFractionDigits: 1 }).format(n)} %`;
-// las fechas llegan como «2026-03-01» y van en UTC, como en charts.js
+// dates arrive as "2026-03-01" and are in UTC, as in charts.js
 function fmtDate(iso, opts = { day: "numeric", month: "short" }) {
   return new Intl.DateTimeFormat(UILANG, { ...opts, timeZone: "UTC" }).format(LMCharts.parse(iso));
 }
 const icon = (id) => `<svg class="ic"><use href="#i-${id}"/></svg>`;
 
-// ---------- Lector: los libros ----------
+// ---------- Reader: the books ----------
 const bookPct = (s) => s.duration_secs
   ? Math.min(100, Math.round((s.resume_pos || 0) / s.duration_secs * 100)) : 0;
 
@@ -21,12 +21,12 @@ const bookFacts = (s) => [
   s.duration_secs ? t("lib.sentences", fmtInt(Math.round(s.duration_secs))) : "",
 ].filter(Boolean).join(", ");
 
-// `list`, las sesiones de texto. Arriba, el último que se leyó y no está acabado.
+// `list`, the text sessions. On top, the last one read and not finished.
 function renderBooks(list) {
   const byRead = [...list].sort((a, b) => (b.resumed_at || "").localeCompare(a.resumed_at || ""));
   const now = byRead.find((s) => s.resumed_at && bookPct(s) > 0 && bookPct(s) < 100);
   $("books-empty").hidden = list.length > 0;
-  $("book-open").classList.toggle("primary", !now);      // un solo botón lleno
+  $("book-open").classList.toggle("primary", !now);      // a single filled button
   $("book-now").hidden = !now;
   $("book-now").innerHTML = !now ? "" : `
     <div class="bn-txt"><h3>${esc(now.title)}</h3>
@@ -45,12 +45,12 @@ function renderBooks(list) {
     b.onclick = () => deleteSession(b.dataset.del, list.find((s) => s.id === b.dataset.del).title);
 }
 
-// ---------- Palabras ----------
+// ---------- Words ----------
 const WL = { status: "", q: "", sort: "recent", words: [], total: 0, counts: {}, seq: 0 };
 const WL_PAGE = 100;
 const WL_STATES = ["learning", "known", "tracking", "ignored"];
 
-// `status` llega de Estadísticas («Aprendiendo, 31»): entra ya filtrada
+// `status` comes from Statistics ("Learning, 31"): it arrives already filtered
 function openWords() { return loadWords(); }
 
 async function loadWords({ more = false } = {}) {
@@ -58,7 +58,7 @@ async function loadWords({ more = false } = {}) {
   const p = new URLSearchParams({ status: WL.status, q: WL.q, sort: WL.sort,
     offset: more ? WL.words.length : 0, limit: WL_PAGE });
   const r = await api("/api/words?" + p).catch(() => null);
-  if (seq !== WL.seq) return;                       // ya se pidió otra cosa
+  if (seq !== WL.seq) return;                       // something else was requested
   if (!r?.words) { $("wl-count").textContent = t("wl.error"); return; }
   WL.words = more ? WL.words.concat(r.words) : r.words;
   WL.total = r.total; WL.counts = r.counts;
@@ -96,7 +96,7 @@ function renderWordList() {
   }
 }
 
-// Debajo de la fila: qué significa y dónde ha salido en tus vídeos y libros.
+// Below the row: what it means and where it has come up in your videos and books.
 async function toggleWord(row, w) {
   const btn = row.querySelector(".row-main");
   const open = btn.getAttribute("aria-expanded") === "true";
@@ -110,7 +110,7 @@ async function toggleWord(row, w) {
     api("/api/lookup", { method: "POST", body: JSON.stringify({ selection: w.lemma, sentence: w.lemma }) }).catch(() => null),
     api("/api/examples?lemma=" + encodeURIComponent(w.lemma)).catch(() => null)]);
   if (!box.isConnected) return;
-  // la de la tarjeta ya está en la fila
+  // the card's one is already in the row
   const senses = [...new Set([...(info?.senses || []).map((s) => s.es), info?.word_es]
     .filter((x) => x && x !== w.meaning))].slice(0, 5);
   const list = ex?.examples || [];
@@ -123,7 +123,7 @@ async function toggleWord(row, w) {
     b.onclick = () => openSession(b.dataset.sid, { seg: +b.dataset.seg, start: +b.dataset.start });
 }
 
-// ---------- Estadísticas ----------
+// ---------- Statistics ----------
 const RANGES = [14, 30, 90];
 const ST = { data: null, range: 14, day: null, seq: 0 };
 
@@ -147,7 +147,7 @@ function renderStats() {
   const s = ST.data, week = (by) => LMCharts.perDay(by, s.today, 7).reduce((n, d) => n + d.n, 0);
   const cards7 = week(s.cards_by_day), known7 = week(s.known_by_day);
   const known = s.status_counts.known || 0;
-  // retención nula: Anki conectado pero el mazo aún sin repasos; igual que sin Anki, «—»
+  // null retention: Anki connected but the deck has no reviews yet; like no Anki, "—"
   const ret = s.anki?.retention != null ? fmtPct(s.anki.retention) : "—";
   $("stats-body").innerHTML = `
     <div class="figs">
@@ -182,7 +182,7 @@ function renderStats() {
   drawCharts();
 }
 
-// El resto de la semana en Anki: siete columnas con su número encima.
+// The rest of the week in Anki: seven columns with their number on top.
 function reviewsHtml(s) {
   const a = s.anki;
   if (!a) return `<p class="dim">${esc(t("stats.no_anki"))}</p>`;
@@ -200,7 +200,7 @@ function bindForecast(box, s) {
   }).join("");
 }
 
-// «Tus palabras»: cuántas en cada estado; el clic abre Palabras con ese filtro.
+// "Your words": how many in each state; clicking opens Words with that filter.
 function wordsHtml(c) {
   const k = c.known || 0, l = (c.learning || 0) + (c.tracking || 0), sum = k + l || 1;
   return `<div class="wbar" role="img" aria-label="${esc(t("stats.aria_words", fmtInt(k), fmtInt(l)))}">
@@ -214,13 +214,13 @@ function drawCharts() {
   const s = ST.data;
   if (!s || !$("known-chart")) return;
   const name = t("stats.in" + ST.range);
-  // palabras conocidas
+  // known words
   const run = LMCharts.running(s.known_by_day, s.today, ST.range);
   const gained = run.reduce((n, d) => n + d.n, 0), total = run[run.length - 1].total;
   $("known-sum").textContent = total ? t("stats.known_sum", fmtInt(total), fmtInt(gained), name) : "";
   if (total) lineChart($("known-chart"), run);
   else $("known-chart").innerHTML = `<p class="dim">${esc(t("stats.empty_known"))}</p>`;
-  // tarjetas por día
+  // cards per day
   const days = LMCharts.perDay(s.cards_by_day, s.today, ST.range);
   const sum = days.reduce((n, d) => n + d.n, 0), active = days.filter((d) => d.n).length;
   if (!sum) {
@@ -236,8 +236,8 @@ function drawCharts() {
   else showDay([...days].reverse().find((d) => d.n).date);
 }
 
-// Al cambiar el ancho se vuelven a dibujar; la altura cambia también al abrir la
-// tabla, y redibujar entonces la cerraría.
+// When the width changes they are drawn again; the height also changes on
+// opening the table, and redrawing then would close it.
 let CH_W = 0;
 function redrawCharts() {
   const w = $("stats-body").clientWidth;
@@ -246,7 +246,7 @@ function redrawCharts() {
   drawCharts();
 }
 
-// Medidas comunes: el SVG va a tamaño real, así el texto no se estira.
+// Shared measures: the SVG is at real size, so the text isn't stretched.
 const CH = { h: 190, left: 38, right: 12, top: 14, bottom: 26 };
 function chartFrame(box, dates, ticks) {
   const w = Math.max(280, box.clientWidth || 860);
@@ -262,8 +262,8 @@ function chartFrame(box, dates, ticks) {
   return { w, x, y, x0, x1, y0, y1, step, grid };
 }
 
-// Lo que comparten los dos gráficos: un recuadro con el dato del día bajo el
-// ratón o elegido con las flechas, y la tabla con todos los números.
+// What the two charts share: a box with the day's figure under the mouse or
+// chosen with the arrows, and the table with all the numbers.
 function chartHover(box, days, f, { mark, text, pick }) {
   box.insertAdjacentHTML("beforeend", `<div class="tip" role="status" hidden><b></b><span></span></div>`);
   const tip = box.querySelector(".tip"), svg = box.querySelector("svg");
@@ -305,7 +305,7 @@ function lineChart(box, days) {
   const f = chartFrame(box, days.map((d) => d.date), dom.ticks);
   const pts = days.map((d, i) => `${f.x(i).toFixed(1)},${f.y(d.total).toFixed(1)}`);
   const last = days.length - 1;
-  // sin el cero abajo, el relleno engañaría sobre el tamaño: solo la línea
+  // without zero at the bottom, the fill would mislead about size: just the line
   const area = dom.zero ? `<polygon class="area" points="${f.x(0).toFixed(1)},${f.y0} ${pts.join(" ")} ${f.x(last).toFixed(1)},${f.y0}"/>` : "";
   box.innerHTML = `<svg role="img" tabindex="0" aria-label="${esc(t("stats.aria_known"))}. ${esc($("known-sum").textContent)}" width="${f.w}" height="${CH.h}" viewBox="0 0 ${f.w} ${CH.h}">
     ${f.grid}${area}<polyline class="line" points="${pts.join(" ")}"/>
@@ -357,7 +357,7 @@ function markDay() {
   for (const b of $("daily-chart").querySelectorAll(".bar")) b.classList.toggle("on", b.dataset.d === ST.day);
 }
 
-// Las tarjetas del día elegido, debajo de las barras.
+// The cards of the chosen day, below the bars.
 async function showDay(day) {
   ST.day = day;
   markDay();
@@ -377,8 +377,8 @@ async function showDay(day) {
   }
 }
 
-// ---------- Tutoriales ----------
-// Cada capítulo: su icono y la página a la que lleva, si lleva a alguna.
+// ---------- Tutorials ----------
+// Each chapter: its icon and the page it leads to, if it leads to one.
 const CHAPTERS = [
   ["anki", "i-link", "ajustes/anki", "set.sec_anki"], ["video", "i-folder", "biblioteca", "nav.library"],
   ["subs", "i-captions"], ["colors", "i-words"], ["card", "i-star"],
@@ -386,8 +386,8 @@ const CHAPTERS = [
   ["known", "i-gauge", "nivel", "nav.level"],
 ];
 
-// Solo se rehace si cambian el idioma o las teclas: repintar cerraría el
-// capítulo que se está leyendo.
+// Only rebuilt if the language or the keys change: repainting would close the
+// chapter being read.
 function renderChapters() {
   const box = $("tut-chapters"), K = SETTINGS?.keymap || {};
   const keys = [K.mine || "q", K.recommended || "r"].map((k) => k.toUpperCase());

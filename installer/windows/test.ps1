@@ -1,5 +1,5 @@
-# Instala, usa, actualiza y desinstala de verdad. Lo ejecuta windows-exe.yml en
-# un Windows limpio: NO en un equipo con LinguaMiner, que lo desinstala.
+# Installs, uses, updates and uninstalls for real. windows-exe.yml runs it on a
+# clean Windows: NOT on a machine with LinguaMiner, as it uninstalls it.
 param([string]$Setup, [string]$Shots = "shots")
 $ErrorActionPreference = "Stop"
 $App = "$env:LOCALAPPDATA\Programs\LinguaMiner"

@@ -1,4 +1,4 @@
-"""Las cuentas de los gráficos de Estadísticas (static/charts.js), en node."""
+"""The calculations behind the Statistics charts (static/charts.js), in node."""
 import json
 import os
 import shutil
@@ -16,14 +16,14 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node no es
 def charts(expr, tz="Europe/Madrid"):
     code = (f"const C = require({json.dumps(str(JS))}); "
             f"process.stdout.write(JSON.stringify({expr}))")
-    # el entorno entero: en Windows, node no arranca sin SYSTEMROOT
+    # the whole environment: on Windows, node doesn't start without SYSTEMROOT
     out = subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True,
                          timeout=30, env={**os.environ, "TZ": tz})
     return json.loads(out.stdout)
 
 
 def test_every_day_has_its_place():
-    """Un día sin tarjetas es un hueco, no un día que falta."""
+    """A day with no cards is a gap, not a missing day."""
     assert charts('C.perDay({"2026-03-01":2,"2026-02-27":1}, "2026-03-02", 5)') == [
         {"date": "2026-02-26", "n": 0}, {"date": "2026-02-27", "n": 1},
         {"date": "2026-02-28", "n": 0}, {"date": "2026-03-01", "n": 2},
@@ -56,8 +56,8 @@ def test_axis_numbers_are_round_and_whole():
 
 
 def test_the_scale_starts_at_zero_unless_growth_would_vanish():
-    """De 404 a 416 sobre cero es una línea plana: ahí el eje empieza más arriba
-    (y la línea va sin relleno, que solo se entiende desde cero)."""
+    """From 404 to 416 over zero is a flat line: there the axis starts higher up
+    (and the line has no fill, which only makes sense from zero)."""
     assert charts("C.domain([0, 30, 60])")["zero"] is True
     d = charts("C.domain([404, 410, 416])")
     assert d["zero"] is False and d["ticks"][0] >= 380
@@ -67,7 +67,7 @@ def test_date_labels_do_not_crowd():
     assert charts("C.labelled(14, 7)") == [1, 3, 5, 7, 9, 11, 13]
     for n, most in ((14, 5), (30, 6), (90, 6), (30, 3), (2, 6)):
         ix = charts(f"C.labelled({n}, {most})")
-        assert len(ix) <= most and ix[-1] == n - 1          # hoy siempre lleva fecha
+        assert len(ix) <= most and ix[-1] == n - 1          # today always carries a date
 
 
 def test_loaded_before_the_app():
@@ -79,8 +79,8 @@ def test_loaded_before_the_app():
 
 
 def test_no_script_redefines_a_function_of_another():
-    """Los scripts de la página comparten el ámbito global: una función con el
-    mismo nombre en dos archivos se queda con la del último que se carga."""
+    """The page's scripts share the global scope: a function with the same name in
+    two files ends up being the one from the last file loaded."""
     import re
     seen = {}
     for f in ("i18n.js", "pages.js", "app.js"):

@@ -1,12 +1,12 @@
-"""Exportar tarjetas a .apkg, para quien no usa AnkiConnect.
+"""Export cards to .apkg, for people who don't use AnkiConnect.
 
-Crear tarjetas exigía Anki abierto con el complemento AnkiConnect: justo los
-dos pasos que, según las reseñas de toda la categoría, espantan a la gente.
-Un .apkg se importa abriéndolo en Anki de escritorio, AnkiDroid o AnkiMobile,
-sin complementos.
+Creating cards required Anki open with the AnkiConnect add-on: exactly the two
+steps that, going by the reviews across the whole category, put people off.
+A .apkg is imported by opening it in desktop Anki, AnkiDroid or AnkiMobile,
+with no add-ons.
 
-Mismo tipo de nota, campos y plantillas que crea anki.py por AnkiConnect,
-para que una tarjeta se vea igual llegue por donde llegue.
+Same note type, fields and templates that anki.py creates through AnkiConnect,
+so that a card looks the same whichever way it arrives.
 """
 import hashlib
 from pathlib import Path
@@ -15,9 +15,9 @@ import genanki
 
 from . import anki, config
 
-# Identificadores fijos: Anki reconoce el tipo de nota y el mazo entre una
-# exportación y otra, y cada nota lleva un guid derivado del id de la tarjeta,
-# así que importar dos veces el mismo .apkg actualiza en vez de duplicar.
+# Fixed identifiers: Anki recognises the note type and the deck from one export
+# to the next, and each note carries a guid derived from the card id, so
+# importing the same .apkg twice updates instead of duplicating.
 MODEL_ID = 1874263951
 
 
@@ -40,12 +40,12 @@ def guid(card_id: str) -> str:
 
 def build(cards: list[dict], deck_name: str, dest: Path,
           layout: str = "reading", deck_for=None) -> int:
-    """Escribe el .apkg en `dest` con sus audios e imágenes. Devuelve cuántas
-    notas lleva. Un medio que ya no está en disco se omite: la tarjeta va
-    igual, como haría AnkiConnect.
+    """Writes the .apkg to `dest` with its audio and images. Returns how many
+    notes it holds. A media file no longer on disk is left out: the card still
+    goes, as AnkiConnect would do.
 
-    `deck_for(card)` reparte por mazos (uno por idioma); sin él, todas van a
-    `deck_name`."""
+    `deck_for(card)` splits into decks (one per language); without it, all go
+    to `deck_name`."""
     model = _model(layout)
     decks: dict[str, genanki.Deck] = {}
     media = []

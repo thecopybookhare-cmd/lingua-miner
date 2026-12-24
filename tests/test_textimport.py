@@ -1,9 +1,9 @@
-"""Importar texto: partir en frases y crear la sesión de lectura.
+"""Importing text: splitting into sentences and creating the reading session.
 
-Un libro entra por el mismo camino que un subtítulo, así que lo único nuevo que
-puede romperse es el corte en frases. Y ahí lo que más se nota es partir donde
-no toca: si un capítulo entero sale como una sola "frase", la tarjeta lleva
-tres párrafos y no sirve.
+A book comes in the same way as a subtitle, so the only new thing that can break
+is the sentence splitting. And there what shows most is splitting where one
+shouldn't: if a whole chapter comes out as a single "sentence", the card carries
+three paragraphs and is no use.
 """
 import io
 import zipfile
@@ -30,7 +30,7 @@ def _wait(jid, timeout=30):
     raise TimeoutError(jid)
 
 
-# ---------- corte en frases ----------
+# ---------- sentence splitting ----------
 
 def test_splits_on_normal_punctuation():
     assert T.split_sentences("Una cosa. Otra cosa! ¿Y esta?") == [
@@ -38,8 +38,8 @@ def test_splits_on_normal_punctuation():
 
 
 def test_dialogue_dashes_start_a_sentence():
-    """En novela en español y catalán lo que sigue al punto es una raya, no
-    una mayúscula. Sin contemplarlo, el capítulo salía de una pieza."""
+    """In a novel in Spanish and Catalan what follows the full stop is a dash, not a
+    capital. Without allowing for it, the chapter came out in one piece."""
     fs = T.split_sentences("—No vinc —va dir ell. —Per què no?")
     assert len(fs) == 2 and fs[1].startswith("—Per")
 
@@ -55,7 +55,7 @@ def test_common_abbreviations_survive():
 
 
 def test_short_sentences_still_split():
-    """El guardia de abreviaturas no puede tragarse una frase de verdad."""
+    """The abbreviation guard must not swallow a real sentence."""
     assert T.split_sentences("¿Vienes? Sí. Vamos.") == ["¿Vienes?", "Sí.", "Vamos."]
 
 
@@ -65,14 +65,14 @@ def test_cjk_punctuation():
 
 
 def test_paragraphs_are_not_glued_together():
-    """Un salto de línea dentro de un párrafo une; entre párrafos, no."""
+    """A line break inside a paragraph joins; between paragraphs, it doesn't."""
     fs = T.split_sentences("Primera línia.\n\nSegon paràgraf que\nsegueix.")
     assert fs == ["Primera línia.", "Segon paràgraf que segueix."]
 
 
 def test_segments_carry_the_index_as_time():
-    """No hay tiempos, pero start/end mantienen el orden y el indexado que ya
-    usa todo el código: así no hay una segunda ruta que mantener."""
+    """There are no timings, but start/end keep the order and the indexing that all
+    the code already uses: that way there is no second path to maintain."""
     segs = T.to_segments("Una. Dos. Tres.")
     assert [s["start"] for s in segs] == [0.0, 1.0, 2.0]
     assert all(s["end"] == s["start"] + 1 for s in segs)
@@ -104,8 +104,8 @@ def test_epub_text_and_title(tmp_path):
 
 
 def test_epub_follows_the_spine_order(tmp_path):
-    """Dentro del zip los capítulos pueden ir en cualquier orden; leerlos como
-    salgan mezcla el libro."""
+    """Inside the zip the chapters can be in any order; reading them as they come
+    mixes up the book."""
     p = tmp_path / "desordenado.epub"
     with zipfile.ZipFile(p, "w") as z:
         z.writestr("content.opf",
@@ -166,11 +166,11 @@ def test_importing_a_txt_creates_a_readable_session(tmp_path):
     d = c.get("/api/sessions/" + j["result"]["session_id"]).json()
     assert d["source_type"] == "text"
     assert d["srt_source"] == "text"
-    # lo importante: llega tokenizado, que es lo que hace clicables las palabras
+    # the important part: it arrives tokenized, which is what makes words clickable
     segs = d["transcript"]
     assert len(segs) == 2
     assert segs[0]["tokens"] and any(t["is_word"] for t in segs[0]["tokens"])
-    # y los estados de palabra viajan igual que con un vídeo
+    # and the word statuses travel the same as with a video
     assert "word_statuses" in d
 
 
@@ -191,23 +191,23 @@ def test_an_empty_file_fails_with_a_message(tmp_path):
 
 
 def test_text_import_is_admin_only():
-    """Un invitado del modo compartir estudia, no mete archivos."""
+    """A guest in share mode studies, they don't put files in."""
     assert "/api/sessions/text" in main._ADMIN_POSTS
 
 
 def test_title_drops_the_random_prefix(tmp_path):
-    """El archivo en disco lleva un prefijo aleatorio para no pisar otros; ese
-    prefijo salía en la biblioteca ("969f93-libro")."""
+    """The file on disk carries a random prefix so as not to overwrite others; that
+    prefix showed up in the library ("969f93-libro")."""
     p = tmp_path / "969f93-El nom de la rosa.txt"
     p.write_text("Text.", encoding="utf-8")
     assert T.title_from(p, "", "El nom de la rosa.txt") == "El nom de la rosa"
 
 
-# ---------- tarjetas desde un libro ----------
+# ---------- cards from a book ----------
 
 def test_card_from_a_book_has_no_video_and_does_not_call_ffmpeg(tmp_path, monkeypatch):
-    """Sin la rama de texto se lanzaban tres ffmpeg contra un .txt: fallaban
-    los tres y la tarjeta salía muda."""
+    """Without the text branch three ffmpeg runs were launched against a .txt: all
+    three failed and the card came out silent."""
     c = client(tmp_path)
     llamadas = []
     for fn in ("cut_audio", "snapshot", "animated_clip"):
@@ -228,12 +228,12 @@ def test_card_from_a_book_has_no_video_and_does_not_call_ffmpeg(tmp_path, monkey
     assert p["audio_file"] == "piper-x.wav", "la voz la pone Piper"
     assert p["image_file"] == "" and p["clip_file"] == ""
     assert p["frase"] == "El gos corre."
-    # el "@ 07:16" de un vídeo no significa nada en un libro
+    # the "@ 07:16" of a video means nothing in a book
     assert "1/2" in p["font"]
 
 
 def test_padding_extends_the_sentence_in_a_book(tmp_path, monkeypatch):
-    """⏪+ / +⏩ en vídeo amplían el audio; en texto, la frase."""
+    """⏪+ / +⏩ extend the audio on video; on text, the sentence."""
     c = client(tmp_path)
     monkeypatch.setattr(main.piper_tts, "speak", lambda txt: "a.wav")
     monkeypatch.setattr(main.translate, "sentence", lambda t: "")
@@ -249,8 +249,8 @@ def test_padding_extends_the_sentence_in_a_book(tmp_path, monkeypatch):
 
 
 def test_a_book_card_survives_a_missing_voice(tmp_path, monkeypatch):
-    """El cantonés y el japonés no tienen voz Piper: la tarjeta sale igual,
-    sin audio, en vez de romperse."""
+    """Cantonese and Japanese have no Piper voice: the card still comes out, without
+    audio, instead of breaking."""
     c = client(tmp_path)
     monkeypatch.setattr(main.piper_tts, "speak", lambda txt: "")
     monkeypatch.setattr(main.translate, "sentence", lambda t: "")

@@ -1,13 +1,12 @@
-"""Categoría gramatical y frecuencia en palabras, en el idioma de la interfaz.
+"""Part of speech and frequency in words, in the interface language.
 
-La ventana de palabra, el panel de tarjeta y la pestaña «Palabras» enseñaban
-etiquetas en crudo: «NOUN» de spaCy, «n» o «vblex» de Apertium, la frecuencia
-en inglés («common»), el nivel en español («media ★3») y «Rank 1 – 100» en
-los tres idiomas.
+The word popup, the card panel and the "Words" tab showed raw labels: spaCy's
+"NOUN", Apertium's "n" or "vblex", the frequency in English («common»), the
+level in Spanish («media ★3») and "Rank 1 – 100" in all three languages.
 
-Las respuestas de búsqueda y de vista previa imitan las de /api/lookup y
-/api/cards/preview, con sus mismas claves: las de verdad necesitan los modelos
-de lenguaje, que la CI no tiene.
+The lookup and preview responses imitate those of /api/lookup and
+/api/cards/preview, with their same keys: the real ones need the language
+models, which CI doesn't have.
 """
 import json
 import re
@@ -16,7 +15,7 @@ import pytest
 
 from tests.fakebrowser import needs_node, run_page, server
 
-LOOKUP = {   # /api/lookup de «cases»
+LOOKUP = {   # /api/lookup of «cases»
     "selection": "cases", "lemma": "casa", "pos": "NOUN", "headword": "casa",
     "zipf": 5.2, "freq_rank": "common", "active": 0,
     "senses": [{"es": "casa", "pos": "n"}, {"es": "hogar", "pos": "n"},
@@ -24,7 +23,7 @@ LOOKUP = {   # /api/lookup de «cases»
     "glosses": [], "userdefs": [], "word_es": "casa", "sentence_es": "",
     "ipa": "", "tts": False,
 }
-PREVIEW = {  # /api/cards/preview de la misma palabra
+PREVIEW = {  # /api/cards/preview of the same word
     "paraula": "cases", "lema": "casa", "pos": "NOUN", "headword": "casa",
     "paraula_es": "casas", "senses": LOOKUP["senses"], "active": 0,
     "frase": "Les cases.", "frase_es": "Las casas.", "definicio": "",
@@ -32,7 +31,7 @@ PREVIEW = {  # /api/cards/preview de la misma palabra
     "image_file": "", "clip_file": "", "font": "vídeo @ 0:01",
 }
 
-# idioma: (sustantivo, verbo, «common», franja 1–100)
+# language: (noun, verb, «common», 1–100 band)
 WORDS = {
     "es": ("sustantivo", "verbo", "frecuente", "Frecuencia 1 – 100"),
     "ca": ("substantiu", "verb", "freqüent", "Freqüència 1 – 100"),
@@ -58,7 +57,7 @@ def _popup(tmp_path, lang: str, lookup: dict):
     return meta, SMALL.findall(senses)
 
 
-# ---------- la ventana de palabra ----------
+# ---------- the word popup ----------
 
 @needs_node
 @pytest.mark.parametrize("lang", WORDS)
@@ -66,13 +65,13 @@ def test_word_popup_says_category_and_frequency_in_words(tmp_path, lang):
     noun, verb, common, _ = WORDS[lang]
     meta, senses = _popup(tmp_path, lang, LOOKUP)
     assert meta == f"{FORM[lang]}, {noun}, {common}"
-    assert senses == [verb]              # solo la que es otra cosa que la palabra
+    assert senses == [verb]              # only the one that differs from the word
 
 
 @needs_node
 def test_word_popup_says_what_form_it_is(tmp_path):
-    """Como en la maqueta: «claus» es plural de «clau», femenino. Si la palabra
-    ya es la del diccionario, no lo repite."""
+    """As in the mock-up: «claus» is the plural of «clau», feminine. If the word
+    is already the dictionary one, it doesn't repeat it."""
     def meta(**kw):
         return _popup(tmp_path, "es", dict(LOOKUP, **kw))[0]
     assert meta(grammar={"plural": True, "gender": "f"}) == "plural de casa, sustantivo femenino, frecuente"
@@ -112,7 +111,7 @@ def test_punctuation_and_unknown_tags_are_not_shown(tmp_path):
 
 SPACY = ["NOUN", "PROPN", "VERB", "AUX", "ADJ", "ADV", "PRON", "DET", "ADP",
          "CCONJ", "SCONJ", "NUM", "INTJ", "PART"]
-# las de los diccionarios de Apertium (spa-cat, fra-spa)
+# those of the Apertium dictionaries (spa-cat, fra-spa)
 APERTIUM = ["n", "np", "vblex", "vbser", "vbhaver", "vbmod", "adj", "adv",
             "preadv", "prn", "det", "detnt", "predet", "pr", "cnjcoo", "cnjsub",
             "cnjadv", "num", "ij", "rel"]
@@ -136,7 +135,7 @@ def test_every_tag_has_a_word_and_both_taggers_agree(tmp_path, lang):
         assert labels[a] == labels[b], (a, b)
 
 
-# ---------- el panel de tarjeta ----------
+# ---------- the card panel ----------
 
 def _card(tmp_path, lang: str, preview: dict):
     meta, senses = _page(tmp_path, lang, (
@@ -157,19 +156,19 @@ def test_card_panel_says_category_and_frequency_in_words(tmp_path, lang):
 
 @needs_node
 def test_card_panel_keeps_a_frequency_it_does_not_know(tmp_path):
-    """Desde asbplayer la frecuencia sale del campo Freq de la nota: puede ser
-    cualquier cosa, y se enseña tal cual."""
+    """From asbplayer the frequency comes from the note's Freq field: it can be
+    anything, and it is shown as is."""
     meta, _ = _card(tmp_path, "es", dict(PREVIEW, freq_rank="1520"))
     assert meta == "casa · sustantivo · 1520 (zipf 5.2) · vídeo @ 0:01"
 
 
-# ---------- la pestaña «Palabras» ----------
+# ---------- the "Words" tab ----------
 
 @needs_node
 @pytest.mark.parametrize("lang", WORDS)
 def test_words_tab_names_its_bands_by_frequency(tmp_path, lang):
     ranks = server(tmp_path).get("/api/vocab/ranks").json()
-    assert ranks["ranks"]["de"] <= 100                # «de»: de las 100 primeras
+    assert ranks["ranks"]["de"] <= 100                # «de»: among the first 100
     seg = {"tokens": [{"t": "de", "is_word": True, "lemma": "de", "zipf": 7.0}]}
     html = _page(tmp_path, lang, (
         f"SEGS = [{json.dumps(seg)}]; await renderWords();"

@@ -1,9 +1,11 @@
-"""Ventanas de transcripción: qué tramo oír, qué líneas guardar, por dónde seguir."""
+"""Transcription windows: which stretch to listen to, which lines to keep, where to go
+on."""
 from app import progressive as P
 
 
 def _film(dur, period=10, length=4):
-    """Una línea de `length` s cada `period` s, y el `listen` que haría el audio cortado."""
+    """A line of `length` s every `period` s, and the `listen` the cut audio would
+    do."""
     lines = [{"start": float(s), "end": float(s + length), "text": f"l{s}", "words": []}
              for s in range(0, int(dur) - length, period)]
     heard = []
@@ -25,8 +27,8 @@ def _seg(s, e):
 def test_add_merges_and_sorts():
     cov = P.add([[100.0, 200.0]], 0.0, 50.0)
     assert cov == [[0.0, 50.0], [100.0, 200.0]]
-    assert P.add(cov, 50.2, 100.0) == [[0.0, 200.0]]          # < 0.5 s se une
-    assert P.add(cov, 40.0, 120.0) == [[0.0, 200.0]]          # solapa
+    assert P.add(cov, 50.2, 100.0) == [[0.0, 200.0]]          # < 0.5 s is joined
+    assert P.add(cov, 40.0, 120.0) == [[0.0, 200.0]]          # overlaps
     assert cov == [[0.0, 50.0], [100.0, 200.0]], "no toca la lista de entrada"
     assert P.done([[0.0, 50.0], [100.0, 200.0]], 300.0) == 150.0
     assert P.is_covered(cov, 0.0) and P.is_covered(cov, 49.9)
@@ -35,11 +37,11 @@ def test_add_merges_and_sorts():
 
 def test_gap_at_wraps_to_the_start():
     cov = [[0.0, 100.0], [200.0, 300.0]]
-    assert P.gap_at(cov, 150.0, 400.0) == (100.0, 200.0)       # el que contiene t
-    assert P.gap_at(cov, 50.0, 400.0) == (100.0, 200.0)        # el siguiente
+    assert P.gap_at(cov, 150.0, 400.0) == (100.0, 200.0)       # the one containing t
+    assert P.gap_at(cov, 50.0, 400.0) == (100.0, 200.0)        # the next one
     assert P.gap_at(cov, 350.0, 400.0) == (300.0, 400.0)
     cov = [[100.0, 400.0]]
-    assert P.gap_at(cov, 399.0, 400.0) == (0.0, 100.0)         # da la vuelta
+    assert P.gap_at(cov, 399.0, 400.0) == (0.0, 100.0)         # wraps around
     assert P.gap_at([[0.0, 400.0]], 10.0, 400.0) is None
 
 
@@ -65,7 +67,7 @@ def test_keep_last_window_keeps_up_to_the_edge():
 
 def test_silence_moves_one_chunk():
     assert P.keep([], 600.0, 915.0, False) == ([], 900.0)
-    # una línea que acaba pronto y nada más: avanza al menos hasta a + CHUNK
+    # a line that ends soon and nothing else: it advances at least to a + CHUNK
     kept, hi = P.keep([_seg(0, 4)], 0.0, 315.0, False)
     assert len(kept) == 1 and hi == 300.0
 
@@ -99,7 +101,7 @@ def _union_covers(saved, line):
 
 def test_run_lines_never_overlap_and_cover_every_word():
     cases = [(st, (10, 4)) for st in (0.0, 902.0, 13.0, 1203.0)]
-    # con 7 s / 5 s la ventana a + 315 cae a media línea
+    # with 7 s / 5 s the window at a + 315 falls mid-line
     cases += [(st, (13, 6)) for st in (0.0, 902.0, 13.0, 1203.0, 8.0)]
     cases += [(st, (7, 5)) for st in (0.0, 902.0, 13.0, 1203.0, 8.0, 456.5)]
     for start, film in cases:
@@ -143,7 +145,7 @@ def test_focus_at_or_after_the_end_is_ignored():
 
 
 def test_focus_inside_a_sliver_is_ignored():
-    cov = [[0.0, 100.0], [100.8, 200.0]]          # el hueco de 0,8 s cuenta como hecho
+    cov = [[0.0, 100.0], [100.8, 200.0]]          # the 0.8 s gap counts as done
     _, _, _, heard, _ = _run(1800.0, 500.0, cov=cov,
                              focus=lambda h: (lambda: 100.3 if h else None))
     assert heard[0][0] == 498.0 and heard[1][0] == 798.0
@@ -156,6 +158,6 @@ def test_no_window_shorter_than_min_gap_is_heard():
                                        film=film)
             assert all(w - a >= P.MIN_GAP for a, w in heard), (start, film, heard)
             assert cov == [[0.0, 1800.0]]
-    # el cursor cae a 0,5 s del final del hueco: se da por hecho sin oír
+    # the cursor falls 0.5 s before the end of the gap: taken as done without listening
     _, _, cov, heard, prog = _run(1800.0, 1001.5, cov=[[0.0, 999.0], [1000.0, 1800.0]])
     assert heard == [] or all(w - a >= P.MIN_GAP for a, w in heard)

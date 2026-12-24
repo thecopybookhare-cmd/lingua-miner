@@ -1,10 +1,10 @@
-"""Argot y francés coloquial, del Wikcionario en inglés.
+"""Slang and colloquial French, from the English Wiktionary.
 
-Caso real (21-dic-2026, Netflix): «Ça me vénère. Pas toi ?» enseñaba
-«1. venera». Es verlan de «énervé» (cabreado) y ninguna de las fuentes en
-español lo trae. El Wikcionario en inglés sí, marcado como verlan, y con él
-«relou», «buter» (matar), «galère» (difícil)… Las definiciones se pasan al
-español con el traductor inglés → español.
+Real case (21 Dec 2026, Netflix): «Ça me vénère. Pas toi ?» showed
+«1. venera». It is verlan for «énervé» (pissed off) and none of the Spanish
+sources has it. The English Wiktionary does, marked as verlan, and with it
+«relou», «buter» (to kill), «galère» (difficult)… The definitions are turned
+into Spanish with the English → Spanish translator.
 """
 import json
 import threading
@@ -23,7 +23,7 @@ def _e(word, pos, *senses, **kw):
         for g, tags, more in senses], **kw}
 
 
-# Fichas de verdad (kaikki.org, extracto francés del Wikcionario en inglés).
+# Real entries (kaikki.org, French extract of the English Wiktionary).
 ENTRIES = [
     _e("vénère", "verb", (["inflection of vénérer:", "first-person singular present"],
                           ["form-of", "present"], {"form_of": [{"word": "vénérer"}]})),
@@ -62,7 +62,7 @@ ENTRIES = [
     _e("maison", "noun", ("house", ["feminine"], {})),
 ]
 
-# Lo que contesta el traductor inglés → español de verdad a cada frase corta.
+# What the real English → Spanish translator answers to each short phrase.
 EN_ES = {
     "He is pissed off.": "Está cabreado.",
     "He is irritating, frustrating.": "Es pesado.",
@@ -99,20 +99,20 @@ def _es(term):
     return [(s["es"], s["pos"], s["label"]) for s in slang.lookup(term)]
 
 
-# ---------- el índice ----------
+# ---------- the index ----------
 
 def test_only_the_colloquial_senses_are_kept(index):
     assert _es("vénère") == [("cabreado", "adj", "verlan")]
-    assert _es("buter") == [("matar", "verb", "colloquial")]      # «to stop dead», no
+    assert _es("buter") == [("matar", "verb", "colloquial")]      # not «to stop dead»
     assert _es("maison") == []
 
 
 def test_senses_nobody_uses_any_more_are_left_out(index):
-    assert _es("mec") == [("tío, tipo", "noun", "slang")]         # sin «pimp»
+    assert _es("mec") == [("tío, tipo", "noun", "slang")]         # without «pimp»
 
 
 def test_grammar_words_and_explanations_are_left_out(index):
-    # «sur» (en), «là» («used to emphasize…»), «t»: ruido, no argot
+    # «sur» (on), «là» («used to emphasize…»), «t»: noise, not slang
     assert _es("sur") == [("agrio", "adj", "colloquial")]
     assert _es("là") == [] and _es("t") == []
 
@@ -136,11 +136,11 @@ def test_the_english_definition_is_kept_too(index):
 
 
 def test_everyday_words_have_a_fixed_translation(index):
-    # el traductor: «cop» → «oficial de policía», «dough» → «masa»
+    # the translator: «cop» → «oficial de policía», «dough» → «masa»
     assert slang._spanish("cop, police officer", "noun") == "poli"
     assert slang._spanish("dough, cash", "noun") == "pasta, dinero"
     assert slang._spanish("bloody, extremely", "adv") == "muy"
-    # con una sola conocida basta, y no se mezcla con las dudosas
+    # one known is enough, and it isn't mixed with the doubtful ones
     assert slang._spanish("to go away, to lock", "verb") == "irse"
 
 
@@ -173,7 +173,7 @@ def test_the_spanish_of_je_m_en_fous_is_there(index):
 def test_without_the_translator_the_definition_stays_in_english(index, monkeypatch):
     monkeypatch.setattr(slang.translate, "from_english", lambda t: "")
     assert _es("vénère") == [("pissed off", "adj", "verlan")]
-    # y no se queda así para siempre
+    # and it doesn't stay that way for ever
     monkeypatch.setattr(slang.translate, "from_english", lambda t: EN_ES.get(t, ""))
     assert _es("vénère") == [("cabreado", "adj", "verlan")]
 
@@ -187,7 +187,7 @@ def test_other_languages_have_no_slang_and_download_nothing(index, monkeypatch):
     assert slang.lookup("tio") == [] and not slang.pending()
 
 
-# ---------- el popup ----------
+# ---------- the popup ----------
 
 @pytest.fixture
 def popup(index, tmp_path, monkeypatch):
@@ -221,13 +221,13 @@ def test_verlan_wins_over_the_verb_it_looks_like(popup):
               book=[("venerar", "verb"), ("adorar", "verb")])
     assert _rows(r) == [("cabreado", "verlan"), ("venerar", ""), ("adorar", "")]
     assert r["active"] == 0 and r["word_es"] == "cabreado"
-    # y arriba no dice «forma de vénérer, verbo»
+    # and at the top it doesn't say «forma de vénérer, verbo»
     assert r["own_form"] is True and r["pos"] == "ADJ"
 
 
 def test_verlan_wins_when_spacy_calls_it_a_noun(popup, monkeypatch):
-    # Sin «Pas toi ?», spaCy dice «vénère», sustantivo; other_lemmas encuentra
-    # el verbo y la tarjeta decía «vénérer — adorar»
+    # Without «Pas toi ?», spaCy says «vénère», noun; other_lemmas finds the verb
+    # and the card said «vénérer — adorar»
     monkeypatch.setattr(main.nlp, "other_lemmas", lambda sel, ctx="": [("vénérer", "VERB")])
     monkeypatch.setattr(main, "_known_word", lambda *w: "vénérer" in w)
     book = [("venerar", "verb"), ("adorar", "verb")]
@@ -238,14 +238,15 @@ def test_verlan_wins_when_spacy_calls_it_a_noun(popup, monkeypatch):
 
 
 def test_a_plural_the_dictionary_does_not_list_counts_as_verlan(popup):
-    # el Wikcionario no trae «relous»; «vénères» solo como forma del verbo
+    # Wiktionary doesn't have «relous»; «vénères» only as a form of the verb
     r = popup("relous", "relouer", "VERB", "Ils sont relous.", "Son realquilados.",
               book=[("realquilar", "verb")])
     assert _rows(r)[0] == ("pesado", "verlan") and r["pos"] == "ADJ"
 
 
 def test_a_plain_verb_is_not_taken_for_slang(popup):
-    # «casse» es también «robo» en argot: ni la frase ni la categoría lo dicen
+    # «casse» is also "robbery" in slang: neither the sentence nor the part of
+    # speech says so
     r = popup("casse", "casser", "VERB", "Ça casse.", "Se rompe.",
               book=[("romper", "verb"), ("quebrar", "verb")])
     assert _rows(r) == [("romper", ""), ("quebrar", ""), ("robo", "slang")]
@@ -255,7 +256,8 @@ def test_a_plain_verb_is_not_taken_for_slang(popup):
 def test_the_category_in_the_sentence_decides(popup):
     book = [("galera", "noun")]
     r = popup("galère", "galère", "ADJ", "C'est galère.", "Es una galera.", book=book)
-    # la frase traducida dice «galera»: se respeta, y el argot queda a la vista
+    # the translated sentence says «galera»: it is respected, and the slang stays
+    # visible
     assert _rows(r)[0] == ("galera", "") and ("difícil", "colloquial") in _rows(r)
     r = popup("galère", "galère", "ADJ", "C'est galère.", "Es un lío.", book=book)
     assert _rows(r)[0] == ("difícil", "colloquial") and r["active"] == 0
@@ -268,13 +270,13 @@ def test_the_translated_sentence_can_choose_the_slang(popup):
 
 
 def test_je_me_barre_is_leaving_and_not_a_bar(popup):
-    # spaCy: «barre», y el diccionario, «barra»
+    # spaCy: «barre», and the dictionary, «barra»
     r = popup("barre", "barre", "NOUN", "Je me barre d'ici.", "Me voy de aquí.",
               book=[("barra", "noun")])
     assert _rows(r)[0] == ("irse, largarse", "colloquial")
     assert r["word_es"] == "irse, largarse" and r["active"] == 0
     assert r["headword"] == "barrer" and r["pos"] == "VERB"
-    assert r["lemma"] == "barre"        # la clave del estado no cambia
+    assert r["lemma"] == "barre"        # the state key doesn't change
     assert "barra" not in str(r["senses"])
 
 
@@ -313,10 +315,10 @@ def test_a_sense_the_dictionary_already_gives_is_not_repeated(popup):
     assert _rows(r) == [("comer", ""), ("tragar", "")]
 
 
-# ---------- mientras se baja ----------
+# ---------- while it downloads ----------
 
 class _Slow:
-    """Una descarga que no termina hasta que se le dice."""
+    """A download that doesn't finish until told to."""
 
     def __init__(self, entries):
         self.go, self.entries = threading.Event(), entries
@@ -349,8 +351,8 @@ def test_a_lookup_does_not_wait_for_the_slang_download(index, tmp_path, monkeypa
 
 
 def test_the_dictionaries_on_disk_work_while_another_one_downloads(tmp_path, monkeypatch):
-    """La palabra buscada mientras se bajaba WikDict se quedaba sin ninguna
-    fuente: la caché decía «no hay» hasta el final de la descarga."""
+    """The word looked up while WikDict was downloading was left with no source at
+    all: the cache said "there isn't one" until the download ended."""
     monkeypatch.setattr(config, "MODELS_DIR", tmp_path)
     monkeypatch.setitem(languages.PROFILES, "fr", {
         **languages.PROFILES["fr"], "wikdict_extra": {"es": "https://x.test/fr-es.jsonl"}})
@@ -376,10 +378,10 @@ def test_the_popup_says_that_a_dictionary_is_on_its_way(popup, monkeypatch):
     assert r["pending"] is True
 
 
-# ---------- la descarga que falla ----------
+# ---------- the download that fails ----------
 
 class _Net:
-    """Sin red hasta que vuelve."""
+    """No network until it comes back."""
 
     def __init__(self, entries):
         self.up, self.asked, self.ok = False, 0, _Slow(entries)
@@ -454,14 +456,14 @@ def test_the_other_dictionary_is_asked_for_again_too(net, tmp_path, monkeypatch)
     assert wikdict._cons()[0] is here, "el que ya estaba no se vuelve a abrir"
     n.up = False
     monkeypatch.setattr(wikdict, "_CONS", {})
-    wikdict.prepare()                     # todo en el disco: nada que pedir
+    wikdict.prepare()                     # everything on disk: nothing to request
     assert n.asked == 2
 
 
-# ---------- la tarjeta de asbplayer ----------
+# ---------- the asbplayer card ----------
 
 def test_the_netflix_card_of_a_verlan_word_has_no_other_verbs_definition(popup, monkeypatch):
-    """«vénère» llevaba en la tarjeta la definición de vénérer (venerar)."""
+    """«vénère» had the definition of vénérer (to venerate) on its card."""
     monkeypatch.setattr(main.wikdict, "lookup", lambda t, limit=6: (
         [("Venerar.", "verb")] if t in ("vénérer", "vénère") else []))
     monkeypatch.setattr(main.translate, "sentence", lambda t: "Me cabrea.")
@@ -474,6 +476,6 @@ def test_the_netflix_card_of_a_verlan_word_has_no_other_verbs_definition(popup, 
             return main._enrich_note(note), note["fields"]
     got, f = card()
     assert (f["ParaulaES"], f["Definicio"], got["pos"]) == ("cabreado", "", "ADJ")
-    # con la traducción ya escrita, tampoco
+    # with the translation already written, neither
     _, f = card(ParaulaES="furioso")
     assert (f["ParaulaES"], f["Definicio"]) == ("furioso", "")

@@ -1,9 +1,9 @@
-"""Invariante de release: el cache-bust de los assets debe subir con la versión.
+"""Release invariant: the assets' cache-bust must go up with the version.
 
-Si `static/index.html` referencia `app.js?v=X` con una X vieja, los navegadores
-(y el WKWebView del escritorio) sirven el JS/CSS cacheado y los usuarios que ya
-usaron una versión previa nunca reciben los arreglos. Este test ata el `?v=` a
-la versión de `pyproject.toml` para que no vuelva a quedar rezagado.
+If `static/index.html` references `app.js?v=X` with an old X, browsers (and the
+desktop WKWebView) serve the cached JS/CSS and users who already used an earlier
+version never receive the fixes. This test ties `?v=` to the version in
+`pyproject.toml` so it doesn't fall behind again.
 """
 import re
 import tomllib
@@ -18,7 +18,7 @@ def _project_version() -> str:
 
 
 def test_index_cache_bust_matches_version():
-    # utf-8 explícito: en Windows read_text() usa cp1252 y el HTML trae à/emojis
+    # explicit utf-8: on Windows read_text() uses cp1252 and the HTML has à/emojis
     html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
     versions = set(re.findall(r"\?v=([0-9]+\.[0-9]+\.[0-9]+)", html))
     assert versions, "index.html debería usar cache-bust ?v=… en sus assets"
@@ -29,8 +29,8 @@ def test_index_cache_bust_matches_version():
 
 
 def test_sw_cache_name_matches_version():
-    # el nombre de la caché del service worker invalida el shell PWA viejo;
-    # si no sube con la versión, los usuarios PWA arrancan con UI vieja
+    # the service worker cache name invalidates the old PWA shell; if it doesn't
+    # go up with the version, PWA users start with an old UI
     sw = (ROOT / "static" / "sw.js").read_text(encoding="utf-8")
     m = re.search(r'const CACHE = "linguaminer-([0-9.]+)"', sw)
     assert m, "sw.js debería definir const CACHE = \"linguaminer-<versión>\""

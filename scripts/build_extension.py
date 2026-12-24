@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""El paquete de la extensión para la Chrome Web Store.
+"""The extension package for the Chrome Web Store.
 
-    python scripts/build_extension.py             # dist/linguaminer-extension-<versión>.zip
-    python scripts/build_extension.py --changed   # ¿cambió desde la versión de la tienda?
+    python scripts/build_extension.py             # dist/linguaminer-extension-<version>.zip
+    python scripts/build_extension.py --changed   # changed since the store version?
 
-Solo usa la biblioteca estándar: lo corre también GitHub
-(.github/workflows/extension-zip.yml). El porqué de cada regla está en
-docs/specs/2026-12-08-chrome-web-store-design.md.
+It uses only the standard library: GitHub runs it too
+(.github/workflows/extension-zip.yml).
 """
 from __future__ import annotations
 
@@ -26,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 EXT = ROOT / "extension"
 DIST = ROOT / "dist"
 
-# lo que va en el paquete, y nada más
+# what goes in the package, and nothing else
 FILES = (
     "manifest.json",
     "_locales/en/messages.json", "_locales/es/messages.json",
@@ -34,11 +33,11 @@ FILES = (
     "overlay.html", "overlay.js", "options.html", "options.js",
     "icons/16.png", "icons/48.png", "icons/128.png",
 )
-# Las webs que pide el paquete de la tienda. La carpeta puede llevar más (las
-# que se están probando): se quitan del manifiesto al empaquetar, con sus
-# archivos. Se decidió empezar solo con Netflix (24-dic-2026).
+# The sites the store package asks for. The folder may have more (the ones being
+# tried out): they are removed from the manifest on packaging, along with their
+# files. It was decided to start with Netflix only (24 Dec 2026).
 STORE_SITES = ("https://www.netflix.com/*",)
-LIMITS = {"name": 75, "short_name": 12, "description": 132}     # los de la tienda
+LIMITS = {"name": 75, "short_name": 12, "description": 132}     # the store ones
 _MSG = re.compile(r"__MSG_(\w+)__")
 
 
@@ -47,7 +46,7 @@ def app_version(root: Path = ROOT) -> str:
 
 
 def store_manifest(man: dict) -> dict:
-    """El manifiesto con solo las webs de STORE_SITES."""
+    """The manifest with only the sites in STORE_SITES."""
     out = json.loads(json.dumps(man))
     for key in ("content_scripts", "web_accessible_resources"):
         for item in out.get(key, []):
@@ -67,7 +66,7 @@ def read_files(ext: Path = EXT) -> dict[str, bytes]:
 
 
 def _named_by(manifest: dict) -> list[str]:
-    """Los archivos que nombra el manifiesto."""
+    """The files the manifest names."""
     out = [manifest.get("background", {}).get("service_worker"), manifest.get("options_page")]
     out += manifest.get("icons", {}).values()
     out += manifest.get("action", {}).get("default_icon", {}).values()
@@ -79,7 +78,7 @@ def _named_by(manifest: dict) -> list[str]:
 
 
 def problems(ext: Path = EXT, version: str | None = None) -> list[str]:
-    """Lo que impide empaquetarla. Vacío si está bien."""
+    """What prevents packaging it. Empty if it is fine."""
     version = version or app_version()
     out = [f"{name} is missing" for name in FILES if not (ext / name).is_file()]
     if out:
@@ -118,7 +117,7 @@ def problems(ext: Path = EXT, version: str | None = None) -> list[str]:
 
 
 def fingerprint(files: dict[str, bytes]) -> str:
-    """La huella: los mismos archivos dan la misma, aunque cambie el número."""
+    """The fingerprint: the same files give the same one, even if the number changes."""
     h = hashlib.sha256()
     for name in sorted(files):
         data = files[name]
@@ -131,12 +130,12 @@ def fingerprint(files: dict[str, bytes]) -> str:
 
 
 def zip_bytes(files: dict[str, bytes]) -> bytes:
-    """Orden, fecha y permisos fijos: los mismos archivos dan los mismos bytes."""
+    """Fixed order, date and permissions: the same files give the same bytes."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         for name in sorted(files):
             info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
-            info.create_system = 3                  # si no, Windows pone el suyo
+            info.create_system = 3                  # otherwise Windows sets its own
             info.external_attr = 0o100644 << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, files[name])
@@ -144,7 +143,7 @@ def zip_bytes(files: dict[str, bytes]) -> bytes:
 
 
 def store_info(config_py: Path = ROOT / "app" / "config.py") -> dict[str, str]:
-    """Lo que la tienda ya publicó, leído de app/config.py sin importar la app."""
+    """What the store already published, read from app/config.py without importing the app."""
     found = {}
     for node in ast.parse(config_py.read_text(encoding="utf-8")).body:
         if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
@@ -163,7 +162,7 @@ def needs_upload(fp: str, store: dict[str, str]) -> bool:
 
 
 def store_problem(manifest_version: str, fp: str, store: dict[str, str]) -> str | None:
-    """Regla 6: un número que la tienda publicó significa siempre los mismos archivos."""
+    """Rule 6: a number the store published always means the same files."""
     v = store["version"]
     if v and fp != store["fingerprint"] and version_key(manifest_version) <= version_key(v):
         return (f"the extension changed since {v}, the one in the store, with the same number: raise "
@@ -211,6 +210,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    # la consola de Windows no siempre es UTF-8, y los mensajes llevan tildes
+    # the Windows console is not always UTF-8, and the messages have accents
     sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(main())

@@ -32,7 +32,7 @@ done this ([en español](es/install-guide.html)). There is also [Docker](docker.
 ## How it works
 
 1. **Bring a video.** A file of yours, a YouTube link, or
-   [Netflix](netflix.html). Books and podcasts work too.
+   [Netflix and Disney+](netflix.html). Books and podcasts work too.
 2. **Get the subtitles.** It uses the video's own, or writes them by listening to
    it, on your computer.
 3. **Click the word you don't know.** You see what it means in that sentence.

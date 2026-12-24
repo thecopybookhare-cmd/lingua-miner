@@ -1,11 +1,11 @@
-"""Alemán para hispanohablantes.
+"""German for Spanish speakers.
 
-Probado de punta a punta antes de este cambio, el alemán funcionaba pero
-enseñaba mal: «Der Film fängt um acht an» daba «fangen» → «captura»; los
-sustantivos salían en minúscula, sin artículo y sin singular («handschuhe»,
-sin definición); el Wikcionario español tenía 3.920 palabras alemanas;
-ARD etiqueta sus subtítulos «deu» y la app solo buscaba «de»; y la fuente
-Deutschlandfunk, que la app recomendaba, devolvía «no soportado».
+Tried end to end before this change, German worked but taught badly: «Der Film
+fängt um acht an» gave «fangen» → «captura»; nouns came out in lowercase, with
+no article and no singular («handschuhe», no definition); the Spanish
+Wiktionary had 3,920 German words; ARD tags its subtitles «deu» and the app only
+looked for «de»; and the Deutschlandfunk source, which the app recommended,
+returned "not supported".
 """
 import sqlite3
 from unittest.mock import patch
@@ -22,7 +22,7 @@ def _set(tmp_path, monkeypatch, lang="de", base="es"):
     monkeypatch.setattr(config, "SETTINGS_PATH", p)
 
 
-# ---------- perfil ----------
+# ---------- profile ----------
 
 def test_german_profile_for_spanish_speakers():
     de = languages.PROFILES["de"]
@@ -36,7 +36,7 @@ def test_german_profile_for_spanish_speakers():
     assert "DW" in names and "Nachrichtenleicht" in names
 
 
-# ---------- subtítulos con código de tres letras ----------
+# ---------- subtitles with a three-letter code ----------
 
 def test_sub_tags_include_iso_639_2():
     assert languages.sub_tags("de") == ["de", "deu", "ger"]
@@ -82,7 +82,7 @@ def test_import_finds_a_deu_subtitle_file(tmp_path, monkeypatch):
     assert out["subs_kind"] == "youtube_subs"
 
 
-# ---------- páginas que son listas (Deutschlandfunk) ----------
+# ---------- pages that are lists (Deutschlandfunk) ----------
 
 _PODCAST = {"_type": "playlist", "title": "Nachrichtenleicht", "entries": [
     {"title": "Nachrichtenleicht vom 09.11.2026", "duration": 329,
@@ -130,7 +130,7 @@ def test_import_downloads_only_the_first_item(tmp_path, monkeypatch):
     assert seen["filename_for"] == "Episode 1" and out["title"] == "Episode 1"
 
 
-# ---------- diccionarios ----------
+# ---------- dictionaries ----------
 
 def test_german_wikdict_categories():
     assert wikdict._wikdict_pos("deu/Hund__Substantiv__1") == "noun"
@@ -205,7 +205,7 @@ def test_old_noun_index_without_plural_is_replaced(tmp_path, monkeypatch):
     assert (tmp_path / "nouns-de-v2.sqlite").exists()
 
 
-# ---------- verbos separables ----------
+# ---------- separable verbs ----------
 
 def test_infinitive_guesses_cover_spacy_mistakes():
     assert "stehen" in nlp._infinitive_guesses("stehst", "stehsen")
@@ -230,7 +230,7 @@ def test_token_version_bumped_so_old_transcripts_retokenize():
     assert nlp.TOK_VERSION >= 3
 
 
-# ---------- lo que ve quien estudia ----------
+# ---------- what the learner sees ----------
 
 def test_separable_verb_is_translated_as_an_infinitive(tmp_path, monkeypatch):
     _set(tmp_path, monkeypatch)
@@ -274,12 +274,11 @@ def test_other_languages_keep_the_plain_translation(tmp_path, monkeypatch):
     assert info["headword"] == "" and main._card_word(info) == "perro"
 
 
-# ---------- reproducción HLS en Chrome / WebView2 ----------
+# ---------- HLS playback in Chrome / WebView2 ----------
 
 def test_chromium_uses_hls_js_not_its_native_hls():
-    """Chrome 152 contesta «maybe» a HLS nativo y el de DW no lo reproduce:
-    el vídeo se quedaba en 0:00. En Chromium manda hls.js; el nativo, solo en
-    Safari/WKWebView."""
+    """Chrome 152 answers "maybe" to native HLS and doesn't play DW's: the video
+    stayed at 0:00. In Chromium hls.js rules; native only in Safari/WKWebView."""
     import re
     from pathlib import Path
     js = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text(encoding="utf-8")
@@ -289,7 +288,7 @@ def test_chromium_uses_hls_js_not_its_native_hls():
 
 
 def test_any_german_verb_is_shown_and_translated_as_infinitive(tmp_path, monkeypatch):
-    """Suelto, «weiß» se traducía «Blancos» y «diskutiere», «Discuta»."""
+    """On its own, «weiß» was translated «Blancos» and «diskutiere», «Discuta»."""
     _set(tmp_path, monkeypatch)
     calls = []
     monkeypatch.setattr(main.translate, "translate", lambda t: calls.append(t) or "Para saber.")

@@ -1,12 +1,13 @@
-"""Modo compartir: sirve la app a la red local / tailnet bajo demanda.
+"""Sharing mode: serves the app to the local network / tailnet on demand.
 
-Por defecto la app solo escucha en 127.0.0.1 (privada). Al activar el modo
-compartir se arranca un *segundo* servidor en 0.0.0.0:SHARE_PORT dentro de un
-hilo, accesible desde otros dispositivos de tu red local o de tu tailnet
-(Tailscale). Se apaga con stop(). Nada queda expuesto hasta activarlo.
+By default the app only listens on 127.0.0.1 (private). Turning on sharing mode
+starts a *second* server on 0.0.0.0:SHARE_PORT inside a thread, reachable from
+other devices on your local network or your tailnet (Tailscale). It is switched
+off with stop(). Nothing is exposed until you turn it on.
 
-Ojo: quien acceda tiene la app completa (no hay modo invitado), así que
-pensado para amigos de confianza en tu red privada / tailnet.
+Careful: there is no password. Whoever opens the address sees the library, and can
+mark words and make cards in it. They can't change the settings, delete or bring in
+videos (guest_gate in main.py), so it is meant for friends on your own network.
 """
 import io
 import ipaddress
@@ -26,9 +27,9 @@ _thread: threading.Thread | None = None
 
 
 def _lan_ips() -> list[str]:
-    """IPv4 privadas por las que otros dispositivos de tu red pueden entrar."""
+    """Private IPv4 addresses other devices on your network can come in through."""
     ips: set[str] = set()
-    try:                              # IP de la interfaz de salida por defecto
+    try:                              # IP of the default outgoing interface
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("8.8.8.8", 80))
         ips.add(s.getsockname()[0])
@@ -54,7 +55,7 @@ def _tailscale_exe() -> str | None:
 
 
 def _tailscale_ip() -> str | None:
-    """IP 100.x del tailnet (CGNAT), o None si Tailscale no está activo."""
+    """Tailnet 100.x IP (CGNAT), or None if Tailscale isn't active."""
     exe = _tailscale_exe()
     if not exe:
         return None
@@ -81,10 +82,10 @@ def start() -> dict:
     cfg = uvicorn.Config(app, host="0.0.0.0", port=SHARE_PORT,
                          log_level="warning", log_config=None)
     _server = uvicorn.Server(cfg)
-    _server.install_signal_handlers = lambda: None      # no en hilo principal
+    _server.install_signal_handlers = lambda: None      # not in main thread
     _thread = threading.Thread(target=_server.run, daemon=True)
     _thread.start()
-    for _ in range(60):                                 # esperar a que levante
+    for _ in range(60):                                 # wait for it to come up
         if getattr(_server, "started", False):
             break
         time.sleep(0.1)
@@ -121,7 +122,7 @@ def status() -> dict:
 
 
 def qr_svg(url: str) -> str:
-    """QR en SVG (sin PIL) para escanear la URL desde el móvil de un amigo."""
+    """QR in SVG (without PIL) to scan the URL from a friend's phone."""
     import qrcode
     import qrcode.image.svg
     img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage,

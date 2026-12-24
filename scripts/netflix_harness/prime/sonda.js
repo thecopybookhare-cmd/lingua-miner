@@ -1,11 +1,12 @@
-// Sonda 1 de Prime Video. Se pega UNA vez en la página de una película abierta,
-// con los controles a la vista (mover el ratón justo antes).
+// Prime Video probe 1. Paste it ONCE on the page of an open film, with the
+// controls in view (move the mouse just before).
 //
-// Solo mira: no hace clic, no salta, no pausa, no escucha eventos, no pide nada
-// a la red, no toca cookies ni almacenamiento, no cambia la página y no llama a
-// ninguna función ni «getter» del reproductor. Devuelve un JSON con la forma de
-// la página: etiquetas, clases, tamaños, capas y relojes. De los textos solo da
-// la longitud o un sí/no, salvo las cifras de los relojes y del aviso de anuncio.
+// It only looks: it doesn't click, seek or pause, doesn't listen to events,
+// requests nothing from the network, touches no cookies or storage, doesn't
+// change the page and calls no function or "getter" of the player. It returns a
+// JSON with the shape of the page: tags, classes, sizes, layers and clocks. Of
+// texts it only gives the length or a yes/no, except the digits of the clocks and
+// of the ad notice.
 (() => {
   const out = { v: "sonda-prime-1" };
   const errores = [];
@@ -15,7 +16,7 @@
       if (r !== undefined) out[nombre] = r;
     } catch (e) {
       let n = "error";
-      try { n = String(e.name).slice(0, 30); } catch (e2) { /* ni eso */ }
+      try { n = String(e.name).slice(0, 30); } catch (e2) { /* not even that */ }
       errores.push(nombre + ":" + n);
     }
   };
@@ -23,13 +24,13 @@
   const r1 = (n) => (typeof n === "number" && isFinite(n) ? Math.round(n * 10) / 10 : String(n));
   const r3 = (n) => (typeof n === "number" && isFinite(n) ? Math.round(n * 1000) / 1000 : String(n));
 
-  // ---------- ayudas ----------
+  // ---------- helpers ----------
   let raices = [], anfitriones = [], total = 0;
   const q = (sel) => raices.flatMap((r) => seguro(() => [...r.querySelectorAll(sel)], []));
   const clases = (el, max = 5) => seguro(() => [...el.classList]
     .filter((c) => /^[\w-]{1,60}$/.test(c))
     .sort((a, b) => /^(atv|dv|web)/i.test(b) - /^(atv|dv|web)/i.test(a)).slice(0, max), []);
-  // un id solo sale si parece un nombre, no un identificador de nadie
+  // an id only comes out if it looks like a name, not someone's identifier
   const ident = (el) => seguro(() => {
     const i = el.id;
     if (!i || typeof i !== "string") return undefined;
@@ -54,12 +55,12 @@
   const texto = (el) => seguro(() => String(el.textContent || "").replace(/\s+/g, " ").trim(), "");
   const padre = (el) => el.parentElement || seguro(() => el.getRootNode().host, null) || null;
   const dentro = (caja_, el) => { for (let n = el; n; n = padre(n)) if (n === caja_) return true; return false; };
-  // «1:02:03», «52:10» o «-52:10» → segundos
+  // "1:02:03", "52:10" or "-52:10" → seconds
   const RELOJ = /[-−]?\d{1,2}(?::\d{2}){1,2}/g;
   const relojes = (t) => (t.match(RELOJ) || []).slice(0, 4);
   const segundos = (c) => c.replace(/[-−]/, "").split(":").reduce((a, x) => a * 60 + Number(x), 0);
 
-  // ---------- la página ----------
+  // ---------- the page ----------
   sec("raices", () => {
     raices = [document];
     for (let i = 0; i < raices.length && i < 200; i++) {
@@ -86,13 +87,13 @@
   sec("ruta", () => ({
     web: /(^|\.)primevideo\.com$/.test(location.hostname) ? location.hostname
       : /(^|\.)amazon\./.test(location.hostname) ? "amazon." + location.hostname.split("amazon.")[1] : "otra",
-    // solo las palabras conocidas; lo demás, su longitud
+    // only the known words; for the rest, its length
     trozos: location.pathname.split("/").filter(Boolean).slice(0, 8).map((x) =>
       /^(detail|region|eu|na|fe|gp|video|watch|play|storefront|-|[a-z]{2}([-_][a-z]{2})?)$/i.test(x) ? x
         : (/^ref=/.test(x) ? "ref=" : "*") + x.length),
     parametros: [...new URLSearchParams(location.search)].length, almohadilla: location.hash.length > 1 }));
 
-  // ---------- los vídeos ----------
+  // ---------- the videos ----------
   let videos = [], v = null, rep = null;
   const SEL_REP = '[id^="dv-web-player"], .dv-player-fullscreen, .webPlayerSDKContainer';
   sec("videos", () => {
@@ -120,7 +121,7 @@
       if (els.length) todas[s] = els.slice(0, 3).map((e) => ({ ...ficha(e, 3), con_el_video: !!v && dentro(e, v), hijos: e.children.length }));
     }
     for (const r of q(SEL_REP)) if (v && dentro(r, v)) { rep = r; break; }
-    // de dónde cuelga el vídeo, hasta <body>: es lo que decide quién tapa a quién
+    // where the video hangs from, up to <body>: it is what decides who covers whom
     const cadena = [];
     for (let n = v && padre(v); n && cadena.length < 18; n = padre(n)) cadena.push(corto(n) + " " + seguro(() => caja(n).slice(2).join("x"), ""));
     return { raices: todas, cadena };
@@ -137,7 +138,7 @@
     return Object.entries(n).slice(0, 90).map(([c, [hay, ve]]) => c.replace("atvwebplayersdk", "~") + " " + hay + "/" + ve);
   });
 
-  // ---------- subtítulos ----------
+  // ---------- subtitles ----------
   const plano = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
   sec("subtitulos", () => {
     const r = {};
@@ -153,7 +154,7 @@
       for (let n = padre(uno); n && cadena.length < 12; n = padre(n)) cadena.push(corto(n));
       r.cadena = cadena;
     } else if (v) {
-      // sin la clase conocida: textos sueltos en la mitad de abajo del vídeo
+      // without the known class: loose texts in the lower half of the video
       const b = v.getBoundingClientRect();
       r.candidatos = [...zona().querySelectorAll("span, p, div")].filter((e) => {
         const t = texto(e), c = e.getBoundingClientRect();
@@ -164,12 +165,12 @@
     const suyo = q(".atvwebplayersdk-captions-text").map(texto).join(" ");
     const asb = q(".asbplayer-subtitles").map(texto).join(" ");
     r.asbplayer = { nodos: q('[class*="asbplayer"]').length, letras: asb.length,
-      // ¿dice lo mismo que Prime en este instante? Si no, los relojes no coinciden
+      // does it say the same as Prime at this instant? If not, the clocks don't match
       igual: suyo && asb ? plano(suyo) === plano(asb) || plano(asb).includes(plano(suyo)) || plano(suyo).includes(plano(asb)) : null };
     return r;
   });
 
-  // ---------- los otros relojes ----------
+  // ---------- the other clocks ----------
   const vistos = [];
   sec("reloj_en_pantalla", () => {
     const hojas = [...zona().querySelectorAll("*")].filter((e) => !e.children.length || /tim(e|ing)/i.test(String(e.className)));
@@ -193,19 +194,19 @@
     const dos = vistos.find((x) => x.s.length >= 2), uno = vistos.find((x) => x.s.length === 1);
     const a = dos ? dos.s[0] : uno ? uno.s[0] : null, b = dos ? dos.s[1] : null;
     return { video: r3(v.currentTime), dur: r3(v.duration), pantalla: a, segundo: b,
-      // lo que el vídeo va por delante de lo que ve el usuario (cabecera + anuncios)
+      // how far the video is ahead of what the user sees (header + ads)
       adelanto: a === null ? null : r3(v.currentTime - a),
       dur_menos_suma: b === null ? null : r3(v.duration - a - b), dur_menos_segundo: b === null ? null : r3(v.duration - b) };
   });
 
-  // ---------- anuncios ----------
+  // ---------- ads ----------
   sec("anuncio", () => {
     const els = q('[class*="ad-timer"], [class*="adtime"], [class*="ad-time"], [class*="ad-badge"], [class*="adbreak" i], [class*="ad-break"], [class*="go-ad-free" i], [class*="atvwebplayersdk-ad"], [data-testid*="ad-" i]');
     return els.slice(0, 8).map((e) => { const t = texto(e);
       return { ...ficha(e, 4), letras: t.length, cifras: t.length < 40 ? (t.match(/\d+/g) || []).slice(0, 4) : [] }; });
   });
 
-  // ---------- qué se está viendo ----------
+  // ---------- what is being watched ----------
   sec("titulo", () => {
     const t = document.title || "", cab = texto(q(".atvwebplayersdk-title-text")[0] || { textContent: "" });
     const partes = t.split(/(\s[-–|]\s|\s*[:：]\s)/);
@@ -227,7 +228,7 @@
     return r;
   });
 
-  // ---------- mandos, pantalla completa y capas ----------
+  // ---------- controls, fullscreen and layers ----------
   sec("botones", () => {
     const COMPLETA = /full ?screen|pantalla completa|pantalla complet|vollbild|plein écran|schermo intero|tela cheia|ecrã inteiro|全画面|フルスクリーン/i;
     return [...zona().querySelectorAll('button, [role="button"]')].slice(0, 30).map((e) => {
@@ -248,14 +249,14 @@
     const b = v.getBoundingClientRect(), x = b.left + b.width / 2;
     const en = (y) => document.elementsFromPoint(x, y).slice(0, 7).map(corto);
     return { arriba: en(b.top + b.height * 0.06), centro: en(b.top + b.height / 2), abajo: en(b.top + b.height * 0.85),
-      // lo que está en la «capa superior» del navegador tapa cualquier z-index
+      // whatever is in the browser's "top layer" covers any z-index
       capa_superior: seguro(() => q("dialog[open], :popover-open").slice(0, 4).map(corto), []),
       cubre_la_ventana: b.width >= innerWidth - 2 && b.height >= innerHeight - 2 };
   });
 
-  // ---------- ¿sabe la hora algún objeto del reproductor? ----------
-  // Solo nombres de propiedades y números que se parecen a la hora del vídeo.
-  // Lee valores ya guardados; no ejecuta nada (ni funciones ni getters).
+  // ---------- does any player object know the time? ----------
+  // Only property names and numbers that look like the video time.
+  // It reads values already stored; runs nothing (neither functions nor getters).
   sec("interno", () => {
     const t0 = performance.now(), LIMITE_MS = 300, LIMITE = 20000;
     const limpio = (k) => { k = String(k).replace(/^(__react[A-Za-z]*)\$.*$/, "$1");
@@ -299,7 +300,7 @@
         if (pr && pr !== Object.prototype && pr !== Array.prototype)
           for (const k of Object.getOwnPropertyNames(pr).slice(0, 200))
             if (METODO.test(k) && metodos.length < 40) metodos.push((ruta + "." + limpio(k)).slice(-110) + "()");
-      } catch (e) { /* un objeto que no se deja mirar */ }
+      } catch (e) { /* an object that won't let itself be looked at */ }
     }
     return { globales: globales.map(limpio), propios, mirados: n, ms: Math.round(performance.now() - t0),
       numeros, metodos: [...new Set(metodos)] };
@@ -311,7 +312,7 @@
   if (errores.length) out.errores = errores;
   try {
     let s = JSON.stringify(out);
-    // que quepa: se quita primero lo menos útil
+    // make it fit: the least useful is removed first
     for (const k of ["botones", "clases_del_sdk", "interno", "capas"]) {
       if (s.length <= 24000) break;
       out[k] = "(quitado: no cabía)";

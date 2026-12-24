@@ -1,8 +1,8 @@
-"""Glosas del popup ordenadas por la categoría de la palabra.
+"""Popup glosses ordered by the word's part of speech.
 
-WikDict da para «pero» apple, though, apple tree: es el «pero» manzana. La
-conjunción («but») no está. Sin ordenar, lo primero que veía quien aprende
-español al tocar una de las palabras más frecuentes era «apple».
+For «pero» WikDict gives apple, though, apple tree: it is the «pero» apple. The
+conjunction ("but") isn't there. Unordered, the first thing someone learning
+Spanish saw on tapping one of the most frequent words was "apple".
 """
 from unittest.mock import patch
 
@@ -21,7 +21,7 @@ def test_function_word_drops_glosses_of_a_homograph():
 def test_function_word_keeps_matching_and_uncategorised():
     sobre = [("above", "prep"), ("envelope", "noun")]
     assert _rank_glosses(sobre, "ADP", ("sobre",)) == [("above", "prep")]
-    sino = [("but", "")]                       # WikDict sin categoría: puede valer
+    sino = [("but", "")]                       # WikDict with no part of speech: may be valid
     assert _rank_glosses(sino, "CCONJ", ("sino",)) == [("but", "")]
 
 
@@ -37,7 +37,7 @@ def test_proper_noun_homograph_is_dropped_for_lowercase_words():
     como = [("as", ""), ("Como", "")]
     assert _rank_glosses(como, "SCONJ", ("como",)) == [("as", "")]
     madrid = [("Madrid", "name")]
-    assert _rank_glosses(madrid, "PROPN", ("Madrid",)) == madrid   # clicada en mayúscula
+    assert _rank_glosses(madrid, "PROPN", ("Madrid",)) == madrid   # clicked with a capital
 
 
 def test_unknown_pos_changes_nothing():
@@ -65,14 +65,14 @@ def test_popup_for_pero_does_not_say_apple(_an, _tr, _sen, _ipa, tmp_path, monke
     assert seen["limit"] > 6, "se piden más para poder ordenar y quedarse con 4"
 
 
-# Lo que de verdad traen los extractos (Wikcionario inglés y español)
+# What the extracts really contain (English and Spanish Wiktionary)
 WELLE = [("wave (of water)", "noun"), ("shaft (mechanical component)", "noun"),
          ("inflection of wellen:", "verb"), ("first-person singular present", "verb"),
          ("first/third-person singular subjunctive I", "verb"), ("singular imperative", "verb")]
 
 
 def test_grammar_notes_are_dropped_when_there_is_a_meaning():
-    """El reverso de «Wellen» decía «inflection of wellen: first-person singular…»."""
+    """The back of «Wellen» said «inflection of wellen: first-person singular…»."""
     assert _rank_glosses(WELLE, "NOUN", ("welle",)) == WELLE[:2]
     besuchen = [("to visit, to see", "verb"), ("gerund of besuchen", "noun"),
                 ("dative plural of Besuch", "noun")]

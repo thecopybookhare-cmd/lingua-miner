@@ -1,5 +1,5 @@
-"""El traductor de macOS: se usa si los idiomas ya están en el Mac; cualquier
-problema deja traducir al modelo de siempre."""
+"""The macOS translator: used if the languages are already on the Mac; any
+problem leaves the translating to the usual model."""
 import json
 import subprocess
 import sys
@@ -9,12 +9,12 @@ import pytest
 
 from app import apple_translate, languages, translate
 
-REAL_CHECK = apple_translate._supported_mac     # conftest la apaga en las pruebas
+REAL_CHECK = apple_translate._supported_mac     # conftest switches it off in tests
 
 
 @pytest.fixture
 def mac(monkeypatch):
-    """Un Mac con el programa de Apple de mentira: guarda lo que se le pide."""
+    """A Mac with a fake Apple program: keeps what it is asked."""
     calls = []
     state = SimpleNamespace(calls=calls, status="installed", code=0,
                             answer=lambda ts: [f"<{t}>" for t in ts])
@@ -101,7 +101,7 @@ def test_nothing_is_run_outside_a_recent_mac(monkeypatch):
 
 
 def test_the_program_is_in_the_repo_and_can_run():
-    """Sin el permiso de ejecución, git lo entregaría y nadie podría usarlo."""
+    """Without execute permission, git would deliver it and nobody could use it."""
     root = apple_translate.HELPER.parent.parent.parent
     out = subprocess.run(["git", "ls-files", "-s", "app/bin/macos-translate"],
                          cwd=root, capture_output=True, text=True).stdout

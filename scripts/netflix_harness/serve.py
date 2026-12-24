@@ -1,14 +1,14 @@
-"""Arnés del overlay de Netflix: un servidor local que hace de netflix.com.
+"""Netflix overlay harness: a local server that stands in for netflix.com.
 
-- /watch/<id>        → fake-netflix.html (una página con un <video> y la API
-                       mínima del reproductor de Netflix que usa page.js)
-- /<idioma>/play/<id> → fake-disney.html (lo mismo, de Disney+)
-- /ext/<archivo>     → la carpeta extension/ (content.js, overlay.html…)
-- /store/<archivo>   → scripts/store_assets/ (la escena y el mosaico de la ficha)
-- /video1.mp4, /video2.mp4 → los vídeos de prueba (con Range, para saltar)
+- /watch/<id>        → fake-netflix.html (a page with a <video> and the minimal
+                       Netflix player API that page.js uses)
+- /<language>/play/<id> → fake-disney.html (the same, for Disney+)
+- /ext/<file>        → the extension/ folder (content.js, overlay.html…)
+- /store/<file>      → scripts/store_assets/ (the scene and promo tile of the listing)
+- /video1.mp4, /video2.mp4 → the test videos (with Range, to seek)
 
-Uso: python scripts/netflix_harness/serve.py --videos DIR [--port 8990]
-Ver scripts/netflix_harness/README.md.
+Usage: python scripts/netflix_harness/serve.py --videos DIR [--port 8990]
+See scripts/netflix_harness/README.md.
 """
 import argparse
 import http.server
@@ -25,11 +25,11 @@ ARGS = None
 
 
 def overlay_html(old_ext: bool, store: str = "") -> bytes:
-    """overlay.html con lo único de chrome.* que usa overlay.js: la versión del
-    manifiesto, que la app compara para pedir que se actualice la extensión, y
-    cómo se instaló. Con ?oldext=1 no trae versión, como una extensión anterior
-    a la 1.44.0. Con ?store=1 viene de la tienda, y con ?store=err Chrome no
-    sabe decirlo."""
+    """overlay.html with the only chrome.* that overlay.js uses: the manifest
+    version, which the app compares to ask for the extension to be updated, and
+    how it was installed. With ?oldext=1 it brings no version, like an extension
+    older than 1.44.0. With ?store=1 it comes from the store, and with ?store=err
+    Chrome can't tell."""
     version = "" if old_ext else json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))["version"]
     stub = ("<script>window.chrome = { runtime: { getManifest: () => ({ version: "
             + json.dumps(version) + " }) }, management: { getSelf: () => "
@@ -68,7 +68,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             return io.BytesIO(body)
         host = re.fullmatch(r"/ext/content\.js\?host=([\w.]+)", self.path)
-        if host:                         # content.js elige la web por el nombre de la página
+        if host:                         # content.js picks the site by the page name
             js = (EXT / "content.js").read_text(encoding="utf-8")
             body = js.replace("location.hostname", json.dumps(host[1])).encode("utf-8")
             self.send_response(200)
@@ -76,7 +76,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             return io.BytesIO(body)
-        # Range: el <video> salta pidiendo trozos; sin esto, cada salto rehace la descarga
+        # Range: the <video> seeks by asking for chunks; without this, every seek redoes
+        # the download
         rng = self.headers.get("Range", "")
         path = Path(self.translate_path(self.path))
         m = re.fullmatch(r"bytes=(\d+)-(\d*)", rng)
@@ -99,7 +100,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return _Slice(f, end - start + 1)
 
     def end_headers(self):
-        # sin caché: si no, el navegador sigue usando el content.js de antes
+        # no cache: otherwise the browser keeps using the previous content.js
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
@@ -108,7 +109,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 class _Slice:
-    """El trozo pedido de un archivo, para copyfile()."""
+    """The requested chunk of a file, for copyfile()."""
 
     def __init__(self, f, n):
         self.f, self.left = f, n

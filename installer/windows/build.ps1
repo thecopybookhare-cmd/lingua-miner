@@ -1,10 +1,10 @@
-# Compila dist\LinguaMiner-Setup.exe. Necesita Windows con Inno Setup 6.3+ y Git.
+# Compiles dist\LinguaMiner-Setup.exe. Needs Windows with Inno Setup 6.3+ and Git.
 #   powershell -File installer\windows\build.ps1
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..\..")
 
-# uv va dentro del instalador: version y huella fijadas, como las librerias en
-# uv.lock. Para subirlo: https://github.com/astral-sh/uv/releases
+# uv goes inside the installer: pinned version and hash, like the libraries in
+# uv.lock. To bump it: https://github.com/astral-sh/uv/releases
 $UvVersion = "0.14.0"
 $UvSha256 = "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f"
 
@@ -14,7 +14,7 @@ Write-Host "== LinguaMiner $Version =="
 $Stage = "build\stage"
 if (Test-Path $Stage) { Remove-Item -Recurse -Force $Stage }
 New-Item -ItemType Directory -Force $Stage | Out-Null
-# Solo lo que esta en git, y solo lo que la app usa
+# Only what is in git, and only what the app uses
 git archive --format=zip -o build\src.zip HEAD app static extension assets/AppIcon.ico pyproject.toml uv.lock LICENSE THIRD_PARTY_NOTICES.md README.md
 if ($LASTEXITCODE -ne 0) { throw "git archive" }
 Expand-Archive build\src.zip $Stage
@@ -28,7 +28,7 @@ if ($Got -ne $UvSha256) { throw "unexpected uv: $Got" }
 Expand-Archive $Zip build\uv -Force
 Copy-Item build\uv\uv.exe $Stage
 
-# Las imagenes del asistente salen del icono: si cambia, cambian con el
+# The wizard images come from the icon: if it changes, they change with it
 Add-Type -AssemblyName System.Drawing
 function New-WizardImage([int]$W, [int]$H, [int]$Icon, [string]$Color, [string]$Out) {
   $bmp = New-Object System.Drawing.Bitmap $W, $H, ([System.Drawing.Imaging.PixelFormat]::Format24bppRgb)

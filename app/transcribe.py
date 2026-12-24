@@ -18,10 +18,10 @@ def _model(key: str, language: str | None = None):
 
 
 def beam_size(model_key: str) -> int:
-    """En CPU, el haz ancho no compensa en los modelos pequeños: small con haz 1
-    transcribió lo mismo que con haz 5 en un 37 % del tiempo (5,3× frente a 2×
-    tiempo real). Los grandes, que alguien elige a propósito por la calidad,
-    mantienen el haz 5."""
+    """On CPU, a wide beam isn't worth it on the small models: small with beam 1
+    transcribed the same as with beam 5 in 37 % of the time (5.3× vs 2× real
+    time). The large ones, which someone picks on purpose for quality, keep
+    beam 5."""
     return 1 if "small" in model_key else 5
 
 
@@ -32,9 +32,9 @@ def transcribe(jid: str, media_path: str, model_key: str,
     jobs.set_progress(jid, 0.01, "Cargando modelo… (la primera vez se descarga)",
                       key="job.model")
     model = _model(model_key)
-    # el modelo ya está: lo que viene ahora (VAD sobre todo el audio) tarda
-    # minutos en un capítulo largo, así que el mensaje debe reflejarlo — antes
-    # se quedaba en «Cargando modelo…» y parecía que no avanzaba
+    # the model is already there: what comes now (above all VAD over the whole
+    # audio) takes minutes on a long episode, so the message has to reflect it;
+    # before, it stayed at "Loading model…" and seemed not to be progressing
     jobs.set_progress(jid, 0.02, "Analizando el audio… (puede tardar unos minutos)",
                       key="job.audio")
     segments, _info = model.transcribe(
@@ -47,10 +47,10 @@ def transcribe(jid: str, media_path: str, model_key: str,
 
 def transcribe_window(model_key: str, wav_path: str, offset: float,
                       language: str | None = None) -> list[dict]:
-    """Las mismas líneas que `transcribe`, de un tramo cortado a un wav, con
-    `offset` (segundos) sumado a todos los tiempos para que sean los del vídeo.
-    `language`: el de la sesión; si el usuario cambia de idioma de estudio a
-    mitad de un trabajo, las ventanas que quedan no deben cambiar con él."""
+    """The same lines as `transcribe`, from a stretch cut to a wav, with `offset`
+    (seconds) added to all the times so that they are those of the video.
+    `language`: the session's; if the user changes study language halfway
+    through a job, the remaining windows mustn't change with it."""
     from . import languages
     code = language or languages.active_code()
     segments, _info = _model(model_key, code).transcribe(
@@ -60,7 +60,7 @@ def transcribe_window(model_key: str, wav_path: str, offset: float,
 
 
 def _build(segments, offset: float, on_seg=lambda end: None) -> list[dict]:
-    """Las líneas que se guardan, a partir de los segmentos de Whisper."""
+    """The lines that get saved, from the Whisper segments."""
     out = []
     for seg in segments:
         words = [{"w": w.word.strip(), "start": w.start + offset,

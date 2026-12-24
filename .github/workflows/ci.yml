@@ -21,8 +21,8 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
 
-      # Las versiones exactas de uv.lock, las mismas que reciben los usuarios.
-      # --locked falla si alguien cambió pyproject.toml sin regenerar el lock.
+      # The exact versions of uv.lock, the same ones users get.
+      # --locked fails if someone changed pyproject.toml without regenerating the lock.
       - name: Install deps (uv.lock)
         id: deps
         run: uv sync --locked --python 3.12
@@ -30,8 +30,8 @@ jobs:
       - name: Lint (ruff)
         run: uv run --frozen ruff check app/ tests/
 
-      # Corre aunque falle ruff: un error de lint escondió cuatro tests rotos
-      # durante una semana (v1.33.0–v1.33.2), porque pytest nunca llegaba a correr.
+      # It runs even if ruff fails: a lint error hid four broken tests for a week
+      # (v1.33.0–v1.33.2), because pytest never got to run.
       - name: Tests (pytest)
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: uv run --frozen pytest tests/ -q

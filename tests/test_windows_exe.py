@@ -1,8 +1,8 @@
-"""La app instalada con LinguaMiner-Setup.exe: sin ventanas negras y se
-actualiza bajando el instalador nuevo.
+"""The app installed with LinguaMiner-Setup.exe: no black windows, and it updates
+by downloading the new installer.
 
-Las otras instalaciones son un clon de git y se actualizan con git pull. El
-.exe no lleva git: quien lo usa no lo tiene.
+The other installations are a git clone and update with git pull. The .exe
+doesn't ship git: whoever uses it doesn't have it.
 """
 import hashlib
 import subprocess
@@ -25,7 +25,7 @@ def _release(tag="v9.0.0", name="LinguaMiner-Setup.exe", digest=DIGEST):
 
 @pytest.fixture
 def installed(tmp_path, monkeypatch):
-    """Una instalación del .exe; devuelve lo que lanza y si pidió cerrar."""
+    """A .exe install; returns what it launches and whether it asked to close."""
     (tmp_path / "unins000.exe").write_bytes(b"")
     monkeypatch.setattr(update, "REPO_DIR", tmp_path)
     monkeypatch.setattr(sys, "platform", "win32")
@@ -43,7 +43,7 @@ def installed(tmp_path, monkeypatch):
     return seen
 
 
-# ---------- actualizar ----------
+# ---------- update ----------
 
 def test_a_new_version_is_offered(installed):
     assert update.check() == {"git": True, "current": "1.45.2", "behind": 1, "latest": "9.0.0"}
@@ -56,7 +56,7 @@ def test_same_or_older_is_up_to_date(installed, tag):
 
 
 def test_a_release_without_the_exe_is_not_offered(installed):
-    """El .exe se adjunta minutos después de publicar la versión."""
+    """The .exe is attached minutes after the release is published."""
     installed.release = _release(name="otra-cosa.zip")
     assert update.check()["behind"] == 0
 
@@ -97,10 +97,10 @@ def test_the_uv_it_ships_with_is_the_one_it_uses(installed, monkeypatch, tmp_pat
     assert update._uv() == str(tmp_path / "uv.exe")
 
 
-# ---------- la ventana ----------
+# ---------- the window ----------
 
 def test_no_black_windows(monkeypatch):
-    """Sin consola propia (pythonw), cada ffmpeg abría una ventana negra."""
+    """With no console of its own (pythonw), every ffmpeg opened a black window."""
     flags = []
     monkeypatch.setattr(subprocess.Popen, "__init__",
                         lambda self, *a, creationflags=0, **k: flags.append(creationflags))
@@ -120,8 +120,8 @@ def test_other_systems_keep_their_popen(monkeypatch):
 
 
 def test_without_a_console_print_does_not_break(monkeypatch):
-    """pythonw deja sys.stdout y sys.stderr en None: la barra de descarga de
-    un modelo escribe ahí."""
+    """pythonw leaves sys.stdout and sys.stderr as None: a model's download bar
+    writes there."""
     monkeypatch.setattr(sys, "stdout", None)
     monkeypatch.setattr(sys, "stderr", None)
     desktop._need_output()
@@ -135,13 +135,13 @@ def test_both_happen_before_the_server_starts():
     assert src.index("_need_output()") < src.index("_hide_consoles()") < src.index("_serve")
 
 
-# ---- la ventana cabe en la pantalla ----
+# ---- the window fits on the screen ----
 
 @pytest.mark.parametrize("area, maximized", [
-    ((1280, 672), True),      # 1920×1080 al 150 %, menos la barra de tareas
+    ((1280, 672), True),      # 1920×1080 at 150 %, minus the taskbar
     ((1366, 720), True),
     ((1920, 1032), False),
-    (None, False),            # Mac y Linux: como hasta ahora
+    (None, False),            # Mac and Linux: as until now
 ])
 def test_the_window_never_opens_bigger_than_the_screen(monkeypatch, area, maximized):
     monkeypatch.setattr(desktop, "_work_area", lambda: area)

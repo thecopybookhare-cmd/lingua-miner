@@ -40,10 +40,10 @@ def _first_symbol(el) -> str:
 def parse_bidix(xml_text: str, src: str = "r") -> dict[str, list[tuple[str, str]]]:
     """Return {source_lemma_lower: [(spanish, pos), ...]} preserving order.
 
-    ``src`` dice en qué lado del par vive la lengua de origen (la que se
-    busca): "r" para apertium-spa-cat (<l>=spa, <r>=cat → cat→spa) y "l"
-    para apertium-fra-spa (<l>=fra, <r>=spa → fra→spa). El español (destino)
-    es siempre el otro lado.
+    ``src`` says which side of the pair holds the source language (the one
+    being looked up): "r" for apertium-spa-cat (<l>=spa, <r>=cat → cat→spa)
+    and "l" for apertium-fra-spa (<l>=fra, <r>=spa → fra→spa). Spanish (the
+    target) is always the other side.
     """
     root = ET.fromstring(xml_text)
     index: dict[str, list[tuple[str, str]]] = {}
@@ -73,7 +73,7 @@ class Dictionary:
         return self._index.get(term.strip().lower(), [])
 
     def phrases(self) -> list[tuple[str, str]]:
-        """[(entrada, categoría)] de las que tienen varias palabras."""
+        """[(entry, part of speech)] of the ones with several words."""
         return [(k, v[0][1]) for k, v in self._index.items() if " " in k]
 
 

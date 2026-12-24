@@ -1,10 +1,10 @@
-"""¿Aciertan las traducciones? Compara lo que da la app con respuestas escritas a mano.
+"""Are the translations right? Compares what the app gives with handwritten answers.
 
     LINGUAMINER_DIR=/tmp/lm-check python scripts/translation_check/check.py fr
-    … check.py fr --new              las frases que no se usaron para afinar
-    … check.py fr --save antes.tsv   y después:  check.py fr --against antes.tsv
+    … check.py fr --new              the sentences not used for tuning
+    … check.py fr --save antes.tsv   and later:  check.py fr --against antes.tsv
 
-Sin red y sin DeepL ni el traductor de Apple: lo que tiene cualquiera. Ver README.md.
+No network and without DeepL or Apple's translator: what anyone has. See README.md.
 """
 import argparse
 import csv
@@ -26,14 +26,14 @@ _SAME_POS = {"AUX": "VERB", "PROPN": "NOUN"}
 
 
 def fold(text: str) -> str:
-    """Sin acentos, pero con la ñ: «ano» y «año» no son lo mismo."""
+    """Without accents, but keeping the ñ: «ano» and «año» are not the same."""
     out = "".join(c for c in unicodedata.normalize("NFD", (text or "").lower())
                   if not unicodedata.combining(c) or c == "\u0303")
     return unicodedata.normalize("NFC", out)
 
 
 def pattern(answer: str) -> re.Pattern:
-    """«com*» vale para comer y comido; «caro», también para caras."""
+    """«com*» covers «comer» and «comido»; «caro» also covers «caras»."""
     out = []
     for w in fold(answer.strip()).split():
         if w.endswith("*"):
@@ -46,7 +46,7 @@ def pattern(answer: str) -> re.Pattern:
 
 
 def judge(text: str, answers: list[str]) -> str:
-    """ok, literal (la palabra sí, pero no aquí: respuestas con ~) o bad."""
+    """ok, literal (the word yes, but not here: answers with ~) or bad."""
     t = fold(text)
     if any(pattern(a).search(t) for a in answers if not a.startswith("~")):
         return "ok"
@@ -54,7 +54,7 @@ def judge(text: str, answers: list[str]) -> str:
 
 
 def same(ours: str, want: str) -> bool:
-    """El mismo lema, sin el plural del alemán ni el número de los homógrafos."""
+    """The same lemma, without the German plural or the homograph number."""
     clean = re.sub(r"\s*\(pl.*\)$|\d+$", "", ours.lower())
     return clean.replace("œ", "oe") == want.lower().replace("œ", "oe")
 
@@ -71,10 +71,10 @@ def sentences(lang: str, new: bool) -> list[tuple]:
     return out
 
 
-# ---------- lo que hace la app con cada palabra ----------
+# ---------- what the app does with each word ----------
 
 def _no_spacy_english(rows: list) -> None:
-    """Sin el modelo inglés: su tokenizador, y lema y categoría de las respuestas."""
+    """Without the English model: its tokenizer, and lemma and category from the answers."""
     import spacy
 
     from app import nlp
@@ -136,10 +136,10 @@ def measure(lang: str, new: bool, part: int, parts: int) -> list[dict]:
     return out
 
 
-# ---------- el recuento ----------
+# ---------- the count ----------
 
 def by_hand(lang: str, rows: list[dict]) -> None:
-    """Las decisiones a mano (decisions.txt), y las formas raras: «Olvidado» por oublier."""
+    """The hand decisions (decisions.txt), and odd forms: «Olvidado» for «oublier»."""
     decided = [x.split("|") for x in (HERE / "decisions.txt").read_text(encoding="utf-8").splitlines()
                if x and not x.startswith("#")]
     for r in rows:
@@ -193,7 +193,7 @@ def main() -> None:
         return
     from app import config, db
     config.write_settings({"language": a.lang, "base_language": "es", "ui_lang": "es"})
-    db.connect(config.DB_PATH).close()        # antes: tres procesos creándola a la vez se bloquean
+    db.connect(config.DB_PATH).close()        # before: three processes creating it at once deadlock
     env = {**os.environ, "OMP_NUM_THREADS": "3", "HF_HUB_OFFLINE": "1"}
     cmd = [sys.executable, __file__, a.lang, *(["--new"] if a.new else []), "--part"]
     jobs = [subprocess.Popen([*cmd, f"{i}/3"], stdout=subprocess.PIPE, env=env) for i in range(3)]

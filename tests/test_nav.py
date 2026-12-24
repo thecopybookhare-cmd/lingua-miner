@@ -1,6 +1,6 @@
-"""Lógica de navegación de static/nav.js (rutas, historial, barra lateral, teclas).
+"""Navigation logic of static/nav.js (routes, history, sidebar, keys).
 
-El módulo es puro (sin DOM): se prueba con node, igual que en el navegador.
+The module is pure (no DOM): it is tested with node, the same as in the browser.
 """
 import json
 import shutil
@@ -19,7 +19,7 @@ PAGES = ["biblioteca", "netflix", "lector", "palabras", "estadisticas", "nivel",
 
 
 def nav(expr):
-    """Evalúa `expr` con N = require(nav.js) y devuelve el JSON resultante."""
+    """Evaluates `expr` with N = require(nav.js) and returns the resulting JSON."""
     code = (
         f"const N = require({json.dumps(str(NAV))}); "
         f"process.stdout.write(JSON.stringify({expr}))"
@@ -69,12 +69,12 @@ def test_switching_videos_in_history():
 
 
 def test_books_live_in_the_reader_page():
-    """Un libro abierto vive en Lector; un vídeo, en Biblioteca."""
+    """An open book lives in Reader; a video, in Library."""
     assert nav('["player","reader","list"].map(N.homeOf)') == ["biblioteca", "lector", "biblioteca"]
-    # Adelante hacia un libro cerrado lo vuelve a abrir
+    # Forward to a closed book opens it again
     r = nav('N.reconcile({page:"lector",session:"a",view:"reader"},{page:"lector",session:null})')
     assert r == {"page": "lector", "open": "a", "close": False}
-    # Atrás desde el libro a la lista (la de Lector o la de Biblioteca) lo cierra
+    # Back from the book to the list (Reader's or Library's) closes it
     for page in ("lector", "biblioteca"):
         r = nav(f'N.reconcile({{page:"{page}",session:null}},'
                 '{page:"lector",session:"a",view:"reader"})')
@@ -82,8 +82,8 @@ def test_books_live_in_the_reader_page():
 
 
 def test_the_other_list_keeps_the_session():
-    """Con un libro abierto, Biblioteca enseña su lista y el libro espera: esa
-    entrada guarda la sesión, pero no es la suya y no la abre."""
+    """With a book open, Library shows its list and the book waits: that entry
+    keeps the session, but it isn't its own and doesn't open it."""
     r = nav('N.reconcile({page:"biblioteca",session:"a",view:"reader"},'
             '{page:"lector",session:"a",view:"reader"})')
     assert r == {"page": "biblioteca", "open": None, "close": False}
@@ -193,7 +193,7 @@ def test_keys_go_to_what_is_on_screen():
 
     assert kt("biblioteca", "player") == "player"
     assert kt("lector", "reader") == "reader"
-    assert kt("biblioteca", "reader") is None       # la lista, con el libro detrás
+    assert kt("biblioteca", "reader") is None       # the list, with the book behind
     assert kt("lector", "player") is None
     assert kt("ajustes", "player") is None
     assert kt("biblioteca", "list") is None

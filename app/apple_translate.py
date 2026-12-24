@@ -1,11 +1,11 @@
-"""El traductor de macOS (26 o posterior): gratis, sin cupo y sin internet.
+"""The macOS translator (26 or later): free, no quota and no internet.
 
-Traduce la línea entera mejor que el modelo de la app, pero solo está si los
-dos idiomas ya se descargaron en Ajustes del Sistema; la app no los descarga.
-Cualquier fallo devuelve '' y traduce el modelo de siempre.
+It translates the whole line better than the app's model, but it is only there
+if both languages have already been downloaded in System Settings; the app does
+not download them. Any failure returns '' and the usual model translates.
 
-Apple solo lo ofrece a programas en Swift: app/bin/macos-translate, que se
-compila con scripts/build_macos_translate.sh.
+Apple only offers it to Swift programs: app/bin/macos-translate, which is built
+with scripts/build_macos_translate.sh.
 """
 import json
 import platform
@@ -17,9 +17,9 @@ from pathlib import Path
 from . import failures
 
 HELPER = Path(__file__).resolve().parent / "bin" / "macos-translate"
-RECHECK = 30.0            # los idiomas se pueden descargar con la app abierta
-_PAUSE = 60.0             # tras un fallo, no hacer esperar a cada palabra
-_STATUS: dict = {}        # (de, a) -> (estado, cuándo se miró)
+RECHECK = 30.0            # the languages can be downloaded while the app is open
+_PAUSE = 60.0             # after a failure, don't make every word wait
+_STATUS: dict = {}        # (from, to) -> (status, when it was checked)
 _PAUSED = {"until": 0.0}
 
 
@@ -46,8 +46,8 @@ def _run(args: list[str], text: str | None = None) -> str:
 
 
 def status() -> str:
-    """'installed', 'supported' (falta descargar los idiomas) o '' si este
-    equipo o este par de idiomas no lo tienen."""
+    """'installed', 'supported' (languages still to be downloaded) or '' if this
+    machine or this language pair doesn't have it."""
     if not _supported_mac():
         return ""
     pair = _pair()
@@ -66,7 +66,7 @@ def status() -> str:
 
 
 def translate(text: str) -> str:
-    """La línea traducida, o '' si el Mac no puede."""
+    """The translated line, or '' if the Mac can't."""
     if (not text.strip() or time.monotonic() < _PAUSED["until"]
             or status() != "installed"):
         return ""
@@ -76,7 +76,7 @@ def translate(text: str) -> str:
     except (OSError, RuntimeError, ValueError, IndexError, AttributeError,
             subprocess.SubprocessError) as e:
         _PAUSED["until"] = time.monotonic() + _PAUSE
-        _STATUS.pop(_pair(), None)          # ¿quitaron los idiomas?
+        _STATUS.pop(_pair(), None)          # were the languages removed?
         failures.warn_once("apple-translate", "el traductor de macOS ha fallado; "
                            "sigue el de la app", e)
         return ""

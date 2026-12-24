@@ -1,10 +1,10 @@
-"""La acepción buena, la misma en la ventana y en la tarjeta.
+"""The right sense, the same one in the popup and on the card.
 
-Medido el 24-dic-2026 con 344 frases (scripts/translation_check): una de cada
-seis tarjetas salía mal, y casi siempre por lo mismo. La ventana resaltaba
-«mesa» y la tarjeta guardaba «tabla», lo que el traductor dice de «table» sin
-la frase; o la primera acepción era absurda («avez» → «depósito»), porque se
-enseñaban en el orden del diccionario.
+Measured on 24 Dec 2026 with 344 sentences (scripts/translation_check): one in
+every six cards came out wrong, and nearly always for the same reason. The popup
+highlighted «mesa» and the card saved «tabla», which is what the translator says
+for "table" without the sentence; or the first sense was absurd («avez» →
+«depósito»), because they were shown in dictionary order.
 """
 import pytest
 
@@ -14,7 +14,8 @@ from app import basics, config, expressions, slang, wikdict
 
 @pytest.fixture
 def look(monkeypatch):
-    """look(palabra, categoría, línea, traductor, acepciones…) → (tarjeta, resaltada, lista)."""
+    """look(word, part of speech, line, translator, senses…) → (card, highlighted,
+    list)."""
     config.write_settings({"language": "fr", "base_language": "es"})
     monkeypatch.setattr(slang, "lookup", lambda t: [])
     book: dict = {}
@@ -35,7 +36,7 @@ def look(monkeypatch):
     return go
 
 
-# ---------- la tarjeta lleva lo que la ventana resalta ----------
+# ---------- the card carries what the popup highlights ----------
 
 @pytest.mark.parametrize("word, pos, line, mt, senses, want", [
     ("table", "NOUN", "Tengo que recoger la mesa.", "tabla", ["tabla", "mesa", "índice"], "mesa"),
@@ -49,28 +50,28 @@ def test_the_card_has_the_meaning_the_popup_marks(look, word, pos, line, mt, sen
 
 
 def test_a_guess_that_nothing_backs_is_not_the_card(look):
-    # «Klappe» → «la bola»: ni la frase ni el diccionario dicen eso
+    # «Klappe» → «la bola»: neither the sentence nor the dictionary says that
     assert look("Klappe", "NOUN", "¡Cállate!", "la bola", "pico", "pistón")[:2] == ("pico", "pico")
 
 
 def test_when_the_dictionary_has_what_the_translator_says_it_is_that(look):
-    # la frase no dice ninguna: manda la que dicen los dos, aunque vaya detrás
+    # the sentence says none: the one both of them say wins, even if it comes later
     assert look("spinnt", "VERB", "Ese tipo está loco.", "girar", "hilar", "girar")[:2] == ("girar", "girar")
 
 
 def test_what_the_line_says_and_no_dictionary_has_goes_first(look):
-    """«embarassada» → embarazada: el diccionario solo trae «embarazar»."""
+    """"embarassada" → «embarazada»: the dictionary only has «embarazar»."""
     card, marked, rows = look("chantier", "NOUN", "Trabaja en la obra.", "obra", "astillero")
     assert (card, marked) == ("obra", "obra") and rows == ["obra", "astillero"]
 
 
 def test_a_little_word_the_line_happens_to_say_is_no_proof(look):
-    # «a», «no», «la»: están en cualquier frase
+    # «a», «no», «la»: they are in any sentence
     assert look("avez", "AUX", "¿Alguna vez has ido a Lyon?", "a", "haber", "tener")[0] == "haber"
 
 
 def test_a_marked_meaning_is_always_among_the_ones_shown(look):
-    """La ventana enseña cinco: la sexta quedaba resaltada donde no se ve."""
+    """The popup shows five: the sixth was highlighted where it can't be seen."""
     card, marked, rows = look("run", "VERB", "Agotaron el dinero.", "correr",
                               "correr", "andar", "marchar", "fluir", "dirigir", "agotar")
     assert (card, marked) == ("agotar", "agotar") and rows.index("agotar") < 5
@@ -84,7 +85,7 @@ def test_an_adjective_stays_in_its_dictionary_form(look):
     assert look("chère", "ADJ", "Es demasiado cara.", "querida", "caro", "querido")[0] == "caro"
 
 
-# ---------- el orden: primero lo corriente ----------
+# ---------- the order: the common one first ----------
 
 def test_a_verb_shows_its_verbs_first(look):
     card, _, rows = look("avez", "AUX", "¿Qué te pasa?", "a", ("depósito", "n"), ("haber", "vbhaver"), ("tener", "vblex"))
@@ -115,7 +116,7 @@ def test_the_future_is_not_a_legacy(look):
     assert "futuro" in card and rows[0] == card
 
 
-# ---------- ¿lo dice la frase? ----------
+# ---------- does the sentence say it? ----------
 
 @pytest.mark.parametrize("es, line", [
     ("quitarse", "Quítate los zapatos."), ("doler", "Me duele la espalda."),
@@ -156,7 +157,8 @@ def test_echoes_does_not_hear_things(es, line):
 # ---------- basics.py ----------
 
 def test_the_list_of_everyday_words_is_well_written():
-    """Una línea mal puesta («word: es», una repetida) no da error: se pierde."""
+    """A badly written line («word: es», a repeated one) raises no error: it is
+    lost."""
     for code, kinds in basics._BOOK.items():
         for kind, text in kinds.items():
             lines = text.strip().splitlines()

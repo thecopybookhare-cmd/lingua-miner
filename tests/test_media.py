@@ -24,7 +24,7 @@ def test_real_trim_removes_silence(tmp_path):
     if shutil.which("ffmpeg") is None:
         return
     src = tmp_path / "s.mp3"
-    # 1s silencio + 1s tono + 1s silencio
+    # 1s silence + 1s tone + 1s silence
     subprocess.run(
         ["ffmpeg", "-y",
          "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
@@ -38,7 +38,7 @@ def test_real_trim_removes_silence(tmp_path):
     dur = float(subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration",
          "-of", "csv=p=0", str(out)], capture_output=True, text=True).stdout)
-    assert dur < 1.8                       # de 3 s a ~1.2 s (tono + 0.1 s aire)
+    assert dur < 1.8                       # from 3 s to ~1.2 s (tone + 0.1 s of air)
 
 
 def test_frame_cmd_midpoint_scale():

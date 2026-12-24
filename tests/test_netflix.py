@@ -1,11 +1,11 @@
-"""Netflix desde LinguaMiner: asbplayer conectado por WebSocket hace de grabadora.
+"""Netflix from LinguaMiner: asbplayer connected over WebSocket acts as recorder.
 
-- El episodio llega como sesión (get-subtitles) y tocar una línea hace saltar
-  Netflix (seek-timestamp).
-- Ctrl+Shift+Z en Netflix (exportar sin palabra) no va a Anki: la línea, con
-  su audio y su imagen, se marca en la sesión y la interfaz salta a ella.
-- Una tarjeta de una línea sin capturar pide a asbplayer que grabe esa línea
-  y la añada a la nota (mine-subtitle, postMineAction 2, noteId).
+- The episode arrives as a session (get-subtitles) and tapping a line makes
+  Netflix jump (seek-timestamp).
+- Ctrl+Shift+Z on Netflix (export without a word) doesn't go to Anki: the line,
+  with its audio and picture, is marked in the session and the UI jumps to it.
+- A card for a line not yet captured asks asbplayer to record that line and add
+  it to the note (mine-subtitle, postMineAction 2, noteId).
 """
 import base64
 import json
@@ -34,11 +34,11 @@ NETFLIX = {"id": "m1", "type": "streaming", "title": "Netflix", "active": True,
 
 
 class FakeHub:
-    """asbplayer conectado, con un vídeo de Netflix y sus subtítulos.
+    """asbplayer connected, with a Netflix video and its subtitles.
 
-    `capture`: al pedirle «exportar tarjeta» (postMineAction 3) graba la línea
-    donde quedó el último salto y la manda a /ankiconnect sin palabra, como
-    hace asbplayer de verdad."""
+    `capture`: when asked to "export card" (postMineAction 3) it records the line
+    where the last seek landed and sends it to /ankiconnect without a word, as
+    the real asbplayer does."""
 
     def __init__(self, cues=CUES, published=True, media=None, capture=True, picture=b"JPG"):
         self.connected = True
@@ -94,7 +94,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr("time.sleep", lambda s: None)
     monkeypatch.setattr(main, "_ASB_EVENTS", [])
     monkeypatch.setattr(main, "_ASB_N", 0)
-    # Anki cerrado salvo que el test diga otra cosa: la tecla no lo necesita
+    # Anki closed unless the test says otherwise: the key doesn't need it
     monkeypatch.setattr(anki, "find_port", lambda p=None: (None, {}))
     return c
 
@@ -113,7 +113,8 @@ def _online(monkeypatch, **kw):
 
 
 def _capture_body(frase, source, picture=b"JPG"):
-    """La nota que manda asbplayer al exportar sin palabra, con audio e imagen."""
+    """The note asbplayer sends when exporting without a word, with audio and
+    picture."""
     pic_name = "asbp_x.webp" if picture[:4] == b"RIFF" else "asbp_x.jpeg"
     return {"action": "addNote", "version": 6, "params": {"note": {
         "deckName": "Netflix", "modelName": config.NOTE_TYPE_LEGACY, "tags": [],
@@ -127,7 +128,7 @@ def _capture_body(frase, source, picture=b"JPG"):
 
 def _capture(c, frase="Que comenci amb Guérard.<br>Saps qui és, no?",
              source=f"{TRACK} (00h09m05.4s)"):
-    """Lo que manda asbplayer con Ctrl+Shift+Z: sin palabra, con audio e imagen."""
+    """What asbplayer sends with Ctrl+Shift+Z: no word, with audio and picture."""
     body = _capture_body(frase, source)
     return c.post("/ankiconnect", content=json.dumps(body),
                   headers={"Origin": EXT, "Content-Type": "text/plain"})
@@ -138,7 +139,7 @@ def _session(sid):
     return s, json.loads(s["transcript_json"])
 
 
-# ---------- piezas ----------
+# ---------- pieces ----------
 
 def test_source_and_title_from_asbplayer():
     assert main._asb_source(f"{TRACK} (00h09m05.4s)") == (TRACK, 545.4)
@@ -148,7 +149,7 @@ def test_source_and_title_from_asbplayer():
     assert main._asb_track_lang(TRACK) == "ca"
 
 
-# ---------- la tecla en Netflix ----------
+# ---------- the key on Netflix ----------
 
 def test_the_key_sends_the_line_to_linguaminer_not_to_anki(env, monkeypatch):
     _offline(monkeypatch)
@@ -221,7 +222,7 @@ def test_events_start_from_now_and_survive_a_restart(env, monkeypatch):
     assert len(env.get("/api/asbplayer/events?after=99").json()["events"]) == 1
 
 
-# ---------- el episodio en LinguaMiner ----------
+# ---------- the episode in LinguaMiner ----------
 
 def test_open_the_episode_and_seek(env, monkeypatch):
     hub = _online(monkeypatch)
@@ -241,8 +242,8 @@ def test_reopening_keeps_the_captured_lines(env, monkeypatch):
     assert segs[1]["audio_file"]
 
 
-# Los subtítulos [CC] de Netflix dicen quién habla y qué suena. En la prueba
-# real, 254 de las 781 líneas de Génesis traían algo así.
+# Netflix's [CC] subtitles say who is speaking and what is heard. In the real
+# test, 254 of Genesis's 781 lines carried something like that.
 CC_CUES = [
     {"text": "[onades]", "start": 1_000, "end": 3_000, "track": 0},
     {"text": "[Lola] Si l'avi i el papa saben que m'has portat a El Bulli, et mataran.",
@@ -252,8 +253,8 @@ CC_CUES = [
 
 
 def test_netflix_cc_annotations_are_not_dialogue(env, monkeypatch):
-    """Fuera, como en los demás reproductores: salían en la línea, se traducían
-    con ella y acababan en los ejemplos de las tarjetas."""
+    """Out, as in the other players: they appeared in the line, were translated
+    with it and ended up in the cards' examples."""
     _online(monkeypatch, cues=CC_CUES)
     sid = env.post("/api/asbplayer/open", json={}).json()["session_id"]
     _, segs = _session(sid)
@@ -264,8 +265,8 @@ def test_netflix_cc_annotations_are_not_dialogue(env, monkeypatch):
 
 
 def test_reopening_an_old_import_cleans_it_and_keeps_the_media(env, monkeypatch):
-    """Un episodio que la v1.42 trajo con anotaciones se limpia al volver a
-    abrirlo, y las líneas ya grabadas conservan su audio y su imagen."""
+    """An episode that v1.42 brought in with annotations is cleaned on opening it
+    again, and the lines already recorded keep their audio and picture."""
     _online(monkeypatch, cues=CC_CUES[2:])
     sid = env.post("/api/asbplayer/open", json={}).json()["session_id"]
     _, segs = _session(sid)
@@ -295,7 +296,7 @@ def test_open_without_asbplayer_says_so(env, monkeypatch):
     assert hub.methods()[-1] == "get-subtitles"
 
 
-# ---------- tarjetas ----------
+# ---------- cards ----------
 
 def _sent_with_note_id(monkeypatch, note_id=777):
     def flush():
@@ -341,7 +342,7 @@ def test_card_of_another_line_asks_asbplayer_to_record_it(env, monkeypatch):
 def test_without_anki_or_asbplayer_the_card_still_saves(env, monkeypatch):
     _online(monkeypatch)
     sid = env.post("/api/asbplayer/open", json={}).json()["session_id"]
-    monkeypatch.setattr(main, "_flush", lambda: 0)          # Anki cerrado
+    monkeypatch.setattr(main, "_flush", lambda: 0)          # Anki closed
     r = env.post("/api/cards/mine", json={"session_id": sid, "segment_index": 0,
                                           "selection": "Digues"}).json()
     assert r["netflix"] == "pending" and r["pending"] == 1
@@ -366,7 +367,7 @@ def test_other_sessions_do_not_talk_to_asbplayer(env, monkeypatch):
     assert hub.calls == []
 
 
-# ---------- la conexión ----------
+# ---------- the connection ----------
 
 def test_web_pages_cannot_pose_as_asbplayer(env):
     with pytest.raises(WebSocketDisconnect):
@@ -379,7 +380,7 @@ def test_guests_cannot_open_or_seek():
 
 
 def test_real_hub_ping_and_a_call(env, monkeypatch):
-    """El hub de verdad, con asbplayer simulado al otro lado del WebSocket."""
+    """The real hub, with a simulated asbplayer on the other end of the WebSocket."""
     hub = asbws.Hub()
     monkeypatch.setattr(asbws, "HUB", hub)
     with env.websocket_connect("/ws", headers={"Origin": EXT}) as ws:
@@ -408,7 +409,7 @@ def test_real_hub_ping_and_a_call(env, monkeypatch):
 
 
 def _answer_one_call(ws, hub, method="get-bound-media"):
-    """hub.call desde otro hilo, contestado por `ws`; devuelve el resultado."""
+    """hub.call from another thread, answered by `ws`; returns the result."""
     out = {}
     t = threading.Thread(target=lambda: out.setdefault("r", hub.call(method, timeout=3)))
     t.start()
@@ -419,11 +420,11 @@ def _answer_one_call(ws, hub, method="get-bound-media"):
 
 
 def test_a_test_connection_from_asbplayer_settings_does_not_drop_the_real_one(env, monkeypatch):
-    """La pestaña Misc de los ajustes de asbplayer, donde está «Importar
-    ajustes», abre su propia conexión al mostrarse: un PING y se cierra. La
-    de la extensión sigue abierta, contestando PINGs, así que no reconecta.
-    Si el hub la olvida, la capa de Netflix recibe 409 hasta reiniciar la
-    app (le pasó al usuario el 4-dic, al importar el archivo de ajustes)."""
+    """The Misc tab of asbplayer's settings, where "Import settings" is, opens its
+    own connection when shown: one PING and it closes. The extension's stays
+    open, answering PINGs, so it doesn't reconnect. If the hub forgets it, the
+    Netflix overlay gets 409 until the app is restarted (it happened to the user
+    on 4 Dec, when importing the settings file)."""
     hub = asbws.Hub()
     monkeypatch.setattr(asbws, "HUB", hub)
     with env.websocket_connect("/ws", headers={"Origin": EXT}) as extension:
@@ -437,7 +438,7 @@ def test_a_test_connection_from_asbplayer_settings_does_not_drop_the_real_one(en
 
 
 def test_a_newer_connection_takes_the_calls(env, monkeypatch):
-    """Cuando asbplayer reconecta, las peticiones van a la conexión nueva."""
+    """When asbplayer reconnects, requests go to the new connection."""
     hub = asbws.Hub()
     monkeypatch.setattr(asbws, "HUB", hub)
     with env.websocket_connect("/ws", headers={"Origin": EXT}) as old:
@@ -449,7 +450,7 @@ def test_a_newer_connection_takes_the_calls(env, monkeypatch):
             assert _answer_one_call(new, hub) == {"media": []}
 
 
-# ---------- el overlay sobre Netflix: grabar antes de la tarjeta ----------
+# ---------- the overlay on Netflix: record before the card ----------
 
 TRACK2 = "Génesis S01E02 Episodio 2 - ca - Catalán [CC].nfimsc"
 
@@ -488,7 +489,7 @@ def test_capture_event_is_quiet(env, monkeypatch):
     _online(monkeypatch)
     sid = _open(env).json()["session_id"]
     assert _capture_line(env, sid, 1).status_code == 200
-    _capture(env)                                        # Ctrl+Shift+Z de siempre
+    _capture(env)                                        # the usual Ctrl+Shift+Z
     events = env.get("/api/asbplayer/events?after=0").json()["events"]
     assert [e["quiet"] for e in events] == [True, False]
 
@@ -556,7 +557,7 @@ def test_guests_cannot_capture():
     assert "/api/asbplayer/capture" in main._ADMIN_POSTS
 
 
-# ---------- quién puede meter LinguaMiner en un iframe ----------
+# ---------- who can put LinguaMiner in an iframe ----------
 
 def test_frame_ancestors_header(env, monkeypatch):
     csp = env.get("/").headers.get("content-security-policy", "")
@@ -574,7 +575,7 @@ def test_embed_origins_from_env(monkeypatch):
     assert config.embed_origins() == []
 
 
-# ---------- la app incrustada sobre Netflix ----------
+# ---------- the app embedded over Netflix ----------
 
 def test_embed_page_served(env):
     r = env.get("/?embed=netflix")
@@ -587,8 +588,8 @@ def test_embed_page_served(env):
     assert "embed=(netflix|disney)" in head, "la clase embed se pone antes de pintar"
 
 
-# ---------- el tamaño de la imagen (asbplayer sin «Anchura máxima de captura») ----------
-BIG = imgbytes.vp8x(3420, 2148)          # la ventana entera en retina: ~2 fps
+# ---------- the picture size (asbplayer without "Max media screenshot width") ----------
+BIG = imgbytes.vp8x(3420, 2148)          # the whole window on retina: ~2 fps
 SMALL = imgbytes.vp8x(420, 264)
 
 
@@ -599,7 +600,7 @@ def test_a_big_capture_image_warns_once(env, monkeypatch):
     second = _capture_line(env, sid, 2).json()
     assert first["image_warning"] == 3420
     assert second["image_warning"] is None, "una vez por ejecución"
-    # la capa ya avisó: la ventana de LinguaMiner no lo repite
+    # the overlay already warned: the LinguaMiner window doesn't repeat it
     assert env.get("/api/asbplayer/events?after=0").json()["image_warning"] is None
 
 
@@ -611,8 +612,8 @@ def test_a_small_capture_image_does_not_warn(env, monkeypatch):
 
 
 def test_a_big_dialog_note_warns_the_main_window_once(env, monkeypatch):
-    # una tarjeta del diálogo de asbplayer (con palabra): va a Anki, y el
-    # aviso lo da la ventana de LinguaMiner
+    # a card from asbplayer's dialog (with a word): it goes to Anki, and the
+    # notice comes from the LinguaMiner window
     _offline(monkeypatch)
     monkeypatch.setattr(anki, "find_port", lambda p=None: (8765, {}))
     monkeypatch.setattr(anki, "forward", lambda payload, pref=None: {"result": 1, "error": None})

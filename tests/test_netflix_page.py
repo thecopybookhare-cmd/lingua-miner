@@ -1,5 +1,5 @@
-"""La página Netflix de la maqueta: qué está listo, «Abrir Netflix en Chrome»,
-cómo funciona y tus episodios. La guía larga queda plegada debajo."""
+"""The Netflix page of the mock-up: what is ready, "Open Netflix in Chrome",
+how it works and your episodes. The long guide is collapsed underneath."""
 import json
 import subprocess
 
@@ -12,10 +12,10 @@ from tests.test_netflix_guide import _anki_closed, _client, _guide, _hub
 URL = "https://www.netflix.com/browse"
 
 
-# ---------- abrir Netflix en Chrome ----------
+# ---------- opening Netflix in Chrome ----------
 
 def _runs(monkeypatch, installed=()):
-    """Sustituye a `open -a`: solo se abren los navegadores de `installed`."""
+    """Stands in for `open -a`: only the browsers in `installed` open."""
     calls = []
 
     def run(cmd, **kw):
@@ -71,7 +71,7 @@ def test_open_netflix_on_linux(monkeypatch):
 
 def test_open_netflix_is_host_only_and_takes_no_address():
     assert "/api/netflix/open" in main._ADMIN_POSTS
-    assert list(main.StreamingReq.model_fields) == ["site"]     # un nombre: test_streaming.py
+    assert list(main.StreamingReq.model_fields) == ["site"]     # one name: test_streaming.py
 
 
 def test_guide_counts_the_episodes(monkeypatch, tmp_path):
@@ -85,7 +85,7 @@ def test_guide_counts_the_episodes(monkeypatch, tmp_path):
     assert _guide()["episodes"] == 1
 
 
-# ---------- la página ----------
+# ---------- the page ----------
 
 def _state(**kw):
     return {"asb": False, "subs": False, "ext": False, "notes": False, "image": None, "big_image": False,
@@ -113,7 +113,7 @@ def test_what_is_ready(tmp_path, state, title, ext, asb, guide_open):
 
 @needs_node
 def test_the_guide_stays_as_you_left_it(tmp_path):
-    """El estado se refresca cada 2 s: no vuelve a abrir la guía que cerraste."""
+    """The status refreshes every 2 s: it doesn't reopen the guide you closed."""
     out = run_page(tmp_path, responses={"/api/netflix/guide": _state(), "/api/sessions": []}, steps=[{"eval": (
         'showPage("netflix"); await refreshNfGuide(); const first = $("nf-guide").open;'
         ' $("nf-guide").open = false; await refreshNfGuide(); return [first, $("nf-guide").open];')}])
@@ -136,11 +136,11 @@ def test_episodes_are_listed_here_too(tmp_path):
     assert "Merlí 1" in library and "Un vídeo" in library
 
 
-# ---------- la extensión, desde la tienda ----------
+# ---------- the extension, from the store ----------
 
 @needs_node
 def test_with_the_extension_in_the_store_nobody_needs_developer_mode(tmp_path):
-    """La guía ya cambiaba; esta página seguía enseñando «Cargar descomprimida»."""
+    """The guide already changed; this page still showed "Load unpacked"."""
     g = {"asb": False, "subs": False, "ext": False, "notes": False, "image": None,
          "big_image": False, "episodes": 0, "language": {"code": "fr", "name": "Francés"},
          "ws_url": "", "anki_url": "", "note_type": "", "ext_store_url": ""}

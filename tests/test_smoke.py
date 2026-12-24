@@ -20,7 +20,7 @@ def test_upload_preview_card_flow(_tr, tmp_path):
     with wav.open("rb") as f:
         r = c.post("/api/sessions/upload",
                    files={"file": ("clip.wav", f, "audio/wav")}).json()
-    # la subida ahora delega a un job con progreso
+    # the upload now delegates to a job with progress
     import time
     t0 = time.time()
     while time.time() - t0 < 15:

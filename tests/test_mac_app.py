@@ -1,8 +1,8 @@
-"""La app de Mac instalada con una línea: se actualiza bajando el código nuevo,
-que instala su lanzador con la app cerrada.
+"""The Mac app installed with one line: it updates by downloading the new code,
+which its launcher installs with the app closed.
 
-Las copias hechas con git siguen con git pull (test_update.py), y la de Windows
-baja su instalador (test_windows_exe.py).
+Copies made with git still use git pull (test_update.py), and the Windows one
+downloads its installer (test_windows_exe.py).
 """
 import hashlib
 import io
@@ -35,7 +35,7 @@ def _sums(version="9.0.0", src=SRC, name="LinguaMiner-src.tar.gz"):
 
 @pytest.fixture
 def mac(tmp_path, monkeypatch):
-    """Una instalación de Mac; devuelve lo que publica GitHub y lo que pasó."""
+    """A Mac install; returns what GitHub publishes and what happened."""
     code, app = tmp_path / "code", tmp_path / "LinguaMiner.app"
     code.mkdir()
     (code / ".mac-app").write_text("1.45.2", encoding="utf-8")
@@ -59,7 +59,7 @@ def mac(tmp_path, monkeypatch):
     return seen
 
 
-# ---------- actualizar desde la app ----------
+# ---------- update from the app ----------
 
 def test_a_new_version_is_offered(mac):
     assert update.check() == {"git": True, "current": "1.45.2", "behind": 1, "latest": "9.0.0"}
@@ -74,7 +74,7 @@ def test_same_or_older_is_up_to_date(mac, version):
 
 
 def test_a_release_without_the_mac_file_is_not_offered(mac):
-    """Los archivos se adjuntan minutos después de publicar la versión."""
+    """The files are attached minutes after the release is published."""
     mac.status = 404
     assert update.check() == {"git": True, "current": "1.45.2", "behind": 0, "latest": "1.45.2"}
     assert "error" in update.apply()
@@ -98,7 +98,7 @@ def test_apply_leaves_the_new_code_ready_and_reopens_the_app(mac):
     assert r["ok"] and r["closing"] and r["current"] == "9.0.0"
     assert [p.name for p in mac.waiting.iterdir()] == ["9.0.0.tar.gz"]
     assert (mac.waiting / "9.0.0.tar.gz").read_bytes() == SRC
-    (cmd,) = mac.ran                       # espera a que se cierre, y la abre
+    (cmd,) = mac.ran                       # waits for it to close, and opens it
     assert cmd[-1] == str(mac.app) and str(update.os.getpid()) in cmd
     assert mac.closed == [True]
 
@@ -132,14 +132,14 @@ def test_the_uv_inside_the_app_is_the_one_it_uses(mac, monkeypatch):
 
 @pytest.mark.parametrize("value, port", [("8983", 8983), ("", 8977)])
 def test_the_port_can_change_for_tests(value, port):
-    """Probar la app instalada no puede tocar la que alguien tenga abierta."""
+    """Testing the installed app can't touch one that someone has open."""
     out = subprocess.run([sys.executable, "-c", "from app import config; print(config.PORT)"],
                          cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True,
                          env={**os.environ, "LINGUAMINER_PORT": value}).stdout
     assert int(out) == port
 
 
-# ---------- el lanzador, con un uv y un Python de mentira ----------
+# ---------- the launcher, with a fake uv and Python ----------
 
 LAUNCHER = ROOT / "installer" / "mac" / "launcher.swift"
 
@@ -148,7 +148,7 @@ echo "$1" >> "$HOME/uv.log"
 if [ -e "$HOME/sin-internet" ]; then echo "error: no hay conexion"; exit 2; fi
 if [ "$1" = venv ]; then mkdir -p .venv/bin; cp "$HOME/python" .venv/bin/python; fi
 """
-# -c: la comprobación de que arranca. -m app.desktop: abrir la app.
+# -c: the check that it starts. -m app.desktop: open the app.
 FAKE_PYTHON = """#!/bin/sh
 if [ "$1" = -c ]; then
   echo "$LINGUAMINER_DIR" > "$HOME/datos-prestados"
@@ -180,7 +180,7 @@ def launcher(tmp_path_factory):
 
 @pytest.fixture
 def bundle(launcher, tmp_path):
-    """LinguaMiner.app 1.46.0 en una carpeta personal vacía."""
+    """LinguaMiner.app 1.46.0 in an empty home folder."""
     macos = tmp_path / "LinguaMiner.app" / "Contents" / "MacOS"
     macos.mkdir(parents=True)
     shutil.copy(launcher, macos)
@@ -203,7 +203,7 @@ def bundle(launcher, tmp_path):
                               env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
 
     def opened():
-        run()                       # sin nada que instalar, abre la app directamente
+        run()                       # with nothing to install, opens the app straight away
         return (home / "abierta").read_text(encoding="utf-8").strip()
     return SimpleNamespace(run=run, opened=opened, home=home, program=program,
                            code=program / "code", app=macos.parent.parent)
@@ -229,7 +229,8 @@ def test_first_install_and_open(bundle):
 
 
 def test_it_never_uses_the_data_folder(bundle):
-    """Comprobar que arranca importa la app, y eso crea y migra la base de datos."""
+    """Checking that it starts imports the app, and that creates and migrates the
+    database."""
     bundle.run("--install")
     assert sorted(p.name for p in bundle.program.parent.iterdir()) == ["LinguaMinerProgram"]
     lent = (bundle.home / "datos-prestados").read_text(encoding="utf-8").strip()
@@ -254,7 +255,7 @@ def test_the_downloaded_version_replaces_the_old_one(bundle):
     assert bundle.run("--install").returncode == 0
     assert _version(bundle) == "1.47.0" and bundle.opened().startswith("1.47.0 ")
     assert not (bundle.code / "app" / "sobra").exists()
-    assert (bundle.code / ".venv" / "paquete").exists()     # solo se baja lo que cambia
+    assert (bundle.code / ".venv" / "paquete").exists()     # only what changes is downloaded
     assert (bundle.home / "uv.log").read_text(encoding="utf-8").split() == ["venv", "sync", "sync"]
     assert not (bundle.program / "update").exists()
 
@@ -267,14 +268,14 @@ def test_a_failed_update_leaves_the_old_version_working(bundle, why):
         (bundle.home / why).touch()
     assert bundle.run("--install").returncode == 20
     assert _version(bundle) == "1.46.0"
-    bundle.run("--open")                        # el botón «Abrir la versión que tengo»
+    bundle.run("--open")                        # the "Open the version I have" button
     assert (bundle.home / "abierta").read_text(encoding="utf-8").startswith("1.46.0 ")
-    assert not (bundle.program / "update").exists()         # y no vuelve a insistir
+    assert not (bundle.program / "update").exists()         # and doesn't ask again
     assert bundle.opened().startswith("1.46.0 ")
 
 
 def test_newer_code_is_never_replaced_by_older(bundle):
-    """La .app no cambia al actualizar: la suya se queda más vieja que el código."""
+    """The .app doesn't change on update: its copy stays older than the code."""
     bundle.run("--install")
     _offer(bundle, "1.100.0")
     bundle.run("--install")
@@ -285,12 +286,12 @@ def test_newer_code_is_never_replaced_by_older(bundle):
 
 def test_a_change_cut_in_half_is_finished_the_next_time(bundle):
     bundle.run("--install")
-    bundle.code.rename(bundle.program / "code.new")         # se apagó entre los dos cambios
+    bundle.code.rename(bundle.program / "code.new")         # it was switched off between the two changes
     assert bundle.opened().startswith("1.46.0 ")
 
 
 def test_the_window_opens_in_the_middle_of_the_screen(bundle, tmp_path):
-    """Se centraba antes de saber su tamaño, y salía cortada por la derecha."""
+    """It was centred before knowing its size, and came out cut off on the right."""
     r = bundle.run("--snapshot", str(tmp_path / "ventana.png"))
     assert r.returncode == 0, r.stderr
     x, width, screen_x, screen_width = map(float, r.stdout.split())
@@ -299,7 +300,7 @@ def test_the_window_opens_in_the_middle_of_the_screen(bundle, tmp_path):
 
 
 def test_the_window_says_the_same_as_the_windows_installer():
-    """Mismos textos, en los tres idiomas."""
+    """Same texts, in all three languages."""
     iss = (ROOT / "installer" / "windows" / "LinguaMiner.iss").read_text(encoding="utf-8-sig")
     swift = LAUNCHER.read_text(encoding="utf-8")
     for key in ("Downloading", "Checking"):
@@ -312,7 +313,7 @@ def test_the_window_says_the_same_as_the_windows_installer():
     assert keys[0] == keys[1] == keys[2] and len(keys[0]) > 8
 
 
-# ---------- bootstrap.sh, con órdenes del sistema de mentira ----------
+# ---------- bootstrap.sh, with fake system commands ----------
 
 FAKES = {
     "uname": 'if [ "${1:-}" = -m ]; then echo "$CHIP"; else echo "$SYSTEM"; fi',
@@ -321,7 +322,7 @@ FAKES = {
     "defaults": 'printf \'(\n    "%s",\n    "fr-FR"\n)\n\' "$LANGUAGE_1"',
     "xcode-select": "exit 0",
     "open": 'echo "$1" >> "$HOME/open.log"',
-    # clona un install.sh que solo lo cuenta
+    # clones an install.sh that only records it
     "git": ('echo "$*" >> "$HOME/git.log"; for d; do :; done; mkdir -p "$d/.git"; '
             'printf \'#!/bin/bash\\necho "install.sh en $(pwd)"\\n\' > "$d/install.sh"; '
             'chmod +x "$d/install.sh"'),
@@ -330,7 +331,7 @@ FAKES = {
 
 @pytest.fixture
 def line(tmp_path):
-    """La línea de la guía, con una «última versión» servida desde aquí."""
+    """The line from the guide, with a "latest release" served from here."""
     if sys.platform == "win32":
         pytest.skip("bash")
     fakes, home = tmp_path / "bin", tmp_path / "home"
@@ -405,8 +406,8 @@ def test_an_old_macos_is_told_before_downloading(line):
 @pytest.mark.parametrize("files", [{}, {"SHA256SUMS": b"aaaa  otra-cosa.zip\n"},
                                    {"SHA256SUMS": b"aaaa  LinguaMiner-mac.zip\n"}])
 def test_a_release_without_the_mac_app_uses_git_as_before(line, files):
-    """La línea se ejecuta desde `main`: tiene que servir también con las
-    versiones publicadas antes de que existiera la app."""
+    """The line runs from `main`: it also has to work with the
+    releases published before the app existed."""
     line.files = files
     r = line.run()
     dest = line.home / "LinguaMiner"
@@ -449,8 +450,8 @@ def test_a_damaged_app_is_never_opened(line):
 @pytest.mark.skipif(sys.platform != "darwin", reason="ditto")
 def test_it_installs_the_app_and_opens_it(line, tmp_path):
     line.publish()
-    (line.app / "Contents" / "MacOS").mkdir(parents=True)       # la de una copia con git
-    line.open_for = 1                                           # y está abierta
+    (line.app / "Contents" / "MacOS").mkdir(parents=True)       # that of a git copy
+    line.open_for = 1                                           # and it's open
     r = line.run(LANGUAGE_1="es-ES")
     assert r.code == 0, r.out
     assert "Ciérrala y esto sigue solo" in r.out and "Listo." in r.out
@@ -471,20 +472,21 @@ def test_linux_stays_as_it_was(line):
 
 
 def test_a_script_cut_in_half_does_nothing():
-    """`curl | bash` ejecuta según llega: nada fuera de funciones salvo la última línea."""
+    """`curl | bash` runs as it arrives: nothing outside functions except the last
+    line."""
     lines = (ROOT / "bootstrap.sh").read_text(encoding="utf-8").rstrip().splitlines()
     assert lines[-1] == "main"
     top = [ln for ln in lines[:-1] if re.match(r"[a-z]", ln) and not re.match(r"\w+\(\) \{", ln)]
     assert top == ["set -euo pipefail"]
 
 
-# ---------- install.sh y make-app.sh: Linux y quien trabaja en el código ----------
+# ---------- install.sh and make-app.sh: Linux and people working on the code ----------
 
 @pytest.mark.parametrize("env, says", [({"CHIP": "x86_64", "ARM": ""}, "M1 or later"),
                                        ({"MACOS": "13.7"}, "macOS 14 or later")])
 def test_install_sh_also_checks_the_mac(line, tmp_path, env, says):
     copy = shutil.copy(ROOT / "install.sh", tmp_path)
-    for name in ("curl", "uv", "brew"):             # si no se para, que no baje nada
+    for name in ("curl", "uv", "brew"):             # if it doesn't stop, make it download nothing
         (tmp_path / "bin" / name).write_text("#!/bin/bash\nexit 9\n", encoding="utf-8")
         (tmp_path / "bin" / name).chmod(0o755)
     r = subprocess.run(["bash", copy], capture_output=True, text=True, encoding="utf-8", env={
@@ -493,7 +495,8 @@ def test_install_sh_also_checks_the_mac(line, tmp_path, env, says):
 
 
 def test_make_app_replaces_the_installed_one_whole(tmp_path):
-    """Mezcladas quedarían con la firma rota, y macOS diría que está dañada."""
+    """Mixed together they'd be left with a broken signature, and macOS would say it's
+    damaged."""
     if sys.platform == "win32":
         pytest.skip("bash")
     shutil.copy(ROOT / "make-app.sh", tmp_path)

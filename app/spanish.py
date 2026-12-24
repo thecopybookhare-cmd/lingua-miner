@@ -1,10 +1,10 @@
-"""¿Dice esta frase en español este verbo, aunque vaya conjugado?
+"""Does this Spanish sentence say this verb, even if conjugated?
 
-La línea traducida es lo que decide qué acepción se resalta: «Me duele la
-espalda» dice «doler», y «Quítate los zapatos», «quitarse». Comparar letras no
-basta («duele» y «doler» solo comparten la d), así que aquí están los cambios de
-los verbos regulares y las raíces de los irregulares más usados. No es un
-conjugador: solo tiene que reconocer, entre pocas acepciones, la de la frase.
+The translated line is what decides which sense gets highlighted: «Me duele la
+espalda» says «doler», and «Quítate los zapatos», «quitarse». Comparing letters
+isn't enough («duele» and «doler» only share the d), so here are the changes of
+the regular verbs and the stems of the most used irregular ones. It isn't a
+conjugator: it only has to recognise, among a few senses, the one in the sentence.
 """
 import re
 import unicodedata
@@ -16,7 +16,7 @@ _ENDINGS = set("""o as a amos ais an es e emos eis en imos is aba abas abamos ab
 _FUTURE = "e as a emos eis an ia ias iamos iais ian".split()
 _CLITICS = re.compile(r"(?:(?:me|te|se|nos|os)?(?:l[aeo]s?)|me|te|se|nos|os)$")
 
-# Raíces que no salen de la regla, con sus terminaciones
+# Stems that don't follow from the rule, with their endings
 _ROOTS = {
     "tener": "teng tuv tendr", "venir": "veng vin vendr", "poner": "pong pus pondr puest", "salir": "salg saldr",
     "hacer": "hag hic hiz har hech haz", "decir": "dig dic dij dir dich di", "querer": "quis querr",
@@ -25,7 +25,7 @@ _ROOTS = {
     "escribir": "escrit", "cubrir": "cubiert", "oler": "huel", "andar": "anduv", "caber": "quep cup cabr",
     "valer": "valg valdr", "leer": "ley le", "creer": "crey cre", "reír": "ri re", "ver": "ve vist", "resolver": "resuelt",
 }
-# Los que cambian enteros. Con sus acentos: «está» es estar, y «esta», no
+# The ones that change entirely. With their accents: «está» is estar, «esta» isn't
 _WHOLE = {
     "ser": "soy eres es somos sois son sea seas sean seamos fui fuiste fue fuimos fueron era eras éramos eran sido "
            "siendo seré serás será seremos serán sería serían fuera fueran sé",
@@ -41,17 +41,17 @@ _WHOLE = {
 
 
 def fold(text: str) -> str:
-    """Sin acentos ni mayúsculas, pero con la ñ."""
+    """Without accents or capitals, but keeping the ñ."""
     out = "".join(c for c in unicodedata.normalize("NFD", text.lower())
                   if not unicodedata.combining(c) or c == "\u0303")
     return unicodedata.normalize("NFC", out)
 
 
 def _roots(verb: str) -> set[str]:
-    """Las raíces del infinitivo (sin acentos): doler → dol, duel; buscar → busc, busqu."""
+    """The stems of the infinitive (no accents): doler → dol, duel; buscar → busc, busqu."""
     root, kind = verb[:-2], verb[-2:]
     out = {root}
-    core = root[:-1] if root.endswith(("gu", "qu")) else root       # «seguir»: la que cambia es la e
+    core = root[:-1] if root.endswith(("gu", "qu")) else root       # «seguir»: the one that changes is the e
     at = max(core.rfind(v) for v in "aeiou")
     if at >= 0:
         change = {"o": ["ue"], "e": ["ie"], "u": ["ue"] if kind == "ar" else []}.get(root[at], [])
@@ -67,13 +67,13 @@ def _roots(verb: str) -> set[str]:
 
 
 def _bare(word: str) -> set[str]:
-    """La palabra, y sin los pronombres pegados: «quitate» → quita, «ponte» → pon."""
+    """The word, and without attached pronouns: «quitate» → quita, «ponte» → pon."""
     short = _CLITICS.sub("", word)
     return {word, short} if len(short) >= 2 else {word}
 
 
 def inflected(word: str, words: set[str]) -> bool:
-    """¿Está la palabra, en plural, en femenino o conjugada? «mes» en «meses»."""
+    """Is the word there, plural, feminine or conjugated? «mes» in «meses»."""
     word = word.lower()
     forms = {word, word + "s", word + "es"}
     if word.endswith("z"):
@@ -90,7 +90,7 @@ def is_infinitive(word: str) -> bool:
 
 
 def says(verb: str, words: set[str]) -> bool:
-    """¿Está este infinitivo, conjugado, entre las palabras de la frase?"""
+    """Is this infinitive, conjugated, among the words of the sentence?"""
     verb = verb.lower()
     if verb.endswith("se") and is_infinitive(verb):
         verb = verb[:-2]

@@ -1,13 +1,13 @@
-"""Importar texto (.txt, .epub) como sesión de lectura.
+"""Import text (.txt, .epub) as a reading session.
 
-Un libro se convierte en la misma estructura de segmentos que un subtítulo, así
-que todo lo que ya existe —tokenizado, estados de palabra, recomendación i+1,
-popup del diccionario, tarjetas a Anki— funciona sin tocarlo. Lo único que
-cambia es que no hay tiempos: `start`/`end` llevan el índice de la frase para
-que el orden y el indexado sigan siendo los de siempre.
+A book is turned into the same segment structure as a subtitle, so everything
+that already exists (tokenising, word statuses, i+1 recommendation, dictionary
+popup, cards to Anki) works without touching it. The only difference is that
+there are no times: `start`/`end` carry the sentence index so that ordering and
+indexing stay the same as always.
 
-Sin dependencias nuevas: un .epub es un zip de XHTML y la stdlib trae las dos
-piezas (`zipfile`, `html.parser`).
+No new dependencies: an .epub is a zip of XHTML and the stdlib has both pieces
+(`zipfile`, `html.parser`).
 """
 import html
 import html.parser
@@ -15,26 +15,26 @@ import re
 import zipfile
 from pathlib import Path
 
-MAX_CHARS = 2_000_000        # ~1.400 páginas; por encima el navegador sufre
+MAX_CHARS = 2_000_000        # ~1,400 pages; above that the browser struggles
 MAX_FILE = 50_000_000        # read from each file of an .epub: a zip of a few MB
                              # can hold many GB
 
-# Fin de frase: puntuación occidental y CJK. El punto tras una inicial ("J. R.
-# R. Tolkien") o una abreviatura no debería partir, así que se exige que lo
-# siguiente empiece por mayúscula o carácter CJK y que lo anterior no sea una
-# sola letra.
+# End of sentence: Western and CJK punctuation. The full stop after an initial
+# ("J. R. R. Tolkien") or an abbreviation shouldn't split, so what follows has to
+# start with a capital or a CJK character and what precedes must not be a single
+# letter.
 #
-# La raya de diálogo cuenta como inicio válido: en novela en español y catalán
-# («—No vinc —va dir ell. —Per què no?») lo que sigue al punto es una raya, no
-# una mayúscula, y sin esto el capítulo entero salía como una sola frase.
+# The dialogue dash counts as a valid start: in Spanish and Catalan novels
+# («—No vinc —va dir ell. —Per què no?») what follows the full stop is a dash,
+# not a capital, and without this the whole chapter came out as one sentence.
 _APERTURA = "—–\\-«»\"'“”‘’¿¡("
 _SENT = re.compile(
     rf"(?<=[.!?…。！？])(?=\s+[{_APERTURA}]|\s+[^\Wa-zà-öø-ÿ\d_]|\s*$)|(?<=[。！？])",
     re.UNICODE)
-# No cierran frase: una inicial suelta ("J.") o una abreviatura corriente.
-# La lista es corta a propósito — tratar cualquier palabra breve como
-# abreviatura partiría mal "Sí. Vamos." y eso se nota más que un "EE. UU."
-# suelto. Cubre lo frecuente en las lenguas que soporta la app.
+# These don't end a sentence: a lone initial ("J.") or a common abbreviation.
+# The list is short on purpose: treating any short word as an abbreviation would
+# wrongly split "Sí. Vamos.", and that shows more than a stray "EE. UU.". It
+# covers what is frequent in the languages the app supports.
 _ABREV = ("ee|uu|sr|sra|srta|dr|dra|prof|av|avda|núm|num|pág|pag|cap|vol|"
           "etc|ej|pp|ss|st|mr|mrs|ms|jr|vs|no|nº|art|fig|máx|mín")
 _INICIAL = re.compile(
@@ -42,7 +42,7 @@ _INICIAL = re.compile(
 
 
 class _Text(html.parser.HTMLParser):
-    """Texto visible de un XHTML, con salto de párrafo en los bloques."""
+    """Visible text of an XHTML, with a paragraph break at block elements."""
 
     _SALTO = {"p", "div", "br", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr"}
     _MUDO = {"script", "style", "head", "title"}
@@ -78,10 +78,10 @@ def _read(z: zipfile.ZipFile, name: str) -> str:
 
 
 def _epub_text(path: Path) -> str:
-    """Capítulos de un .epub, en el orden del lomo (spine).
+    """Chapters of an .epub, in spine order.
 
-    Se lee el spine y no el orden del zip: dentro del archivo los capítulos
-    pueden ir en cualquier orden, y leerlos como salgan mezcla el libro.
+    The spine is read, not the zip order: inside the file the chapters can be in
+    any order, and reading them as they come jumbles the book.
     """
     with zipfile.ZipFile(path) as z:
         nombres = z.namelist()
@@ -98,7 +98,7 @@ def _epub_text(path: Path) -> str:
                 if href:
                     from urllib.parse import unquote
                     orden.append(base + unquote(href.split("#")[0]))
-        if not orden:            # sin opf legible: todo el (x)html, por nombre
+        if not orden:            # no readable opf: all the (x)html, by name
             orden = sorted(n for n in nombres
                            if n.lower().endswith((".xhtml", ".html", ".htm")))
         partes, total = [], 0
@@ -115,7 +115,7 @@ def _epub_text(path: Path) -> str:
 
 
 def read_text(path: Path) -> str:
-    """Texto plano de un .txt o .epub."""
+    """Plain text of a .txt or .epub."""
     if path.suffix.lower() == ".epub":
         return _epub_text(path)
     raw = path.read_bytes()
@@ -128,15 +128,15 @@ def read_text(path: Path) -> str:
 
 
 def split_sentences(text: str) -> list[str]:
-    """Solo las frases, sin la marca de párrafo. Ver `split_paragraphs`."""
+    """Just the sentences, without the paragraph mark. See `split_paragraphs`."""
     return [f for f, _ in split_paragraphs(text)]
 
 
 def split_paragraphs(text: str) -> list[tuple[str, int]]:
-    """(frase, nº de párrafo).
+    """(sentence, paragraph no.).
 
-    El párrafo importa para que el lector se lea como un libro: sin él, cada
-    frase cae en su propia línea y lo que sale es una lista de subtítulos.
+    The paragraph matters so that the reader reads like a book: without it, each
+    sentence falls on its own line and what comes out is a list of subtitles.
     """
     fuera: list[tuple[str, int]] = []
     for np, parrafo in enumerate(re.split(r"\n\s*\n+", text)):
@@ -148,7 +148,7 @@ def split_paragraphs(text: str) -> list[tuple[str, int]]:
             if not trozo:
                 continue
             acum += trozo
-            # "J. R. R." no termina frase: la inicial suelta sigue abierta
+            # "J. R. R." doesn't end a sentence: the lone initial stays open
             if acum.strip() and not _INICIAL.search(acum):
                 fuera.append((acum.strip(), np))
                 acum = ""
@@ -158,10 +158,10 @@ def split_paragraphs(text: str) -> list[tuple[str, int]]:
 
 
 def to_segments(text: str) -> list[dict]:
-    """Frases en el mismo formato que un subtítulo.
+    """Sentences in the same format as a subtitle.
 
-    `start`/`end` llevan el índice, no un tiempo: mantiene el orden y el
-    indexado que ya usa todo el código sin inventar una segunda ruta.
+    `start`/`end` carry the index, not a time: it keeps the ordering and
+    indexing that all the code already uses without inventing a second path.
     """
     frases = split_paragraphs(text[:MAX_CHARS])
     return [{"start": float(i), "end": float(i + 1), "text": f, "text_es": "",
@@ -170,10 +170,10 @@ def to_segments(text: str) -> list[dict]:
 
 
 def title_from(path: Path, text: str, original: str | None = None) -> str:
-    """Título del libro: el del epub si lo trae, si no el nombre del archivo.
+    """Title of the book: the epub's if it has one, otherwise the file name.
 
-    `original` es el nombre que subió el usuario: el archivo en disco lleva un
-    prefijo aleatorio para no pisar otros, y ese prefijo no debe verse.
+    `original` is the name the user uploaded: the file on disk has a random
+    prefix so as not to overwrite others, and that prefix mustn't be seen.
     """
     if path.suffix.lower() == ".epub":
         try:

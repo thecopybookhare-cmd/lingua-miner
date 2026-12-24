@@ -1,15 +1,15 @@
-// La extensión de LinguaMiner: content script (mundo aislado de la web donde
-// se ve la serie: Netflix o Disney+; lo propio de cada una está en NETFLIX y DISNEY).
+// The LinguaMiner extension: content script (isolated world of the site where the
+// show plays: Netflix or Disney+; what is specific to each is in NETFLIX and DISNEY).
 //
-// Monta encima del reproductor un iframe transparente con LinguaMiner (a
-// través de overlay.html, una página de la extensión), le pasa el estado del
-// <video> y las teclas, y ejecuta sus órdenes: reproducir, pausar, saltar,
-// pantalla completa, copiar. No toca el vídeo más allá de eso: el
-// audio y la imagen de las tarjetas los graba asbplayer.
-// Ver docs/specs/2026-11-29-netflix-overlay-design.md.
+// It mounts a transparent iframe with LinguaMiner over the player (through
+// overlay.html, an extension page), passes it the state of the <video> and the
+// keys, and carries out its commands: play, pause, seek, fullscreen, copy. It
+// doesn't touch the video beyond that: the card audio and image are recorded by
+// asbplayer.
 (() => {
-  // con dos copias instaladas (la de la carpeta y la de la tienda) se queda la
-  // primera que llega: si no, saldrían dos capas y cada tecla contaría doble
+  // with two copies installed (the folder one and the store one) the first to
+  // arrive stays: otherwise there would be two overlays and each key would count
+  // twice
   const ROOT = document.documentElement;
   if (ROOT.hasAttribute("data-linguaminer")) return;
   ROOT.setAttribute("data-linguaminer", chrome.runtime.id);
@@ -17,13 +17,13 @@
   const OVERLAY = chrome.runtime.getURL("overlay.html");
   const EXT_ORIGIN = new URL(OVERLAY, location.href).origin;
 
-  // ---------- lo propio de cada web ----------
+  // ---------- what is specific to each site ----------
   const inPath = (re) => (re.exec(location.pathname) || [])[1] || "";
   const oneLine = (txt) => (txt || "").replace(/\s+/g, " ").trim();
   const ask = (name, detail) => document.dispatchEvent(new CustomEvent(`linguaminer:${name}`, { detail }));
 
-  // el ancestro más externo del vídeo que ocupa toda la ventana: ahí dentro
-  // el iframe se ve también en la pantalla completa de Netflix
+  // the outermost ancestor of the video that fills the whole window: inside it the
+  // iframe also shows in Netflix's fullscreen
   function outermost(v) {
     let best = document.body;
     for (let el = v.parentElement; el && el !== document.body; el = el.parentElement) {
@@ -55,24 +55,25 @@
   const DISNEY = {
     id: "disney",
     name: "Disney+",
-    // /play/<id>, casi siempre con el idioma delante: /es-419/play/<id>
+    // /play/<id>, almost always with the language in front: /es-419/play/<id>
     episode: () => inPath(/^\/(?:[a-z]{2,3}(?:-[a-z0-9]{2,4})?\/)?(?:play|video)\/([\w-]+)/i),
     title: () => oneLine(document.title.replace(/\s*\|\s*Disney\+.*$/i, "")),
-    // hay otro <video> delante, vacío o con lo último que puso (page-disney.js elige igual)
+    // there is another <video> in front, empty or with the last thing it played
+    // (page-disney.js picks the same way)
     video() {
       const all = [...document.querySelectorAll("disney-web-player video")].filter((v) => v.readyState > 0);
       return all.find((v) => v.classList.contains("hive-video")) || all.find((v) => !v.paused) || all[0] || null;
     },
-    // la hora de la película la sabe su reproductor: contesta page-disney.js
+    // the film time is known by its player: page-disney.js answers
     clock() { disneyClock = null; ask("ask-clock"); return disneyClock; },
     play: () => ask("play"),
     pause: () => ask("pause"),
     subsCss: "timed-text-override-region, .hive-subtitle-renderer-wrapper { display: none !important; }",
-    // el vídeo y los controles van en ramas distintas: dentro de la del vídeo,
-    // la capa quedaría debajo de los controles
+    // the video and the controls are on different branches: inside the video's one,
+    // the overlay would end up underneath the controls
     home: () => document.body,
-    fullscreen: "",                // su botón solo existe con los controles a la vista
-    // la etiqueta de los anuncios está siempre; con un anuncio, tiene algo dentro
+    fullscreen: "",                // its button only exists with the controls in view
+    // the ad label is always there; during an ad, it has something inside
     ad() {
       const badge = document.querySelector("ad-badge-overlay");
       const kids = badge && badge.shadowRoot ? [...badge.shadowRoot.children] : [];
@@ -100,11 +101,11 @@
   let enabled = true;
   let frame = null, port = null, video = null;
   let watchId = "", live = false, retryAt = 0;
-  let offlineShown = false;     // «Abre LinguaMiner…» ya salió y la app sigue cerrada
+  let offlineShown = false;     // "Open LinguaMiner…" already shown and the app is still closed
   let zones = [], modal = false, keys = new Set(), fsKey = "f";
-  let ad = false;               // hay un anuncio: nada de LinguaMiner a la vista
-  let clocked = false;          // se sabe la hora: sin ella no hay línea que enseñar
-  let moved = false;            // la capa está en la pantalla completa de la web
+  let ad = false;               // there is an ad: nothing from LinguaMiner in view
+  let clocked = false;          // the time is known: without it there is no line to show
+  let moved = false;            // the overlay is in the site's fullscreen
 
   chrome.storage.local.get({ port: 8977 }, (v) => { lmPort = Number(v && v.port) || 8977; });
 
@@ -121,8 +122,9 @@
   function note(text) {
     const el = document.createElement("div");
     el.textContent = text;
-    // Aspecto de lo que flota en la app (bloque oscuro de tokens de static/style.css:
-    // --pop, --ink, --pop-line, --shadow-pop). Aquí no existen los tokens: van escritos.
+    // Look of what floats in the app (dark block of tokens from static/style.css:
+    // --pop, --ink, --pop-line, --shadow-pop). The tokens don't exist here: the
+    // values are written out.
     el.style.cssText = "position:fixed;top:16px;left:50%;transform:translateX(-50%);"
       + "z-index:2147483001;box-sizing:border-box;width:max-content;max-width:min(420px,calc(100vw - 32px));"
       + "background:#2C2C2E;color:#F5F5F7;border:1px solid #48484A;"
@@ -145,16 +147,16 @@
     }
   }
 
-  // los subtítulos de la web se esconden solo mientras los nuestros los sustituyen
+  // the site's subtitles are hidden only while ours replace them
   const active = () => live && clocked && !ad;
   const showOurs = () => hideSiteSubs(active());
 
   function sendState() {
     if (!video) return;
     const now = SITE.clock(video);
-    if (!now) return;                    // su reproductor aún no lo sabe
+    if (!now) return;                    // its player doesn't know yet
     if (!clocked) { clocked = true; showOurs(); }
-    // con un anuncio, la película está parada
+    // during an ad, the film is stopped
     post({ type: "state", t: now.t, paused: video.paused || ad,
            dur: now.dur, rate: video.playbackRate });
   }
@@ -163,16 +165,16 @@
     post({ type: "episode", id: watchId, title: SITE.title() });
   }
 
-  // Durante un anuncio la capa desaparece entera: ni subtítulos, ni teclas, ni
-  // ratón, y los subtítulos de la web vuelven a verse.
+  // During an ad the whole overlay disappears: no subtitles, no keys, no mouse,
+  // and the site's subtitles show again.
   function setAd(on) {
     if (on === ad) return;
     ad = on;
     if (frame) {
       frame.style.visibility = on ? "hidden" : "";
       frame.style.pointerEvents = "none";
-      // tras un clic en la capa el teclado está dentro de ella: las teclas
-      // seguirían llegando a la app, que ya no se ve
+      // after a click on the overlay the keyboard is inside it: keys would keep
+      // reaching the app, which is no longer visible
       if (on) { frame.blur(); window.focus(); }
     }
     showOurs();
@@ -181,12 +183,12 @@
 
   function onApp(d) {
     if (!d || typeof d !== "object") return;
-    if (d.type !== "offline") offlineShown = false;     // la app está abierta
+    if (d.type !== "offline") offlineShown = false;     // the app is open
     switch (d.type) {
       case "zones":
         zones = Array.isArray(d.rects) ? d.rects : [];
         modal = !!d.modal;
-        // la línea nueva apareció bajo el puntero quieto: ya es de LinguaMiner
+        // the new line appeared under the still pointer: it is already LinguaMiner's
         if (frame && !ad && frame.style.pointerEvents === "none" && inside(lastX, lastY))
           frame.style.pointerEvents = "auto";
         break;
@@ -201,14 +203,14 @@
         live = true;
         showOurs();
         break;
-      case "waiting":                      // otro episodio: aún no hay líneas suyas
+      case "waiting":                      // another episode: no lines of its own yet
         live = false;
         showOurs();
         break;
       case "offline":
         unmount();
         retryAt = Date.now() + 15000;
-        // se reintenta cada 15 s, pero se dice una sola vez
+        // it retries every 15 s, but says so only once
         if (!offlineShown) { offlineShown = true; note(S.offline); }
         break;
       case "cmd":
@@ -221,7 +223,7 @@
     if (d.op === "fullscreen") { toggleFullscreen(); return; }
     if (d.op === "copy") { navigator.clipboard.writeText(String(d.text || "")).catch(() => {}); return; }
     if (!video) return;
-    if (ad) {                              // el anuncio no se toca
+    if (ad) {                              // the ad is not touched
       if (d.op === "seek") post({ type: "seek-failed" });
       return;
     }
@@ -239,8 +241,8 @@
     if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
   }
 
-  // Lo que está a pantalla completa. Si es algo de dentro de un componente, el
-  // navegador nombra al componente, y ahí la capa no se vería.
+  // What is fullscreen. If it is something inside a component, the browser names
+  // the component, and the overlay would not show there.
   function fullscreenEl() {
     let el = document.fullscreenElement;
     while (el && el.shadowRoot && el.shadowRoot.fullscreenElement) el = el.shadowRoot.fullscreenElement;
@@ -250,7 +252,8 @@
     for (let n = node; n; n = n.parentNode || n.host) if (n === el) return true;
     return false;
   }
-  // sin recargar la app donde el navegador sabe (Chrome 133); si no, vuelve sola
+  // without reloading the app where the browser can (Chrome 133); otherwise it
+  // comes back by itself
   function moveFrame(to) {
     if (to.moveBefore) to.moveBefore(frame, null); else to.appendChild(frame);
   }
@@ -263,8 +266,8 @@
     frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;"
       + "padding:0;background:transparent;z-index:2147483000;pointer-events:none;"
       + "color-scheme:normal";
-    // cada carga (también al moverlo a la pantalla completa, que lo recarga)
-    // estrena canal: el de antes murió con la página anterior
+    // every load (also on moving it to fullscreen, which reloads it) opens a new
+    // channel: the previous one died with the previous page
     frame.addEventListener("load", () => {
       if (port) port.close();
       live = false;
@@ -294,15 +297,16 @@
       v.addEventListener(ev, sendState);
   }
 
-  // cada 500 ms: ¿estamos viendo algo?, ¿cambió el episodio?, ¿hay vídeo?
+  // every 500 ms: are we watching something?, did the episode change?, is there
+  // a video?
   setInterval(() => {
     const id = SITE.episode();
     if (!enabled || !id) { if (frame) unmount(); return; }
-    if (frame && !frame.isConnected) unmount();   // la web rehízo el reproductor
+    if (frame && !frame.isConnected) unmount();   // the site rebuilt the player
     setAd(SITE.ad());
     const v = SITE.video();
-    // entre episodios Netflix quita el <video> un momento: la capa se queda,
-    // porque recargarla le haría olvidar que el episodio cambió
+    // between episodes Netflix removes the <video> for a moment: the overlay stays,
+    // because reloading it would make it forget that the episode changed
     if (!v) return;
     bindVideo(v);
     if (!frame) {
@@ -315,7 +319,7 @@
     if (id !== watchId) { watchId = id; sendEpisode(); }
   }, 500);
 
-  // el tiempo, 10 veces por segundo mientras reproduce; en pausa, cada segundo
+  // the time, 10 times a second while playing; paused, every second
   let pausedTick = 0;
   setInterval(() => {
     if (!video || !port || ad) return;
@@ -324,11 +328,11 @@
 
   document.addEventListener("linguaminer:seek-failed", () => post({ type: "seek-failed" }));
 
-  // ---------- ratón: el iframe solo recibe lo que es de LinguaMiner ----------
+  // ---------- mouse: the iframe only receives what belongs to LinguaMiner ----------
   let lastX = -1, lastY = -1, swallow = false;
   const grab = () => { if (frame) frame.style.pointerEvents = "auto"; };
   const released = () => frame && !ad && frame.style.pointerEvents === "none";
-  // la franja de arriba: ahí baja la barra de comprensión de la app
+  // the strip at the top: the app's comprehension bar drops down there
   const TOP_BAND = 90;
   let atTop = false;
   const setTop = (on) => { if (on !== atTop) { atTop = on; post({ type: "top", on }); } };
@@ -345,16 +349,16 @@
       if (type === "pointerdown") {
         swallow = false;
         lastX = e.clientX; lastY = e.clientY;
-        // Un clic sobre la línea sin mover antes el ratón (la línea apareció
-        // bajo el puntero quieto): le llegaría a Netflix y pausaría. Se lo
-        // queda LinguaMiner, que lo hace en la palabra que hay ahí.
+        // A click on the line without moving the mouse first (the line appeared under
+        // the still pointer): it would reach Netflix and pause it. LinguaMiner
+        // takes it, and applies it to the word that is there.
         if (released() && inside(lastX, lastY)) {
           swallow = true;
           grab();
           post({ type: "click-at", x: lastX, y: lastY });
         } else if (modal && !inside(lastX, lastY)) {
-          // con un popup fijado, el editor o la lista abiertos, un clic fuera
-          // los cierra (como en la app) y no llega a Netflix
+          // with a pinned popup, the editor or the list open, a click outside closes
+          // them (as in the app) and doesn't reach Netflix
           swallow = true;
           post({ type: "outside-click" });
         }
@@ -363,15 +367,15 @@
     }, true);
   }
 
-  // ---------- teclado: las teclas de LinguaMiner antes que las de Netflix ----------
-  // (y que las de asbplayer, que escucha en document: esto es window, en captura)
-  // composedPath: el campo donde se escribe, aunque esté dentro de un componente
+  // ---------- keyboard: LinguaMiner's keys before Netflix's ----------
+  // (and before asbplayer's, which listens on document: this is window, in capture)
+  // composedPath: the field being typed in, even if it is inside a component
   const ours = (e) => port && active() && !e.ctrlKey && !e.metaKey && !e.altKey
     && !e.isComposing && !editable(e.composedPath()[0] || e.target);
   window.addEventListener("keydown", (e) => {
     if (!ours(e)) return;
     const k = keyName(e);
-    if (k === fsKey) { stop(e); toggleFullscreen(); return; }   // aquí, con el gesto del usuario
+    if (k === fsKey) { stop(e); toggleFullscreen(); return; }   // here, with the user's gesture
     if (!keys.has(k)) return;
     stop(e);
     post({ type: "key", key: e.key, code: e.code, shiftKey: e.shiftKey,
@@ -383,7 +387,7 @@
     if (k === fsKey || keys.has(k)) stop(e);
   }, true);
 
-  // el icono de la extensión enciende y apaga los subtítulos de LinguaMiner
+  // the extension icon turns the LinguaMiner subtitles on and off
   chrome.runtime.onMessage.addListener((m, _sender, reply) => {
     if (!m || m.type !== "toggle") return;
     enabled = !enabled;

@@ -1,5 +1,5 @@
-"""La vista de estadísticas, pintada por la página (fakebrowser) con las
-respuestas del servidor de verdad."""
+"""The statistics view, painted by the page (fakebrowser) with the real
+server's responses."""
 import re
 
 import pytest
@@ -13,7 +13,7 @@ ANKI = {"retention": 91.5, "due_today": 3, "due_7d": 20, "due_30d": 60, "mature"
 
 
 def _stats(tmp_path, cards: int) -> dict:
-    """/api/stats de una biblioteca con una sesión y `cards` tarjetas."""
+    """/api/stats of a library with one session and `cards` cards."""
     import app.main as main
     main.CON = main.db.connect(tmp_path / "t.db")
     sid = main.db.create_session(
@@ -44,19 +44,19 @@ def _stats_html(tmp_path, stats: dict, lang: str) -> str:
 ])
 @pytest.mark.parametrize("n", [0, 1, 2])
 def test_figures_agree_with_their_numbers(tmp_path, lang, cards, days, n):
-    """Con la primera tarjeta se leía «1 tarjetas» y «1 días seguidos»."""
+    """With the first card it read "1 tarjetas" and "1 días seguidos"."""
     stats = dict(_stats(tmp_path, n), streak_days=n)
     assert stats["total_cards"] == n
     figs = FIG.findall(_stats_html(tmp_path, stats, lang))
     assert [f[:2] for f in figs[:2]] == [(str(n), cards[n != 1]), (str(n), days[n != 1])]
     assert len(figs) == 4
-    assert str(n) in figs[0][2]                        # las de esta semana
+    assert str(n) in figs[0][2]                        # this week's
 
 
 @needs_node
 def test_retention_says_what_it_is(tmp_path):
-    """«Retención» sola no se entendía: debajo dice qué cuenta. Sin Anki o sin
-    repasos se ve «—», nunca «null %»."""
+    """"Retention" alone wasn't understood: underneath it says what it counts.
+    Without Anki or without reviews "—" is shown, never "null %"."""
     stats = _stats(tmp_path, 1)
     def ret(anki):
         return FIG.findall(_stats_html(tmp_path, dict(stats, anki=anki), "es"))[3]
@@ -67,7 +67,7 @@ def test_retention_says_what_it_is(tmp_path):
 
 @needs_node
 def test_cards_per_day_sums_up_and_opens_a_day(tmp_path):
-    """No solo las barras: cuántas, en cuántos días y, al elegir uno, cuáles."""
+    """Not just the bars: how many, on how many days and, on picking one, which."""
     stats = _stats(tmp_path, 2)
     cards = server(tmp_path).get("/api/cards/day?date=" + stats["today"]).json()
     assert len(cards["cards"]) == 2
@@ -96,7 +96,7 @@ def test_charts_have_a_name_and_a_table(tmp_path):
     known, daily, table = out["results"][0]
     assert 'role="img"' in daily and "Tarjetas hechas cada día" in daily
     assert table.startswith("<details") and table.count("<tr>") == 15
-    assert "Marca más palabras como conocidas" in known      # aún no hay ninguna
+    assert "Marca más palabras como conocidas" in known      # there are none yet
 
 
 @needs_node

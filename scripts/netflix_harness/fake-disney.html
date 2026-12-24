@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>Harness | Disney+</title>
-<!-- Arnés de la capa: hace de disneyplus.com/<idioma>/play/<id>. La forma es la
-     de la página real (mirada el 24-dic-2026): el vídeo y los controles en ramas
-     distintas, un <video> vacío delante, el reloj de la película solo en
-     <disney-web-player>.mediaPlayer (ms, a tirones de 250 ms) y distinto del del
-     <video>, y saltos que tardan. Ver scripts/netflix_harness/README.md. -->
+<!-- Overlay harness: stands in for disneyplus.com/<language>/play/<id>. The shape
+     is that of the real page (looked at on 24 Dec 2026): the video and the
+     controls on different branches, an empty <video> in front, the film clock
+     only in <disney-web-player>.mediaPlayer (ms, in 250 ms jerks) and different
+     from the <video>'s, and seeks that take a while. See
+     scripts/netflix_harness/README.md. -->
 <style>
   html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: system-ui, sans-serif; }
   .layer { position: fixed; inset: 0; z-index: 61; }
@@ -41,7 +42,7 @@
   const shadow = (s, html) => { $(s).attachShadow({ mode: "open" }).innerHTML = html; };
   shadow("timed-text-override-region", `<div class="hive-subtitle-renderer-wrapper" style="position:absolute;bottom:20%;width:100%;text-align:center;font-size:26px;color:#ff0">DISNEY SUBTITLE</div>`);
   shadow("ad-badge-overlay", "");
-  // película = <video> + shift; cada salto cambia shift, como allí
+  // film = <video> + shift; every seek changes shift, as it does there
   let shift = 10;
   const film = () => v.currentTime + shift;
   const info = { playheadPositionMs: 10000, programDurationMs: 60000 };
@@ -53,7 +54,7 @@
     timeline: { info },
     seek(ms) {
       window.__calls.push(["seek", ms]);
-      setTimeout(() => {                 // vuelve a cargar: tarda, y cuenta desde otro sitio
+      setTimeout(() => {                 // loads again: slow, and it counts from another place
         shift = shift === 10 ? -20 : 10;
         v.currentTime = Math.max(0, ms / 1000 - shift);
       }, Number(q.get("slow")) || 1500);

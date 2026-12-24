@@ -1,16 +1,16 @@
-"""Conexión con asbplayer por WebSocket: LinguaMiner manda, asbplayer graba.
+"""Connection with asbplayer over WebSocket: LinguaMiner commands, asbplayer records.
 
-asbplayer (la extensión) se conecta como cliente a un servidor WebSocket
-local; aquí ese servidor es LinguaMiner, en /ws. El protocolo, tal como lo
-implementan asbplayer y su complemento de Anki:
+asbplayer (the extension) connects as a client to a local WebSocket server;
+here that server is LinguaMiner, on /ws. The protocol, as implemented by
+asbplayer and its Anki add-on:
 
-- asbplayer manda el texto «PING» cada 10 s y espera «PONG»; si no llega,
-  reconecta.
-- El servidor manda peticiones JSON-RPC 2.0 (get-bound-media, get-subtitles,
-  seek-timestamp, mine-subtitle) y asbplayer contesta con el mismo id.
+- asbplayer sends the text "PING" every 10 s and waits for "PONG"; if none
+  arrives, it reconnects.
+- The server sends JSON-RPC 2.0 requests (get-bound-media, get-subtitles,
+  seek-timestamp, mine-subtitle) and asbplayer replies with the same id.
 
-Las rutas de FastAPI que lo usan son síncronas (corren en hilos), así que
-`call()` es bloqueante y salta al bucle de asyncio de la conexión.
+The FastAPI routes that use it are synchronous (they run in threads), so
+`call()` is blocking and hops onto the connection's asyncio loop.
 """
 import asyncio
 import json
@@ -27,12 +27,12 @@ class NotConnected(AsbError):
 
 
 class NoAnswer(AsbError):
-    """Conectado, pero no contestó a tiempo."""
+    """Connected, but did not answer in time."""
 
 
 class _Conn:
-    """Una conexión abierta: su WebSocket, el bucle de asyncio que la atiende
-    y un cerrojo para que dos envíos no se mezclen."""
+    """An open connection: its WebSocket, the asyncio loop that serves it and a
+    lock so that two sends don't get mixed."""
     __slots__ = ("ws", "loop", "lock")
 
     def __init__(self, ws, loop: asyncio.AbstractEventLoop):
@@ -41,7 +41,7 @@ class _Conn:
 
 class Hub:
     def __init__(self):
-        self._conns: list[_Conn] = []      # abiertas, de la más vieja a la más nueva
+        self._conns: list[_Conn] = []      # open ones, from oldest to newest
         self._pending: dict[str, tuple[_Conn, asyncio.Future]] = {}
         self._guard = threading.Lock()
 
@@ -54,15 +54,15 @@ class Hub:
             return self._conns[-1] if self._conns else None
 
     async def serve(self, ws):
-        """Atiende una conexión de asbplayer hasta que se cierre.
+        """Serves an asbplayer connection until it closes.
 
-        Puede haber varias abiertas a la vez. La de la extensión dura; la
-        pestaña Misc de los ajustes de asbplayer abre otra al mostrarse (y al
-        cambiar la URL), manda un PING y la cierra. Las peticiones van a la
-        más reciente que siga abierta: si asbplayer reconecta, a la nueva; si
-        se cierra la de prueba, vuelve la de la extensión. Cuando solo se
-        guardaba la última, cerrar la de prueba dejaba a asbplayer por
-        desconectado con la extensión todavía conectada."""
+        Several can be open at once. The extension's one lasts; the Misc tab of
+        asbplayer's settings opens another when shown (and when the URL
+        changes), sends a PING and closes it. Requests go to the most recent
+        one still open: if asbplayer reconnects, to the new one; if the test
+        one closes, the extension's takes over again. When only the last one
+        was kept, closing the test one left asbplayer marked as disconnected
+        with the extension still connected."""
         await ws.accept()
         conn = _Conn(ws, asyncio.get_running_loop())
         with self._guard:
@@ -81,7 +81,7 @@ class Hub:
                     continue
                 rid = data.get("id")
                 if "method" in data and rid is not None:
-                    # asbplayer no pide nada al servidor; si lo hace, se le dice
+                    # asbplayer asks the server for nothing; if it does, it is told so
                     await self._send(conn, json.dumps({
                         "jsonrpc": "2.0", "id": rid,
                         "error": {"code": -32601, "message": "Method not found"}}))
@@ -91,7 +91,7 @@ class Hub:
                 if item is not None and not item[1].done():
                     item[1].set_result(data)
         except Exception:                               # noqa: BLE001
-            pass                                        # desconexión
+            pass                                        # disconnect
         finally:
             with self._guard:
                 self._conns.remove(conn)
@@ -126,8 +126,8 @@ class Hub:
         return data.get("result")
 
     def call(self, method: str, params: dict | None = None, timeout: float = 5.0):
-        """Petición a asbplayer desde un hilo; devuelve su `result`.
-        No llamar desde el propio bucle de asyncio (se bloquearía)."""
+        """Request to asbplayer from a thread; returns its `result`.
+        Don't call it from the asyncio loop itself (it would block)."""
         conn = self._current()
         if conn is None:
             raise NotConnected("asbplayer no está conectado")
@@ -135,7 +135,7 @@ class Hub:
             self._call(conn, method, params or {}, timeout), conn.loop)
         try:
             return fut.result(timeout + 1)
-        except TimeoutError as e:        # en 3.11+ también el de asyncio y concurrent
+        except TimeoutError as e:        # on 3.11+ also the asyncio and concurrent ones
             fut.cancel()
             raise NoAnswer(f"asbplayer no contestó a {method}") from e
 

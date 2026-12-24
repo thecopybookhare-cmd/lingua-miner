@@ -34,7 +34,7 @@ First time doing something like this? The
 
 ## How it works
 
-1. **Bring a video.** A file of yours, a YouTube link, or Netflix through the
+1. **Bring a video.** A file of yours, a YouTube link, or Netflix and Disney+ through the
    [browser extension](docs/netflix.md). Books and podcasts work too.
 2. **Get the subtitles.** It uses the video's own, or writes them by listening
    to it, on your computer.

@@ -6,12 +6,12 @@ from pathlib import Path
 
 from . import sqlshare
 
-# La conexión se comparte entre el threadpool de uvicorn, los hilos de jobs y
-# el segundo servidor del modo compartir. Una conexión no aguanta dos
-# consultas a la vez (InterfaceError), y el autocommit diferido tampoco: un
-# commit() de un hilo confirmaría la transacción a medias de otro. Este lock
-# serializa cada consulta (lo hace sqlshare) y cada escritura completa
-# (execute+commit, con `with LOCK`). RLock: los helpers pueden anidarse.
+# The connection is shared between the uvicorn threadpool, the job threads and
+# the second server of share mode. A connection can't take two queries at once
+# (InterfaceError), nor can deferred autocommit: one thread's commit() would
+# commit another's half-done transaction. This lock serialises each query
+# (sqlshare does that) and each complete write (execute+commit, with
+# `with LOCK`). RLock: the helpers can nest.
 LOCK = threading.RLock()
 
 SCHEMA = """
@@ -42,8 +42,8 @@ CREATE TABLE IF NOT EXISTS word_by_hand (
   PRIMARY KEY (lemma, language));
 """
 
-# Índices creados tras las migraciones (word_status puede recrearse). Aceleran
-# el panel de vocabulario y las stats en bibliotecas grandes.
+# Indexes created after the migrations (word_status may be recreated). They
+# speed up the vocabulary panel and the stats in large libraries.
 INDICES = """
 CREATE INDEX IF NOT EXISTS ix_cards_session ON cards(session_id);
 CREATE INDEX IF NOT EXISTS ix_cards_status ON cards(status);
@@ -58,36 +58,36 @@ def _now() -> str:
 
 
 def connect(path: Path) -> "sqlshare.Locked":
-    """La conexión de la app, compartida por todos los hilos del servidor
-    (ver sqlshare: sin candado, dos lecturas a la vez se pisaban)."""
+    """The app's connection, shared by all the server threads (see sqlshare:
+    without a lock, two reads at once trampled each other)."""
     con = sqlshare.connect(path, lock=LOCK)
     con._con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
-    con.execute("PRAGMA synchronous=NORMAL")   # seguro con WAL, menos fsync
+    con.execute("PRAGMA synchronous=NORMAL")   # safe with WAL, fewer fsyncs
     con.execute("PRAGMA temp_store=MEMORY")
     con.executescript(SCHEMA)
-    # migración: versión del tokenizador con que se guardó la transcripción
+    # migration: tokenizer version the transcript was saved with
     cols = {r["name"] for r in con.execute("PRAGMA table_info(sessions)")}
     if "tok_version" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN tok_version "
                     "INTEGER NOT NULL DEFAULT 0")
-    # migración multi-idioma: word_status pasa a PK (lemma, language)
-    # migración streaming: URL de página + altura para re-resolver
+    # multi-language migration: word_status moves to PK (lemma, language)
+    # streaming migration: page URL + height to resolve again
     if "page_url" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN page_url TEXT NOT NULL "
                     "DEFAULT ''")
     if "stream_height" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN stream_height INTEGER "
                     "NOT NULL DEFAULT 0")
-    # migración reanudar: segundos donde se dejó el video la última vez
+    # resume migration: seconds where the video was last left
     if "resume_pos" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN resume_pos REAL "
                     "NOT NULL DEFAULT 0")
-    # cuándo se siguió por última vez (para «Seguir leyendo»): no es updated_at,
-    # que también cambia al cargar subtítulos
+    # when it was last followed (for «Seguir leyendo»): not updated_at, which also
+    # changes when subtitles are loaded
     if "resumed_at" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN resumed_at TEXT")
-    # migración Whisper por ventanas: tramos [[desde, hasta], …] ya transcritos
+    # windowed Whisper migration: spans [[from, to], …] already transcribed
     if "whisper_done" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN whisper_done TEXT NOT NULL "
                     "DEFAULT '[]'")
@@ -112,14 +112,14 @@ def connect(path: Path) -> "sqlshare.Locked":
         ALTER TABLE word_status_v2 RENAME TO word_status;
         """)
     # backfill: lemmas mined before word_status existed become 'learning'
-    # (menos las que la persona dejó como nuevas)
+    # (except those the person left as new)
     hand = {tuple(r) for r in con.execute("SELECT lemma, language FROM word_by_hand")}
     mined = {(r["lema"].strip().lower(), r["language"]) for r in con.execute(
         "SELECT DISTINCT lema, language FROM cards")} - hand
     con.executemany(
         "INSERT OR IGNORE INTO word_status VALUES (?,?,'learning',?)",
         [(lemma, lang, _now()) for lemma, lang in sorted(mined) if lemma])
-    con.executescript(INDICES)             # tras migraciones (ver INDICES)
+    con.executescript(INDICES)             # after migrations (see INDICES)
     con.commit()
     return con
 
@@ -152,7 +152,7 @@ def update_transcript(con, sid, transcript_json, model_size, srt_source,
 
 
 def save_whisper(con, sid, transcript_json, model_size, done_json, tok_version=0):
-    """Guarda una transcripción de Whisper y los tramos del vídeo que cubre."""
+    """Saves a Whisper transcript and the spans of the video it covers."""
     with LOCK:
         con.execute(
             "UPDATE sessions SET transcript_json=?, model_size=?, srt_source='whisper', "
@@ -162,8 +162,8 @@ def save_whisper(con, sid, transcript_json, model_size, done_json, tok_version=0
 
 
 def find_session_by_media(con, media_path: str, source_type: str, lang: str):
-    """La sesión de ese vídeo (p. ej. el episodio de Netflix de asbplayer, por
-    su archivo de subtítulos) en ese idioma, o None."""
+    """The session for that video (e.g. asbplayer's Netflix episode, by its
+    subtitle file) in that language, or None."""
     r = con.execute("SELECT * FROM sessions WHERE media_path=? AND source_type=? "
                     "AND language=? ORDER BY created_at DESC LIMIT 1",
                     (media_path, source_type, lang)).fetchone()
@@ -176,10 +176,10 @@ def get_session(con, sid):
 
 
 def delete_session(con, sid):
-    """Borra la sesión y sus tarjetas. No toca word_status: el progreso de
-    vocabulario es global, no por sesión (borrar un vídeo no debe olvidar
-    palabras). La FK de cards no tiene ON DELETE CASCADE (SQLite no fuerza
-    FKs por defecto), así que borramos las tarjetas explícitamente."""
+    """Deletes the session and its cards. Leaves word_status alone: vocabulary
+    progress is global, not per session (deleting a video must not forget
+    words). The cards FK has no ON DELETE CASCADE (SQLite doesn't enforce FKs
+    by default), so we delete the cards explicitly."""
     with LOCK:
         con.execute("DELETE FROM cards WHERE session_id=?", (sid,))
         con.execute("DELETE FROM sessions WHERE id=?", (sid,))
@@ -194,7 +194,7 @@ def set_stream_height(con, sid, height):
 
 
 def set_resume_pos(con, sid, pos: float):
-    # no toca updated_at: reanudar no debe reordenar la biblioteca
+    # leaves updated_at alone: resuming must not reorder the library
     with LOCK:
         con.execute("UPDATE sessions SET resume_pos=?, resumed_at=? WHERE id=?",
                     (max(0.0, float(pos)), _now(), sid))
@@ -222,10 +222,9 @@ def create_card(con, *, session_id, segment_index, paraula, lema, pos,
                 paraula_es, frase, frase_es, freq_rank, audio_file,
                 image_file, font, language="ca", definicio="", exemples="",
                 notes="", anki_note_id=None) -> str:
-    """Tarjeta en la cola de envío. Con anki_note_id ya está en Anki (la
-    mandó asbplayer): se guarda directamente como enviada. Primero pendiente
-    y luego enviada dejaba un hueco en el que el envío de la cola la podía
-    mandar otra vez."""
+    """Card in the send queue. With anki_note_id it is already in Anki (asbplayer
+    sent it): it is saved straight as sent. Pending first and sent afterwards
+    left a gap in which the queue sender could send it again."""
     cid = uuid.uuid4().hex[:12]
     status = "pending" if anki_note_id is None else "sent"
     with LOCK:
@@ -243,7 +242,7 @@ def create_card(con, *, session_id, segment_index, paraula, lema, pos,
 
 
 def has_cards(con, sent: bool = False) -> bool:
-    """¿Hay alguna tarjeta? Con `sent`, ¿ha llegado alguna a Anki?"""
+    """Is there any card? With `sent`, has any reached Anki?"""
     q = "SELECT 1 FROM cards" + (" WHERE anki_note_id IS NOT NULL" if sent else "") + " LIMIT 1"
     return con.execute(q).fetchone() is not None
 
@@ -278,8 +277,8 @@ def pending_cards(con):
 
 
 def cards_for_export(con, only_pending: bool = True) -> list[dict]:
-    """Para el .apkg: las que aún no están en Anki, o todas menos las que
-    Anki rechazó por duplicadas."""
+    """For the .apkg: the ones not yet in Anki, or all but those Anki rejected as
+    duplicates."""
     where = "status='pending'" if only_pending else "status!='duplicate'"
     rs = con.execute(f"SELECT * FROM cards WHERE {where} ORDER BY created_at").fetchall()
     return [dict(r) for r in rs]
@@ -312,7 +311,7 @@ def set_word_status(con, lemma: str, status: str, lang: str = "ca",
 
 
 def set_word_statuses(con, lemmas, status: str, lang: str = "ca", by_hand: bool = False):
-    """Lo mismo con miles de palabras, en una sola escritura."""
+    """The same with thousands of words, in a single write."""
     keys = [(w, lang) for w in dict.fromkeys(str(x).strip().lower() for x in lemmas) if w]
     if not keys:
         return
@@ -343,7 +342,7 @@ def words_by_hand(con, lang: str = "ca") -> set[str]:
 
 
 def follow_anki(con, lemma: str, lang: str = "ca"):
-    """El estado vuelve a depender de Anki. No toca la fecha del estado."""
+    """The status depends on Anki again. Leaves the status date alone."""
     with LOCK:
         con.execute("DELETE FROM word_by_hand WHERE lemma=? AND language=?",
                     (lemma.strip().lower(), lang))
@@ -363,8 +362,8 @@ def mark_learning_if_new(con, lemma: str, lang: str = "ca"):
 
 
 def backup_daily(con, app_dir: Path, keep: int = 7):
-    """Copia diaria de la DB (API backup de sqlite, segura con WAL);
-    conserva las `keep` más recientes."""
+    """Daily copy of the DB (sqlite backup API, safe with WAL);
+    keeps the `keep` most recent ones."""
     bdir = app_dir / "backups"
     bdir.mkdir(exist_ok=True)
     dest = bdir / time.strftime("app-%Y%m%d.db")

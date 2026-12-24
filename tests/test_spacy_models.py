@@ -1,10 +1,11 @@
-"""Los modelos de spaCy viven en la carpeta de datos de la app, no en el venv.
+"""The spaCy models live in the app's data folder, not in the venv.
 
-Hasta la v1.41 eran paquetes que `spacy.cli.download` instalaba con pip en el
-venv, fuera de pyproject.toml y uv.lock: `uv sync` (exacto por defecto) los
-borraba y recrear el venv los perdía. La app seguía con el tokenizador regex
-sin decir nada, y las tarjetas salían sin categoría gramatical («demà»,
-«adeu»). El botón de descarga tampoco los reponía: el venv de uv no trae pip.
+Up to v1.41 they were packages that `spacy.cli.download` installed with pip into
+the venv, outside pyproject.toml and uv.lock: `uv sync` (exact by default)
+deleted them and recreating the venv lost them. The app carried on with the
+regex tokenizer without saying anything, and cards came out with no part of
+speech («demà», «adeu»). The download button didn't restore them either: uv's
+venv doesn't ship pip.
 """
 import json
 import subprocess
@@ -24,22 +25,22 @@ from fastapi.testclient import TestClient
 import app.main as main
 from app import config, failures, nlp, spacy_models, update
 
-NAME = "ca_core_news_sm"          # el modelo del catalán, el idioma por defecto
+NAME = "ca_core_news_sm"          # the model for Catalan, the default language
 
 
 @pytest.fixture
 def spacy_dir(monkeypatch):
-    """La carpeta de modelos de la app (conftest la pone en tmp_path), sin
-    nada cargado por otros tests y sin el paquete que pueda tener instalado
-    el venv de quien corre los tests: con None en sys.modules, find_spec()
-    no lo ve."""
+    """The app's model folder (conftest puts it in tmp_path), with nothing loaded
+    by other tests and without the package that the venv of whoever runs the
+    tests may have installed: with None in sys.modules, find_spec() doesn't
+    see it."""
     monkeypatch.setattr(nlp, "_NLPS", {})
     monkeypatch.setitem(sys.modules, NAME, None)
     return config.SPACY_DIR
 
 
 def _pipeline(path, **meta):
-    """Un pipeline de spaCy de verdad, en blanco: sin pesos que bajar."""
+    """A real spaCy pipeline, blank: no weights to download."""
     import spacy
     path.parent.mkdir(parents=True, exist_ok=True)
     spacy.blank("ca").to_disk(path)
@@ -56,8 +57,8 @@ def _status(tmp_path) -> bool:
 
 @pytest.fixture
 def installed_package(tmp_path, monkeypatch):
-    """El modelo como paquete instalado en el venv: así lo trae la imagen de
-    Docker, y así lo dejaba `spacy download` en las instalaciones antiguas."""
+    """The model as a package installed in the venv: that is how the Docker image
+    ships it, and how `spacy download` left it in old installations."""
     site = tmp_path / "site"
     (site / NAME).mkdir(parents=True)
     (site / NAME / "__init__.py").write_text(
@@ -70,13 +71,13 @@ def installed_package(tmp_path, monkeypatch):
     dist.mkdir()
     (dist / "METADATA").write_text(
         f"Metadata-Version: 2.1\nName: {NAME}\nVersion: 3.8.0\n", encoding="utf-8")
-    monkeypatch.delitem(sys.modules, NAME, raising=False)    # lo tapaba spacy_dir
+    monkeypatch.delitem(sys.modules, NAME, raising=False)    # spacy_dir was covering it
     monkeypatch.syspath_prepend(str(site))
     yield
     sys.modules.pop(NAME, None)
 
 
-# ---------- dónde se busca el modelo ----------
+# ---------- where the model is looked for ----------
 
 def test_setup_status_sees_the_model_in_the_app_data_dir(spacy_dir, tmp_path):
     assert _status(tmp_path) is False
@@ -97,23 +98,23 @@ def test_an_installed_package_still_works(spacy_dir, tmp_path, installed_package
 
 
 def test_a_model_for_another_spacy_version_does_not_count(spacy_dir, tmp_path):
-    """Fuera del venv, el modelo ya no se renueva con spaCy: si el lock sube
-    spaCy de versión, la copia de la carpeta de datos se queda atrás y el
-    asistente tiene que pedir bajarla otra vez."""
+    """Outside the venv, the model is no longer renewed along with spaCy: if the
+    lock raises the spaCy version, the copy in the data folder is left behind
+    and the setup assistant has to ask to download it again."""
     _pipeline(spacy_dir / NAME, spacy_version=">=3.0.0,<3.1.0")
     assert _status(tmp_path) is False
     assert nlp._spacy() is None
 
 
 @pytest.mark.parametrize(("requirements", "ready"), [
-    (["lm-test-no-such-package>=1.0"], False),   # no está en el venv
-    (["packaging>=1000"], False),                # está, pero es vieja
+    (["lm-test-no-such-package>=1.0"], False),   # not in the venv
+    (["packaging>=1000"], False),                # it's there, but it's old
     (["packaging>=20"], True),
 ])
 def test_a_model_counts_only_with_the_packages_it_needs(spacy_dir, tmp_path,
                                                         requirements, ready):
-    """El japonés necesita sudachipy; el chino, spacy-pkuseg; el ruso,
-    pymorphy3. Sin ellos spacy.load() falla, así que el modelo no está listo."""
+    """Japanese needs sudachipy; Chinese, spacy-pkuseg; Russian, pymorphy3.
+    Without them spacy.load() fails, so the model isn't ready."""
     _pipeline(spacy_dir / NAME, requirements=requirements)
     assert _status(tmp_path) is ready
     assert (nlp._spacy() is not None) is ready
@@ -127,13 +128,14 @@ def no_warnings():
 
 
 def test_without_a_model_the_app_says_it_is_degraded(spacy_dir, no_warnings):
-    """Sin modelo, la app tokenizó un mes con el regex sin que se notara.
-    Sigue degradando igual, pero ahora el aviso de «funciona a medias» lo dice."""
+    """Without a model, the app tokenized with the regex for a month without anyone
+    noticing. It still degrades the same way, but now the "working partially"
+    notice says so."""
     assert nlp._spacy() is None
     assert any(NAME in m for m in failures.active())
 
 
-# ---------- la descarga del asistente ----------
+# ---------- the setup assistant's download ----------
 
 class _Handler(SimpleHTTPRequestHandler):
     def log_message(self, *args):
@@ -142,8 +144,8 @@ class _Handler(SimpleHTTPRequestHandler):
 
 @pytest.fixture
 def github(tmp_path, monkeypatch):
-    """explosion/spacy-models de mentira, en 127.0.0.1: la tabla de
-    compatibilidad y las ruedas. `seen` apunta lo que se pidió."""
+    """A fake explosion/spacy-models, on 127.0.0.1: the compatibility table and
+    the wheels. `seen` records what was requested."""
     www = tmp_path / "www"
     www.mkdir()
     srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(_Handler, directory=str(www)))
@@ -158,8 +160,8 @@ def github(tmp_path, monkeypatch):
 
 
 def _wheel(dest, pipe, version, extra=None):
-    """Como las publica explosion/spacy-models: el pipeline va en
-    <nombre>/<nombre>-<versión>/, dentro del paquete de Python que lo envuelve."""
+    """As explosion/spacy-models publishes them: the pipeline goes in
+    <name>/<name>-<version>/, inside the Python package that wraps it."""
     with zipfile.ZipFile(dest, "w") as z:
         z.writestr(f"{NAME}/__init__.py", "")
         z.writestr(f"{NAME}/meta.json", (pipe / "meta.json").read_text(encoding="utf-8"))
@@ -173,8 +175,9 @@ def _wheel(dest, pipe, version, extra=None):
 
 
 def _publish(github, pipe, version="3.8.0", extra=None):
-    """Publica la rueda y la anuncia para el spaCy instalado. La tabla trae
-    otra versión para otro spaCy, que no tiene rueda: elegirla sería un 404."""
+    """Publishes the wheel and announces it for the installed spaCy. The table has
+    another version for another spaCy, which has no wheel: choosing it would be
+    a 404."""
     minor = ".".join(metadata.version("spacy").split(".")[:2])
     (github.www / "compatibility.json").write_text(json.dumps({"spacy": {
         "2.3": {NAME: ["2.3.0"]}, minor: {NAME: [version]}}}), encoding="utf-8")
@@ -184,7 +187,7 @@ def _publish(github, pipe, version="3.8.0", extra=None):
 
 
 def _run_setup(tmp_path):
-    """El job de «Descargar» del asistente, con el resto de descargas fuera."""
+    """The assistant's "Download" job, with the other downloads left out."""
     main.CON = main.db.connect(tmp_path / "t.db")
     c = TestClient(main.app)
     with patch("app.main.translate.is_downloaded", return_value=True), \
@@ -210,7 +213,7 @@ def test_setup_downloads_the_model_into_the_app_data_dir(spacy_dir, github, tmp_
 
 
 def test_the_downloaded_model_is_used_without_restarting(spacy_dir, github, tmp_path):
-    assert nlp._spacy() is None          # queda apuntado que no hay modelo
+    assert nlp._spacy() is None          # it is recorded that there is no model
     _publish(github, _pipeline(tmp_path / "pipe"))
     _run_setup(tmp_path)
     assert nlp._spacy() is not None
@@ -233,11 +236,11 @@ def test_setup_replaces_a_model_left_behind_by_a_spacy_upgrade(spacy_dir, github
 
 def test_a_broken_download_leaves_nothing_half_installed(spacy_dir, github, tmp_path):
     pipe = _pipeline(tmp_path / "pipe")
-    (pipe / "config.cfg").unlink()               # una rueda sin pipeline entero
+    (pipe / "config.cfg").unlink()               # a wheel without a whole pipeline
     _publish(github, pipe)
     c = _run_setup(tmp_path)
     assert not (spacy_dir / NAME).exists()
-    assert [p.name for p in spacy_dir.iterdir()] == []   # ni restos temporales
+    assert [p.name for p in spacy_dir.iterdir()] == []   # nor temporary leftovers
     assert c.get("/api/setup-status").json()["checks"]["spacy"] is False
 
 
@@ -246,10 +249,10 @@ def test_a_wheel_cannot_write_outside_the_model_folder(spacy_dir, github, tmp_pa
              extra={f"{NAME}/{NAME}-3.8.0/../../escape.txt": "fuera"})
     _run_setup(tmp_path)
     assert list(tmp_path.rglob("escape.txt")) == []
-    assert not (spacy_dir / NAME).exists()          # la rueda entera se rechaza
+    assert not (spacy_dir / NAME).exists()          # the whole wheel is rejected
 
 
-# ---------- los paquetes que piden el japonés, el chino y el ruso ----------
+# ---------- the packages Japanese, Chinese and Russian require ----------
 
 def test_setup_installs_the_packages_the_model_needs(spacy_dir, github, tmp_path,
                                                      monkeypatch):
@@ -258,15 +261,16 @@ def test_setup_installs_the_packages_the_model_needs(spacy_dir, github, tmp_path
     _publish(github, _pipeline(tmp_path / "pipe", requirements=[
         "lm-test-no-such-package>=1.0", "packaging>=20"]))
     c = _run_setup(tmp_path)
-    assert asked == [["lm-test-no-such-package>=1.0"]]     # solo lo que falta
-    # no llegó a instalarse: el asistente lo sigue pidiendo
+    assert asked == [["lm-test-no-such-package>=1.0"]]     # only what's missing
+    # it didn't get installed: the assistant keeps asking for it
     assert c.get("/api/setup-status").json()["checks"]["spacy"] is False
 
 
 def test_after_uv_sync_only_the_missing_packages_come_back(spacy_dir, github, tmp_path,
                                                           monkeypatch):
-    """`uv sync` exacto quita sudachipy del venv, pero el modelo sigue en la
-    carpeta de datos: se reinstala el paquete y el modelo no se vuelve a bajar."""
+    """An exact `uv sync` removes sudachipy from the venv, but the model is still in
+    the data folder: the package is reinstalled and the model isn't downloaded
+    again."""
     asked = []
     monkeypatch.setattr(spacy_models, "_pip_install", asked.append)
     _pipeline(spacy_dir / NAME, requirements=["lm-test-no-such-package>=1.0"])
@@ -276,8 +280,8 @@ def test_after_uv_sync_only_the_missing_packages_come_back(spacy_dir, github, tm
 
 
 @pytest.mark.parametrize(("uv", "cmd"), [
-    # el venv de uv no trae pip, y abierta con doble clic la app no tiene uv
-    # en el PATH: `spacy download` no encontraba con qué instalar
+    # uv's venv doesn't ship pip, and opened with a double click the app doesn't have uv
+    # on the PATH: `spacy download` found nothing to install with
     ("/home/u/.local/bin/uv",
      ["/home/u/.local/bin/uv", "pip", "install", "--python", sys.executable]),
     (None, [sys.executable, "-m", "pip", "install"]),

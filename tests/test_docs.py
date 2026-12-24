@@ -1,9 +1,9 @@
-"""Enlaces e imágenes de la documentación.
+"""Links and images in the documentation.
 
-El README y el tutorial son la primera pantalla del proyecto para alguien que
-llega de Reddit. Una imagen que no existe sale como un icono roto, y un ancla
-mal escrita lleva a la nada — las dos cosas pasan solas al renumerar secciones
-o al renombrar una captura, y ningún test las veía.
+The README and the tutorial are the project's first screen for someone arriving
+from Reddit. An image that doesn't exist shows as a broken icon, and a mistyped
+anchor leads nowhere; both happen on their own when sections are renumbered or a
+screenshot is renamed, and no test saw them.
 """
 import json
 import re
@@ -15,7 +15,7 @@ DOCS = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")),
 
 
 def _anclas(texto: str) -> set[str]:
-    """Las que genera GitHub: minúsculas, sin puntuación, espacios a guiones."""
+    """The ones GitHub generates: lowercase, no punctuation, spaces to hyphens."""
     return {re.sub(r"[^a-z0-9 -]", "", h.lower()).replace(" ", "-")
             for h in re.findall(r"^#{1,6} (.+)$", texto, re.M)}
 
@@ -44,7 +44,7 @@ def test_internal_anchors_point_somewhere():
 
 
 def test_anchors_that_cross_documents_point_somewhere():
-    """El índice del tutorial se renumera a mano; el README lo enlaza."""
+    """The tutorial's index is renumbered by hand; the README links to it."""
     rotas = []
     for doc in DOCS:
         for m in re.finditer(r"\]\(([^)#]+\.md)#([^)]+)\)", doc.read_text(encoding="utf-8")):
@@ -57,7 +57,8 @@ def test_anchors_that_cross_documents_point_somewhere():
 
 
 def test_the_tutorial_covers_the_reader():
-    """Se anuncia como «every feature»; el lector faltó tres versiones."""
+    """It is advertised as "every feature"; the reader was missing for three
+    versions."""
     txt = (ROOT / "docs" / "tutorial.md").read_text(encoding="utf-8").lower()
     for pieza in ("epub", "sentence mode", "open a book"):
         assert pieza in txt, f"el tutorial no menciona «{pieza}»"
@@ -70,12 +71,12 @@ def test_the_tutorial_sections_are_numbered_without_gaps():
 
 
 def test_no_text_file_is_read_without_saying_utf8():
-    """En Windows, `read_text()` sin encoding usa cp1252 y revienta.
+    """On Windows, `read_text()` without an encoding uses cp1252 and blows up.
 
-    Pasó de verdad: los tests de esta misma página cascaron en CI de Windows
-    con UnicodeDecodeError, y el audit destapó que la importación de YouTube
-    leía así los subtítulos — un `.vtt` catalán o alemán tumbaba el trabajo
-    entero en Windows, mientras que en Mac y Linux no se notaba nada.
+    It really happened: the tests of this very page crashed in Windows CI with
+    UnicodeDecodeError, and the audit uncovered that the YouTube import read
+    subtitles that way: a Catalan or German `.vtt` brought the whole job down
+    on Windows, while on Mac and Linux nothing showed.
     """
     import ast
 
@@ -87,8 +88,8 @@ def test_no_text_file_is_read_without_saying_utf8():
                     and isinstance(nodo.func, ast.Attribute)
                     and nodo.func.attr in ("read_text", "write_text")):
                 continue
-            # `textimport.read_text(path)` es nuestro y ya prueba varios
-            # encodings; el de pathlib no lleva argumentos posicionales
+            # `textimport.read_text(path)` is ours and already tries several
+            # encodings; pathlib's takes no positional arguments
             if nodo.func.attr == "read_text" and nodo.args:
                 continue
             if not any(k.arg == "encoding" for k in nodo.keywords):
@@ -99,19 +100,20 @@ def test_no_text_file_is_read_without_saying_utf8():
 
 
 def test_the_tutorial_tells_how_the_anki_import_works():
-    """Decía que se leía el primer campo de cada nota y que lo importado se
-    sincronizaba solo con los repasos de Anki: lo primero dejó de ser verdad,
-    y lo segundo nunca lo fue para las palabras de un mazo importado."""
+    """It said the first field of each note was read and that what was imported
+    synced by itself with Anki reviews: the former stopped being true, and the
+    latter never was for words from an imported deck."""
     txt = (ROOT / "docs" / "tutorial.md").read_text(encoding="utf-8").lower()
     assert "first field" not in txt
     for pieza in ("21 days", "import the deck again", "set vocabulary level"):
         assert pieza in txt, pieza
 
 
-# ---------- las páginas que enlaza la extensión ----------
+# ---------- the pages the extension links to ----------
 
 def test_extension_page_says_what_is_missing():
-    """Es lo primero que ve quien la instala desde la tienda sin tener la app."""
+    """It's the first thing seen by someone who installs it from the store without
+    having the app."""
     txt = (ROOT / "docs" / "extension.md").read_text(encoding="utf-8")
     for must in ("## English", "## Español"):
         assert must in txt, must
@@ -127,7 +129,7 @@ def test_privacy_policy_says_what_the_code_does():
                  "github.com/thecopybookhare-cmd/lingua-miner/issues"):
         assert txt.count(must) >= 2, f"{must}: en los dos idiomas"
     assert re.search(r"20\d\d-\d\d-\d\d", txt), "lleva fecha"
-    # el correo del proyecto, y ninguno personal
+    # the project's email, and no personal one
     mails = re.findall(r"[\w.+-]+@[\w-]+\.\w+", txt)
     assert set(mails) == {"linguaminer@gmail.com"} and txt.count("mailto:") == 2, mails
 
@@ -146,8 +148,8 @@ def test_harness_readme_lists_its_switches():
 
 
 def test_the_privacy_policy_names_every_site_the_extension_runs_on():
-    """La copia que va con la app funciona en más webs que la de la tienda, y la
-    página decía «solo Netflix»."""
+    """The copy shipped with the app works on more sites than the store one, and
+    the page said "Netflix only"."""
     man = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
     hosts = {u.split("/")[2] for c in man["content_scripts"] for u in c["matches"]}
     english, spanish = (ROOT / "docs" / "privacy.md").read_text(encoding="utf-8").split("## Español")

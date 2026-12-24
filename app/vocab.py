@@ -1,36 +1,36 @@
-"""Las palabras más frecuentes del idioma (wordfreq), una por entrada del
-diccionario, y marcado en masa de las conocidas (estilo Language Reactor)."""
+"""The most frequent words of the language (wordfreq), one per dictionary entry,
+and bulk marking of the known ones (Language Reactor style)."""
 import json
 import re
 import threading
 import unicodedata
 
-_WORDS: dict = {}   # {idioma: (de qué se hizo, [(lema, cómo se enseña)])}
+_WORDS: dict = {}   # {language: (what it was made from, [(lemma, how it is shown)])}
 _LOCK = threading.Lock()
-# Palabras de la lista. Un C1 empieza hacia las 5.000 y un C2, hacia las 8.000 o
-# 9.000 (Milton 2022, con Nation 2006): 15.000 pasan de largo el C2, y hasta ahí
-# wordfreq sigue dando palabras corrientes («tact», «empressement»).
+# Words in the list. A C1 starts around 5,000 and a C2 around 8,000 or 9,000
+# (Milton 2022, with Nation 2006): 15,000 goes well past C2, and up to there
+# wordfreq still gives ordinary words («tact», «empressement»).
 _N = 15_000
-_FORMS = 100_000    # formas de wordfreq de las que salen: «is», «was» y «are» son una
-_BLOCK = 10_000     # se miran por tandas, hasta tener las que hacen falta
-_VERSION = 4        # súbelo si cambia cómo se hace la lista
-# Las palabras de una letra. Las demás letras sueltas son trozos («l'», «'s»)
+_FORMS = 100_000    # wordfreq forms they come from: «is», «was» and «are» are one
+_BLOCK = 10_000     # checked in batches, until there are as many as needed
+_VERSION = 4        # bump it if the way the list is made changes
+# The one-letter words. Other lone letters are fragments («l'», «'s»)
 _ONE = {"en": "ai", "fr": "aàyô", "ca": "aio", "es": "aeouy", "pt": "aàeéoó", "it": "aeèio", "nl": "u",
         "ru": "аивкосуя"}
-# En chino, japonés y coreano muchas palabras son de una letra; sueltas, las del
-# katakana («ヮ») y las piezas del coreano («ㅋ») no lo son
+# In Chinese, Japanese and Korean many words are a single character; on their own,
+# the katakana ones («ヮ») and the Korean pieces («ㅋ») aren't words
 _CJK = {"zh", "yue", "ja", "ko"}
 _ONE_CJK = re.compile("[ぁ-ゟ々一-鿿가-힣]")
 _NAMES = {"name", "np", "PROPN"}
-_WHOLE = .75        # un diccionario que trae menos de esto de lo más usado es pequeño
+_WHOLE = .75        # a dictionary with less than this of the most used words is small
 
 
 def words() -> list[tuple[str, str]]:
-    """[(lema, cómo se enseña)] de las 15.000 más frecuentes, de más a menos.
+    """[(lemma, how it is shown)] of the 15,000 most frequent, most frequent first.
 
-    El lema es el de los subtítulos, que es con el que se guarda si la conoces.
-    Hacer la lista cuesta unos segundos: se guarda en el disco, y se vuelve a
-    hacer si llega el modelo del idioma o un diccionario."""
+    The lemma is the subtitles' one, which is what it is stored under if you know
+    it. Making the list takes a few seconds: it is saved to disk, and made again
+    if the language model or a dictionary arrives."""
     from . import config, failures, languages, nlp, wikdict
     code = languages.active_code()
     with _LOCK:
@@ -56,20 +56,20 @@ def words() -> list[tuple[str, str]]:
 
 
 def _plain(lemma: str) -> str:
-    """La palabra de un lema: «clau1» es «clau», y «de+el», «de»."""
+    """The word of a lemma: «clau1» is «clau», and «de+el», «de»."""
     return re.sub(r"(?<=\D)\d+$", "", lemma.split("+")[0])
 
 
 def _bare(word: str) -> str:
-    """Sin acentos: «gràcies» → «gracies»."""
+    """Without accents: «gràcies» → «gracies»."""
     return "".join(c for c in unicodedata.normalize("NFD", word) if not unicodedata.combining(c))
 
 
 def _traditional():
-    """Pasa del chino simplificado de wordfreq a los caracteres tradicionales de
-    los subtítulos cantoneses, con las palabras del diccionario: «电梯» es
-    «電梯». Lo que no trae y las letras sueltas, letra a letra, cada una como en
-    las palabras que más se usan. Sin diccionario, se queda igual."""
+    """Converts wordfreq's simplified Chinese to the traditional characters of the
+    Cantonese subtitles, using the dictionary's words: «电梯» is «電梯». What it
+    doesn't have and lone characters go character by character, each as in the
+    most used words. Without a dictionary, it stays as is."""
     from wordfreq.chinese import simplify_chinese
 
     from . import wikdict
@@ -103,35 +103,35 @@ def _make(code: str) -> list[tuple[str, str]]:
     cats: dict[str, set[str]] = {}
 
     def kinds_of(word: str) -> set[str]:
-        """Sus categorías en el diccionario. El coreano guarda los verbos por la
-        raíz («노랗») y el diccionario los trae con «다»."""
+        """Its parts of speech in the dictionary. Korean stores verbs by the stem
+        («노랗») and the dictionary has them with «다»."""
         return cats.get(word) or (cats.get(word + "다", set()) if code == "ko" else set())
 
     def rarer(form: str, word: str) -> float:
         return zipf_frequency(form, wf) - zipf_frequency(word, wf)
 
     def lemma_of(form: str, lemma: str) -> str:
-        """El lema que lleva en los subtítulos. Con la palabra suelta el modelo
-        a veces se lo inventa: «pèr» de «père», «pense» de «pense»."""
+        """The lemma it carries in subtitles. With the word on its own the model
+        sometimes makes it up: «pèr» from «père», «pense» from «pense»."""
         word, mine = _plain(lemma), kinds_of(form)
         if not cats and lemma and code not in _CJK and not zipf_frequency(word, wf):
-            return form              # sin diccionario: «estadir», de «estado», no existe
+            return form              # no dictionary: «estadir», from «estado», doesn't exist
         if not cats or not lemma:
             return lemma
         real = [v for v in verbs[form] if "verb" in cats.get(v, ())]
         if real and verbforms.sure(form):
-            return real[0]           # «muss» también es un sustantivo, pero casi nunca
+            return real[0]           # «muss» is also a noun, but hardly ever
         known, odd = kinds_of(word), rarer(form, word) > 2
         if word != form and known and not odd:
             return lemma
         if real and mine <= {"verb"}:
             return max(real, key=lambda v: zipf_frequency(v, wf))
-        if odd:                      # «copa» no es de «copar»; «lui» sí sale como «luire»
+        if odd:                      # «copa» isn't from «copar»; «lui» does come out as «luire»
             return form if not known or mine & {"noun", "adj"} else lemma
         return form if mine - {"verb"} else lemma
 
     def is_word(word: str) -> bool:
-        """¿Es de este idioma, y no una letra suelta o una palabra inglesa?"""
+        """Is it of this language, and not a lone letter or an English word?"""
         if (code in _CJK or code == "ru") and word.isascii():
             return False
         if len(word) > 1:
@@ -140,7 +140,7 @@ def _make(code: str) -> list[tuple[str, str]]:
 
     out: dict[str, str] = {}
     to = _traditional() if code == "yue" else None
-    whole = None                     # ¿el diccionario trae casi todo lo que más se usa?
+    whole = None                     # does the dictionary have almost all of the most used words?
     for start in range(0, len(top), _BLOCK):
         block = top[start:start + _BLOCK]
         lemmas = nlp.base_forms(block)
@@ -153,7 +153,7 @@ def _make(code: str) -> list[tuple[str, str]]:
         rows = []
         for form, lemma in zip(block, lemmas, strict=True):
             if cats and form in accents and form not in cats and rarer(accents[form], form) > 0:
-                continue             # «gracies» es «gràcies» mal escrito
+                continue             # «gracies» is «gràcies» misspelt
             lemma = lemma_of(form, lemma)
             word = _plain(lemma)
             if lemma and ("+" in lemma or is_word(word)):
@@ -165,10 +165,10 @@ def _make(code: str) -> list[tuple[str, str]]:
             if lemma in out or (kinds and kinds <= _NAMES):
                 continue             # «Chicago»
             if not kinds and (whole or (code not in _CJK and not _in_language(form, code))):
-                continue             # «xx», «etc»; con un diccionario pequeño, «the» en portugués
+                continue             # «xx», «etc»; with a small dictionary, «the» in Portuguese
             if rarer(form, word) > 1 and cats.get(form, set()) & _NAMES:
-                continue             # «Paris» no es el plural de «pari»
-            # spaCy dice que «lui» es «luire»: se guarda así, pero no se enseña
+                continue             # «Paris» isn't the plural of «pari»
+            # spaCy says «lui» is «luire»: it is stored that way, but not shown
             shown = form if rarer(form, word) > 2 or "+" in lemma else word
             if code == "de" and cats.get(word) and "noun" in cats[word] <= {"noun", "name", ""}:
                 shown = shown[:1].upper() + shown[1:]
@@ -181,14 +181,14 @@ def _make(code: str) -> list[tuple[str, str]]:
 
 
 def ranks() -> dict[str, int]:
-    """{lema: rango} de las palabras más frecuentes del idioma activo."""
+    """{lemma: rank} of the most frequent words of the active language."""
     return {lemma: i for i, (lemma, _) in enumerate(words(), start=1)}
 
 
 def bulk_known(con, top_n: int, lang: str = "ca", skip=()) -> dict:
-    """Marca como conocidas las top_n primeras que aún no tienen estado (nunca
-    pisa learning/ignored/tracking), salvo las de skip: las que el usuario ha
-    dicho que no conoce, que si estaban en conocidas dejan de estarlo."""
+    """Marks as known the first top_n that don't have a status yet (never overwrites
+    learning/ignored/tracking), except those in skip: the ones the user has said
+    they don't know, which stop being known if they were."""
     from . import db
     current, skip = db.word_statuses(con, lang), {str(w).strip().lower() for w in skip}
     first = [lemma for lemma, _ in words()[:top_n]]
@@ -200,17 +200,17 @@ def bulk_known(con, top_n: int, lang: str = "ca", skip=()) -> dict:
 
 
 def _lemma_of(w: str, forms, nlp) -> str:
-    """Lema de una palabra SUELTA, que no es lo mismo que dentro de una frase.
+    """Lemma of a word ON ITS OWN, which isn't the same as inside a sentence.
 
-    spaCy necesita contexto: con «gos» a pelo devuelve «gosar» (atreverse), no
-    «gos» (perro), porque sin frase alrededor lo toma por verbo. Importar así
-    marcaba miles de lemas equivocados — y venía pasando desde que existe el
-    sembrado desde Anki.
+    spaCy needs context: with a bare «gos» it returns «gosar» (to dare), not
+    «gos» (dog), because with no sentence around it takes it for a verb.
+    Importing like that marked thousands of wrong lemmas, and it had been
+    happening ever since seeding from Anki has existed.
 
-    El diccionario de formas sí acierta (su primer candidato para «gos» es
-    «gos»), así que manda él. Sin diccionario de formas se usa la palabra tal
-    cual: quedarse en la forma superficial es peor que nada, pero mucho mejor
-    que marcar como conocida una palabra que el usuario no ha dicho.
+    The forms dictionary does get it right (its first candidate for «gos» is
+    «gos»), so it has the final say. Without a forms dictionary the word is used
+    as is: staying with the surface form is worse than nothing, but far better
+    than marking as known a word the user never said.
     """
     w = (w or "").strip()
     cands = forms.lookup(w)
@@ -220,11 +220,11 @@ def _lemma_of(w: str, forms, nlp) -> str:
 
 
 def seed_words(con, words: list[str], lang: str = "ca") -> dict:
-    """Marca como 'known' una lista de palabras ya sabidas.
+    """Marks a list of already known words as 'known'.
 
-    Lematiza cada una con el modelo del idioma activo (así «coneixes» y
-    «conèixer» cuentan como el mismo lema) y nunca pisa un estado existente:
-    lo que ya marcaste a mano manda.
+    Lemmatises each with the active language's model (so «coneixes» and
+    «conèixer» count as the same lemma) and never overwrites an existing status:
+    what you already marked by hand wins.
     """
     from . import db, forms, nlp
     current = db.word_statuses(con, lang)
@@ -243,26 +243,26 @@ def seed_words(con, words: list[str], lang: str = "ca") -> dict:
     return {"marked": marked, "skipped": skipped, "read": len(words)}
 
 
-# ---------- sembrado desde un mazo de Anki ----------
+# ---------- seeding from an Anki deck ----------
 #
-# Antes se leía el primer campo de cada nota, estudiada o no. En los mazos de
-# francés de un usuario eso daba: Refold FR1K, 0 palabras (el primer campo es el
-# número de tarjeta); «Frances 500…», palabras españolas marcadas como
-# francesas (el anverso es la traducción); y el de 5.000, 5.000 «conocidas»
-# con 64 tarjetas estudiadas. Ahora cuenta solo lo estudiado, y de cada tipo
-# de nota se lee el campo que está en el idioma que estudias.
+# It used to read the first field of every note, studied or not. On a user's
+# French decks that gave: Refold FR1K, 0 words (the first field is the card
+# number); «Frances 500…», Spanish words marked as French (the front is the
+# translation); and on the 5,000 one, 5,000 "known" with 64 cards studied. Now
+# only what has been studied counts, and from each note type the field that is in
+# the language you study is read.
 
-KNOWN_IVL = 21          # días: la misma regla que /api/anki/sync-statuses
-_TOP = 100_000          # palabras de wordfreq con las que se decide el idioma
-_RATIO = 8              # cuánto peor puede ser su rango que en español o inglés
-_MIN_SCORE = 0.3        # parte de las notas en las que el campo tiene que acertar
-_BASES = ("es", "en")   # las lenguas base de la app: de ahí suelen ser las traducciones
+KNOWN_IVL = 21          # days: the same rule as /api/anki/sync-statuses
+_TOP = 100_000          # wordfreq words used to decide the language
+_RATIO = 8              # how much worse its rank can be than in Spanish or English
+_MIN_SCORE = 0.3        # share of the notes in which the field has to match
+_BASES = ("es", "en")   # the app's base languages: translations are usually in one of these
 _RANK_LISTS: dict[str, dict[str, int]] = {}
 
 
 def _rank_list(code: str) -> dict[str, int]:
-    """{palabra: rango} de wordfreq. Sin tokenizar: vale también para el
-    japonés y el chino, que para tokenizar pedirían MeCab o jieba."""
+    """{word: rank} from wordfreq. Without tokenising: it also works for Japanese
+    and Chinese, which would need MeCab or jieba to tokenise."""
     if code not in _RANK_LISTS:
         from wordfreq import top_n_list
         _RANK_LISTS[code] = {w: i for i, w in enumerate(top_n_list(code, _TOP), start=1)}
@@ -270,10 +270,10 @@ def _rank_list(code: str) -> dict[str, int]:
 
 
 def clean_field(value: str) -> str:
-    """El texto de un campo de Anki: sin HTML, sin [sound:…], sin entidades y
-    sin las tildes con que los mazos de ruso marcan el acento (соба́ка), que
-    los subtítulos no llevan. Antes pasa a NFC: así la é del francés es una
-    sola letra y conserva la suya."""
+    """The text of an Anki field: no HTML, no [sound:…], no entities and without
+    the accent marks Russian decks use for stress (соба́ка), which subtitles
+    don't carry. It is converted to NFC first: that way the French é is a single
+    character and keeps its accent."""
     import html
     import re
     import unicodedata
@@ -284,8 +284,8 @@ def clean_field(value: str) -> str:
 
 
 def _entry_words(text: str) -> list[str]:
-    """Las palabras de una entrada de vocabulario (1–3, ≤ 40 caracteres); []
-    si no lo es: vacía, un número, una frase entera."""
+    """The words of a vocabulary entry (1–3, ≤ 40 characters); [] if it isn't
+    one: empty, a number, a whole sentence."""
     from .nlp import _WORDLIKE
     if not text or len(text) > 40:
         return []
@@ -294,9 +294,9 @@ def _entry_words(text: str) -> list[str]:
 
 
 def _key(word: str, code: str) -> str:
-    """Cómo se busca una palabra en la lista de wordfreq: en minúsculas, con
-    apóstrofo recto y, en chino, en simplificado. La lista es de chino
-    simplificado (學校 está como 学校), y el cantonés usa la misma."""
+    """How a word is looked up in the wordfreq list: in lower case, with a straight
+    apostrophe and, in Chinese, in simplified. The list is simplified Chinese
+    (學校 is there as 学校), and Cantonese uses the same one."""
     w = word.lower().replace("’", "'")
     if code == "zh":
         from wordfreq.chinese import simplify_chinese
@@ -305,9 +305,9 @@ def _key(word: str, code: str) -> str:
 
 
 def _in_language(word: str, code: str) -> bool:
-    """¿La palabra es del idioma? Tiene que estar en su lista y no ser mucho
-    más frecuente en español o en inglés: «buenos» sale en textos franceses
-    (rango 12.731), pero en español es la 301."""
+    """Is the word of the language? It has to be in its list and not be much more
+    frequent in Spanish or English: «buenos» appears in French texts
+    (rank 12,731), but in Spanish it is number 301."""
     w = _key(word, code)
     rank = _rank_list(code).get(w)
     if rank is None:
@@ -321,11 +321,11 @@ def _in_language(word: str, code: str) -> bool:
 
 
 def _voters(text: str, code: str) -> list[str]:
-    """Las palabras de una entrada que votan su idioma. wordfreq parte las
-    elisiones y los guiones (l'eau → l, eau; peut-être → peut, être) pero deja
-    enteras otras palabras (aujourd'hui), así que la que no está entera en la
-    lista vota por sus partes. Las letras sueltas no votan: «(n.f) mother» no
-    es francés por la «n» y la «f»."""
+    """The words of an entry that vote for its language. wordfreq splits elisions
+    and hyphens (l'eau → l, eau; peut-être → peut, être) but leaves other words
+    whole (aujourd'hui), so one that isn't whole in the list votes through its
+    parts. Lone letters don't vote: «(n.f) mother» isn't French because of the
+    «n» and the «f»."""
     import re
     out: list[str] = []
     for w in _entry_words(text):
@@ -335,18 +335,19 @@ def _voters(text: str, code: str) -> list[str]:
 
 
 def pick_fields(notes: list[dict], lang: str) -> dict[str, str]:
-    """{tipo de nota: campo} con la palabra en el idioma que estudias.
+    """{note type: field} with the word in the language you study.
 
-    Una entrada es del idioma si todas las palabras que votan lo son. Con la
-    mitad bastaba un artículo: «le but» pasaba por el «le» y el campo con
-    artículo le ganaba al de la palabra sola.
+    An entry is of the language if all the words that vote are. With half, an
+    article was enough: «le but» passed because of the «le», and the field with
+    the article beat the one with the bare word.
 
-    Un campo cuenta si sus entradas son del idioma en al menos el 30 % de las
-    notas de su tipo; si no cuenta ninguno, el tipo no se lee (será de otro
-    idioma). Entre los que cuentan gana el de más entradas distintas: un
-    campo de género («masculin», «féminin») o de lección acierta en todas las
-    notas, pero repite dos o tres valores. En empate, el de menos palabras por
-    entrada (la palabra sola antes que con artículo) y luego el que va antes."""
+    A field counts if its entries are of the language in at least 30 % of the
+    notes of its type; if none counts, the type isn't read (it must be another
+    language). Among those that count, the one with most distinct entries wins:
+    a gender field («masculin», «féminin») or a lesson field matches in every
+    note, but repeats two or three values. On a tie, the one with fewer words
+    per entry (the bare word before the one with an article) and then the one
+    that comes first."""
     from . import languages
     code = languages.PROFILES[lang]["wordfreq"]
     by_model: dict[str, list[dict]] = {}
@@ -375,9 +376,9 @@ def pick_fields(notes: list[dict], lang: str) -> dict[str, str]:
 
 
 def _entry_lemmas(text: str, forms, nlp) -> list[str]:
-    """Lemas de una entrada. Una palabra sola va por _lemma_of (spaCy sin
-    contexto se equivoca, ver arriba). «une mère» o «l'eau» pasan por el
-    mismo tokenizador que los subtítulos, así las claves coinciden."""
+    """Lemmas of an entry. A lone word goes through _lemma_of (spaCy without context
+    gets it wrong, see above). «une mère» or «l'eau» go through the same
+    tokeniser as the subtitles, so the keys match."""
     words = _entry_words(text)
     if not words:
         return []
@@ -387,10 +388,10 @@ def _entry_lemmas(text: str, forms, nlp) -> list[str]:
 
 
 def deck_statuses(notes: list[dict], lang: str) -> tuple[dict[str, str], list[str]]:
-    """({lema: "known"|"learning"}, campos leídos) de las notas estudiadas.
+    """({lemma: "known"|"learning"}, fields read) of the studied notes.
 
-    Con 21 días o más de intervalo la palabra es conocida; con menos, la
-    estás aprendiendo. Si sale en varias notas, manda la de intervalo mayor."""
+    With an interval of 21 days or more the word is known; with less, you are
+    learning it. If it appears in several notes, the longest interval wins."""
     from . import forms, nlp
     fields = pick_fields(notes, lang)
     longest: dict[str, int] = {}
@@ -407,13 +408,13 @@ def deck_statuses(notes: list[dict], lang: str) -> tuple[dict[str, str], list[st
 
 
 def seed_from_anki(con, deck: str, lang: str = "ca") -> dict:
-    """Siembra el vocabulario con lo que ya estudiaste en un mazo de Anki.
+    """Seeds the vocabulary with what you already studied in an Anki deck.
 
-    Lo que ya tiene estado no se toca, con una excepción que pidió el usuario
-    (3-dic): al volver a importar, la palabra en aprendiendo cuya tarjeta ya
-    maduró pasa a conocida. Si no, las de un mazo que estás estudiando se
-    quedarían en aprendiendo para siempre. Una conocida nunca baja, y lo
-    ignorado o seguido no se mira."""
+    What already has a status isn't touched, with one exception the user asked
+    for (3 Dec): on importing again, a word in learning whose card has now
+    matured moves to known. Otherwise those of a deck you are studying would
+    stay in learning for ever. A known one never goes down, and ignored or
+    tracked ones aren't looked at."""
     from . import anki, db
     notes = anki.studied_notes(deck)
     statuses, fields = deck_statuses(notes, lang)

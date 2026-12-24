@@ -1,5 +1,5 @@
 #!/bin/bash
-# Arranca LinguaMiner y abre la app en el navegador (macOS y Linux).
+# Starts LinguaMiner and opens the app in the browser (macOS and Linux).
 cd "$(dirname "$0")"
 URL="http://localhost:8977"
 if command -v open >/dev/null 2>&1; then OPEN=open        # macOS

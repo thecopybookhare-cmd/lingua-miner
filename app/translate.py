@@ -13,9 +13,9 @@ def detok(pieces: list[str]) -> str:
 
 
 def _find_sp(model_dir: Path) -> Path:
-    """SentencePiece del modelo. OPUS-MT trae source.spm/target.spm por
-    separado (codificamos con el de origen); Softcatalà trae un único
-    sp_m.model compartido."""
+    """The model's SentencePiece. OPUS-MT ships source.spm/target.spm separately
+    (we encode with the source one); Softcatalà ships a single shared
+    sp_m.model."""
     src = next(iter(model_dir.glob("**/source.spm")), None)
     if src:
         return src
@@ -32,12 +32,12 @@ class _Engine:
         import ctranslate2
         import sentencepiece as spm
         self.sp = spm.SentencePieceProcessor(model_file=str(_find_sp(model_dir)))
-        self.eos = eos                        # OPUS-MT necesita </s> en la fuente
-        # modelos multilingües (romance): token de idioma destino al inicio
+        self.eos = eos                        # OPUS-MT needs </s> on the source
+        # multilingual (Romance) models: target language token at the start
         self.target_token = target_token
-        # NLLB: para pares que OPUS-MT no cubre (el cantonés no tiene modelo
-        # bilingüe). Marca el idioma de ORIGEN al inicio y fuerza el de destino
-        # como prefijo del decodificador, en vez de un solo token de destino.
+        # NLLB: for pairs OPUS-MT doesn't cover (Cantonese has no bilingual model).
+        # It marks the SOURCE language at the start and forces the target one as
+        # a decoder prefix, instead of a single target token.
         self.nllb = nllb
         ct2_dir = model_dir
         if not (model_dir / "model.bin").exists():
@@ -58,7 +58,7 @@ class _Engine:
                                           target_prefix=[[tgt]],
                                           beam_size=4, max_batch_size=1)
             out = res[0].hypotheses[0]
-            if out and out[0] == tgt:        # el prefijo forzado no es traducción
+            if out and out[0] == tgt:        # the forced prefix isn't translation
                 out = out[1:]
             return detok(out)
         if self.target_token:
@@ -84,7 +84,7 @@ def download():
 
 
 def forget_failure() -> None:
-    """El par activo se acaba de bajar: que no espere al siguiente reintento."""
+    """The active pair has just been downloaded: don't wait for the next retry."""
     from . import languages
     key = (languages.active_code(), languages.base_code())
     if _ENGINES.get(key) is None:
@@ -102,9 +102,9 @@ def _download(spec: dict) -> None:
 
 
 def _download_and_convert(zip_url: str, dest: Path) -> None:
-    """Descarga un modelo Marian de OPUS-MT (.zip) y lo convierte a CT2 sin
-    torch. Para pares sin CT2 pre-hecho: p. ej. pt→es vía el modelo
-    multilingüe romance itc-itc (no existe un opus-mt-pt-es bilingüe)."""
+    """Downloads an OPUS-MT Marian model (.zip) and converts it to CT2 without
+    torch. For pairs with no ready-made CT2: e.g. pt→es via the multilingual
+    Romance model itc-itc (there is no bilingual opus-mt-pt-es)."""
     import shutil
     import tempfile
     import zipfile
@@ -125,25 +125,25 @@ def _download_and_convert(zip_url: str, dest: Path) -> None:
             z.extractall(srcdir)
         OpusMTConverter(str(srcdir)).convert(str(dest), quantization="int8",
                                              force=True)
-        # el convertidor no copia el SentencePiece de origen que usa el motor
+        # the converter doesn't copy the source SentencePiece the engine uses
         shutil.copy(srcdir / "source.spm", dest / "source.spm")
 
 
-_ENGINES: dict = {}       # motor por par (estudio, base)
-_FAILED_AT: dict = {}     # par -> timestamp del último intento fallido
-_RETRY_SECS = 60.0        # un corte de red no debe matar el traductor para siempre
+_ENGINES: dict = {}       # engine per (study, base) pair
+_FAILED_AT: dict = {}     # pair -> timestamp of the last failed attempt
+_RETRY_SECS = 60.0        # a network drop mustn't kill the translator for good
 
 
 def translate(text: str) -> str:
-    """Traduce al idioma base activo. Returns '' on any failure (never raises)."""
+    """Translates into the active base language. Returns '' on any failure (never raises)."""
     from . import languages
     return _run((languages.active_code(), languages.base_code()),
                 languages.translate_spec(), text,
                 lambda: is_downloaded() or download())
 
 
-# Las definiciones de argot vienen en inglés: se traducen con el modelo del
-# perfil de inglés, se estudie lo que se estudie.
+# Slang definitions come in English: they are translated with the English
+# profile's model, whatever is being studied.
 _ENGLISH = ("en", "es")
 
 
@@ -162,7 +162,7 @@ def english_ready() -> bool:
 
 
 def prepare_english() -> None:
-    """Baja el traductor inglés → español si falta (~150 MB). Nunca falla."""
+    """Downloads the English → Spanish translator if missing (~150 MB). Never fails."""
     try:
         if not english_ready():
             _download(_english_spec())
@@ -172,19 +172,19 @@ def prepare_english() -> None:
 
 
 def from_english(text: str) -> str:
-    """Inglés → español, o '' si el modelo no está (no lo baja)."""
+    """English → Spanish, or '' if the model isn't there (doesn't download it)."""
     return (_run(_ENGLISH, _english_spec(), text, lambda: None)
             if english_ready() else "")
 
 
 def _run(key: tuple, spec: dict, text: str, fetch) -> str:
-    """Traduce con el motor del par, cargándolo la primera vez (`fetch` lo
-    baja si falta)."""
+    """Translates with the pair's engine, loading it the first time (`fetch`
+    downloads it if missing)."""
     import time
     if _ENGINES.get(key) is None:
         last = _FAILED_AT.get(key, 0.0)
         if key in _ENGINES and time.time() - last < _RETRY_SECS:
-            return ""                     # fallo reciente: esperar al reintento
+            return ""                     # recent failure: wait for the retry
         try:
             fetch()
             _ENGINES[key] = _Engine(config.MODELS_DIR / spec["dir"],
@@ -208,25 +208,26 @@ def _run(key: tuple, spec: dict, text: str, fetch) -> str:
         return ""
 
 
-# Dos personas en una línea de subtítulos: «Moi, perso... - Toi, tu kiffes.».
-# Un guion entre espacios después de un fin de frase separa los turnos; dentro
-# de una frase («Il est - je crois - parti») o de una palabra no.
+# Two people on one subtitle line: «Moi, perso... - Toi, tu kiffes.».
+# A dash between spaces after the end of a sentence separates the turns; inside a
+# sentence («Il est - je crois - parti») or a word it doesn't.
 _TURN = re.compile(r"(?<=[.!?…])\s+[-–—]\s+")
 _FIRST_TURN = re.compile(r"\s*[-–—]\s+")
-# Fin de frase: el signo, unas comillas quizá, y la siguiente en mayúscula
-# (o en un idioma sin mayúsculas). «Но... я не знаю.» es una sola
+# End of sentence: the mark, maybe some quotes, and the next one capitalised
+# (or in a language without capitals). «Но... я не знаю.» is one sentence
 _END = re.compile(r"(?<=[.!?…])(?P<q>[\"»”]?)\s+(?=[\"«“¿¡]*(?P<next>[^\W\d_]))")
-# …salvo tras una abreviatura, una inicial o un ordinal alemán («3. Oktober»)
+# …except after an abbreviation, an initial or a German ordinal («3. Oktober»)
 _NO_END = re.compile(r"(?:^|[\s(\"«])(?:\w|\d+|Mme|Mlle|Mr|Mrs|Ms|Dr|Dra|Sr|Sra|St|"
                      r"Ste|Prof|Hr|Fr|Nr|Jr|vs|etc|cf|bzw)\.$", re.I)
 
 
 def sentence(text: str) -> str:
-    """Una línea traducida turno a turno si habla más de una persona: el
-    modelo de francés se paraba en los puntos suspensivos y la línea de
-    arriba salía «Yo, personalmente...», sin la respuesta.
+    """A line translated turn by turn if more than one person speaks: the French
+    model stopped at the ellipsis and the line above came out as «Yo,
+    personalmente...», without the reply.
 
-    El traductor del Mac, si está, recibe la línea entera: no pierde frases."""
+    The Mac's translator, if present, gets the whole line: it loses no
+    sentences."""
     from . import apple_translate
     if out := apple_translate.translate(text):
         return out
@@ -240,7 +241,7 @@ def sentence(text: str) -> str:
 
 
 def _split(text: str) -> list[str]:
-    """Las frases de una línea, sin cortar en «M. Dupont» ni en «3. Oktober»."""
+    """The sentences of a line, without cutting at «M. Dupont» or «3. Oktober»."""
     out, at = [], 0
     for m in _END.finditer(text):
         end = m.end("q")
@@ -251,8 +252,8 @@ def _split(text: str) -> list[str]:
 
 
 def _each(text: str) -> str:
-    """Frase a frase: el modelo está entrenado con frases sueltas y, de una
-    línea con dos, a menudo devolvía solo una."""
+    """Sentence by sentence: the model is trained on single sentences and, from a
+    line with two, often returned only one."""
     parts = _split(text)
     if len(parts) > 1:
         outs = [_sentence(p) for p in parts]
@@ -262,9 +263,9 @@ def _each(text: str) -> str:
 
 
 def _sentence(text: str) -> str:
-    """translate() + reintento decapitalizado cuando el modelo deja la
-    primera palabra sin traducir por ir en mayúscula ('Ets molt...' ->
-    'Ets muy...'): se decapitaliza, retraduce y recapitaliza."""
+    """translate() + a decapitalised retry when the model leaves the first word
+    untranslated because it is capitalised ('Ets molt...' -> 'Ets muy...'):
+    it decapitalises, retranslates and recapitalises."""
     out = translate(text)
     if not out:
         return out

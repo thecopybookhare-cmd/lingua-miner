@@ -1,23 +1,23 @@
-﻿; LinguaMiner-Setup.exe: el instalador de Windows, con Inno Setup.
+﻿; LinguaMiner-Setup.exe: the Windows installer, with Inno Setup.
 ;
-; Lleva dentro el código de la app y uv. Python y las librerías se bajan
-; durante la instalación, con las versiones exactas de uv.lock: así pesa poco,
-; y no hay que repartir copias de lo que publican otros (piper-tts y pyglossary
-; son GPL). Se instala para el usuario, sin permisos de administrador, y no usa
-; Git, winget ni PowerShell.
+; It carries the app code and uv inside. Python and the libraries are downloaded
+; during the install, with the exact versions of uv.lock: that way it weighs
+; little, and there is no need to hand out copies of what others publish
+; (piper-tts and pyglossary are GPL). It installs for the user, without
+; administrator permissions, and uses no Git, winget or PowerShell.
 ;
-; Lo compila installer/windows/build.ps1. Con BOM: Inno lee sin él los acentos
-; como ANSI.
+; installer/windows/build.ps1 compiles it. With BOM: without it Inno reads accents
+; as ANSI.
 
 #define AppName "LinguaMiner"
 #define Repo "https://github.com/thecopybookhare-cmd/lingua-miner"
 #define Mutex "LinguaMinerApp"
 #ifndef AppVersion
-  #error Falta la version: usa build.ps1
+  #error The version is missing: use build.ps1
 #endif
 
 [Setup]
-; No cambiar nunca: es como Windows sabe que es la misma app al actualizar
+; Never change: it is how Windows knows it is the same app on updating
 AppId={{7C1E0B52-3B7E-4C55-9C0E-5A7A1D3B9F46}
 AppName={#AppName}
 AppVersion={#AppVersion}
@@ -105,7 +105,7 @@ es.DeleteData=¿Quieres borrar también tus palabras, tarjetas y vídeos, y los 
 ca.DeleteData=Vols esborrar també les teves paraules, targetes i vídeos, i els models baixats?%n%nNo es pot desfer. El que ja has enviat a l'Anki es queda a l'Anki.
 
 [InstallDelete]
-; lo que una versión nueva ya no trae no puede quedarse a medias con lo nuevo
+; what a new version no longer brings must not stay half mixed with the new
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\static"
 
@@ -141,8 +141,8 @@ begin
   Result := not Failed;
 end;
 
-{ Con la app abierta no se pueden cambiar sus archivos. Al actualizarse, es
-  ella quien lanza esto y se cierra: se le da un minuto. }
+{ The app's files can't be changed while it is open. When it updates, the app
+  itself starts this and closes: it gets a minute. }
 function AppIsClosed: Boolean;
 var
   Tries: Integer;
@@ -191,7 +191,7 @@ begin
   end;
 end;
 
-{ Todo queda en la carpeta de la app: ni PATH, ni registro, ni otro Python }
+{ Everything stays in the app's folder: no PATH, no registry, no other Python }
 function DownloadEverything: Boolean;
 begin
   SetEnv('UV_PYTHON_INSTALL_DIR', ExpandConstant('{app}\python'));
@@ -218,7 +218,7 @@ begin
   UnsetEnv('PYTHONUTF8', 0);
 end;
 
-{ Con los archivos ya copiados: bajar Python y las librerías }
+{ With the files already copied: download Python and the libraries }
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep <> ssPostInstall then
@@ -229,7 +229,7 @@ begin
       mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY) do
     Failed := not DownloadEverything;
   if Failed then begin
-    { nada de iconos que no abren; lo descargado se guarda para seguir }
+    { no icons that open nothing; what was downloaded is kept, to go on later }
     DeleteFile(ExpandConstant('{userprograms}\{#AppName}.lnk'));
     DeleteFile(ExpandConstant('{userdesktop}\{#AppName}.lnk'));
   end else
@@ -257,8 +257,8 @@ begin
     Result := 20;
 end;
 
-{ Los modelos ocupan gigas, pero las palabras y las tarjetas son del usuario:
-  se pregunta, y sin respuesta se quedan. }
+{ The models take gigabytes, but the words and the cards belong to the user:
+  it asks, and without an answer they stay. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Data: String;

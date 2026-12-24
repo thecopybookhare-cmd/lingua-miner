@@ -1,8 +1,8 @@
-"""El primer día de alguien que nunca ha usado esto: que nada parezca roto, que
-los fallos de red se digan en su idioma y que la app no se quede pensando.
+"""The first day of someone who has never used this: nothing should look broken,
+network failures should be told in their language and the app shouldn't sit
+there thinking.
 
-La interfaz de la guía está en test_guide.py; esto es lo que le contesta el
-servidor.
+The guide's interface is in test_guide.py; this is what the server answers it.
 """
 import json
 import threading
@@ -42,13 +42,13 @@ def wait_job(c, jid):
     raise AssertionError("el trabajo no termina")
 
 
-# ---------- el idioma lo elige la persona ----------
+# ---------- the person chooses the language ----------
 
 def test_the_language_is_not_chosen_until_someone_chooses_it(c):
-    """El catalán salía ya elegido: quien solo pulsaba «Descargar» se bajaba el
-    idioma que no era."""
+    """Catalan came preselected: anyone who just pressed "Download" got the wrong
+    language."""
     assert c.get("/api/settings").json()["language_chosen"] is False
-    c.post("/api/settings", json={"base_language": "es"})      # lo guarda la app sola
+    c.post("/api/settings", json={"base_language": "es"})      # the app saves it by itself
     assert c.get("/api/settings").json()["language_chosen"] is False
     c.post("/api/settings", json={"language": "ca"})
     assert c.get("/api/settings").json()["language_chosen"] is True
@@ -66,10 +66,11 @@ def test_the_guide_remembers_where_it_was(c):
     assert c.post("/api/settings", json={"guide_where": "loquesea"}).status_code == 400
 
 
-# ---------- ffmpeg no hace esperar a la guía ----------
+# ---------- ffmpeg doesn't keep the guide waiting ----------
 
 def test_the_guide_does_not_wait_for_ffmpeg(monkeypatch, tmp_path):
-    """Bajar ffmpeg (42-72 MB) contestando a la guía la dejaba sin salir."""
+    """Downloading ffmpeg (42-72 MB) while answering the guide left it unable to
+    exit."""
     go, calls = threading.Event(), []
 
     def fetch():
@@ -88,7 +89,7 @@ def test_the_guide_does_not_wait_for_ffmpeg(monkeypatch, tmp_path):
     assert len(calls) == 1, "una sola descarga aunque se pregunte cada poco"
 
 
-# ---------- la descarga del idioma ----------
+# ---------- the language download ----------
 
 @pytest.fixture()
 def language_download(monkeypatch):
@@ -104,7 +105,7 @@ def language_download(monkeypatch):
 
 
 def test_without_internet_the_download_says_so_in_your_language(c, language_download, monkeypatch):
-    class ConnectError(Exception):          # la de httpx, que no hereda de OSError
+    class ConnectError(Exception):          # httpx's, which doesn't inherit from OSError
         pass
 
     def download():
@@ -134,17 +135,17 @@ def test_a_reloaded_page_finds_the_download_in_progress(c, language_download, mo
     assert c.get("/api/setup-status").json()["job"] is None
 
 
-# ---------- lo que aún no se ha bajado no está roto ----------
+# ---------- what hasn't been downloaded yet isn't broken ----------
 
 def test_a_fresh_install_has_nothing_broken(c):
-    """Decía «4 cosas no están funcionando», con un botón para reportarlo."""
+    """It said "4 things are not working", with a button to report it."""
     code = languages.active_code()
     failures.warn_once(f"translate-load-{(code, 'es')}", "no pude cargar el traductor")
     failures.warn_once("spacy-xx", "sin modelo de spaCy")
     failures.warn_once(f"piper-voice-{code}", "sin voz")
     failures.warn_once("sample-build", "no pude generar el ejemplo")
     assert c.get("/api/health").json()["degraded"] == []
-    failures.warn_once("anki-model", "la plantilla no es la nuestra")       # esto no es del idioma
+    failures.warn_once("anki-model", "la plantilla no es la nuestra")       # this isn't the language's
     assert c.get("/api/health").json()["degraded"] == ["la plantilla no es la nuestra"]
 
 
@@ -155,7 +156,8 @@ def test_with_the_language_downloaded_a_failure_is_a_failure(c, monkeypatch):
 
 
 def test_after_the_download_the_old_complaints_are_gone(c, language_download, monkeypatch):
-    """Lo que faltaba ya está: ni se sigue avisando ni se espera al reintento."""
+    """What was missing is there now: no more warnings and no waiting for the
+    retry."""
     key = (languages.active_code(), languages.base_code())
     failures.warn_once(f"translate-load-{key}", "no pude cargar el traductor")
     monkeypatch.setitem(translate._ENGINES, key, None)
@@ -168,7 +170,7 @@ def test_after_the_download_the_old_complaints_are_gone(c, language_download, mo
     assert key[0] not in piper_tts._VOICES
 
 
-# ---------- Anki, antes de conectarlo por primera vez ----------
+# ---------- Anki, before connecting it for the first time ----------
 
 def test_anki_is_new_until_a_card_reaches_it(c, monkeypatch):
     monkeypatch.setattr(main.anki, "find_port", lambda p=None: (None, {}))
@@ -185,7 +187,7 @@ def test_setup_status_says_if_there_is_a_card(c):
     assert c.get("/api/setup-status").json()["has_cards"] is True
 
 
-# ---------- las fichas de la tienda se abren en Chrome ----------
+# ---------- the store listings open in Chrome ----------
 
 @pytest.fixture()
 def opened(monkeypatch):
@@ -203,7 +205,7 @@ def test_store_pages_open_in_chrome_not_in_safari(c, opened, monkeypatch):
 
 @pytest.mark.parametrize("what", ["https://example.com", "extension", ""])
 def test_only_known_pages_that_exist(c, opened, monkeypatch, what):
-    monkeypatch.setattr(config, "EXTENSION_STORE_URL", "")        # aún sin ficha
+    monkeypatch.setattr(config, "EXTENSION_STORE_URL", "")        # no listing yet
     assert c.post("/api/chrome/open", json={"what": what}).status_code == 404
     assert opened == []
 
@@ -212,11 +214,11 @@ def test_opening_pages_is_host_only():
     assert "/api/chrome/open" in main._ADMIN_POSTS
 
 
-# ---------- la extensión se marca al cargar la app sobre Netflix ----------
+# ---------- the extension is ticked when the app loads over Netflix ----------
 
 def test_the_extension_ticks_even_if_asbplayer_does_not_work(c, monkeypatch):
-    """Solo se marcaba cuando asbplayer abría el episodio: si fallaba asbplayer,
-    la guía decía que faltaba la otra extensión."""
+    """It was only ticked when asbplayer opened the episode: if asbplayer failed,
+    the guide said the other extension was missing."""
     monkeypatch.setitem(main._NF_STATE, "ext_seen", 0)
     c.get("/")
     assert c.get("/api/netflix/guide").json()["ext"] is False
@@ -224,7 +226,7 @@ def test_the_extension_ticks_even_if_asbplayer_does_not_work(c, monkeypatch):
     assert c.get("/api/netflix/guide").json()["ext"] is True
 
 
-# ---------- un enlace sin conexión ----------
+# ---------- a link without a connection ----------
 
 @pytest.mark.parametrize("msg, offline", [
     ("Unable to download webpage: <urlopen error [Errno 61] Connection refused>", True),
@@ -249,25 +251,25 @@ def test_a_link_without_internet_does_not_blame_the_site(c, monkeypatch):
     assert failures.active() == [], "no hay nada que actualizar ni que reportar"
 
 
-# ---------- el ejemplo ----------
+# ---------- the example ----------
 
 def test_the_sample_takes_the_title_the_page_gives_it(c, monkeypatch):
     monkeypatch.setattr(main.sample, "build_safe", lambda code: {
         "path": "/x.mp4", "duration": 3.0, "segments": [{"start": 0.0, "end": 1.0, "text": "Hola."}]})
     sid = c.post("/api/sessions/sample", json={"title": "Alemán: ejemplo"}).json()["session_id"]
     assert main.db.get_session(main.CON, sid)["title"] == "Alemán: ejemplo"
-    sid = c.post("/api/sessions/sample").json()["session_id"]            # sin cuerpo, como antes
+    sid = c.post("/api/sessions/sample").json()["session_id"]            # no body, as before
     assert main.db.get_session(main.CON, sid)["title"]
     assert json.loads(main.db.get_session(main.CON, sid)["transcript_json"])
 
 
-# ---------- nada se pinta antes de saber en qué idioma ----------
+# ---------- nothing is painted before knowing which language ----------
 
 @needs_node
 def test_nothing_is_painted_in_spanish_for_someone_with_the_app_in_english(tmp_path):
-    """La barra y las tarjetas se pintaban antes de que llegaran los ajustes, en
-    español: con la app en inglés salía «Anki no responde» en 5 de cada 8
-    arranques."""
+    """The bar and the cards were painted before the settings arrived, in Spanish:
+    with the app in English, "Anki is not responding" showed up in 5 out of
+    every 8 startups."""
     early = run_page(tmp_path, hold=["/api/settings", "/api/anki/status"], steps=[
         {"reply": "/api/settings"}, {"reply": "/api/anki/status"}])
     assert early["errors"] == [], "Anki se pregunta después de los ajustes"
@@ -277,18 +279,18 @@ def test_nothing_is_painted_in_spanish_for_someone_with_the_app_in_english(tmp_p
 
 
 def test_the_page_has_no_loose_spanish():
-    """Textos que se quedaban en español con la app en inglés."""
+    """Texts that stayed in Spanish with the app in English."""
     from pathlib import Path
     js = (Path(main.__file__).parent.parent / "static" / "app.js").read_text(encoding="utf-8")
     for loose in ("`Subiendo…", '"pulsa una tecla…"', '["Espacio"', '"fallo de red"'):
         assert loose not in js, loose
 
 
-# ---------- los ajustes, leídos y escritos a la vez ----------
+# ---------- the settings, read and written at once ----------
 
 def test_settings_can_be_read_while_they_are_being_saved(c):
-    """La página guarda dónde va la guía mientras pregunta por Anki: la lectura
-    encontraba el archivo a medio escribir y contestaba un error 500."""
+    """The page saves where the guide is up to while asking about Anki: the read
+    found the file half written and answered with a 500 error."""
     c.post("/api/settings", json={"language": "fr"})
     stop, wrong = threading.Event(), []
 
@@ -328,7 +330,7 @@ def test_two_settings_saved_at_once_are_both_kept(c):
 
 
 def test_a_broken_settings_file_does_not_stop_the_app(c):
-    config.SETTINGS_PATH.write_text('{"language": "f', encoding="utf-8")       # un corte de luz
+    config.SETTINGS_PATH.write_text('{"language": "f', encoding="utf-8")       # a power cut
     assert c.get("/api/settings").status_code == 200
     c.post("/api/settings", json={"language": "de"})
     assert c.get("/api/settings").json()["language"] == "de"

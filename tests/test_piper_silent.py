@@ -1,4 +1,4 @@
-"""Piper sin voz tiene que decirse, no devolver «» en silencio."""
+"""Piper with no voice has to say so, not return «» in silence."""
 import pytest
 
 from app import failures, piper_tts
@@ -24,7 +24,7 @@ def test_voice_that_fails_to_load_is_reported(monkeypatch):
 
 
 def test_language_without_a_voice_is_not_an_error(monkeypatch):
-    # que un idioma no tenga voz de Piper es una decisión, no una avería
+    # a language having no Piper voice is a decision, not a breakage
     monkeypatch.setattr(piper_tts, "_sub", lambda code: None)
     assert piper_tts.speak("こんにちは") == ""
     assert failures._SEEN == {}

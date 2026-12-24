@@ -1,9 +1,9 @@
-"""Paridad de traducciones y coherencia con el HTML.
+"""Translation parity and consistency with the HTML.
 
-Cada cadena nueva se añade a mano a los tres diccionarios de `i18n.js`; es fácil
-olvidarse de uno y que a un usuario en inglés le salga media interfaz en
-español. También es fácil poner un `data-i18n` en el HTML con una clave que no
-existe: `t()` devuelve la propia clave y en pantalla aparece "onb.s1".
+Each new string is added by hand to the three dictionaries in `i18n.js`; it's
+easy to forget one and have an English user get half the interface in Spanish.
+It's also easy to put a `data-i18n` in the HTML with a key that doesn't exist:
+`t()` returns the key itself and "onb.s1" shows on screen.
 """
 import json
 import re
@@ -15,9 +15,9 @@ INDEX = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
 
 
 def _dicts() -> dict[str, set[str]]:
-    """Claves por idioma, leídas del literal `const I18N = {…}`."""
+    """Keys per language, read from the `const I18N = {…}` literal."""
     out: dict[str, set[str]] = {}
-    # cada idioma abre con dos espacios de sangría: `  es: {`
+    # each language opens with a two-space indent: `  es: {`
     for m in re.finditer(r"^  ([a-z]{2}): \{$", I18N_JS, re.M):
         lang, start = m.group(1), m.end()
         end = I18N_JS.index("\n  },", start)
@@ -48,7 +48,7 @@ def test_html_i18n_keys_exist():
 
 
 def test_ui_lang_options_are_accepted_by_the_api():
-    """El <select> no debe ofrecer un idioma que POST /api/settings rechace."""
+    """The <select> must not offer a language that POST /api/settings rejects."""
     from app.main import DEFAULT_SETTINGS
 
     block = INDEX[INDEX.index('<select id="set-ui-lang">'):]
@@ -60,17 +60,17 @@ def test_ui_lang_options_are_accepted_by_the_api():
 
 
 def test_auto_resolves_against_navigator_language():
-    """`detectUILang` debe existir y caer en inglés (idioma del README)."""
+    """`detectUILang` must exist and fall back to English (the README's language)."""
     assert "function detectUILang()" in I18N_JS
     assert "navigator.languages" in I18N_JS
-    # el fallback final no puede ser español: quien llega de fuera lee el README
-    # en inglés y no sabría que hay selector de idioma
+    # the final fallback can't be Spanish: someone from outside reads the README in
+    # English and wouldn't know there is a language selector
     tail = I18N_JS[I18N_JS.index("function detectUILang()"):]
     assert re.search(r'return "en";', tail[:tail.index("}\n")+400])
 
 
 def test_translations_keep_their_placeholders():
-    """{0}, {1}… deben sobrevivir a la traducción o el texto sale roto."""
+    """{0}, {1}… must survive translation or the text comes out broken."""
     d_raw: dict[str, dict[str, str]] = {}
     for m in re.finditer(r"^  ([a-z]{2}): \{$", I18N_JS, re.M):
         lang, start = m.group(1), m.end()
@@ -87,26 +87,26 @@ def test_translations_keep_their_placeholders():
 
 
 def test_i18n_js_is_valid_json_shaped():
-    """Sanidad: el bloque debe tener las tres aperturas y cierres emparejados."""
+    """Sanity: the block must have all three openings and closings paired."""
     assert I18N_JS.count("\n  },") == 3
-    # y las cadenas no deben llevar comillas sin escapar (rompen el parseo)
+    # and the strings must not contain unescaped quotes (they break parsing)
     for m in re.finditer(r'"([^"]+)":\s*"((?:[^"\\]|\\.)*)"', I18N_JS):
         json.loads(f'"{m.group(2)}"')
 
 
-# ---------- guardia contra cadenas sin traducir ----------
+# ---------- guard against untranslated strings ----------
 
-# Texto en español que SÍ puede quedarse en el HTML, con el motivo. Todo lo
-# demás que suene a español y no lleve data-i18n hace fallar el test.
+# Spanish text that CAN stay in the HTML, with the reason. Anything else that
+# sounds Spanish and lacks data-i18n makes the test fail.
 _ALLOWED = {
-    # el <select> de modelos lo rellena JS con t("wh.*"); esto es solo el fallback
+    # the models <select> is filled by JS with t("wh.*"); this is only the fallback
     "Whisper large-v3 catalán (AINA) — máxima calidad",
     "Whisper large-v3 genérico",
     "Whisper small — rápido",
-    # nombres de idioma: van en su propio idioma a propósito
+    # language names: they are in their own language on purpose
     "Español", "Català", "English",
-    # etiquetas de la tarjeta y tooltip del dual: los reescribe applySettings()
-    # con el nombre del idioma base activo
+    # card labels and dual tooltip: applySettings() rewrites them with the name of
+    # the active base language
     "Palabra ES", "Frase ES", "Subtítulo dual en español (E)",
 }
 
@@ -116,8 +116,8 @@ _SPANISH = re.compile(
 
 
 def test_no_untranslated_text_in_html():
-    """Un <button>/<p>/<label> con texto español y sin data-i18n se queda en
-    español para siempre — no hay nada que lo reescriba."""
+    """A <button>/<p>/<label> with Spanish text and no data-i18n stays in Spanish
+    for ever: nothing rewrites it."""
     bad = []
     for m in re.finditer(r"<(button|h1|h2|h3|h4|p|label|span|small|option|summary|li|b)"
                          r"\b([^>]*)>([^<]{3,160})</\1>", INDEX):
@@ -133,8 +133,8 @@ def test_no_untranslated_text_in_html():
 
 
 def test_no_untranslated_tooltips():
-    """Los title= son lo que el usuario ve al pasar el ratón: si no llevan
-    data-i18n-title, la interfaz en inglés los enseña en español."""
+    """title= is what the user sees on hover: without data-i18n-title, the English
+    interface shows them in Spanish."""
     bad = []
     for m in re.finditer(r'<[a-z]+\b([^>]*\btitle="([^"]{4,200})"[^>]*)>', INDEX):
         attrs, t = m.groups()
@@ -163,15 +163,15 @@ def test_no_untranslated_strings_reaching_the_dom_from_js():
 
 
 def test_no_function_shadows_the_translator():
-    """`const t = …` dentro de una función que llama a t("clave") revienta.
+    """`const t = …` inside a function that calls t("key") blows up.
 
-    `t` es la función de traducción global. Si una función declara una variable
-    local con ese nombre, cualquier t("…") anterior a la declaración lanza
-    ReferenceError por la zona muerta temporal, y la función entera deja de
-    funcionar. Pasó de verdad: al traducir el aviso "Cargando el video…"
-    dentro de loadStreamUrl, que tenía `const t = V.currentTime`, se rompió el
-    streaming por completo durante tres versiones. Los tests de traducción no
-    lo vieron porque solo miran texto, no ejecutan JS.
+    `t` is the global translation function. If a function declares a local
+    variable with that name, any t("…") before the declaration throws
+    ReferenceError from the temporal dead zone, and the whole function stops
+    working. It really happened: when the "Cargando el video…" notice was
+    translated inside loadStreamUrl, which had `const t = V.currentTime`,
+    streaming broke completely for three versions. The translation tests didn't
+    see it because they only look at text, they don't run JS.
     """
     js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
     lines = js.split("\n")
@@ -188,18 +188,18 @@ def test_no_function_shadows_the_translator():
 
 
 def test_no_bare_literal_is_passed_to_a_function_that_paints():
-    """El test de arriba solo mira asignaciones y toast(), y además adivina si
-    el texto es español.
+    """The test above only looks at assignments and toast(), and on top of that
+    guesses whether the text is Spanish.
 
-    Adivinar no basta: «Descargando de YouTube…» no lleva acentos ni ninguna
-    palabra de la lista, así que pasaba el filtro. La regla buena no mira el
-    idioma — si una función que pinta recibe una frase escrita a mano, es un
-    fallo, venga en el idioma que venga. Se colaban las cadenas pasadas como
-    argumento (`pollJob(id, "Procesando el video…")`), y quien usaba la app en
-    inglés veía la barra en español durante una descarga entera.
+    Guessing isn't enough: «Descargando de YouTube…» has no accents and no word
+    from the list, so it passed the filter. The good rule doesn't look at the
+    language: if a function that paints receives a hand-written phrase, it is a
+    bug, whatever language it is in. Strings passed as arguments slipped through
+    (`pollJob(id, "Procesando el video…")`), and someone using the app in
+    English saw the bar in Spanish for a whole download.
 
-    Se ignoran los literales sin espacios: son clases y banderas («ok»,
-    «err»), no texto.
+    Literals without spaces are ignored: they are classes and flags («ok»,
+    «err»), not text.
     """
     js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
     pinta = re.compile(r"\b(pollJob|showProgress|toast|lineToast|setLabel)\s*\(")
@@ -210,7 +210,7 @@ def test_no_bare_literal_is_passed_to_a_function_that_paints():
         for m in re.finditer(r'(["`])((?:[^"`\\\n]|\\.){4,120})\1', linea):
             texto = m.group(2)
             if "${" in texto or " " not in texto.strip():
-                continue          # clases y banderas, no texto
+                continue          # classes and flags, not text
             if texto.strip() in _ALLOWED:
                 continue
             malas.append(f"línea {n}: {texto[:70]}")
@@ -219,9 +219,9 @@ def test_no_bare_literal_is_passed_to_a_function_that_paints():
 
 
 def test_every_error_key_the_backend_sends_has_a_translation():
-    """`_err("err.x", …)` y `jobs.JobError("err.x", …)` mandan la clave al
-    navegador. Si no existe en i18n.js, `t()` devuelve la propia clave y el
-    usuario lee literalmente «err.no_words» donde iba el aviso.
+    """`_err("err.x", …)` and `jobs.JobError("err.x", …)` send the key to the
+    browser. If it doesn't exist in i18n.js, `t()` returns the key itself and
+    the user literally reads «err.no_words» where the notice should be.
     """
     import ast
 
@@ -243,7 +243,7 @@ def test_every_error_key_the_backend_sends_has_a_translation():
 
 
 def test_live_texts():
-    """Los textos de la transcripción mientras se mira, en los tres idiomas."""
+    """The texts of transcription while watching, in all three languages."""
     d = _dicts()
     for lang in ("es", "ca", "en"):
         for key in ("job.live_first", "job.live", "pl.live_wait"):

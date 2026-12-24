@@ -1,8 +1,9 @@
-"""¿Falló porque no hay conexión?
+"""Did it fail because there is no connection?
 
-Cada biblioteca lo cuenta a su manera (requests, httpx, urllib, yt-dlp) y en
-inglés. Si es la red, la app dice «comprueba tu conexión» en el idioma de quien
-la usa; si es otra cosa, el mensaje de siempre, que dice más.
+Each library says it its own way (requests, httpx, urllib, yt-dlp) and in
+English. If it's the network, the app says "check your connection" in the
+language of whoever is using it; if it's something else, the usual message,
+which says more.
 """
 _NAMES = {"ConnectError", "ConnectTimeout", "ConnectionError", "ConnectionRefusedError",
           "ConnectionResetError", "gaierror", "MaxRetryError", "NameResolutionError",
@@ -13,7 +14,7 @@ _TEXTS = ("connection refused", "failed to resolve", "name resolution", "nodenam
 
 
 def is_offline(exc: BaseException | None) -> bool:
-    """Mira también las causas: huggingface_hub envuelve la de httpx."""
+    """Looks at the causes too: huggingface_hub wraps httpx's one."""
     seen = set()
     while exc is not None and id(exc) not in seen:
         seen.add(id(exc))

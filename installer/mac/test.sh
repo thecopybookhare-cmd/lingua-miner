@@ -1,11 +1,11 @@
 #!/bin/bash
-# Instala, usa, actualiza y desinstala de verdad, como lo haría una persona:
-#   installer/mac/test.sh dist CARPETA-NUEVA
-# Lo ejecuta mac-app.yml en un Mac limpio. También sirve en el tuyo: todo queda
-# en la carpeta que le des (HOME incluido) y la app de prueba usa otro puerto.
-# Compílala entonces con otro BUNDLE_ID (build.sh), o macOS la confundirá con la
-# LinguaMiner que tengas abierta.
-#   SEED=carpeta   sin internet: de ahí copia `uv-cache` y `python`
+# Installs, uses, updates and uninstalls for real, as a person would:
+#   installer/mac/test.sh dist NEW-FOLDER
+# mac-app.yml runs it on a clean Mac. It also works on yours: everything stays in
+# the folder you give it (HOME included) and the test app uses another port.
+# Then build it with another BUNDLE_ID (build.sh), or macOS will confuse it with
+# the LinguaMiner you have open.
+#   SEED=folder   without internet: `uv-cache` and `python` are copied from there
 set -euo pipefail
 DIST="$(cd "$1" && pwd)"
 [ ! -e "$2" ] || { echo "$2 already exists: give me a new folder"; exit 1; }
@@ -31,13 +31,13 @@ fail() {
   done
   exit 1
 }
-# La pantalla entera, solo en CI: en tu Mac saldría lo que tengas abierto
+# The whole screen, only in CI: on your Mac whatever you have open would show
 shot() { [ -z "${CI:-}" ] || screencapture -x "$WORK/shots/$1.png" || true; }
 health() { curl -sf --noproxy '*' --max-time 3 -o /dev/null "$URL/api/health"; }
 wait_app() { for _ in $(seq "$1"); do health && return 0; sleep 1; done; return 1; }
 wait_closed() { for _ in $(seq "$1"); do health || return 0; sleep 1; done; return 1; }
 installed() { cat "$PROGRAM/code/.mac-app" 2>/dev/null || echo nothing; }
-# Solo lo que ha abierto esta prueba: lo delata la carpeta
+# Only what this test opened: the folder gives it away
 stop_all() {
   local pid
   for pid in $(pgrep -f "$WORK/home" || true); do
@@ -52,7 +52,7 @@ finish() {
 }
 trap finish EXIT
 
-# publish VERSIÓN [línea para app/main.py]: una versión nueva de mentira
+# publish VERSION [line for app/main.py]: a fake new version
 publish() {
   local d="$WORK/src-$1"
   mkdir "$d"
@@ -70,8 +70,8 @@ for _ in $(seq 50); do grep -q "port" "$WORK/server.log" && break; sleep 0.2; do
 LINGUAMINER_RELEASE="http://127.0.0.1:$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$WORK/server.log")"
 export LINGUAMINER_RELEASE
 
-# Un Mac sin las herramientas de Apple: git, cc… existen y solo sirven para pedir
-# que se instalen. DEVELOPER_DIR estropea también los de /usr/bin.
+# A Mac without Apple's tools: git, cc… exist and only serve to ask for them to
+# be installed. DEVELOPER_DIR breaks the ones in /usr/bin too.
 for tool in git cc c++ gcc clang clang++ make xcrun swiftc ld; do
   printf '#!/bin/bash\necho "%s $*" >> "%s/tools.log"\nexit 1\n' "$tool" "$WORK" > "$WORK/bin/$tool"
   chmod +x "$WORK/bin/$tool"
@@ -103,7 +103,7 @@ fi
 
 echo "-- Install with the one-line command --"
 mkdir -p "$DATA"
-echo '{"anki_port": 65023}' > "$DATA/settings.json"        # nunca un Anki de verdad
+echo '{"anki_port": 65023}' > "$DATA/settings.json"        # never a real Anki
 start=$SECONDS
 bash < "$ROOT/bootstrap.sh" | tee "$WORK/bootstrap.log" || fail "bootstrap.sh"
 for n in $(seq 900); do
@@ -115,7 +115,7 @@ health || fail "the app opens by itself and answers"
 ok "the app opens by itself and answers, after $((SECONDS - start)) s"
 for n in 1 2 3; do sleep 1; shot "2-opening-$n"; done
 sleep 5
-# cuánto está en blanco la ventana: de que arranca a que pide la página y los datos
+# how long the window is blank: from start-up until it asks for page and data
 for what in "starting LinguaMiner" "GET /style.css" "GET /api/setup-status"; do
   grep -m1 "$what" "$DATA/desktop.log" | cut -c1-110 || true
 done
@@ -150,7 +150,7 @@ grep -q "broken version" "$PROGRAM/install.log" || fail "checks it"
 [ "$(installed)" = 99.0.0 ] || fail "keeps the previous one"
 pgrep -f "$LAUNCHER" >/dev/null || fail "and says so in its window"
 pkill -f "$LAUNCHER"; sleep 1
-open -n "$APP" --args --open                             # el botón «Abrir la versión que tengo»
+open -n "$APP" --args --open                             # the "Open the version I have" button
 wait_app 60 || fail "the previous one still opens"
 ok "the previous one still works"
 

@@ -1,10 +1,9 @@
-"""Arranque de la app de escritorio.
+"""Desktop app startup.
 
-Un usuario en un Mac con chip M reportó que la app abría "una ventana blanca,
-sin nada dentro". El arranque comprobaba solo que el puerto TCP aceptara y
-después abría la ventana **pasara lo que pasara**: si el servidor moría al
-arrancar, se abría una ventana en blanco, y la excepción del hilo ni siquiera
-llegaba al log.
+A user on an M-chip Mac reported that the app opened "a white window, with
+nothing in it". Startup only checked that the TCP port accepted and then opened
+the window **no matter what**: if the server died on startup, a blank window
+opened, and the thread's exception didn't even reach the log.
 """
 import threading
 import time
@@ -23,7 +22,7 @@ def _clean_error():
 
 
 def _serve_once(status: int) -> int:
-    """Servidor mínimo en un puerto libre que responde `status` en /."""
+    """Minimal server on a free port that answers `status` on /."""
     class H(BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(status)
@@ -44,14 +43,14 @@ def test_ready_when_the_app_actually_answers():
 
 
 def test_not_ready_when_something_else_squats_the_port():
-    """Que el puerto acepte no basta: otro programa puede tenerlo cogido.
-    Antes se comprobaba solo el TCP y esto daba OK."""
+    """The port accepting is not enough: another program may be holding it.
+    Before, only TCP was checked and this gave OK."""
     port = _serve_once(404)
     assert desktop._wait_ready(port, secs=2.0) is False
 
 
 def test_gives_up_immediately_when_the_server_thread_died():
-    """Sin esto se esperaban los 90 s completos con el fallo ya conocido."""
+    """Without this the full 90 s were waited with the failure already known."""
     desktop.SERVER_ERROR.append(RuntimeError("boom"))
     t0 = time.time()
     assert desktop._wait_ready(config.PORT, secs=30.0) is False
@@ -59,8 +58,8 @@ def test_gives_up_immediately_when_the_server_thread_died():
 
 
 def test_server_thread_records_its_exception(monkeypatch):
-    """uvicorn sale con SystemExit cuando no puede enlazar el puerto, y
-    SystemExit no es Exception: sin capturarlo, el fallo era invisible."""
+    """uvicorn exits with SystemExit when it can't bind the port, and SystemExit
+    is not an Exception: without catching it, the failure was invisible."""
     def boom():
         raise SystemExit(1)
     monkeypatch.setattr(desktop, "config", config)
@@ -83,7 +82,7 @@ def test_error_page_says_what_happened_and_where_to_look():
 
 
 def test_error_page_escapes_the_log_contents(monkeypatch):
-    """El log lleva rutas y trazas; si trae <> rompería la página."""
+    """The log carries paths and tracebacks; if it has <> it would break the page."""
     monkeypatch.setattr(desktop, "_tail_log", lambda n=25: "<img src=x onerror=1>")
     h = desktop._error_html(port_busy=False)
     assert "&lt;img" in h and "<img" not in h

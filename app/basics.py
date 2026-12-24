@@ -1,14 +1,15 @@
-"""Las palabras de todos los días, con su significado de todos los días.
+"""Everyday words, with their everyday meaning.
 
-Los diccionarios ordenan mal justo las más usadas: «avoir» empezaba por
-«depósito», «can» por «cerrar», «like» por «caer bien» y «Uhr» por «reloj».
-Salen en cada frase, así que lo primero que dicen va escrito aquí. Es una
-revisión a mano de las más frecuentes de cada idioma: solo están las que salían
-mal. Lo demás del diccionario sigue detrás, y si la frase traducida dice otra
-acepción, se resalta esa. Todo al español.
+Dictionaries order precisely the most used ones badly: «avoir» started with
+«depósito», «can» with «cerrar», «like» with «caer bien» and «Uhr» with «reloj».
+They turn up in every sentence, so what they say first is written here. It is a
+hand review of the most frequent ones in each language: only those that came
+out wrong are listed. The rest of the dictionary still follows, and if the
+translated sentence says a different sense, that one is highlighted. All into
+Spanish.
 
-Una por línea, «palabra = español, español». La sección "" vale con cualquier
-categoría: son palabras en las que el analizador duda.
+One per line, "word = Spanish, Spanish". Section "" applies to any part of
+speech: these are words the analyser is unsure about.
 """
 
 _BOOK = {
@@ -465,10 +466,10 @@ _WORDS = {code: {kind: _read(text) for kind, text in kinds.items()} for code, ki
 
 
 def senses(code: str, word: str, kind: str) -> list[tuple[str, str]]:
-    """[(español, categoría)] de la palabra, o [] si el orden del diccionario vale."""
+    """[(Spanish, part of speech)] for the word, or [] if dictionary order is fine."""
     book, word = _WORDS.get(code, {}), word.lower().replace("’", "'")
     kinds = [kind, ""]
-    if code == "de" and kind in ("adj", "adv"):       # «er ist stinksauer»: el analizador dice adverbio
+    if code == "de" and kind in ("adj", "adv"):       # «er ist stinksauer»: the analyser says adverb
         kinds = [kind, "adj", "adv", ""]
     row = next((r for k in kinds if (r := book.get(k, {}).get(word))), [])
     return [(es, kind) for es in row]
