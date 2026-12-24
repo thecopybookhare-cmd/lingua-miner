@@ -27,7 +27,14 @@ class El extends EventTarget {
     this.parentElement = null;
   }
   contains(o) { for (let n = o; n; n = n.parentElement) if (n === this) return true; return false; }
-  get isConnected() { return doc.documentElement.contains(this); }
+  closest(sel) { for (let n = this; n; n = n.parentElement) if (n.tagName === sel.toUpperCase()) return n; return null; }
+  moveBefore(c) { w.moved.push(this.className || this.tagName); this.appendChild(c); }
+  blur() { w.focus.push("blur"); }
+  get parentNode() { return this.parentElement; }
+  get isConnected() {
+    for (let n = this; n; n = n.parentElement || n.host) if (n === doc.documentElement) return true;
+    return false;
+  }
   getBoundingClientRect() { return this.box; }
 }
 
@@ -66,6 +73,7 @@ class Channel {
 let now = 1000;
 const store = {};
 Object.assign(win, {
+  focus: () => w.focus.push("page"),
   document: doc, innerWidth: 1000, innerHeight: 600, URL, console, Set, Map, JSON, Math, Number,
   location: { hostname: sc.host, pathname: sc.path, href: `https://${sc.host}${sc.path}` },
   navigator: { language: "es", clipboard: { writeText: async () => {} } },
@@ -84,9 +92,10 @@ Object.assign(win, {
 });
 win.window = win;
 
-function key(k) {
+function key(k, inside) {               // inside: el campo donde se escribe, dentro de un componente
   const e = new Event("keydown", { cancelable: true });
   Object.assign(e, { key: k, code: k });
+  if (inside) e.composedPath = () => [inside, win];
   win.dispatchEvent(e);
   return e.defaultPrevented;            // true: se la quedó LinguaMiner
 }
@@ -102,6 +111,7 @@ const frame = () => {
   return find(doc.documentElement) || null;
 };
 const w = {
+  moved: [], focus: [],                 // a dónde se movió la capa sin recargarla; quién tiene el teclado
   win, doc, nodes, El, FULL, tick, key, frame, location: win.location, store,
   video(over = {}) {
     const v = new El("video");

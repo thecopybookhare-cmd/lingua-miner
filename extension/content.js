@@ -58,9 +58,11 @@
     // /play/<id>, casi siempre con el idioma delante: /es-419/play/<id>
     episode: () => inPath(/^\/(?:[a-z]{2,3}(?:-[a-z0-9]{2,4})?\/)?(?:play|video)\/([\w-]+)/i),
     title: () => oneLine(document.title.replace(/\s*\|\s*Disney\+.*$/i, "")),
-    // hay otro <video> delante, vacío
-    video: () => [...document.querySelectorAll("disney-web-player video")]
-      .find((v) => v.readyState > 0) || null,
+    // hay otro <video> delante, vacío o con lo último que puso (page-disney.js elige igual)
+    video() {
+      const all = [...document.querySelectorAll("disney-web-player video")].filter((v) => v.readyState > 0);
+      return all.find((v) => v.classList.contains("hive-video")) || all.find((v) => !v.paused) || all[0] || null;
+    },
     // la hora de la película la sabe su reproductor: contesta page-disney.js
     clock() { disneyClock = null; ask("ask-clock"); return disneyClock; },
     play: () => ask("play"),
@@ -101,6 +103,8 @@
   let offlineShown = false;     // «Abre LinguaMiner…» ya salió y la app sigue cerrada
   let zones = [], modal = false, keys = new Set(), fsKey = "f";
   let ad = false;               // hay un anuncio: nada de LinguaMiner a la vista
+  let clocked = false;          // se sabe la hora: sin ella no hay línea que enseñar
+  let moved = false;            // la capa está en la pantalla completa de la web
 
   chrome.storage.local.get({ port: 8977 }, (v) => { lmPort = Number(v && v.port) || 8977; });
 
@@ -141,10 +145,15 @@
     }
   }
 
+  // los subtítulos de la web se esconden solo mientras los nuestros los sustituyen
+  const active = () => live && clocked && !ad;
+  const showOurs = () => hideSiteSubs(active());
+
   function sendState() {
     if (!video) return;
     const now = SITE.clock(video);
     if (!now) return;                    // su reproductor aún no lo sabe
+    if (!clocked) { clocked = true; showOurs(); }
     // con un anuncio, la película está parada
     post({ type: "state", t: now.t, paused: video.paused || ad,
            dur: now.dur, rate: video.playbackRate });
@@ -162,8 +171,11 @@
     if (frame) {
       frame.style.visibility = on ? "hidden" : "";
       frame.style.pointerEvents = "none";
+      // tras un clic en la capa el teclado está dentro de ella: las teclas
+      // seguirían llegando a la app, que ya no se ve
+      if (on) { frame.blur(); window.focus(); }
     }
-    hideSiteSubs(live && !on);
+    showOurs();
     sendState();
   }
 
@@ -187,7 +199,11 @@
         break;
       case "session":
         live = true;
-        hideSiteSubs(!ad);
+        showOurs();
+        break;
+      case "waiting":                      // otro episodio: aún no hay líneas suyas
+        live = false;
+        showOurs();
         break;
       case "offline":
         unmount();
@@ -205,6 +221,10 @@
     if (d.op === "fullscreen") { toggleFullscreen(); return; }
     if (d.op === "copy") { navigator.clipboard.writeText(String(d.text || "")).catch(() => {}); return; }
     if (!video) return;
+    if (ad) {                              // el anuncio no se toca
+      if (d.op === "seek") post({ type: "seek-failed" });
+      return;
+    }
     if (d.op === "play") SITE.play(video);
     else if (d.op === "pause") SITE.pause(video);
     else if (d.op === "rate") video.playbackRate = Number(d.r) || 1;
@@ -217,6 +237,22 @@
     if (btn) { btn.click(); return; }
     const el = (frame && frame.parentElement) || document.documentElement;
     if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+  }
+
+  // Lo que está a pantalla completa. Si es algo de dentro de un componente, el
+  // navegador nombra al componente, y ahí la capa no se vería.
+  function fullscreenEl() {
+    let el = document.fullscreenElement;
+    while (el && el.shadowRoot && el.shadowRoot.fullscreenElement) el = el.shadowRoot.fullscreenElement;
+    return el;
+  }
+  function within(el, node) {
+    for (let n = node; n; n = n.parentNode || n.host) if (n === el) return true;
+    return false;
+  }
+  // sin recargar la app donde el navegador sabe (Chrome 133); si no, vuelve sola
+  function moveFrame(to) {
+    if (to.moveBefore) to.moveBefore(frame, null); else to.appendChild(frame);
   }
 
   function mount() {
@@ -246,6 +282,7 @@
   function unmount() {
     if (port) { port.close(); port = null; }
     if (frame) { frame.remove(); frame = null; }
+    clocked = moved = false;
     zones = []; modal = false; keys = new Set(); live = false; watchId = "";
     hideSiteSubs(false);
   }
@@ -272,8 +309,9 @@
       if (Date.now() < retryAt) return;
       mount();
     }
-    const fs = document.fullscreenElement;
-    if (fs && !fs.contains(frame)) fs.appendChild(frame);   // se recarga; vuelve solo
+    const fs = fullscreenEl();
+    if (fs && !within(fs, frame)) { moveFrame(fs); moved = true; }
+    else if (!fs && moved) { moveFrame(SITE.home(v)); moved = false; }
     if (id !== watchId) { watchId = id; sendEpisode(); }
   }, 500);
 
@@ -327,8 +365,9 @@
 
   // ---------- teclado: las teclas de LinguaMiner antes que las de Netflix ----------
   // (y que las de asbplayer, que escucha en document: esto es window, en captura)
-  const ours = (e) => port && live && !ad && !e.ctrlKey && !e.metaKey && !e.altKey
-    && !e.isComposing && !editable(e.target);
+  // composedPath: el campo donde se escribe, aunque esté dentro de un componente
+  const ours = (e) => port && active() && !e.ctrlKey && !e.metaKey && !e.altKey
+    && !e.isComposing && !editable(e.composedPath()[0] || e.target);
   window.addEventListener("keydown", (e) => {
     if (!ours(e)) return;
     const k = keyName(e);

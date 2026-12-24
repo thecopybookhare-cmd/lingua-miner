@@ -2103,7 +2103,7 @@ function editFromPopup() {
 // minado en segundo plano: crea + envía a Anki sin panel ni pausa
 async function mineQuick(segIndex, selection, paraula_es = "") {
   if (NF_CAPTURING) return;      // la tecla otra vez, con la línea aún grabándose
-  const segStart = SEGS[segIndex]?.start;    // antes de cualquier espera
+  const segStart = SEGS[segIndex]?.start, sid = SESSION.id;    // antes de cualquier espera
   // sobre Netflix, asbplayer graba la línea antes: la tarjeta sale con su audio
   if (EMBED && !SEGS[segIndex]?.audio_file) await nfCapture(segIndex);
   lineToast(t("ts.card_making"));
@@ -2112,7 +2112,7 @@ async function mineQuick(segIndex, selection, paraula_es = "") {
   try {
     r = await api("/api/cards/mine", {
       method: "POST",
-      body: JSON.stringify({ session_id: SESSION.id, segment_index: segIndex,
+      body: JSON.stringify({ session_id: sid, segment_index: segIndex,
         seg_start: segStart, selection, paraula_es, offset: OFFSET }),
     });
   } finally { MINING--; }
@@ -2129,7 +2129,7 @@ async function mineQuick(segIndex, selection, paraula_es = "") {
 // ---------- minado ----------
 async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   if (NF_CAPTURING) return;
-  const segStart = SEGS[segIndex]?.start;    // antes de cualquier espera
+  const segStart = SEGS[segIndex]?.start, sid = SESSION.id;    // antes de cualquier espera
   // sobre Netflix, asbplayer graba antes la línea (la reproduce una vez, con
   // la capa escondida): el editor se abre ya con su audio y su imagen
   if (EMBED && !SEGS[segIndex]?.audio_file) await nfCapture(segIndex);
@@ -2141,12 +2141,12 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   try {
     p = await api("/api/cards/preview", {
       method: "POST",
-      body: JSON.stringify({ session_id: SESSION.id, segment_index: segIndex,
+      body: JSON.stringify({ session_id: sid, segment_index: segIndex,
         seg_start: segStart, selection, pad_before: padB, pad_after: padA, offset: OFFSET }),
     });
   } finally { MINING--; }
   if (p.error) { toast(errMsg(p), "err"); return; }   // p. ej. la línea ya no está: sin editor vacío
-  CARD = { ...p, session_id: SESSION.id, segment_index: segIndex, seg_start: segStart };
+  CARD = { ...p, session_id: sid, segment_index: segIndex, seg_start: segStart };
   // el clip animado (WebP) sustituye a la captura estática cuando existe
   CARD.image_file = p.clip_file || p.image_file;
   $("c-paraula").value = p.paraula;

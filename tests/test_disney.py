@@ -201,6 +201,95 @@ def test_an_empty_ad_badge_is_not_an_ad(tmp_path):
     assert seen == ""
 
 
+@needs_node
+def test_an_ad_gives_the_keyboard_and_the_player_back(tmp_path):
+    """Tras un clic en la capa, el teclado está dentro del iframe, ya invisible."""
+    focus, calls, failed = disney(tmp_path, [
+        UP + """const b = new w.El('div'); b.box = { width: 60, height: 20 }; w.badge.shadowRoot.children = [b];
+           w.focus.length = 0; w.tick(500); return w.focus;""",
+        """for (const op of ['play', 'pause', 'seek']) w.app({ type: 'cmd', op, t: 5 }); return w.calls;""",
+        "return w.sent('seek-failed').length;"])
+    assert focus == ["blur", "page"]
+    assert calls == [], "el anuncio no se pausa ni se salta"
+    assert failed == 1, "y la línea vuelve a donde estaba"
+
+
+@needs_node
+def test_the_film_and_not_the_ads_video(tmp_path):
+    """Tras un anuncio, el primer <video> puede quedarse cargado y en pausa."""
+    (state,) = disney(tmp_path, [
+        UP + """const ads = w.nodes['disney-web-player video'][0]; ads.readyState = 4; ads.currentTime = 3;
+           w.tick(1000); const s = w.sent('state').at(-1); return [s.paused, s.t - (w.v.currentTime + 77)];"""])
+    assert state[0] is False
+    assert abs(state[1]) < 0.12
+
+
+@needs_node
+def test_without_a_clock_disney_keeps_its_subtitles(tmp_path):
+    """Si cambian su reproductor: mejor lo suyo que nada."""
+    before, after = disney(tmp_path, [
+        "w.nodes['disney-web-player'].mediaPlayer = null;" + UP + "w.tick(1000); return [w.css(), w.key('q')];",
+        "w.nodes['disney-web-player'].mediaPlayer = w.player; w.tick(500); return [!!w.css(), w.key('q')];"])
+    assert before == ["", False]
+    assert after == [True, True]
+
+
+@needs_node
+def test_their_full_screen_and_back(tmp_path):
+    inside, out = disney(tmp_path, [
+        UP + """const box = w.box = new w.El('div'); box.className = 'caja'; w.doc.body.appendChild(box);
+           w.doc.fullscreenElement = box; w.tick(500); return [w.frame().parentElement === box, [...w.moved]];""",
+        "w.doc.fullscreenElement = null; w.tick(500); return [w.frame().parentElement === w.doc.body, w.moved];"])
+    assert inside == [True, ["caja"]], "sin recargar la app: el editor conserva lo escrito"
+    assert out == [True, ["caja", "BODY"]]
+
+
+@needs_node
+def test_full_screen_of_a_component(tmp_path):
+    """El navegador nombra al componente; lo que se ve está dentro de él."""
+    (ok,) = disney(tmp_path, [
+        UP + """const host = new w.El('div'), root = new w.El('raiz'), real = new w.El('div');
+           w.doc.body.appendChild(host); root.appendChild(real); root.host = host;
+           host.shadowRoot = root; root.fullscreenElement = real; w.doc.fullscreenElement = host;
+           w.tick(500); const n = w.moved.length; w.tick(1000);
+           return [real.children.length, n, w.moved.length];"""])
+    assert ok == [1, 1, 1], "dentro, y no una vez cada medio segundo"
+
+
+@needs_node
+def test_a_jump_disney_refuses_is_told(tmp_path):
+    first, second = disney(tmp_path, [
+        UP + """w.player.seek = (ms) => (ms > 5000 ? Promise.reject(new Error('no')) : Promise.resolve());
+           w.app({ type: 'cmd', op: 'seek', t: 9 }); w.app({ type: 'cmd', op: 'seek', t: 4 });
+           await new Promise((r) => setImmediate(r)); return w.sent('seek-failed').length;""",
+        "w.app({ type: 'cmd', op: 'seek', t: 9 }); await new Promise((r) => setImmediate(r)); return w.sent('seek-failed').length;"])
+    assert first == 0, "el que se cambió por otro no cuenta"
+    assert second == 1
+
+
+@needs_node
+def test_typing_inside_a_component_is_typing(tmp_path):
+    (got,) = disney(tmp_path, [UP + "return [w.key('q', new w.El('input')), w.key('q')];"])
+    assert got == [False, True]
+
+
+@needs_node
+def test_after_a_pause_the_clock_does_not_step_back(tmp_path):
+    """Con la auto-pausa, volver atrás la repetía: hacían falta dos Espacios."""
+    (got,) = disney(tmp_path, [
+        UP + """w.tick(2000); while (w.v.currentTime + 77 - w.info.playheadPositionMs / 1000 < 0.18) w.tick(50);
+          w.v.paused = true; w.tick(3000); const a = w.sent('state').at(-1).t;
+          w.v.paused = false; w.v.dispatchEvent(new Event('play')); return [a, w.sent('state').at(-1).t];"""])
+    assert got[1] >= got[0] - 0.02
+
+
+@needs_node
+def test_between_episodes_disney_shows_its_own(tmp_path):
+    (got,) = disney(tmp_path, [
+        UP + "w.app({ type: 'waiting' }); const a = [w.css(), w.key('q')]; w.app({ type: 'session' }); return [a, !!w.css()];"])
+    assert got == [["", False], True]
+
+
 def test_manifest_reaches_disney_only_to_watch():
     m = json.loads((ROOT / "extension/manifest.json").read_text(encoding="utf-8"))
     by = {c["js"][0]: c for c in m["content_scripts"]}
@@ -243,6 +332,67 @@ def test_a_slow_jump_on_disney_does_not_flicker(tmp_path):
 def test_a_failed_jump_goes_back_at_once(tmp_path):
     code = "v.seekFailed(); v.onState({ t: 100.4, paused: false, dur: 6000, rate: 1 }); return Math.round(v.currentTime);"
     assert _embed(tmp_path, "disney", code) == 100
+
+
+@needs_node
+def test_a_jump_changed_from_disneys_bar(tmp_path):
+    """Se pidió la línea 400 y, antes de llegar, se pulsó su barra en el 900."""
+    code = """const go = (t) => v.onState({ t, paused: false, dur: 6000, rate: 1 });
+      go(100.1); go(100.2); const a = Math.round(v.currentTime);
+      go(900); go(900.1); go(900.2); return [a, Math.round(v.currentTime)];"""
+    assert _embed(tmp_path, "disney", code) == [400, 900]
+
+
+NEXT = """
+  const sent = []; EMBED_ORIGIN = 'x'; window.parent = { postMessage: (m) => sent.push(m.type) };
+  const late = () => { const real = Date.now; Date.now = () => real() + 61000; };
+  const line = () => (CUR >= 0 ? SEGS[CUR].text : null);
+  const at = (t) => V.onState({ t, paused: false, dur: 6000, rate: 1 });
+  const wait = async () => { for (let i = 0; i < 200; i++) await null; };
+  embedEpisode({ id: '1', title: 'Uno' }); await wait(); at(11);
+  const before = line(); sent.length = 0;
+  embedEpisode({ id: '2', title: 'Dos' }); await wait(); at(11.1);
+"""
+
+
+def _next(tmp_path, site, code):
+    ep = {"id": "A", "title": "Uno", "source_type": "asbplayer", "srt_source": "asbplayer-disney",
+          "transcript": [{"start": 10, "end": 12, "text": "Vieja.", "tokens": [], "para": 0}],
+          "word_statuses": {}, "duration_secs": 6000, "resume_pos": 0}
+    new = {**ep, "id": "B", "transcript": [{**ep["transcript"][0], "text": "Nueva."}]}
+    r = run_page(tmp_path, [{"eval": NEXT + code}], search=f"?embed={site}", responses={
+        "/api/sessions/A": ep, "/api/sessions/B": new,
+        "POST /api/asbplayer/open": {"session_id": "A"}})
+    assert not r["errors"], r["errors"]
+    return r["results"][0]
+
+
+@needs_node
+@pytest.mark.parametrize("site", ["disney", "netflix"])
+def test_the_next_episode_drops_the_old_lines(tmp_path, site):
+    """asbplayer sigue un rato con la pista del anterior."""
+    got = _next(tmp_path, site, "return [before, line(), sent, $('embed-note').hidden];")
+    assert got == ["Vieja.", None, ["waiting"], False]
+
+
+@needs_node
+def test_on_disney_it_waits_until_you_pick_the_track(tmp_path):
+    """La pista se elige a mano, y su archivo lleva el nombre del episodio."""
+    code = "late(); await embedOpen(); at(11.2); return line();"
+    assert _next(tmp_path, "disney", code) is None
+    assert _next(tmp_path, "netflix", code) == "Vieja.", "allí carga sola: a los 60 s es la buena"
+
+
+@needs_node
+def test_a_card_being_made_stays_in_its_episode(tmp_path):
+    code = """EMBED_ORIGIN = null; const seen = []; const real = fetch;
+      fetch = (u, o) => {
+        if (String(u).includes('capture')) SESSION = { ...SESSION, id: 'B' };
+        if (String(u).includes('cards/mine')) seen.push(JSON.parse(o.body).session_id);
+        return real(u, o); };
+      SEGS = [{ start: 10, end: 12, text: 'Vieja.', tokens: [] }];
+      await mineQuick(0, 'Vieja'); return seen;"""
+    assert _next(tmp_path, "disney", code) == ["A"]
 
 
 @needs_node

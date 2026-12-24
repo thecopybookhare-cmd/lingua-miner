@@ -13,7 +13,7 @@
 
 // seekMs: lo que puede tardar un salto en verse (Disney+ vuelve a cargar)
 const EMBED_SITES = { netflix: { name: "Netflix", seekMs: 2500 },
-                      disney: { name: "Disney+", seekMs: 10000 } };
+                      disney: { name: "Disney+", seekMs: 10000, slow: true } };
 const EMBED_ID = new URLSearchParams(location.search).get("embed");
 const EMBED = Object.hasOwn(EMBED_SITES, EMBED_ID || "");
 const EMBED_SITE = EMBED_SITES[EMBED ? EMBED_ID : "netflix"];
@@ -34,6 +34,8 @@ class RemoteVideo extends EventTarget {
     this._want = null;            // {paused, until}: una orden todavía en camino
     this._seekTo = null;
     this._seekAt = 0;
+    this._from = 0;               // de dónde salió ese salto
+    this._away = 0;               // estados seguidos en un tercer sitio
     this._hold = null;            // salto mínimo omitido en pausa: se finge hecho
     this.src = "";
   }
@@ -64,6 +66,8 @@ class RemoteVideo extends EventTarget {
       return;
     }
     this._hold = null;
+    this._from = this.currentTime;
+    this._away = 0;
     this._seekTo = v;
     this._seekAt = performance.now();
     this._t = v;
@@ -115,7 +119,12 @@ class RemoteVideo extends EventTarget {
     if (s.rate) this._rate = s.rate;
     let seeked = false;
     if (this._seekTo !== null) {
-      if (Math.abs(t - this._seekTo) < 0.6 || now - this._seekAt > EMBED_SITE.seekMs) {
+      // Donde un salto puede tardar: ni sigue donde estaba ni llega, así que se
+      // cambió por otro (su barra). Tres veces seguidas, por si es de paso.
+      const gone = (now - this._seekAt) / 1000 * Math.max(1, this._rate);
+      const still = t > this._from - 1.5 && t < this._from + gone + 1.5;
+      this._away = EMBED_SITE.slow && !still ? this._away + 1 : 0;
+      if (Math.abs(t - this._seekTo) < 0.6 || this._away >= 3 || now - this._seekAt > EMBED_SITE.seekMs) {
         this._seekTo = null;
         seeked = true;
       }
@@ -207,7 +216,7 @@ async function embedOpen() {
   }
   EMBED_OLD = null;
   embedNote("");
-  if (SESSION?.id !== r.session_id) await openSession(r.session_id);
+  if (SESSION?.id !== r.session_id || !SEGS.length) await openSession(r.session_id);
   // la línea de donde está Netflix ahora: con el vídeo en pausa no llegaría
   // otro timeupdate hasta reproducir o saltar
   V.dispatchEvent(new Event("timeupdate"));
@@ -220,7 +229,20 @@ function embedEpisode(d) {
   const first = !EMBED_EP;
   EMBED_EP = id;
   EMBED_TITLE = String(d.title || "");
-  if (!first && SESSION) { EMBED_OLD = SESSION.id; EMBED_OLD_UNTIL = Date.now() + 60000; }
+  if (!first && SESSION) {
+    EMBED_OLD = SESSION.id;
+    // En Disney+ la pista se elige a mano, sin prisa, y su archivo lleva el
+    // nombre del episodio: la misma sesión es siempre la del anterior.
+    EMBED_OLD_UNTIL = EMBED_SITE.slow ? Infinity : Date.now() + 60000;
+    // sus líneas ya no valen: mientras, los subtítulos de la web
+    closeCard();
+    closePopup();
+    SEG_GEN++;                    // una traducción en camino es de la lista vieja
+    SEGS = [];
+    CUR = -1;
+    renderOverlay();
+    embedPost({ type: "waiting" });
+  }
   embedOpen();
 }
 
