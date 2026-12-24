@@ -1,15 +1,26 @@
 """Actualización de la app: git fetch/pull sobre el propio checkout.
 
-El bootstrap instala clonando el repo, así que actualizar = git pull. Si la
-instalación no es un checkout (zip suelto), se informa y no se toca nada.
+El bootstrap instala clonando el repo, así que actualizar = git pull. La
+instalada en Windows con LinguaMiner-Setup.exe no lleva git: baja el
+instalador de la versión nueva y lo ejecuta. Si no es ninguna de las dos (zip
+suelto), se informa y no se toca nada.
 """
+import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import threading
+import time
 from pathlib import Path
 
+import requests
+
 REPO_DIR = Path(__file__).resolve().parent.parent
+LATEST = "https://api.github.com/repos/thecopybookhare-cmd/lingua-miner/releases/latest"
+SETUP_EXE = "LinguaMiner-Setup.exe"
 
 
 def _git(*args: str, timeout: int = 30) -> subprocess.CompletedProcess:
@@ -19,6 +30,81 @@ def _git(*args: str, timeout: int = 30) -> subprocess.CompletedProcess:
 
 def is_git_checkout() -> bool:
     return (REPO_DIR / ".git").exists()
+
+
+def is_installed() -> bool:
+    """¿La instaló LinguaMiner-Setup.exe? Deja su desinstalador en la carpeta."""
+    return sys.platform.startswith("win") and (REPO_DIR / "unins000.exe").exists()
+
+
+def _numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(n) for n in re.findall(r"\d+", version))
+
+
+def _latest_setup() -> tuple[str, dict | None]:
+    """(versión publicada, su instalador). El .exe se adjunta unos minutos
+    después de publicar: hasta entonces, None."""
+    r = requests.get(LATEST, timeout=30, headers={"Accept": "application/vnd.github+json"})
+    r.raise_for_status()
+    data = r.json()
+    asset = next((a for a in data.get("assets", []) if a["name"] == SETUP_EXE), None)
+    return data["tag_name"].lstrip("v"), asset
+
+
+def _check_installed() -> dict:
+    from . import diagnostics
+    current = diagnostics._version()
+    try:
+        latest, asset = _latest_setup()
+    except (requests.RequestException, KeyError, ValueError) as e:
+        return {"git": True, "error": str(e)[:200]}
+    new = asset is not None and _numbers(latest) > _numbers(current)
+    return {"git": True, "current": current, "behind": int(new), "latest": latest}
+
+
+def _apply_installed() -> dict:
+    """Baja el instalador nuevo, comprueba que es el publicado y lo lanza.
+
+    La app se cierra: tiene cargados los archivos que el instalador cambia.
+    Él espera a que termine (/UPDATE=1) y la vuelve a abrir."""
+    try:
+        latest, asset = _latest_setup()
+        if asset is None:
+            return {"error": f"la versión {latest} aún no trae el instalador"}
+        kind, _, want = (asset.get("digest") or "").partition(":")
+        if kind != "sha256" or not want:
+            return {"error": "GitHub no da la huella del instalador"}
+        exe = Path(tempfile.mkdtemp(prefix="linguaminer-")) / SETUP_EXE
+        got = hashlib.sha256()
+        r = requests.get(asset["browser_download_url"], stream=True, timeout=60)
+        r.raise_for_status()
+        with exe.open("wb") as f:
+            for chunk in r.iter_content(1 << 20):
+                got.update(chunk)
+                f.write(chunk)
+        if got.hexdigest() != want.lower():
+            exe.unlink()
+            return {"error": "el instalador llegó dañado; vuelve a intentarlo"}
+        subprocess.Popen([str(exe), "/SILENT", "/NORESTART", "/UPDATE=1"])
+    except (requests.RequestException, OSError, KeyError, ValueError) as e:
+        return {"error": str(e)[:300]}
+    close_app()
+    return {"ok": True, "closing": True, "deps_changed": False, "deps_installed": False,
+            "deps_error": None, "current": latest}
+
+
+def close_app() -> None:
+    """Cierra la app cuando la ventana ya recibió la respuesta."""
+    def bye():
+        try:
+            import webview
+            for w in list(webview.windows):
+                w.destroy()
+        except Exception:                                # noqa: BLE001
+            pass                              # sin ventana (modo navegador)
+        time.sleep(3)
+        os._exit(0)
+    threading.Timer(1.5, bye).start()
 
 
 def is_shallow() -> bool:
@@ -40,6 +126,8 @@ def check() -> dict:
     ls-remote no necesita historia conectada, ni fetch, ni refs de
     seguimiento: funciona igual en un clon superficial y en uno completo.
     """
+    if is_installed():
+        return _check_installed()
     if not is_git_checkout():
         return {"git": False}
     head = _git("rev-parse", "HEAD")
@@ -64,6 +152,8 @@ def check() -> dict:
 
 def apply() -> dict:
     """git pull --ff-only. Avisa si cambiaron las dependencias (reinstalar)."""
+    if is_installed():
+        return _apply_installed()
     if not is_git_checkout():
         return {"error": "la instalación no es un checkout de git"}
     # Un clon superficial no puede hacer fast-forward contra una historia que
@@ -93,7 +183,11 @@ def apply() -> dict:
 
 def _uv() -> str | None:
     """uv, aunque no esté en el PATH: abierta con doble clic, la app no hereda
-    el de la terminal, y los instaladores lo dejan en ~/.local/bin."""
+    el de la terminal, y los instaladores lo dejan en ~/.local/bin. La
+    instalada con el .exe trae el suyo en su carpeta."""
+    own = REPO_DIR / "uv.exe"
+    if own.exists():
+        return str(own)
     found = shutil.which("uv")
     if found:
         return found
