@@ -82,6 +82,12 @@ def _con():
     return _CONS[code]
 
 
+def forget_failure() -> None:
+    """If it couldn't be loaded, the next word tries again."""
+    for code in [c for c, con in _CONS.items() if con is None]:
+        _CONS.pop(code, None)
+
+
 def lookup(form: str) -> tuple[str, str, str] | None:
     """(lemma, gender, plural) of a form:
     «Handschuhe» -> ("Handschuh", "m", "Handschuhe")."""

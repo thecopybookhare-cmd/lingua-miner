@@ -3,6 +3,7 @@
 The bidix is downloaded once from GitHub (config.BIDIX_URL) and parsed as
 plain XML — Apertium itself is never installed. <l> = Spanish, <r> = Catalan.
 """
+import io
 import xml.etree.ElementTree as ET
 
 import requests
@@ -45,29 +46,50 @@ def parse_bidix(xml_text: str, src: str = "r") -> dict[str, list[tuple[str, str]
     and "l" for apertium-fra-spa (<l>=fra, <r>=spa → fra→spa). Spanish (the
     target) is always the other side.
     """
-    root = ET.fromstring(xml_text)
+    return read_bidix(io.StringIO(xml_text), src)
+
+
+def read_bidix(file, src: str = "r") -> dict[str, list[tuple[str, str]]]:
+    """The same, from an open file and entry by entry: the whole tree of a
+    dictionary took 127 MB more than what is kept of it."""
     index: dict[str, list[tuple[str, str]]] = {}
-    for e in root.iter("e"):
-        p = e.find("p")
-        if p is None:
+    around: list = []                  # the elements still open, outermost first
+    for event, e in ET.iterparse(file, events=("start", "end")):
+        if event == "start":
+            around.append(e)
             continue
-        left, right = p.find("l"), p.find("r")
-        if left is None or right is None:
+        around.pop()
+        if e.tag != "e":
             continue
-        key_el, val_el = (left, right) if src == "l" else (right, left)
-        key, es = _side_text(key_el), _side_text(val_el)
-        if not key or not es:
-            continue
-        entry = (es, _first_symbol(val_el))
-        bucket = index.setdefault(key.lower(), [])
-        if entry not in bucket:
-            bucket.append(entry)
+        entry = _entry(e, src)
+        if entry:
+            bucket = index.setdefault(entry[0], [])
+            if entry[1] not in bucket:
+                bucket.append(entry[1])
+        if around:
+            around[-1].clear()         # already read: off its parent and out
     return index
+
+
+def _entry(e, src: str) -> tuple[str, tuple[str, str]] | None:
+    p = e.find("p")
+    if p is None:
+        return None
+    left, right = p.find("l"), p.find("r")
+    if left is None or right is None:
+        return None
+    key_el, val_el = (left, right) if src == "l" else (right, left)
+    key, es = _side_text(key_el), _side_text(val_el)
+    return (key.lower(), (es, _first_symbol(val_el))) if key and es else None
 
 
 class Dictionary:
     def __init__(self, index: dict[str, list[tuple[str, str]]]):
         self._index = index
+
+    @property
+    def empty(self) -> bool:
+        return not self._index
 
     def lookup(self, term: str) -> list[tuple[str, str]]:
         return self._index.get(term.strip().lower(), [])
@@ -87,6 +109,12 @@ def load() -> Dictionary:
             return Dictionary({})
         resp = requests.get(prof["bidix_url"], timeout=60)
         resp.raise_for_status()
-        path.write_text(resp.text, encoding="utf-8")
-    src = prof.get("bidix_src", "r")
-    return Dictionary(parse_bidix(path.read_text(encoding="utf-8"), src=src))
+        config.write_whole(path, resp.text)
+    try:
+        with path.open(encoding="utf-8") as f:
+            return Dictionary(read_bidix(f, src=prof.get("bidix_src", "r")))
+    except ET.ParseError:
+        # cut halfway by an earlier version: set aside, so that Download brings it
+        if prof.get("bidix_url"):
+            path.replace(path.with_name(path.name + ".bad"))
+        raise

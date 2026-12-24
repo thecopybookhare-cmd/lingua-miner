@@ -33,9 +33,9 @@ def build(txt: str, db_path: Path):
     """One-shot dump of diccionari.txt into an indexed SQLite file.
     Also stores the raw morphological tag (VMIP3S00…) for the conjugation
     tables, and indexes by lemma."""
-    if db_path.exists():
-        db_path.unlink()
-    con = sqlite3.connect(str(db_path))
+    part = db_path.with_name(db_path.name + ".part")
+    part.unlink(missing_ok=True)
+    con = sqlite3.connect(str(part))
     con.execute("CREATE TABLE forms (form TEXT, lemma TEXT, pos TEXT, tag TEXT)")
 
     def rows():
@@ -48,6 +48,7 @@ def build(txt: str, db_path: Path):
     con.execute("CREATE INDEX ix_lemma ON forms(lemma)")
     con.commit()
     con.close()
+    part.replace(db_path)         # atomic: a cut doesn't leave a half-built index
 
 
 def _has_tag_column(dbp: Path) -> bool:
@@ -87,12 +88,19 @@ def _con():
                 if not txt.exists():
                     resp = requests.get(url, timeout=120)
                     resp.raise_for_status()
-                    txt.write_text(resp.text, encoding="utf-8")
+                    config.write_whole(txt, resp.text)
                 build(txt.read_text(encoding="utf-8"), dbp)
             _CON = sqlshare.connect(dbp)
         except Exception:
             _CON = None
     return _CON
+
+
+def forget_failure() -> None:
+    """If it couldn't be loaded, the next word tries again."""
+    global _TRIED
+    if _CON is None:
+        _TRIED = False
 
 
 def lookup(form: str) -> list[tuple[str, str]]:

@@ -25,6 +25,13 @@ if sys.platform == "darwin":
             os.environ["PATH"] = _hb + os.pathsep + os.environ.get("PATH", "")
 
 
+def only_failed_requests(record: logging.LogRecord) -> bool:
+    """The requests that went well don't go to the log: the overlay asks every
+    second and a half, and in 9 hours they had pushed the errors out."""
+    status = record.args[-1] if isinstance(record.args, tuple) and record.args else 0
+    return not isinstance(status, int) or status >= 400
+
+
 def _setup_logging():
     """The packaged app has no terminal: stdout/stderr go to /dev/null.
     Without this, any server exception is impossible to diagnose."""
@@ -39,6 +46,7 @@ def _setup_logging():
     root.setLevel(logging.INFO)
     root.addHandler(handler)
     logging.getLogger("uvicorn.error").setLevel(logging.INFO)
+    logging.getLogger("uvicorn.access").addFilter(only_failed_requests)
     # An exception in a thread goes to the excepthook, not the root logger:
     # without this, if the server died on start-up there was no trace in the log
     # and the window came up blank with no explanation.

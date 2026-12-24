@@ -1,7 +1,29 @@
 """faster-whisper transcription with word timestamps + spaCy tokens."""
+import threading
+from contextlib import contextmanager
+
 from . import jobs, nlp
 
 _MODELS: dict[str, object] = {}
+_USERS = 0
+_USERS_LOCK = threading.Lock()
+
+
+@contextmanager
+def in_use():
+    """Whisper stays in memory while someone is inside, and leaves with the last
+    one: its hundreds of MB stayed taken until the app was closed, and loading it
+    again costs less than a second."""
+    global _USERS
+    with _USERS_LOCK:
+        _USERS += 1
+    try:
+        yield
+    finally:
+        with _USERS_LOCK:
+            _USERS -= 1
+            if not _USERS:
+                _MODELS.clear()
 
 
 def _model(key: str, language: str | None = None):
@@ -76,8 +98,10 @@ def _build(segments, offset: float, on_seg=lambda end: None) -> list[dict]:
 
 def tokens_for_existing(segs: list[dict]) -> list[dict]:
     """Add tokens to segments parsed from an .srt (no word timestamps)."""
-    for s in segs:
-        s["words"] = []
-        s["logprob"] = 0.0
-        s["tokens"] = nlp.tokenize(s["text"])
+    from . import languages
+    with languages.held(languages.active_code()):    # not from disk for every word
+        for s in segs:
+            s["words"] = []
+            s["logprob"] = 0.0
+            s["tokens"] = nlp.tokenize(s["text"])
     return segs
