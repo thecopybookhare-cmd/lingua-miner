@@ -76,3 +76,14 @@ def test_one_sentence_that_fails_leaves_the_whole_line_to_the_model(monkeypatch)
     monkeypatch.setattr(translate, "translate",
                         lambda t: "" if t == "Hein ?" else f"<{t}>")
     assert translate.sentence("Hein ? Je sais pas.") == "<Hein ? Je sais pas.>"
+
+
+def test_a_lowercase_letter_of_any_alphabet_does_not_start_a_sentence(monkeypatch):
+    """«Но... я не знаю.» se partía en dos: solo se miraban las minúsculas latinas."""
+    from app import translate
+    monkeypatch.setattr(translate, "translate", lambda t: f"<{t}>")
+    for line in ("Но... я не знаю.", "Bon... œuvre d'art.", "Tak... żaden."):
+        assert translate.sentence(line) == f"<{line}>", line
+    assert translate.sentence("Но... Я не знаю.") == "<Но...> <Я не знаю.>"
+    # sin mayúsculas en el idioma, cada signo sigue acabando su frase
+    assert translate.sentence("真的! 我不知道.") == "<真的!> <我不知道.>"

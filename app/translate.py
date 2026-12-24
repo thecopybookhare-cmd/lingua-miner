@@ -205,7 +205,8 @@ def _run(key: tuple, spec: dict, text: str, fetch) -> str:
 _TURN = re.compile(r"(?<=[.!?…])\s+[-–—]\s+")
 _FIRST_TURN = re.compile(r"\s*[-–—]\s+")
 # Fin de frase: el signo, unas comillas quizá, y la siguiente en mayúscula
-_END = re.compile(r"(?<=[.!?…])(?P<q>[\"»”]?)\s+(?=[\"«“¿¡]*[^\W\d_a-zà-ÿ])")
+# (o en un idioma sin mayúsculas). «Но... я не знаю.» es una sola
+_END = re.compile(r"(?<=[.!?…])(?P<q>[\"»”]?)\s+(?=[\"«“¿¡]*(?P<next>[^\W\d_]))")
 # …salvo tras una abreviatura, una inicial o un ordinal alemán («3. Oktober»)
 _NO_END = re.compile(r"(?:^|[\s(\"«])(?:\w|\d+|Mme|Mlle|Mr|Mrs|Ms|Dr|Dra|Sr|Sra|St|"
                      r"Ste|Prof|Hr|Fr|Nr|Jr|vs|etc|cf|bzw)\.$", re.I)
@@ -234,7 +235,7 @@ def _split(text: str) -> list[str]:
     out, at = [], 0
     for m in _END.finditer(text):
         end = m.end("q")
-        if not _NO_END.search(text[at:end]):
+        if not m["next"].islower() and not _NO_END.search(text[at:end]):
             out.append(text[at:end])
             at = m.end()
     return [*out, text[at:]]
