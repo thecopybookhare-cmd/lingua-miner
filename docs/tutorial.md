@@ -3,10 +3,6 @@
 A walkthrough of everything the app does, in the order you'll meet it. Each
 section has a clip, so you can skim the pictures and only read what you need.
 
-**Prefer video?** The same tour, narrated, in three minutes:
-[youtu.be/_Iu7WcnNXAo](https://youtu.be/_Iu7WcnNXAo). It was recorded on an
-earlier version, so some buttons have moved since.
-
 Haven't installed it yet? Start with the
 [step-by-step install guide](install-guide.md), then come back.
 
@@ -57,7 +53,8 @@ from — YouTube subs, YouTube auto-captions, your own `.srt`, or nothing yet.
 If there are none, or the ones you got are rubbish, hit **Transcribe**.
 
 - Pick **small** for a quick test. It's noticeably worse but finishes fast.
-- **large-v3** is the good one. Catalan additionally gets a fine-tuned model.
+- **large-v3** is more accurate but very slow: hours per episode on most
+  computers. Catalan also gets a model of its own, just as slow.
 - The first run downloads the model: about 0.5 GB for small and 3 GB for
   large-v3. After that it's local.
 
@@ -323,6 +320,10 @@ the sentence aloud. The ones that need a video — pause, subtitles, condensed
 playback, fullscreen — simply do nothing there.
 
 ---
+
+**There is a narrated tour too**, three minutes long:
+[youtu.be/_Iu7WcnNXAo](https://youtu.be/_Iu7WcnNXAo). It was recorded on an
+earlier version, so some buttons have moved since.
 
 Something unclear, or the app does something this page doesn't explain?
 [Open an issue](https://github.com/thecopybookhare-cmd/lingua-miner/issues) —

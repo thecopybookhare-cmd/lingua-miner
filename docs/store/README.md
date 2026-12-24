@@ -282,7 +282,8 @@ Después de cada publicación, en un commit a `main`:
 1. Rellena las tres constantes `EXTENSION_STORE_*` de
    [app/config.py](../../app/config.py): la dirección de la ficha, la versión
    publicada y su huella. La huella está en las notas de la release que se subió
-   (`Huella: …`).
+   (`Huella: …`). Con eso, la guía y la página Netflix de la app cambian solas
+   «Cargar descomprimida» por el botón de la tienda.
 2. Solo la primera vez, pon el enlace de la ficha en el
    [README](../../README.md) y en [docs/netflix.md](../netflix.md).
 

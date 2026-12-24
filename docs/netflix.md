@@ -27,9 +27,11 @@ one ticks itself off once LinguaMiner sees it done.
 1. **Chrome** (or another Chromium browser). In Firefox, asbplayer can't
    record audio from DRM video.
 2. Install [asbplayer](https://chromewebstore.google.com/detail/asbplayer-language-learni/hkledmpjpaehamkiehglnbelcpdflcab)
-   (v1.23 or later; Chrome keeps it up to date).
+   (v1.23 or later; Chrome keeps it up to date). It opens a welcome tab: you
+   can close it.
 3. **Set up asbplayer in one step.** In the guide (the **Netflix** page in the sidebar), click **LinguaMiner settings for asbplayer**. In
-   asbplayer, open **Settings → Misc → Import Settings** and pick the file
+   asbplayer (the puzzle piece at the top right of Chrome, then asbplayer),
+   open **Settings → Misc → Import Settings** and pick the file
    (`linguaminer-asbplayer.json`). asbplayer only changes the settings in
    the file and keeps everything else. Those are its Anki settings (address,
    note type and fields) and the image size, and it turns off asbplayer's own
