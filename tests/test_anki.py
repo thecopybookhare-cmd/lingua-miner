@@ -38,6 +38,18 @@ def test_note_payload():
     assert note["options"]["allowDuplicate"] is False
 
 
+def test_text_from_a_book_or_a_title_is_text_in_anki_too():
+    """Anki shows its fields as HTML and runs the scripts in them, and a sentence
+    or a title comes from a file or a website that somebody else wrote."""
+    bad = '<img src=x onerror="go()">'
+    card = {k: f"l'home & {bad}" for k in
+            ("paraula", "paraula_es", "frase", "frase_es", "font", "freq_rank")}
+    fields = anki.build_note(card, deck="D")["fields"]
+    for k in ("Paraula", "ParaulaES", "Frase", "FraseES", "Font", "Freq"):
+        # quotes stay as they are: Anki compares and searches the field as written
+        assert fields[k] == "l'home &amp; &lt;img src=x onerror=\"go()\"&gt;", k
+
+
 def test_empty_word_falls_back_to_lemma():
     # una Paraula vacía hacía que Anki rechazara la nota y atascaba la cola
     card = {"paraula": "", "lema": "gleich", "paraula_es": "", "frase": "x",

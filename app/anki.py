@@ -6,6 +6,7 @@ candidate ports, remember the first real AnkiConnect, and expose a
 diagnosis so the UI can tell the user exactly what is wrong.
 """
 import base64
+import html
 import re
 import socket
 from pathlib import Path
@@ -296,6 +297,10 @@ def media_path(name: str | None) -> Path | None:
 
 
 def build_note(card: dict, deck: str, model: str | None = None) -> dict:
+    # Anki's fields are HTML and these are plain text, written by whoever made the
+    # book, the subtitles or the video. Definicio, Exemples and Notes come escaped.
+    def text(value) -> str:
+        return html.escape(value or "", quote=False)
     return {
         "deckName": deck,
         "modelName": model or config.NOTE_TYPE,
@@ -304,14 +309,14 @@ def build_note(card: dict, deck: str, model: str | None = None) -> dict:
             # («cannot create note because it is empty») y, como el envío se
             # para en el primer error, la cola entera quedaba atascada en
             # «enviando N». El lema siempre está.
-            "Paraula": card["paraula"] or card.get("lema") or "",
-            "ParaulaES": card["paraula_es"] or "",
-            "Frase": card["frase"] or "",
-            "FraseES": card["frase_es"] or "",
+            "Paraula": text(card["paraula"] or card.get("lema")),
+            "ParaulaES": text(card["paraula_es"]),
+            "Frase": text(card["frase"]),
+            "FraseES": text(card["frase_es"]),
             "Audio": f"[sound:{card['audio_file']}]" if card.get("audio_file") else "",
             "Imatge": f'<img src="{card["image_file"]}">' if card.get("image_file") else "",
-            "Font": card.get("font") or "",
-            "Freq": card.get("freq_rank") or "",
+            "Font": text(card.get("font")),
+            "Freq": text(card.get("freq_rank")),
             "Definicio": card.get("definicio") or "",
             "Exemples": card.get("exemples") or "",
             "Notes": card.get("notes") or "",

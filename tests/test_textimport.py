@@ -131,6 +131,11 @@ def test_epub_ignores_script_and_style(tmp_path):
     assert "color:red" not in txt and "var x" not in txt
 
 
+def test_epub_title_is_read_as_text(tmp_path):
+    p = _epub(tmp_path, ["Hola."], "Tom &amp; Jerry")
+    assert T.title_from(p, "") == "Tom & Jerry"
+
+
 def test_a_tiny_epub_cannot_unpack_into_gigabytes(tmp_path, monkeypatch):
     """A zip of a few MB can hold a chapter of many GB: only the start is read."""
     monkeypatch.setattr(T, "MAX_FILE", 1000)

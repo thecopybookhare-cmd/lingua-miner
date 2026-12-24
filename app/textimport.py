@@ -9,6 +9,7 @@ que el orden y el indexado sigan siendo los de siempre.
 Sin dependencias nuevas: un .epub es un zip de XHTML y la stdlib trae las dos
 piezas (`zipfile`, `html.parser`).
 """
+import html
 import html.parser
 import re
 import zipfile
@@ -182,7 +183,7 @@ def title_from(path: Path, text: str, original: str | None = None) -> str:
                     raw = _read(z, opf)
                     m = re.search(r"<dc:title[^>]*>([^<]+)</dc:title>", raw)
                     if m and m.group(1).strip():
-                        return m.group(1).strip()[:120]
+                        return html.unescape(m.group(1)).strip()[:120]
         except Exception:
             pass
     del text
