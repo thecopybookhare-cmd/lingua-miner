@@ -30,19 +30,20 @@ def server(tmp_path) -> TestClient:
     return TestClient(main.app)
 
 
-def run_page(tmp_path, steps, *, hold=(), responses=None) -> dict:
+def run_page(tmp_path, steps, *, hold=(), responses=None, search="") -> dict:
     """Arranca la página y corre `steps` (ver fakebrowser.js).
 
     Devuelve {"results": lo que devolvió cada paso eval, "errors": [...],
     "unanswered": los «POST /ruta» que nadie contestó}.
     Las respuestas de arranque salen del servidor; `responses` añade o pisa
-    (un GET va por su ruta, lo demás por «MÉTODO ruta»).
+    (un GET va por su ruta, lo demás por «MÉTODO ruta»). `search`: lo que va
+    tras la dirección («?embed=disney»: la capa sobre Disney+).
     """
     c = server(tmp_path)
     answers = {p: c.get(p).json() for p in BOOT}
     answers.update(responses or {})
     scenario = tmp_path / "escenario.json"
-    scenario.write_text(json.dumps({"responses": answers, "hold": list(hold),
+    scenario.write_text(json.dumps({"responses": answers, "hold": list(hold), "search": search,
                                     "steps": steps}), encoding="utf-8")
     r = subprocess.run(
         [NODE, str(ROOT / "tests" / "fakebrowser.js"), str(ROOT / "static"),

@@ -2,6 +2,7 @@
 
 - /watch/<id>        → fake-netflix.html (una página con un <video> y la API
                        mínima del reproductor de Netflix que usa page.js)
+- /<idioma>/play/<id> → fake-disney.html (lo mismo, de Disney+)
 - /ext/<archivo>     → la carpeta extension/ (content.js, overlay.html…)
 - /store/<archivo>   → scripts/store_assets/ (la escena y el mosaico de la ficha)
 - /video1.mp4, /video2.mp4 → los vídeos de prueba (con Range, para saltar)
@@ -47,6 +48,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return str(HERE / "__nope__")
         if re.fullmatch(r"/watch/\d+", p):
             return str(HERE / "fake-netflix.html")
+        if re.fullmatch(r"/[\w-]+/play/[\w-]+", p):
+            return str(HERE / "fake-disney.html")
         if p.startswith("/ext/"):
             return str(EXT / p[len("/ext/"):])
         if p.startswith("/store/"):
@@ -61,6 +64,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             body = overlay_html("oldext" in q, q.get("store", [""])[0])
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return io.BytesIO(body)
+        host = re.fullmatch(r"/ext/content\.js\?host=([\w.]+)", self.path)
+        if host:                         # content.js elige la web por el nombre de la página
+            js = (EXT / "content.js").read_text(encoding="utf-8")
+            body = js.replace("location.hostname", json.dumps(host[1])).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             return io.BytesIO(body)

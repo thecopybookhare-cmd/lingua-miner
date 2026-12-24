@@ -17,7 +17,7 @@
 <script>
   // Incrustada sobre Netflix (la extensión de LinguaMiner): la clase
   // va antes de pintar, para que la biblioteca no aparezca encima del vídeo.
-  if (/[?&]embed=netflix(&|$)/.test(location.search)) document.documentElement.classList.add("embed");
+  if (/[?&]embed=(netflix|disney)(&|$)/.test(location.search)) document.documentElement.classList.add("embed");
 </script>
 </head>
 <body>

@@ -564,7 +564,7 @@ def test_frame_ancestors_header(env, monkeypatch):
     assert "content-security-policy" not in env.get("/api/health").headers
     monkeypatch.setattr(config, "EMBED_ORIGINS", ["http://127.0.0.1:8990"])
     csp = env.get("/?embed=netflix").headers.get("content-security-policy", "")
-    assert csp.endswith("https://www.netflix.com http://127.0.0.1:8990")
+    assert csp.endswith("https://www.netflix.com https://www.disneyplus.com http://127.0.0.1:8990")
 
 
 def test_embed_origins_from_env(monkeypatch):
@@ -584,7 +584,7 @@ def test_embed_page_served(env):
     assert i18n < embed < app_js, "embed.js va entre i18n.js y app.js"
     assert 'id="embed-note"' in html
     head = html[:html.index("</head>")]
-    assert "embed=netflix" in head, "la clase embed se pone antes de pintar"
+    assert "embed=(netflix|disney)" in head, "la clase embed se pone antes de pintar"
 
 
 # ---------- el tamaño de la imagen (asbplayer sin «Anchura máxima de captura») ----------

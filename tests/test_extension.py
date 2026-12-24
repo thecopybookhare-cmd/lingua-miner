@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 EXT = ROOT / "extension"
 NETFLIX = ["https://www.netflix.com/*"]
+DISNEY = ["https://www.disneyplus.com/*"]
 
 
 def _manifest() -> dict:
@@ -34,19 +35,19 @@ def test_permissions_are_minimal():
     assert "host_permissions" not in m and "optional_permissions" not in m
 
 
-def test_scripts_only_on_netflix():
+def test_scripts_only_where_the_series_plays():
     scripts = {tuple(cs["js"]): cs for cs in _manifest()["content_scripts"]}
-    assert set(scripts) == {("content.js",), ("page.js",)}
+    assert {js: cs["matches"] for js, cs in scripts.items()} == {
+        ("content.js",): NETFLIX + DISNEY, ("page.js",): NETFLIX, ("page-disney.js",): DISNEY}
     for cs in scripts.values():
-        assert cs["matches"] == NETFLIX
         assert cs["run_at"] == "document_start"      # las teclas, antes que Netflix
-    assert scripts[("page.js",)]["world"] == "MAIN"
+    assert scripts[("page.js",)]["world"] == scripts[("page-disney.js",)]["world"] == "MAIN"
     assert scripts[("content.js",)].get("world", "ISOLATED") == "ISOLATED"
 
 
 def test_only_the_overlay_page_is_web_accessible():
     (war,) = _manifest()["web_accessible_resources"]
-    assert war == {"resources": ["overlay.html"], "matches": NETFLIX}
+    assert war == {"resources": ["overlay.html"], "matches": NETFLIX + DISNEY}
 
 
 def test_every_file_the_manifest_names_exists():
@@ -62,7 +63,8 @@ def test_every_file_the_manifest_names_exists():
 def test_never_records_or_grabs_netflix_media():
     """Nada de capturar el vídeo o el audio de Netflix: eso lo hace asbplayer,
     de la pestaña, como siempre. Y nunca `video.currentTime =`: Netflix se
-    cuelga (M7375); se salta con su propio reproductor (page.js)."""
+    cuelga (M7375) y Disney+ no hace caso; se salta con su propio reproductor
+    (page.js y page-disney.js)."""
     code = "\n".join(p.read_text(encoding="utf-8") for p in EXT.glob("*.js"))
     for banned in ("captureStream", "MediaRecorder", "getDisplayMedia", "tabCapture",
                    "drawImage", "chrome.downloads"):
@@ -134,7 +136,8 @@ def test_overlay_says_how_it_was_installed():
 
 
 def test_a_second_copy_stays_quiet():
-    for f, mark in (("content.js", '"data-linguaminer"'), ("page.js", '"data-linguaminer-page"')):
+    for f, mark in (("content.js", '"data-linguaminer"'), ("page.js", '"data-linguaminer-page"'),
+                    ("page-disney.js", '"data-linguaminer-page"')):
         js = (EXT / f).read_text(encoding="utf-8")
         body = js[js.index("(() => {"):]
         assert f"hasAttribute({mark}" in body, f

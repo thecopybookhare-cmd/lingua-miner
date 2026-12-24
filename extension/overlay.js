@@ -1,11 +1,12 @@
 // La extensión de LinguaMiner: la página de la extensión que va encima del vídeo.
 //
-// Carga LinguaMiner (http://127.0.0.1:<puerto>/?embed=netflix) en un iframe y
+// Carga LinguaMiner (http://127.0.0.1:<puerto>/?embed=<web>) en un iframe y
 // pasa los mensajes entre la app y content.js. Existe por dos razones: la CSP
 // de Netflix no deja meter en su página un iframe de 127.0.0.1, y así la web
-// de Netflix nunca habla con LinguaMiner directamente.
+// de la serie nunca habla con LinguaMiner directamente.
 (() => {
   const port = (/[#&]port=(\d+)/.exec(location.hash) || [])[1] || "8977";
+  const SITE = (/[#&]site=(netflix|disney)(?:&|$)/.exec(location.hash) || [])[1] || "netflix";
   const LM = `http://127.0.0.1:${port}`;
   // la app avisa si la extensión es vieja: tras actualizar LinguaMiner hay que
   // recargarla en chrome://extensions, o no llega lo nuevo de content.js
@@ -21,9 +22,9 @@
   const frame = document.createElement("iframe");
   frame.allow = "clipboard-write; autoplay";
   // invisible hasta que la app diga «estoy viva»: si LinguaMiner está cerrado,
-  // la página de error de Chrome no tapa Netflix
+  // la página de error de Chrome no tapa el vídeo
   frame.style.visibility = "hidden";
-  frame.src = `${LM}/?embed=netflix`;
+  frame.src = `${LM}/?embed=${SITE}`;
   document.body.appendChild(frame);
 
   let cs = null;           // MessagePort hacia content.js

@@ -230,7 +230,7 @@ setInterval(syncStatuses, 600000);
 window.addEventListener("focus", () => syncStatuses());
 
 // ---------- biblioteca ----------
-const SRC_LABEL = () => ({ whisper: "Whisper", srt: "SRT", youtube_subs: t("src.yt"), youtube_auto: t("src.yt_auto"), none: t("src.none"), sample: t("src.sample"), "-": "—" });
+const SRC_LABEL = () => ({ whisper: "Whisper", srt: "SRT", youtube_subs: t("src.yt"), youtube_auto: t("src.yt_auto"), none: t("src.none"), sample: t("src.sample"), "asbplayer-disney": "asbplayer", "-": "—" });
 
 // badge de origen (arriba a la izquierda de la miniatura)
 function sourceBadge(s) {
@@ -241,7 +241,8 @@ function sourceBadge(s) {
   if (s.source_type === "youtube") return { t: "YouTube", c: "yt" };
   if (s.source_type === "url") return { t: t("lib.link"), c: "st" };
   if (s.source_type === "text") return { t: t("lib.book"), c: "txt" };
-  if (s.source_type === "asbplayer") return { t: "Netflix", c: "tv" };
+  if (s.source_type === "asbplayer")
+    return { t: s.srt_source === "asbplayer-disney" ? "Disney+" : "Netflix", c: "tv" };
   return { t: t("lib.local"), c: "loc" };
 }
 

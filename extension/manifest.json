@@ -16,7 +16,7 @@
   "permissions": ["storage"],
   "content_scripts": [
     {
-      "matches": ["https://www.netflix.com/*"],
+      "matches": ["https://www.netflix.com/*", "https://www.disneyplus.com/*"],
       "js": ["content.js"],
       "run_at": "document_start"
     },
@@ -25,9 +25,15 @@
       "js": ["page.js"],
       "run_at": "document_start",
       "world": "MAIN"
+    },
+    {
+      "matches": ["https://www.disneyplus.com/*"],
+      "js": ["page-disney.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
     }
   ],
   "web_accessible_resources": [
-    { "resources": ["overlay.html"], "matches": ["https://www.netflix.com/*"] }
+    { "resources": ["overlay.html"], "matches": ["https://www.netflix.com/*", "https://www.disneyplus.com/*"] }
   ]
 }

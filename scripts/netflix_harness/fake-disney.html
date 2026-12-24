@@ -1,0 +1,79 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Harness | Disney+</title>
+<!-- Arnés de la capa: hace de disneyplus.com/<idioma>/play/<id>. La forma es la
+     de la página real (mirada el 24-dic-2026): el vídeo y los controles en ramas
+     distintas, un <video> vacío delante, el reloj de la película solo en
+     <disney-web-player>.mediaPlayer (ms, a tirones de 250 ms) y distinto del del
+     <video>, y saltos que tardan. Ver scripts/netflix_harness/README.md. -->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: system-ui, sans-serif; }
+  .layer { position: fixed; inset: 0; z-index: 61; }
+  disney-web-player, disney-web-player-ui, .media-element-container { display: block; width: 100%; height: 100%; }
+  video.hive-video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  disney-web-player-ui { position: relative; z-index: 1; }
+  timed-text-override-region, ad-badge-overlay { position: absolute; inset: 0; display: flex; pointer-events: none; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; display: flex; gap: 10px;
+    align-items: center; padding: 0 16px; background: linear-gradient(transparent, #000c); }
+</style>
+</head>
+<body>
+<div><dwp-player-everywhere class="layer"><disney-web-player><div class="media-element-container">
+  <video></video><video class="hive-video" src="/video1.mp4" playsinline></video>
+</div></disney-web-player></dwp-player-everywhere></div>
+<div class="layer"><disney-web-player-ui>
+  <ad-badge-overlay></ad-badge-overlay>
+  <timed-text-override-region></timed-text-override-region>
+  <pointer-actions style="position:absolute;inset:0"></pointer-actions>
+  <div class="bar"><button id="pp">⏯</button><button id="ad">anuncio sí/no</button><input id="search" placeholder="Buscar"><span id="film"></span></div>
+</disney-web-player-ui></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  Object.defineProperty(window, "chrome", { configurable: true, writable: true, value: {
+    runtime: { id: "harness", getURL: (p) => "/ext/" + p,
+      onMessage: { addListener(fn) { window.__toggle = () => new Promise((res) => fn({ type: "toggle" }, {}, res)); } } },
+    storage: { local: { get(defaults, cb) { cb({ ...defaults, port: Number(q.get("port")) || defaults.port }); } } },
+  } });
+  const $ = (s) => document.querySelector(s);
+  const v = $("video.hive-video");
+  const shadow = (s, html) => { $(s).attachShadow({ mode: "open" }).innerHTML = html; };
+  shadow("timed-text-override-region", `<div class="hive-subtitle-renderer-wrapper" style="position:absolute;bottom:20%;width:100%;text-align:center;font-size:26px;color:#ff0">DISNEY SUBTITLE</div>`);
+  shadow("ad-badge-overlay", "");
+  // película = <video> + shift; cada salto cambia shift, como allí
+  let shift = 10;
+  const film = () => v.currentTime + shift;
+  const info = { playheadPositionMs: 10000, programDurationMs: 60000 };
+  v.addEventListener("timeupdate", () => { info.playheadPositionMs = film() * 1000; });
+  window.__calls = [];
+  window.__film = film;
+  window.__info = info;
+  $("disney-web-player").mediaPlayer = {
+    timeline: { info },
+    seek(ms) {
+      window.__calls.push(["seek", ms]);
+      setTimeout(() => {                 // vuelve a cargar: tarda, y cuenta desde otro sitio
+        shift = shift === 10 ? -20 : 10;
+        v.currentTime = Math.max(0, ms / 1000 - shift);
+      }, Number(q.get("slow")) || 1500);
+    },
+    play() { window.__calls.push(["play"]); v.play(); },
+    pause() { window.__calls.push(["pause"]); v.pause(); },
+  };
+  const toggle = () => (v.paused ? v.play() : v.pause());
+  window.__siteKeys = [];
+  window.__siteClicks = 0;
+  document.addEventListener("keydown", (e) => window.__siteKeys.push(e.key));
+  $("pointer-actions").addEventListener("click", () => { window.__siteClicks++; toggle(); });
+  $("#pp").onclick = toggle;
+  $("#ad").onclick = () => {
+    const r = $("ad-badge-overlay").shadowRoot;
+    r.innerHTML = r.innerHTML ? "" : `<div style="position:absolute;top:16px;left:16px;background:#fff;color:#000;padding:4px 8px">Anuncio</div>`;
+  };
+  setInterval(() => { $("#film").textContent = film().toFixed(1) + " s"; }, 200);
+</script>
+<script src="/ext/page-disney.js"></script>
+<script src="/ext/content.js?host=www.disneyplus.com"></script>
+</body>
+</html>

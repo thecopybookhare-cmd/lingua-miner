@@ -48,6 +48,8 @@ LINES = {
 
 
 def track(ep: int) -> str:
+    if State.disney:
+        return f"Harness S1:E{ep} Episodio {ep} - Català · [CC].vtt"
     return f"Harness S01E0{ep} Episodio {ep} - ca - Catalán [CC].nfimsc"
 
 
@@ -60,6 +62,7 @@ def cues(ep: int) -> list[dict]:
 
 class State:
     episode = 1
+    disney = False
     at = 0.0
 
 
@@ -98,13 +101,15 @@ async def serve(args):
             print(m, json.dumps(p, ensure_ascii=False)[:120], flush=True)
             res = {}
             if m == "get-bound-media":
-                res = {"media": [{"id": "m1", "type": "streaming", "title": "Netflix",
+                res = {"media": [{"id": "m1", "type": "streaming", "title": args.title,
                                   "active": True, "loadedSubtitles": [
                                       {"trackNumber": 0, "fileName": track(State.episode)}]}]}
             elif m == "get-subtitles":
                 res = {"subtitles": cues(State.episode)}
             elif m == "seek-timestamp":
                 State.at = float(p.get("timestamp") or 0)
+            elif m == "get-playback-state":        # asbplayer 1.25+
+                res = {"playbackState": {"currentTimeMs": State.at * 1000, "paused": True}}
             elif m == "mine-subtitle":
                 if p.get("postMineAction") == 3:
                     frase = (p.get("fields") or {}).get("Frase", "")
@@ -131,9 +136,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lm", type=int, default=8978, help="puerto de LinguaMiner (aislado)")
     ap.add_argument("--ctl", type=int, default=8991)
+    ap.add_argument("--title", default="Netflix",
+                    help="título de la pestaña: «Harness | Disney+» para la de Disney+")
     ap.add_argument("--audio", type=Path, help="mp3 de muestra")
     ap.add_argument("--image", type=Path, help="jpeg de muestra")
     args = ap.parse_args()
+    State.disney = "Disney+" in args.title
     args.audio_b64 = base64.b64encode(args.audio.read_bytes() if args.audio else b"MP3").decode()
     args.image_b64 = base64.b64encode(args.image.read_bytes() if args.image else b"JPG").decode()
     srv = ThreadingHTTPServer(("127.0.0.1", args.ctl), Control)

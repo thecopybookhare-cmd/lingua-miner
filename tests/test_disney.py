@@ -1,0 +1,356 @@
+"""Disney+: la misma capa que sobre Netflix.
+
+Lo que cambia es la web: el reloj del <video> no es el de la película (la
+prueba real, 24-dic-2026: 243 s contra 320 s), los saltos y la pausa van por
+su reproductor, y los anuncios. La extensión corre de verdad en una página de
+mentira (tests/fakestream.js).
+"""
+import json
+import subprocess
+
+import pytest
+
+from app import asbws, main
+from tests.fakebrowser import NODE, ROOT, needs_node, run_page
+from tests.test_netflix import FakeHub, _nf_fresh, _open, _session, env  # noqa: F401
+
+DISNEY_URL = "https://www.disneyplus.com"
+SUBS = "Te Amo, Beth Cooper - English · [CC].vtt"
+DISNEY = {"id": "d1", "type": "streaming", "title": "Te Amo, Beth Cooper | Disney+",
+          "active": True, "loadedSubtitles": [{"trackNumber": 0, "fileName": SUBS}]}
+NETFLIX = {"id": "m1", "type": "streaming", "title": "Netflix", "active": True,
+           "loadedSubtitles": [{"trackNumber": 0, "fileName": "Génesis - ca - Catalán.nfimsc"}]}
+
+
+# ---------- la extensión ----------
+
+def stream(tmp_path, steps, *, host, path, title, page_js):
+    sc = tmp_path / "escena.json"
+    sc.write_text(json.dumps({"host": host, "path": path, "title": title,
+                              "files": [page_js, "content.js"], "steps": steps}), encoding="utf-8")
+    r = subprocess.run([NODE, str(ROOT / "tests" / "fakestream.js"), str(ROOT / "extension"), str(sc)],
+                       capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def netflix(tmp_path, steps, path="/watch/81234567"):
+    setup = """
+      const v = w.v = w.video({ currentTime: 12.5, paused: false });
+      const box = new w.El("div"); box.box = w.FULL; w.doc.body.appendChild(box); box.appendChild(v);
+      w.box = box;
+      w.nodes["video"] = v;
+      const t = new w.El("div"); t.textContent = "Génesis  E1 Episodio 1";
+      w.nodes['[data-uia="video-title"]'] = t;
+      w.seeks = [];
+      w.win.netflix = { appContext: { state: { playerApp: { getAPI: () => ({ videoPlayer: {
+        getAllPlayerSessionIds: () => ["s"],
+        getVideoPlayerBySessionId: () => ({ seek: (ms) => w.seeks.push(ms) }) } }) } } } };
+    """
+    return stream(tmp_path, [setup, *steps], host="www.netflix.com", path=path,
+                  title="Netflix", page_js="page.js")[1:]
+
+
+PLAY = "/es-419/play/2f9f33ac-4e6b-419c-aa54-1943051aee38"
+
+
+def disney(tmp_path, steps, path=PLAY):
+    """Como la página real: un <video> vacío delante del bueno, y el reloj de la
+    película solo en el reproductor (ms, y a tirones de 250 ms)."""
+    setup = """
+      const blank = w.video({ readyState: 0, duration: NaN });
+      const v = w.v = w.video({ className: "hive-video", currentTime: 243, duration: Infinity, paused: false });
+      w.nodes["video"] = [blank, v];
+      w.nodes["disney-web-player video"] = [blank, v];
+      w.calls = [];
+      w.shift = 77;
+      w.info = { playheadPositionMs: 320000, programDurationMs: 6164116 };
+      w.player = { timeline: { info: w.info },
+        seek: (ms) => { w.calls.push(["seek", ms]); },
+        play: () => { w.calls.push(["play"]); v.paused = false; },
+        pause: () => { w.calls.push(["pause"]); v.paused = true; } };
+      w.nodes["disney-web-player"] = Object.assign(new w.El("disney-web-player"), { mediaPlayer: w.player });
+      w.badge = new w.El("ad-badge-overlay");
+      w.badge.shadowRoot = { children: [] };
+      w.nodes["ad-badge-overlay"] = w.badge;
+      let acc = 0;
+      w.onTime = (ms) => {
+        if (v.paused) return;
+        v.currentTime += ms / 1000;
+        acc += ms;
+        if (acc >= 250) { acc = 0; w.info.playheadPositionMs = (v.currentTime + w.shift) * 1000; }
+      };
+    """
+    return stream(tmp_path, [setup, *steps], host="www.disneyplus.com", path=path,
+                  title="Te Amo, Beth Cooper | Disney+", page_js="page-disney.js")[1:]
+
+
+UP = "w.tick(500); w.load(); w.app({ type: 'session' }); w.app({ type: 'keys', list: ['q'], fsKey: 'f' });"
+
+
+@needs_node
+def test_netflix_stays_the_same(tmp_path):
+    up, state, cmds, css, where, src = netflix(tmp_path, [
+        UP + "return w.sent('episode')[0];",
+        "return w.sent('state').at(-1);",
+        """w.app({ type: 'cmd', op: 'seek', t: 9.5 }); w.app({ type: 'cmd', op: 'pause' });
+           w.app({ type: 'cmd', op: 'play' }); w.app({ type: 'cmd', op: 'rate', r: 0.75 });
+           return [w.seeks, w.v.calls, w.v.playbackRate];""",
+        "return w.css();",
+        "return w.frame().parentElement === w.box;",
+        "return w.frame().src;"])
+    assert up == {"type": "episode", "id": "81234567", "title": "Génesis E1 Episodio 1"}
+    assert state == {"type": "state", "t": 12.5, "paused": False, "dur": 100, "rate": 1}
+    assert cmds == [[9500], ["pause", "play"], 0.75]
+    assert css == ".player-timedtext { display: none !important; }"
+    assert where is True
+    assert "site=netflix" in src and "port=8977" in src
+
+
+@needs_node
+def test_disney_mounts_with_its_episode(tmp_path):
+    up, src, where, css = disney(tmp_path, [
+        UP + "return w.sent('episode')[0];", "return w.frame().src;",
+        # el vídeo y los controles van en ramas distintas de la página: dentro
+        # de la del vídeo, la capa quedaría debajo
+        "return w.frame().parentElement === w.doc.body;", "return w.css();"])
+    assert up == {"type": "episode", "id": "2f9f33ac-4e6b-419c-aa54-1943051aee38",
+                  "title": "Te Amo, Beth Cooper"}
+    assert "site=disney" in src
+    assert where is True
+    assert "timed-text-override-region" in css and "display: none !important" in css
+
+
+@needs_node
+@pytest.mark.parametrize("path,on", [
+    ("/play/2f9f33ac-4e6b", True), ("/es-419/play/2f9f33ac-4e6b", True),
+    ("/en-gb/video/2f9f33ac", True), ("/es-419/browse/entity-2f9f", False),
+    ("/es-419/home", False), ("/", False)])
+def test_disney_only_while_watching(tmp_path, path, on):
+    assert disney(tmp_path, ["w.tick(500); return !!w.frame();"], path=path) == [on]
+
+
+@needs_node
+def test_disney_clock_is_the_films(tmp_path):
+    ts, dur = disney(tmp_path, [
+        UP + """w.tick(2000); const at = [];
+          for (let i = 0; i < 20; i++) { w.tick(100); at.push([w.sent('state').at(-1).t, w.v.currentTime + 77]); }
+          return at;""",
+        "return w.sent('state').at(-1).dur;"])
+    for got, real in ts:
+        assert abs(got - real) < 0.12, "a la vez que la voz, sin los tirones de 250 ms"
+    assert dur == pytest.approx(6164.116)
+
+
+@needs_node
+def test_disney_clock_follows_a_jump(tmp_path):
+    """Un salto cambia la diferencia entre los dos relojes (medido: el <video>
+    empieza a contar en otro sitio)."""
+    (after,) = disney(tmp_path, [
+        UP + """w.tick(1000); w.v.currentTime = 5; w.shift = 1495; w.info.playheadPositionMs = 1500000;
+          w.tick(1000); return [w.sent('state').at(-1).t, w.v.currentTime + 1495];"""])
+    assert after[0] == pytest.approx(after[1], abs=0.12)
+
+
+@needs_node
+def test_disney_clock_stays_put_while_paused(tmp_path):
+    """La pausa cae entre dos tirones: la hora no puede volver atrás luego."""
+    (got,) = disney(tmp_path, [
+        UP + """w.tick(2000); while (w.v.currentTime + 77 - w.info.playheadPositionMs / 1000 < 0.18) w.tick(50);
+          w.v.paused = true; w.tick(100); w.v.dispatchEvent(new Event('pause'));
+          const a = w.sent('state').at(-1).t; w.tick(5000); return [a, w.sent('state').at(-1).t, w.v.currentTime + 77];"""])
+    assert got[0] == pytest.approx(got[2], abs=0.06) and got[1] == pytest.approx(got[0], abs=0.01)
+
+
+@needs_node
+def test_disney_commands_go_through_its_player(tmp_path):
+    (calls, touched) = disney(tmp_path, [
+        UP + """w.app({ type: 'cmd', op: 'seek', t: 400.25 }); w.app({ type: 'cmd', op: 'pause' });
+          w.app({ type: 'cmd', op: 'play' }); return w.calls;""",
+        "return w.v.calls;"])
+    assert calls == [["seek", 400250], ["pause"], ["play"]]
+    assert touched == []
+
+
+@needs_node
+def test_disney_says_when_it_cannot_jump(tmp_path):
+    (sent,) = disney(tmp_path, [
+        UP + """w.player.seek = undefined; w.app({ type: 'cmd', op: 'seek', t: 4 });
+          return w.sent('seek-failed').length;"""])
+    assert sent == 1
+
+
+@needs_node
+def test_nothing_of_ours_during_an_ad(tmp_path):
+    before, during, after = disney(tmp_path, [
+        UP + "return [w.key('q'), w.frame().style.visibility || ''];",
+        """const b = new w.El('div'); b.box = { width: 60, height: 20 }; w.badge.shadowRoot.children = [b];
+           w.tick(500); return [w.key('q'), w.key('f'), w.frame().style.visibility, w.css(), w.sent('state').at(-1).paused];""",
+        """w.badge.shadowRoot.children = []; w.tick(500);
+           return [w.key('q'), w.frame().style.visibility || '', !!w.css(), w.sent('state').at(-1).paused];"""])
+    assert before == [True, ""]
+    assert during == [False, False, "hidden", "", True], "ni capa, ni teclas, ni sus subtítulos escondidos"
+    assert after == [True, "", True, False]
+
+
+@needs_node
+def test_an_empty_ad_badge_is_not_an_ad(tmp_path):
+    (seen,) = disney(tmp_path, [
+        """const st = new w.El('style'); st.box = { width: 0, height: 0 }; const e = new w.El('div');
+           w.badge.shadowRoot.children = [st, e];""" + UP + "return w.frame().style.visibility || '';"])
+    assert seen == ""
+
+
+def test_manifest_reaches_disney_only_to_watch():
+    m = json.loads((ROOT / "extension/manifest.json").read_text(encoding="utf-8"))
+    by = {c["js"][0]: c for c in m["content_scripts"]}
+    assert by["page-disney.js"]["matches"] == [DISNEY_URL + "/*"]
+    assert by["page-disney.js"]["world"] == "MAIN"
+    assert by["page.js"]["matches"] == ["https://www.netflix.com/*"]
+
+
+def test_overlay_only_loads_known_sites():
+    js = (ROOT / "extension/overlay.js").read_text(encoding="utf-8")
+    assert "embed=${SITE}" in js
+    assert "netflix|disney" in js, "lo de la dirección no pasa tal cual a la app"
+
+
+# ---------- la capa dentro de la app ----------
+
+JUMP = """
+  const v = new RemoteVideo(); const seen = [];
+  v.onState({ t: 100, paused: false, dur: 6000, rate: 1 });
+  v.addEventListener("seeked", () => seen.push(v.currentTime));
+  v.currentTime = 400;
+"""
+
+
+def _embed(tmp_path, site, code):
+    r = run_page(tmp_path, [{"eval": JUMP + code}], search=f"?embed={site}")
+    return r["results"][0]
+
+
+@needs_node
+def test_a_slow_jump_on_disney_does_not_flicker(tmp_path):
+    """Disney+ tarda en saltar: mientras, el subtítulo es ya el de destino."""
+    wait = """const real = performance.now.bind(performance); performance.now = () => real() + 4000;
+              v.onState({ t: 100.4, paused: false, dur: 6000, rate: 1 }); return [EMBED_SITE.name, Math.round(v.currentTime)];"""
+    assert _embed(tmp_path, "disney", wait) == ["Disney+", 400]
+    assert _embed(tmp_path, "netflix", wait) == ["Netflix", 100]
+
+
+@needs_node
+def test_a_failed_jump_goes_back_at_once(tmp_path):
+    code = "v.seekFailed(); v.onState({ t: 100.4, paused: false, dur: 6000, rate: 1 }); return Math.round(v.currentTime);"
+    assert _embed(tmp_path, "disney", code) == 100
+
+
+@needs_node
+def test_the_library_says_where_it_is_from(tmp_path):
+    r = run_page(tmp_path, [{"eval": """return ["asbplayer", "asbplayer-disney"].map((srt_source) =>
+        sourceBadge({ source_type: "asbplayer", srt_source }).t)"""}])
+    assert r["results"][0] == ["Netflix", "Disney+"]
+
+
+# ---------- la app ----------
+
+def _online(monkeypatch, media, **kw):
+    hub = FakeHub(media=media, **kw)
+    monkeypatch.setattr(asbws, "HUB", hub)
+    return hub
+
+
+def test_disney_can_frame_the_app(env):  # noqa: F811
+    csp = env.get("/?embed=disney").headers["content-security-policy"]
+    assert DISNEY_URL in csp.split() and "https://www.netflix.com" in csp.split()
+    head = env.get("/?embed=disney").text.split("</head>")[0]
+    assert "embed=(netflix|disney)" in head
+
+
+def test_the_guide_sees_the_extension_from_disney(env):  # noqa: F811
+    assert env.get("/api/netflix/guide").json()["ext"] is False
+    env.get("/?embed=disney")
+    assert env.get("/api/netflix/guide").json()["ext"] is True
+
+
+def test_each_site_opens_its_own_tab(env, monkeypatch):  # noqa: F811
+    hub = _online(monkeypatch, [NETFLIX, {**DISNEY, "active": False}])
+    sid = _open(env, site="disney", title="Te Amo, Beth Cooper").json()["session_id"]
+    assert _session(sid)[0]["title"] == "Te Amo, Beth Cooper"
+    assert hub.calls[-1] == ("get-subtitles", {"mediaId": "d1", "trackNumbers": [0]})
+    hub.media = [NETFLIX]
+    assert _open(env, site="disney").status_code == 404, "nunca el de Netflix"
+    hub.media = [DISNEY]
+    assert _open(env, site="netflix").status_code == 404, "y al revés"
+
+
+def test_a_disney_session_says_disney(env, monkeypatch):  # noqa: F811
+    _online(monkeypatch, [DISNEY])
+    sid = _open(env, site="disney").json()["session_id"]
+    assert _session(sid)[0]["srt_source"] == "asbplayer-disney"
+    assert _open(env, site="disney").json()["session_id"] == sid, "la misma al volver"
+    assert _session(sid)[0]["srt_source"] == "asbplayer-disney"
+    row = next(s for s in env.get("/api/sessions").json() if s["id"] == sid)
+    assert row["srt_source"] == "asbplayer-disney"
+
+
+def test_opened_without_the_extension_it_is_disney_too(env, monkeypatch):  # noqa: F811
+    _online(monkeypatch, [DISNEY])
+    sid = _open(env).json()["session_id"]
+    s, _ = _session(sid)
+    assert (s["title"], s["srt_source"]) == ("Te Amo, Beth Cooper", "asbplayer-disney")
+
+
+class SlowSeek(FakeHub):
+    """Disney+ tarda en llegar al salto: el reloj lo dice asbplayer (1.25+)."""
+
+    def __init__(self, late=3, clock=True, **kw):
+        super().__init__(**kw)
+        self.late, self.clock = late, clock
+
+    def call(self, method, params=None, timeout=5.0):
+        if method == "get-playback-state":
+            self.calls.append((method, params or {}))
+            if not self.clock:
+                raise asbws.AsbError("Method not found")
+            self.late -= 1
+            at = self.at if self.late < 0 else 3.0
+            return {"playbackState": {"currentTimeMs": at * 1000, "paused": False}}
+        return super().call(method, params, timeout)
+
+
+def _capture_on(env, monkeypatch, hub):  # noqa: F811
+    monkeypatch.setattr(asbws, "HUB", hub)
+    monkeypatch.setattr(main, "_asb_capture_timeout", lambda seg: 0.05)
+    sid = _open(env, site="disney" if hub.media == [DISNEY] else "netflix").json()["session_id"]
+    env.post("/api/asbplayer/capture", json={"session_id": sid, "segment_index": 1})
+    return [m for m in hub.methods() if m not in ("get-bound-media", "get-subtitles")]
+
+
+def test_the_card_waits_for_disney_to_arrive(env, monkeypatch):  # noqa: F811
+    calls = _capture_on(env, monkeypatch, SlowSeek(late=3, media=[DISNEY]))
+    assert calls == ["seek-timestamp", *["get-playback-state"] * 4, "mine-subtitle"]
+
+
+def test_an_older_asbplayer_still_records(env, monkeypatch):  # noqa: F811
+    calls = _capture_on(env, monkeypatch, SlowSeek(clock=False, media=[DISNEY]))
+    assert calls == ["seek-timestamp", "get-playback-state", "mine-subtitle"]
+
+
+def test_netflix_cards_do_not_ask_for_the_clock(env, monkeypatch):  # noqa: F811
+    assert _capture_on(env, monkeypatch, SlowSeek(media=[NETFLIX])) == ["seek-timestamp", "mine-subtitle"]
+
+
+# ---------- el paquete de la tienda ----------
+
+def test_the_store_package_only_asks_for_netflix():
+    """La primera versión de la tienda pide solo Netflix (decidido el 24-dic)."""
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import build_extension as b
+    assert b.problems() == []
+    files = b.read_files()
+    m = json.loads(files["manifest.json"])
+    assert "disney" not in json.dumps(m)
+    assert [c["js"] for c in m["content_scripts"]] == [["content.js"], ["page.js"]]
+    assert "page-disney.js" not in files

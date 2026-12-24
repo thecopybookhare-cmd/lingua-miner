@@ -97,6 +97,6 @@ def test_store_guide_has_what_the_dashboard_asks():
 
 def test_store_guide_describes_the_permissions_the_extension_has():
     """Si la extensión pide otro permiso u otra web, la guía tiene que explicarlo."""
-    m = json.loads((ROOT / "extension/manifest.json").read_text(encoding="utf-8"))
+    m = json.loads(be.read_files()["manifest.json"])        # lo que va en el paquete
     assert m["permissions"] == ["storage"] and "host_permissions" not in m
     assert {u for c in m["content_scripts"] for u in c["matches"]} == {"https://www.netflix.com/*"}

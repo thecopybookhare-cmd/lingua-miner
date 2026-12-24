@@ -1,4 +1,5 @@
-// LinguaMiner incrustado sobre Netflix (?embed=netflix).
+// LinguaMiner incrustado sobre Netflix (?embed=netflix) o Disney+ (?embed=disney).
+// Lo que sigue dice Netflix, que fue la primera; vale para las dos.
 //
 // La extensión de LinguaMiner monta esta misma página en un iframe
 // transparente encima del reproductor de Netflix. Aquí `V` no es un <video>:
@@ -10,7 +11,12 @@
 // Se carga entre i18n.js y app.js: app.js usa EMBED y RemoteVideo al cargar;
 // lo de aquí usa las funciones de app.js solo al ejecutarse.
 
-const EMBED = new URLSearchParams(location.search).get("embed") === "netflix";
+// seekMs: lo que puede tardar un salto en verse (Disney+ vuelve a cargar)
+const EMBED_SITES = { netflix: { name: "Netflix", seekMs: 2500 },
+                      disney: { name: "Disney+", seekMs: 10000 } };
+const EMBED_ID = new URLSearchParams(location.search).get("embed");
+const EMBED = Object.hasOwn(EMBED_SITES, EMBED_ID || "");
+const EMBED_SITE = EMBED_SITES[EMBED ? EMBED_ID : "netflix"];
 let EMBED_ORIGIN = null;          // origen de la página de la extensión (el padre)
 
 function embedPost(msg) {
@@ -86,6 +92,9 @@ class RemoteVideo extends EventTarget {
     embedPost({ type: "cmd", op: "pause" });
   }
 
+  // la web no pudo saltar: el vídeo sigue donde estaba
+  seekFailed() { this._seekTo = null; }
+
   // lo que un <video> tiene y aquí no significa nada
   removeAttribute() {}
   load() {}
@@ -106,7 +115,7 @@ class RemoteVideo extends EventTarget {
     if (s.rate) this._rate = s.rate;
     let seeked = false;
     if (this._seekTo !== null) {
-      if (Math.abs(t - this._seekTo) < 0.6 || now - this._seekAt > 2500) {
+      if (Math.abs(t - this._seekTo) < 0.6 || now - this._seekAt > EMBED_SITE.seekMs) {
         this._seekTo = null;
         seeked = true;
       }
@@ -177,7 +186,7 @@ async function embedOpen() {
   try {
     r = await api("/api/asbplayer/open", {
       method: "POST",
-      body: JSON.stringify({ site: "netflix", title: EMBED_TITLE }),
+      body: JSON.stringify({ site: EMBED_ID, title: EMBED_TITLE }),
     });
   } catch (e) {
     embedNote("embed.lm_offline");          // el servidor se reinicia o se cerró
@@ -186,13 +195,13 @@ async function embedOpen() {
   }
   if (!r || r.error) {
     const offline = !r || r.error_key === "err.asb_offline";
-    embedNote(offline ? "embed.asb_offline" : "embed.waiting_subs", ASB_PICK);
+    embedNote(offline ? "embed.asb_offline" : "embed.waiting_subs", ASB_PICK, EMBED_SITE.name);
     again(offline ? 3000 : 2000);
     return;
   }
   // episodio nuevo: asbplayer tarda un momento en cargar su pista
   if (r.session_id === EMBED_OLD && Date.now() < EMBED_OLD_UNTIL) {
-    embedNote("embed.waiting_subs", ASB_PICK);
+    embedNote("embed.waiting_subs", ASB_PICK, EMBED_SITE.name);
     again(2000);
     return;
   }
@@ -388,7 +397,8 @@ function embedOnMessage(e) {
       document.getElementById("conj-view").hidden = true;
       break;
     case "seek-failed":
-      toast(t("embed.no_seek"), "err");
+      V.seekFailed();
+      toast(t("embed.no_seek", EMBED_SITE.name), "err");
       break;
   }
 }

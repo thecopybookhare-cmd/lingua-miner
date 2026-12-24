@@ -21,7 +21,7 @@ const path = require("path");
 const vm = require("vm");
 
 const [STATIC, SCENARIO] = process.argv.slice(2);
-const { responses, hold, steps } = JSON.parse(fs.readFileSync(SCENARIO, "utf8"));
+const { responses, hold, steps, search = "" } = JSON.parse(fs.readFileSync(SCENARIO, "utf8"));
 
 const html = fs.readFileSync(path.join(STATIC, "index.html"), "utf8");
 const HIDDEN = new Set();
@@ -75,8 +75,8 @@ const route = (url, opts) => {
 };
 const sandbox = {
   console, URL, URLSearchParams, EventTarget, Intl,
-  Event: class { constructor(type) { this.type = type; } },
-  FormData: class {}, Blob: class {},
+  Event,                              // el de node: RemoteVideo (embed.js) los reparte de verdad
+  performance: { now: () => performance.now() }, FormData: class {}, Blob: class {},
   MutationObserver: class { observe() {} disconnect() {} },
   ResizeObserver: class { observe() {} disconnect() {} },
   // los temporizadores no mantienen vivo el proceso; los intervalos de la
@@ -84,7 +84,7 @@ const sandbox = {
   setTimeout: (f, ms, ...a) => setTimeout(f, ms, ...a).unref(),
   clearTimeout, setInterval: () => 0, clearInterval() {},
   requestAnimationFrame: () => 0, cancelAnimationFrame() {},
-  location: { search: "", hostname: "127.0.0.1", protocol: "http:",
+  location: { search, hostname: "127.0.0.1", protocol: "http:",
     origin: "http://127.0.0.1:8977", href: "http://127.0.0.1:8977/" },
   navigator: { languages: ["es-ES"], language: "es-ES", userAgent: "node" },
   localStorage: {

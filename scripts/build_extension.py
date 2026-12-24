@@ -34,6 +34,10 @@ FILES = (
     "overlay.html", "overlay.js", "options.html", "options.js",
     "icons/16.png", "icons/48.png", "icons/128.png",
 )
+# Las webs que pide el paquete de la tienda. La carpeta puede llevar más (las
+# que se están probando): se quitan del manifiesto al empaquetar, con sus
+# archivos. Se decidió empezar solo con Netflix (24-dic-2026).
+STORE_SITES = ("https://www.netflix.com/*",)
 LIMITS = {"name": 75, "short_name": 12, "description": 132}     # los de la tienda
 _MSG = re.compile(r"__MSG_(\w+)__")
 
@@ -42,8 +46,24 @@ def app_version(root: Path = ROOT) -> str:
     return tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 
 
+def store_manifest(man: dict) -> dict:
+    """El manifiesto con solo las webs de STORE_SITES."""
+    out = json.loads(json.dumps(man))
+    for key in ("content_scripts", "web_accessible_resources"):
+        for item in out.get(key, []):
+            item["matches"] = [u for u in item.get("matches", []) if u in STORE_SITES]
+        if key in out:
+            out[key] = [item for item in out[key] if item["matches"]]
+    return out
+
+
 def read_files(ext: Path = EXT) -> dict[str, bytes]:
-    return {name: (ext / name).read_bytes() for name in FILES}
+    files = {name: (ext / name).read_bytes() for name in FILES}
+    man = json.loads(files["manifest.json"])
+    if store_manifest(man) != man:
+        files["manifest.json"] = (json.dumps(store_manifest(man), indent=2, ensure_ascii=False)
+                                  + "\n").encode()
+    return files
 
 
 def _named_by(manifest: dict) -> list[str]:
@@ -78,7 +98,7 @@ def problems(ext: Path = EXT, version: str | None = None) -> list[str]:
     out += [f"el manifiesto lleva «{k}»: la tienda lo pone ella"
             for k in ("key", "update_url") if k in man]
     out += [f"el manifiesto nombra {n}, que no va en el paquete"
-            for n in _named_by(man) if n not in FILES]
+            for n in _named_by(store_manifest(man)) if n not in FILES]
     for page in ("overlay.html", "options.html"):
         html = (ext / page).read_text(encoding="utf-8")
         out += [f"{page} carga {src}, que no va en el paquete"

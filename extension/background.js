@@ -14,6 +14,6 @@ chrome.action.onClicked.addListener(async (tab) => {
     const r = await chrome.tabs.sendMessage(tab.id, { type: "toggle" });
     await chrome.action.setBadgeText({ tabId: tab.id, text: r && r.enabled === false ? "off" : "" });
   } catch (e) {
-    // no es una pestaña de Netflix: no hay nada que encender
+    // no es una pestaña de Netflix ni de Disney+: no hay nada que encender
   }
 });

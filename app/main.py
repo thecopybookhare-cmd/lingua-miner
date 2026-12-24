@@ -140,6 +140,11 @@ diagnostics.install()          # capturar el log aunque no se arranque por el la
 app = FastAPI(title="LinguaMiner", lifespan=lifespan)
 
 
+# las webs donde la extensión pone LinguaMiner encima del vídeo (?embed=<web>)
+_EMBED_SITES = {"netflix": "https://www.netflix.com",
+                "disney": "https://www.disneyplus.com"}
+
+
 @app.middleware("http")
 async def no_stale_ui(request, call_next):
     """Sin esto el navegador cachea index.html/app.js heurísticamente y
@@ -147,15 +152,15 @@ async def no_stale_ui(request, call_next):
     revalidar siempre (ETag -> 304, gratis en localhost)."""
     resp = await call_next(request)
     p = request.url.path
-    if p == "/" and request.query_params.get("embed") == "netflix":
+    if p == "/" and request.query_params.get("embed") in _EMBED_SITES:
         _NF_STATE["ext_seen"] = time.time()     # la abre la extensión: funciona
     if p == "/" or p.endswith((".html", ".js", ".css")):
         resp.headers["Cache-Control"] = "no-cache"
     if p == "/" or p.endswith(".html"):
-        # el overlay de Netflix mete la app en un iframe (extensión → Netflix);
+        # la capa mete la app en un iframe (extensión → Netflix o Disney+);
         # ninguna otra web puede enmarcarla para engañar con clics
         resp.headers["Content-Security-Policy"] = "frame-ancestors " + " ".join(
-            ["'self'", "chrome-extension:", "https://www.netflix.com",
+            ["'self'", "chrome-extension:", *_EMBED_SITES.values(),
              *config.EMBED_ORIGINS])
     return resp
 
@@ -3008,6 +3013,8 @@ _WORDS = re.compile(r"\w+")
 _SOURCE_RE = re.compile(
     r"^(?P<name>.*?)\s*\((?P<h>\d+)h(?P<m>\d+)m(?P<s>[\d.]+)s\)\s*$")
 _TRACK_TAIL = re.compile(r"\s+-\s+[a-z]{2,3}(?:-[A-Za-z]{2,4})?\s+-\s+.*$")
+# en Disney+ el nombre acaba en el idioma: «Te Amo, Beth Cooper - English · [CC].vtt»
+_DISNEY_TAIL = re.compile(r"\s+-\s+[^-]+$")
 _TRACK_LANG = re.compile(r"\s-\s([a-z]{2,3})(?:-[A-Za-z]{2,4})?\s-\s")
 
 
@@ -3021,9 +3028,11 @@ def _asb_source(font: str) -> tuple[str, float | None]:
             int(m["h"]) * 3600 + int(m["m"]) * 60 + float(m["s"]))
 
 
-def _asb_title(name: str) -> str:
+def _asb_title(name: str, site: str = "") -> str:
     """«Génesis S01E01 Episodio 1 - ca - Catalán [CC].nfimsc» → «Génesis S01E01 Episodio 1»."""
     base = re.sub(r"\.[A-Za-z0-9]{2,6}$", "", name or "")
+    if site == "disney":
+        base = _DISNEY_TAIL.sub("", base)
     return _TRACK_TAIL.sub("", base).strip() or base.strip() or "Netflix"
 
 
@@ -3044,13 +3053,23 @@ def _asb_words(text: str | None) -> set[str]:
     return {w.casefold() for w in _WORDS.findall(text or "")}
 
 
+def _asb_site(m: dict | None) -> str:
+    """De qué web es una pestaña de asbplayer: "netflix", "disney" o ""."""
+    title = ((m or {}).get("title") or "").casefold()
+    if "netflix" in title or any(
+            Path(t.get("fileName") or "").suffix.lower().startswith(".nf")
+            for t in (m or {}).get("loadedSubtitles") or []):
+        return "netflix"
+    return "disney" if "disney+" in title else ""
+
+
 def _asb_media(name: str | None = None, site: str | None = None,
                title: str | None = None) -> dict | None:
     """El vídeo de asbplayer con esos subtítulos (o, sin nombre, el de la
     pestaña activa). Los id cambian si recargas la pestaña: se piden cada vez.
 
-    site="netflix" (el overlay): solo pestañas de Netflix, nunca el tutorial
-    de asbplayer ni otra web. title: el episodio que se ve; gana la pista que
+    site (la capa: "netflix" o "disney"): solo pestañas de esa web, nunca el
+    tutorial de asbplayer ni otra. title: el episodio que se ve; gana la pista que
     más palabras comparte con él."""
     res = asbws.HUB.call("get-bound-media", timeout=4) or {}
     media = [m for m in (res.get("media") or []) if m.get("loadedSubtitles")]
@@ -3059,11 +3078,8 @@ def _asb_media(name: str | None = None, site: str | None = None,
             if any(t.get("fileName") == name for t in m["loadedSubtitles"]):
                 return m
         return None
-    if site == "netflix":
-        media = [m for m in media
-                 if "netflix" in (m.get("title") or "").casefold()
-                 or any(Path(t.get("fileName") or "").suffix.lower().startswith(".nf")
-                        for t in m["loadedSubtitles"])]
+    if site:
+        media = [m for m in media if _asb_site(m) == site]
     want = _asb_words(title)
 
     def rank(m):
@@ -3151,6 +3167,8 @@ def _asb_open(name: str | None = None, site: str | None = None,
     track = next((t for t in m["loadedSubtitles"]
                   if not name or t.get("fileName") == name), m["loadedSubtitles"][0])
     fname = track.get("fileName") or m.get("title") or "Netflix"
+    web = _asb_site(m)
+    source = "asbplayer-disney" if web == "disney" else "asbplayer"
     res = asbws.HUB.call("get-subtitles", {"mediaId": m["id"],
                                            "trackNumbers": [track.get("trackNumber", 0)]},
                          timeout=15) or {}
@@ -3161,12 +3179,12 @@ def _asb_open(name: str | None = None, site: str | None = None,
         s = _asb_find(fname)
         if s:
             _asb_merge_media(json.loads(s["transcript_json"]), segs)
-            db.update_transcript(CON, s["id"], json.dumps(segs), "-", "asbplayer",
+            db.update_transcript(CON, s["id"], json.dumps(segs), "-", source,
                                  nlp.TOK_VERSION)
             return s["id"]
         return db.create_session(
-            CON, title=_asb_title(fname), source_type="asbplayer",
-            media_path=_asb_key(fname), srt_source="asbplayer", model_size="-",
+            CON, title=_asb_title(fname, web), source_type="asbplayer",
+            media_path=_asb_key(fname), srt_source=source, model_size="-",
             duration_secs=segs[-1]["end"], transcript_json=json.dumps(segs),
             language=_lang())
 
@@ -3252,6 +3270,26 @@ def _asb_capture_timeout(seg: dict) -> float:
     """Lo que puede tardar asbplayer en grabar una línea: la línea entera
     (la reproduce para grabarla) más margen para la imagen y el envío."""
     return min(30.0, max(0.0, seg["end"] - seg["start"]) + 12.0)
+
+
+def _asb_wait_seek(m: dict | None, target: dict, start: float):
+    """Que el vídeo llegue a la línea. Netflix salta enseguida; Disney+ puede
+    tardar hasta 10 s, así que se mira el reloj (asbplayer 1.25+)."""
+    import time
+    if _asb_site(m) != "disney":
+        time.sleep(0.6)
+        return
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        try:
+            now = (asbws.HUB.call("get-playback-state", target) or {}).get("playbackState") or {}
+        except asbws.AsbError:            # un asbplayer anterior no tiene reloj
+            time.sleep(2.0)
+            return
+        if start - 0.3 <= (now.get("currentTimeMs") or 0) / 1000 <= start + 2:
+            time.sleep(0.3)
+            return
+        time.sleep(0.2)
 
 
 def _asb_wait_capture(sid: str, n0: int, timeout: float) -> dict | None:
@@ -3475,7 +3513,7 @@ def chrome_open(req: ChromeReq):
 
 class AsbOpenReq(BaseModel):
     name: str | None = None
-    site: str | None = None              # "netflix": el overlay, solo esa web
+    site: str | None = None              # la capa: "netflix" o "disney", solo esa web
     title: str | None = None             # el episodio que se ve, de pista
 
 
@@ -3485,7 +3523,7 @@ def asb_open(req: AsbOpenReq):
         return _err("err.asb_offline", "asbplayer no está conectado", 409)
     try:
         sid = _asb_open(req.name, req.site, req.title)
-        if req.site == "netflix":
+        if req.site in _EMBED_SITES:
             _NF_STATE["ext_seen"] = time.time()    # la guía: la extensión funciona
         return {"session_id": sid}
     except asbws.AsbError as e:
@@ -3530,7 +3568,6 @@ def asb_capture_line(req: AsbCaptureReq):
     exportación vuelve por /ankiconnect, _asb_capture guarda el audio y la
     imagen en el segmento, y aquí se devuelven. Así la tarjeta sale como en
     cualquier otro reproductor, y el editor los enseña antes de enviar."""
-    import time
     s = db.get_session(CON, req.session_id)
     if not s or s.get("source_type") != "asbplayer":
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -3548,7 +3585,7 @@ def asb_capture_line(req: AsbCaptureReq):
         m = _asb_media(name)
         target = {"mediaId": m["id"]} if m else {}
         asbws.HUB.call("seek-timestamp", {"timestamp": seg["start"] + 0.05, **target})
-        time.sleep(0.6)                   # que el vídeo llegue antes de minar «la actual»
+        _asb_wait_seek(m, target, seg["start"])   # antes de minar «la actual»
         r = asbws.HUB.call("mine-subtitle", {"postMineAction": 3,
                                              "fields": {"Frase": ankiproxy.esc(seg["text"])},
                                              **target}, timeout=8) or {}
