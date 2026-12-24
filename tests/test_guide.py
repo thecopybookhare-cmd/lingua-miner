@@ -130,3 +130,19 @@ def test_only_the_guide_is_on_screen():
 def test_every_step_says_what_and_why_in_three_languages(step):
     for part in ("n", "t", "p"):          # nombre corto, título y para qué sirve
         assert len(re.findall(rf'"gd\.{step}_{part}": "', I18N)) == 3, (step, part)
+
+
+@needs_node
+def test_a_step_that_has_not_changed_is_not_painted_again(tmp_path):
+    """El navegador devuelve <use></use> donde se escribió <use/>: comparando con
+    la página, la lista de idiomas abierta se cerraba sola cada 2,5 segundos."""
+    real, same, other = page(tmp_path, """
+        const ids = ["gd-body", "gd-nav", "gd-pic"], now = () => ids.map((id) => $(id).innerHTML);
+        guideGo("lang");
+        for (const id of ids) $(id).innerHTML = $(id).innerHTML.replace(/<use ([^>]*)\\/>/g, "<use $1></use>");
+        const before = now(); renderGuide(); const after = now(); guideGo("anki");
+        return [before.join("").includes("</use>"), before.join("|") === after.join("|"),
+                now().join("|") !== after.join("|")];""",
+                             {**NEW, "anki": True})
+    assert real, "la prueba necesita un icono"
+    assert same and other

@@ -111,9 +111,14 @@ const GUIDE_STATE = {          // [mientras falta, cuando está]
 
 // ---------- pintar ----------
 // Cada 2,5 s llega el estado: solo se cambia lo que cambió, para no quitarle el
-// foco a quien está eligiendo el idioma o leyendo con un lector de pantalla.
+// foco a quien está eligiendo el idioma o leyendo con un lector de pantalla. Se
+// compara con lo último que se escribió, no con la página: el navegador devuelve
+// <use></use> donde se escribió <use/>, y parecía siempre distinto.
+const GD_SHOWN = new Map();
 function gdSet(id, prop, value) {
-  if ($(id)[prop] !== value) $(id)[prop] = value;
+  if (GD_SHOWN.get(id) === value) return;
+  GD_SHOWN.set(id, value);
+  $(id)[prop] = value;
 }
 
 function renderGuide() {
