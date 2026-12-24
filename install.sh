@@ -47,16 +47,19 @@ uv sync --frozen --inexact --no-dev --python 3.12
 # el usuario no tenía forma de saber por qué. Mejor fallar aquí, con el error
 # delante, que en el primer doble clic.
 echo "-- Checking that the app starts --"
-if ! .venv/bin/python -c "from app.main import app" 2>/tmp/linguaminer-smoke.log; then
+LOG="$(mktemp)"
+if ! .venv/bin/python -c "from app.main import app" 2>"$LOG"; then
   echo
   echo "ERROR: the install finished but the app doesn't start."
   echo "This is what failed:"
   echo
-  sed 's/^/    /' /tmp/linguaminer-smoke.log
+  sed 's/^/    /' "$LOG"
+  rm -f "$LOG"
   echo
   echo "Please paste those lines in https://github.com/thecopybookhare-cmd/lingua-miner/issues"
   exit 1
 fi
+rm -f "$LOG"
 echo "   ok"
 
 # 5) lanzador
