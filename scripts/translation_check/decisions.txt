@@ -1,0 +1,54 @@
+# idioma|frase|palabra|campos|lo que contiene (vacío: cualquier cosa)|veredicto (ok, form, literal, bad)
+fr|4|fait|card|Hecho|form
+fr|48|fait|card|Hecho|form
+fr|5|fais|card,marked,top5|Hazlo|form
+fr|108|fais|card,marked,top5|Hazlo|bad
+fr|5|week|card,marked,top5|fines|ok
+fr|7|habite|marked,top5|hábito|bad
+fr|69|habite|marked,top5|hábito|bad
+fr|8|parti|card|Se fue|ok
+fr|11|mangé|card|Comida|bad
+fr|123|mangé|card|Comida|bad
+fr|12|vais|card|Vamos|form
+fr|20|mois|card|meses|ok
+fr|120|mois|card|meses|ok
+fr|25|faut|card|Se debe|form
+fr|148|Faut|card|Debes|form
+fr|75|fille|card|niña|ok
+fr|34|première|card|1o|form
+fr|36|ment|card|Mentira|bad
+fr|38|mal|card,marked,top5|cefalalgia|ok
+fr|52|flippe|card,marked,top5|rayarse|ok
+fr|67|va|card|Vaya|form
+fr|91|va|card|Vaya|form
+fr|87|évanouie|card,marked,top5|desfallecer|ok
+fr|100|coup|card,marked,top5|modorra|ok
+fr|100|barre|card,marked,top5|modorra|ok
+fr|107|cassé|card|roto|literal
+fr|109|exercice|card|económico|bad
+fr|109|gâteau|card|torta|literal
+fr|142|Dis|card|Dime|form
+fr|148|déconner|card,marked|jodas|form
+fr|148|déconner|card,marked|broma|bad
+fr|149|dit|card|Dijo|form
+de|20|Stadtrand|top5|alrededores|ok
+de|24|freue|card|regocijarse|ok
+de|33|egal|card,marked|no importa|ok
+de|37|schmeckt|card|saborear|bad
+ca|3|gaire|card|muy poco|bad
+ca|22|facis|card,marked|dar risa|ok
+ca|32|vestit|card,marked|traje|ok
+ca|36|Potser|card|quizás quizás|form
+ca|36|tens|card,marked,top5||bad
+ca|43|engega|card|puesta|form
+ca|57|greu|card,marked|saber mal|literal
+ca|57|sap|card,marked|saber mal|literal
+en|11|running|card,marked,top5|demorarse|ok
+en|22|Get|card,marked,top5|música|ok
+en|45|raining|card,marked|lluvia|form
+en|46|Give|card,marked|deme|ok
+en|50|hang|card,marked,top5|andar con|ok
+en|50|out|card,marked,top5|andar con|ok
+en|53|step|card,marked|pisar|ok
+en|55|Make|card,marked,top5|como en|ok
+en|22|out|card,marked|música|ok
