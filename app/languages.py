@@ -97,6 +97,10 @@ PROFILES = {
         "forms_url": None,                        # spaCy en_core_web_sm lematiza
         "wikdict_url": ("https://kaikki.org/eswiktionary/Ingl%C3%A9s/"
                         "kaikki.org-dictionary-Ingl%C3%A9s.jsonl"),
+        # El extracto del Wikcionario español se queda corto con los phrasal
+        # verbs y las expresiones («run out of», «put up with»): trae unas 800.
+        # WikDict, 24.000 (17 MB, CC BY-SA).
+        "wikdict_extra": {"es": "https://download.wikdict.com/dictionaries/sqlite/2/en-es.sqlite3"},
         "piper_voice": "en/en_US/amy/low/en_US-amy-low.onnx",
         "sources": [
             {"name": "TED Talks", "kind": "tv", "url": "https://www.ted.com/talks",

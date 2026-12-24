@@ -97,6 +97,13 @@ def test_french_gets_wikdict_for_spanish_speakers():
         "https://download.wikdict.com/dictionaries/sqlite/2/fr-es.sqlite3")
 
 
+def test_english_gets_wikdict_for_spanish_speakers():
+    # el Wikcionario español trae ~800 expresiones inglesas; WikDict, 24.000
+    en = languages.PROFILES["en"]
+    assert en["wikdict_extra"]["es"] == (
+        "https://download.wikdict.com/dictionaries/sqlite/2/en-es.sqlite3")
+
+
 def test_translations_are_the_words_wikdict_gives(fr):
     # una por una, sin repetir «insidioso», y solo las de WikDict: las del
     # Wikcionario son definiciones («Sonrisa.»), no traducciones

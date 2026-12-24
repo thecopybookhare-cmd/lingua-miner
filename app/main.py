@@ -487,13 +487,21 @@ def _expression(selection: str, sentence: str, senses: list, sentence_es: str) -
         failures.warn_once("expressions", "sin expresiones en la ventana", e)
         return None
     words = set(re.findall(r"[^\W\d_]+", sentence_es.lower(), re.UNICODE))
-    said = [any(expressions.echoes(es, words) for es in x["es"].split(", ")) for x in found]
+    # las traducciones que dice la frase: «turn off» trae «cerrar, salir,
+    # apagar…», y en «Apaga la luz» la buena no puede quedar detrás
+    says = [[es for es in x.get("all") or x["es"].split(", ")
+             if expressions.echoes(es, words)] for x in found]
+    said = [bool(s) for s in says]
     best = next((n for n, x in enumerate(found) if said[n] or not x["doubtful"]), None)
     if best is None:
         return None
     word_said = any(expressions.echoes(es, words) for es, _ in senses[:5])
     first = not word_said or (said[best] and not found[best]["doubtful"])
-    return {**{k: found[best][k] for k in ("entry", "es", "label", "en")}, "first": first}
+    x = found[best]
+    es = x["es"]
+    if x.get("all"):
+        es = ", ".join(list(dict.fromkeys(says[best] + x["all"]))[:3])
+    return {"entry": x["entry"], "es": es, "label": x["label"], "en": x["en"], "first": first}
 
 
 def _word_es(selection: str, lemma: str) -> str:

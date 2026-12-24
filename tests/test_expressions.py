@@ -44,6 +44,9 @@ WIKDICT = [
     ("locution_phrase", "s'appeler", "llamarse"),
     ("adverbe", "la nuit", "por la noche"),
     ("verbe", "aveugler", "cegar"),
+    ("verbe", "laisser tomber", "soltar | olvidar | abandonar | dejar caer | dejar"),
+    ("verbe", "avoir hâte", "esperar\u200b/\u200baguardar con entusiasmo\u200b/\u200bemoción (a\u200b/\u200bpor)"
+                            " | no ver la hora de"),
 ]
 BIDIX = {"aveugle": [("ciego", "adj")], "dupe": [("ingenuo", "adj")], "possible": [("posible", "adj")], "ami": [("amigo", "n")]}
 
@@ -244,6 +247,24 @@ def test_the_other_dictionary_goes_first_if_the_line_says_it(fr):
     assert [s["es"] for s in r["senses"]] == ["engañado", "ingenuo"] and r["active"] == 0
     r = _look(fr, "dupe", "Je suis pas dupe.", "No soy ingenuo.")
     assert [s["es"] for s in r["senses"]] == ["ingenuo", "engañado"] and r["active"] == 0
+
+
+# ---------- cuál de sus traducciones ----------
+
+def test_the_translation_the_line_says_goes_first(fr):
+    """Los verbos ingleses con partícula tienen muchas («turn off»: cerrar,
+    salir, apagar…) y solo se ven tres: la buena podía quedar fuera."""
+    x = _look(fr, "tomber", "Laisser tomber.", "Dejar caer.")["expression"]
+    assert x["entry"] == "laisser tomber" and x["es"].startswith("dejar caer, ")
+    assert len(x["es"].split(", ")) == 3
+    x = _look(fr, "tomber", "Laisser tomber.", "")["expression"]
+    assert x["es"] == "soltar, olvidar, abandonar"
+
+
+def test_endless_translations_go_last_and_have_no_invisible_spaces(fr):
+    x = _look(fr, "hâte", "Avoir hâte.")["expression"]
+    assert x["es"] == ("no ver la hora de, esperar/aguardar con entusiasmo/emoción (a/por)")
+    assert "\u200b" not in "".join(g for g, _ in wikdict.lookup("avoir hâte"))
 
 
 # ---------- otros idiomas, con lo que traiga su diccionario ----------

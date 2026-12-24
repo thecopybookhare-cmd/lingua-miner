@@ -298,6 +298,12 @@ def _apostrophes(term: str) -> tuple[str, str]:
     return t.replace("’", "'"), t.replace("'", "’")
 
 
+def _clean(gloss: str) -> str:
+    """WikDict pone un espacio de ancho cero junto a las barras
+    («esperar/aguardar»): no se ve, pero acababa en las tarjetas."""
+    return gloss.replace("\u200b", "")
+
+
 def lookup(term: str, limit: int = 6) -> list[tuple[str, str]]:
     """[(glosa, pos)] para el término, en el idioma base activo."""
     if not term:
@@ -307,7 +313,7 @@ def lookup(term: str, limit: int = 6) -> list[tuple[str, str]]:
         rs = con.execute(
             "SELECT gloss, pos FROM glosses WHERE word IN (?,?) LIMIT ?",
             (*_apostrophes(term), limit - len(out))).fetchall()
-        out += [(r[0], r[1]) for r in rs]
+        out += [(_clean(r[0]), r[1]) for r in rs]
         if len(out) >= limit:
             break
     return out
@@ -332,7 +338,7 @@ def translations(term: str) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     seen: set[str] = set()
     for gloss, pos in rows:
-        for item in gloss.split(", "):
+        for item in _clean(gloss).split(", "):
             item = item.strip()
             if item and item.lower() not in seen:
                 seen.add(item.lower())

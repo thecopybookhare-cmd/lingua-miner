@@ -77,6 +77,9 @@ _TRANSLATED_LIGHT = {"tener", "hacer", "estar", "poner", "darse", "hacerse", "po
                      "alguien", "para", "como", "sobre", "todo", "have", "make", "with", "something"}
 
 
+_LONG = 40                  # letras: más larga que esto no cabe en la ventana
+
+
 def _norm(word: str) -> str:
     return word.lower().replace("’", "'")
 
@@ -254,6 +257,13 @@ def in_sentence(sentence: str, book=None) -> list[dict]:
     return sorted(out, key=lambda x: (-x["content"], x["source"], -len(x["words"])))
 
 
+def _several(rows: list) -> dict:
+    """Las tres primeras y, en «all», todas: main pone delante las que dice la
+    frase. Las larguísimas («esperar/aguardar con entusiasmo…»), al final."""
+    es = sorted((r[0] for r in rows), key=lambda t: len(t) > _LONG)
+    return {"es": ", ".join(es[:3]), "label": "", "en": "", "all": es}
+
+
 def _meaning(x: dict, book) -> dict | None:
     """Su traducción: la de WikDict, la glosa del Wikcionario, el bidix o el argot."""
     for term in dict.fromkeys((x["raw"], x["entry"])):
@@ -261,14 +271,14 @@ def _meaning(x: dict, book) -> dict | None:
         rows = [r for r in rows if (r[1] == "verb") == x["verb"]] or rows
         rows = [r for r in rows if not r[0].startswith("-")]       # «-ando»
         if rows:
-            return {"es": ", ".join(es for es, _ in rows[:3]), "label": "", "en": ""}
+            return _several(rows)
         glosses = [g for g, _ in wikdict.lookup(term) if not _NOT_A_SENSE.match(g)]
         if glosses:
             g = re.sub(r"[₀-₉]", "", glosses[0]).rstrip(".")
             return {"es": (g[:1].lower() + g[1:])[:90], "label": "", "en": ""}
         rows = book.lookup(term) if book else []
         if rows:
-            return {"es": ", ".join(es for es, _ in rows[:3]), "label": "", "en": ""}
+            return _several(rows)
         s = next(iter(slang.lookup(term, limit=1)), None)
         if s:
             return {"es": s["es"], "label": s["label"], "en": s["en"]}
