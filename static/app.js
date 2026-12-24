@@ -401,7 +401,7 @@ async function refreshOnboarding() {
 
 async function setupDownload() {
   const r = await api("/api/setup/download", { method: "POST" });
-  const res = await pollJob(r.job_id, "Descargando…");
+  const res = await pollJob(r.job_id, t("job.downloading"));
   if (res) { toast(t("ts.dl_done"), "ok"); refreshOnboarding(); }
 }
 $("onb-download").onclick = setupDownload;
@@ -1809,7 +1809,10 @@ const freqLabel = (f) => (["common", "medium", "rare"].includes(f) ? t("freq." +
 function whatIsIt(r, pos) {
   const head = r.headword || lemmaLabel(r.lemma), g = r.grammar || {};
   const name = ["NOUN", "ADJ"].includes(r.pos);
-  const form = r.own_form || head.toLowerCase() === r.selection.toLowerCase() ? ""
+  // «die Kugel (pl. Kugeln)» es la propia «Kugel», con su artículo y su plural
+  const bare = head.replace(/\s*\(.*$/, "").replace(/^(der|die|das) /, "");
+  const same = (s) => s.toLowerCase() === r.selection.toLowerCase();
+  const form = r.own_form || same(head) ? "" : same(bare) ? head
     : t(name && g.plural ? "wp.plural_of" : "wp.form_of", head);
   const gender = r.pos === "NOUN" && ["f", "m", "n"].includes(g.gender) ? " " + t("wp.gender_" + g.gender) : "";
   return [form, pos + gender, t("freq.l" + zipfLevel(r.zipf))].filter(Boolean).join(", ");
@@ -1973,7 +1976,7 @@ function positionPopup(anchorEl) {
   const w = pop.offsetWidth || 345, gap = 12;
   const x = Math.min(Math.max(box.left + 8, rect.left + rect.width / 2 - w / 2),
                      box.right - w - 8);
-  pop.style.left = x + "px";
+  pop.style.left = Math.round(x) + "px";   // con medio píxel, el borde de los botones se cortaba
   // R30: la ventana no sale de la pantalla ni tapa la barra de título; si el
   // contenido no cabe, se desplaza por dentro. Con la barra a la vista el
   // límite de arriba es su borde inferior; sin ella (Netflix incrustado,
@@ -2317,6 +2320,7 @@ function applySettings() {
   rebuildKeymap();
   syncMenuKeys();
   renderKeyEditor();
+  if (USERDICTS) renderUserdicts(USERDICTS);
   $("set-sub-scale").value = Math.round(SETTINGS.sub_scale * 100);
   $("set-sub-val").textContent = Math.round(SETTINGS.sub_scale * 100);
   $("set-dual").checked = SETTINGS.dual_default;
@@ -2476,10 +2480,12 @@ document.addEventListener("keydown", (e) => {
 
 $("set-keys-reset").onclick = () => saveSettings({ keymap: { ...DEFAULT_KEYMAP } });
 
+let USERDICTS = null;                    // los últimos que llegaron, para repintar al cambiar de idioma
 function renderUserdicts(dicts) {
+  USERDICTS = dicts;
   $("set-userdict-list").innerHTML = dicts.length
-    ? dicts.map((d) => `<div class="set-row"><label>${esc(d.name)} <small class="dim">(${d.entries} entradas)</small></label><button class="small ud-rm" data-slug="${esc(d.slug)}">Quitar</button></div>`).join("")
-    : '<p class="dim" style="font-size:13px">— ninguno importado —</p>';
+    ? dicts.map((d) => `<div class="set-row"><label>${esc(d.name)} <small class="dim">(${esc(d.entries === 1 ? t("set.userdict_n.one") : t("set.userdict_n", fmtInt(d.entries)))})</small></label><button class="small ud-rm" data-slug="${esc(d.slug)}">${esc(t("set.userdict_rm"))}</button></div>`).join("")
+    : `<p class="dim">${esc(t("set.userdict_none"))}</p>`;
   for (const b of $("set-userdict-list").querySelectorAll(".ud-rm"))
     b.onclick = async () => {
       const r = await api("/api/userdict/remove", { method: "POST", body: JSON.stringify({ slug: b.dataset.slug }) });

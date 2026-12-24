@@ -486,7 +486,9 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 }
 #word-pop[hidden] { display: none; }
 /* el desplazamiento vive aquí: #word-pop no recorta y deja ver la flecha */
-#wp-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* los 8 px de los lados son para el fondo de las acepciones: sin ellos se
+   cortaba, y la ventana se movía de lado con dos dedos */
+#wp-body { min-height: 0; margin: 0 -8px; padding: 0 8px; overflow-y: auto; overscroll-behavior: contain; }
 /* la palabra, su altavoz al lado y la fonética; si no caben, saltan de línea */
 #word-pop .wp-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
 @keyframes pop-in {
@@ -529,7 +531,12 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 #wp-senses p { margin: 0; padding: 0 8px; font-size: 13px; }
 /* «Crear tarjeta» (button.primary) es la única acción violeta; «Editar antes»
    es secundaria, con borde. Cada una enseña su tecla */
-.wp-icons { display: flex; gap: 8px; margin: 14px 0 10px; }
+/* pegados abajo: con el vídeo bajo, las acepciones se desplazan y los botones
+   siguen a la vista */
+.wp-icons {
+  position: sticky; bottom: 0; z-index: 1; display: flex; gap: 8px;
+  margin: 6px -8px 2px; padding: 8px; background: var(--pop);
+}
 #wp-card, #wp-edit {
   flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   height: 38px; padding: 0 8px; font-size: 13px; white-space: nowrap;
