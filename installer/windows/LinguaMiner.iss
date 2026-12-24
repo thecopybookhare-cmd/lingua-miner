@@ -43,6 +43,8 @@ SolidCompression=yes
 WizardStyle=modern
 ShowLanguageDialog=auto
 SetupIconFile=..\..\assets\AppIcon.ico
+WizardImageFile=..\..\build\wizard.bmp
+WizardSmallImageFile=..\..\build\wizard-small.bmp
 UninstallDisplayIcon={app}\assets\AppIcon.ico
 UninstallDisplayName={#AppName}
 OutputDir=..\..\dist
@@ -57,8 +59,26 @@ Name: "ca"; MessagesFile: "compiler:Languages\Catalan.isl"
 en.WelcomeLabel2=This installs {#AppName} {#AppVersion} on your computer.%n%nIt downloads what it needs, so stay connected to the internet. It usually takes a few minutes and you don't have to do anything meanwhile.
 es.WelcomeLabel2=Se va a instalar {#AppName} {#AppVersion} en tu equipo.%n%nDescarga lo que necesita, así que mantén la conexión a internet. Suele tardar unos minutos y mientras tanto no tienes que hacer nada.
 ca.WelcomeLabel2=S'instal·larà {#AppName} {#AppVersion} al teu equip.%n%nBaixa el que necessita, així que mantén la connexió a internet. Sol trigar uns minuts i mentrestant no has de fer res.
+en.ClickNext=Click Install to begin.
+es.ClickNext=Pulsa Instalar para empezar.
+ca.ClickNext=Prem Instal·la per començar.
+en.InstallingLabel=You can keep using your computer meanwhile.
+es.InstallingLabel=Mientras tanto puedes seguir usando el equipo.
+ca.InstallingLabel=Mentrestant pots continuar fent servir l'equip.
+en.FinishedHeadingLabel=[name] is ready
+es.FinishedHeadingLabel=[name] está lista
+ca.FinishedHeadingLabel=[name] està a punt
+en.FinishedLabel=To open it another day, use the icon on your desktop or in the Start menu.
+es.FinishedLabel=Para abrirla otro día, usa el icono del escritorio o del menú Inicio.
+ca.FinishedLabel=Per obrir-la un altre dia, fes servir la icona de l'escriptori o del menú Inici.
+en.ClickFinish=Click Finish to close this installer.
+es.ClickFinish=Pulsa Finalizar para cerrar este instalador.
+ca.ClickFinish=Prem Finalitza per tancar aquest instal·lador.
 
 [CustomMessages]
+en.OpenNow=Open {#AppName} now
+es.OpenNow=Abrir {#AppName} ahora
+ca.OpenNow=Obrir {#AppName} ara
 en.Downloading=Downloading what {#AppName} needs. This takes a few minutes.
 es.Downloading=Descargando lo que {#AppName} necesita. Tarda unos minutos.
 ca.Downloading=Baixant el que {#AppName} necessita. Triga uns minuts.
@@ -71,6 +91,9 @@ ca.CloseApp={#AppName} està oberta. Tanca la seva finestra i prem D'acord.
 en.Failed=The download didn't finish.%n%n%1%n%nCheck your internet connection and try again.
 es.Failed=La descarga no terminó.%n%n%1%n%nComprueba la conexión a internet e inténtalo de nuevo.
 ca.Failed=La baixada no s'ha acabat.%n%n%1%n%nComprova la connexió a internet i torna-ho a provar.
+en.NotReadyTitle=Something is still missing
+es.NotReadyTitle=Todavía falta algo
+ca.NotReadyTitle=Encara falta alguna cosa
 en.NotReady={#AppName} is not ready yet: the download didn't finish. Open this installer again when you have a connection; it continues where it left off.%n%nIf it keeps failing, tell us at {#Repo}/issues
 es.NotReady={#AppName} aún no está lista: la descarga no terminó. Vuelve a abrir este instalador cuando tengas conexión; sigue donde se quedó.%n%nSi continúa fallando, cuéntanoslo en {#Repo}/issues
 ca.NotReady={#AppName} encara no està a punt: la baixada no s'ha acabat. Torna a obrir aquest instal·lador quan tinguis connexió; continua on s'ha quedat.%n%nSi continua fallant, explica'ns-ho a {#Repo}/issues
@@ -91,7 +114,7 @@ Name: "{userprograms}\{#AppName}"; Filename: "{app}\.venv\Scripts\pythonw.exe"; 
 Name: "{userdesktop}\{#AppName}"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m app.desktop"; WorkingDir: "{app}"; IconFilename: "{app}\assets\AppIcon.ico"; AppUserModelID: "app.linguaminer.desktop"
 
 [Run]
-Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m app.desktop"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall; Check: Ready
+Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m app.desktop"; WorkingDir: "{app}"; Description: "{cm:OpenNow}"; Flags: nowait postinstall; Check: Ready
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\.venv"
@@ -217,8 +240,10 @@ begin
     WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall)
   else if CurPageID = wpFinished then begin
     WizardForm.NextButton.Caption := SetupMessage(msgButtonFinish);
-    if Failed then
+    if Failed then begin
+      WizardForm.FinishedHeadingLabel.Caption := CustomMessage('NotReadyTitle');
       WizardForm.FinishedLabel.Caption := CustomMessage('NotReady');
+    end;
   end;
 end;
 

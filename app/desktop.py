@@ -139,6 +139,31 @@ def _window_icon() -> str | None:
     return str(ico) if sys.platform == "win32" and ico.exists() else None
 
 
+def _work_area() -> tuple[int, int] | None:
+    """Lo que queda de pantalla sin la barra de tareas, en Windows. Con la
+    escala ya descontada: 1920×1080 al 150 % son 1280×720, y es lo normal en un
+    portátil."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        r = wintypes.RECT()
+        if ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0):
+            return r.right - r.left, r.bottom - r.top
+    except Exception:                                # noqa: BLE001
+        logging.getLogger("desktop").exception("could not read the screen size")
+    return None
+
+
+def _window_size() -> dict:
+    size = {"width": 1280, "height": 860, "min_size": (980, 640)}
+    area = _work_area()
+    if area and (area[0] < size["width"] or area[1] < size["height"]):
+        size["maximized"] = True       # si no, los subtítulos quedan fuera
+    return size
+
+
 def _configure_webview(webview) -> None:
     """pywebview trae ALLOW_DOWNLOADS en False: en la ventana de escritorio
     los enlaces de descarga no descargaban nada. El audio condensado decía
@@ -262,8 +287,7 @@ def main():
             threading.Thread(target=_serve, name="uvicorn", daemon=True).start()
             serving = _wait_ready(config.PORT)
             if serving:
-                webview.create_window("LinguaMiner", url,
-                                      width=1280, height=860, min_size=(980, 640))
+                webview.create_window("LinguaMiner", url, **_window_size())
             else:
                 # NO abrir una ventana en blanco: decir qué pasó y dónde mirar
                 log.error("app did not respond at %s; showing the error screen", url)

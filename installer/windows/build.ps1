@@ -28,6 +28,21 @@ if ($Got -ne $UvSha256) { throw "uv no es el esperado: $Got" }
 Expand-Archive $Zip build\uv -Force
 Copy-Item build\uv\uv.exe $Stage
 
+# Las imagenes del asistente salen del icono: si cambia, cambian con el
+Add-Type -AssemblyName System.Drawing
+function New-WizardImage([int]$W, [int]$H, [int]$Icon, [string]$Color, [string]$Out) {
+  $bmp = New-Object System.Drawing.Bitmap $W, $H, ([System.Drawing.Imaging.PixelFormat]::Format24bppRgb)
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.InterpolationMode = "HighQualityBicubic"
+  $g.Clear([System.Drawing.ColorTranslator]::FromHtml($Color))
+  $img = [System.Drawing.Image]::FromFile((Resolve-Path assets\AppIcon-1024.png).Path)
+  $g.DrawImage($img, [int](($W - $Icon) / 2), [int](($H - $Icon) / 2), $Icon, $Icon)
+  $bmp.Save((Join-Path (Get-Location) $Out), [System.Drawing.Imaging.ImageFormat]::Bmp)
+  $g.Dispose(); $img.Dispose(); $bmp.Dispose()
+}
+New-WizardImage 328 628 200 "#EFEDFB" "build\wizard.bmp"
+New-WizardImage 138 140 120 "#FFFFFF" "build\wizard-small.bmp"
+
 $Iscc = Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
 if (-not $Iscc) { $Iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
 & $Iscc "/DAppVersion=$Version" installer\windows\LinguaMiner.iss

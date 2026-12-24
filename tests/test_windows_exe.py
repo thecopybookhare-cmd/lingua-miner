@@ -133,3 +133,23 @@ def test_both_happen_before_the_server_starts():
     import inspect
     src = inspect.getsource(desktop.main)
     assert src.index("_need_output()") < src.index("_hide_consoles()") < src.index("_serve")
+
+
+# ---- la ventana cabe en la pantalla ----
+
+@pytest.mark.parametrize("area, maximized", [
+    ((1280, 672), True),      # 1920×1080 al 150 %, menos la barra de tareas
+    ((1366, 720), True),
+    ((1920, 1032), False),
+    (None, False),            # Mac y Linux: como hasta ahora
+])
+def test_the_window_never_opens_bigger_than_the_screen(monkeypatch, area, maximized):
+    monkeypatch.setattr(desktop, "_work_area", lambda: area)
+    size = desktop._window_size()
+    assert (size["width"], size["height"]) == (1280, 860)
+    assert size.get("maximized", False) is maximized
+
+
+def test_work_area_is_only_asked_on_windows(monkeypatch):
+    monkeypatch.setattr(desktop.sys, "platform", "darwin")
+    assert desktop._work_area() is None
