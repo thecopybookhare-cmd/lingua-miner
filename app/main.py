@@ -57,6 +57,7 @@ from . import (
     translate,
     tts,
     userdict,
+    verbforms,
     vocab,
     wikdict,
     wordlist,
@@ -372,9 +373,9 @@ def _book_senses(selection: str, info: dict,
         def said(term):
             return any(expressions.echoes(es, words, conjugated=False) for es, _ in
                        _dict().lookup(term) + wikdict.translations(term))
-        if said(lemma) and not said(key):
+        if said(info["other"]["gloss_key"]) and not said(key):
             info.update(info["other"])
-            key = info["gloss_key"]
+            key, word_es = info["gloss_key"], info["word_es"]
     if info.get("as_verb"):
         selection = lemma = key          # «je me barre»: barrer, no la barra
     senses = []
@@ -682,15 +683,20 @@ def _word_info(selection: str, sentence: str) -> dict:
         key, pos = itself, "VERB"
         headword = "" if itself == selection.strip().lower() else itself
     if not itself:
-        # «il dupe personne»: spaCy dice adverbio, y salía «ingenuo»
-        verb = next((v for v in nlp.misread_verbs(selection, sentence, lemma, pos)
+        # «il dupe personne»: spaCy dice adverbio, y salía «ingenuo»; «Mets ton
+        # manteau», sustantivo, y salía «plato»
+        verb = next((v for v in verbforms.misread(selection, sentence, lemma, pos)
                      if _is_verb(v)), "")
         if verb:
             if not nlp.after_subject(selection, sentence):
                 # «une confiance aveugle»: spaCy se equivoca al revés. Si la
                 # frase dice «ciega», _book_senses vuelve a esto
-                other = {"pos": pos, "headword": "", "gloss_key": lemma,
+                other = {"pos": pos, "headword": headword, "gloss_key": key,
                          "as_verb": False, "other": None}
+                if word_es:
+                    other["word_es"] = word_es
+            if prof.get("verb_purpose"):
+                word_es = _verb_es(verb)
             itself, headword, key, pos = verb, verb, verb, "VERB"
             reflexive = False
     if not word_es and not itself:
