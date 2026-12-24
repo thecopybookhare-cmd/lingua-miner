@@ -7,6 +7,7 @@ que conoces todas». Para enseñar la lista, tiene que estar bien: antes «is»,
 «be»), y en catalán «molt» marcaba «moldre».
 """
 import json
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
@@ -30,6 +31,7 @@ def words(tmp_path, monkeypatch):
     config.SETTINGS_PATH.write_text(json.dumps({"language": "en", "base_language": "es"}), encoding="utf-8")
     monkeypatch.setattr(config, "APP_DIR", tmp_path)
     monkeypatch.setattr(vocab, "_WORDS", {})
+    monkeypatch.setattr(vocab, "_RANK_LISTS", {})
     monkeypatch.setattr("wordfreq.top_n_list", lambda code, n: list(WORDS)[:n])
     monkeypatch.setattr("wordfreq.zipf_frequency", lambda w, code: ZIPF.get(w, 5.0))
     monkeypatch.setattr(nlp, "base_forms", lambda ws: [WORDS[w][0] for w in ws])
@@ -134,6 +136,20 @@ def test_a_small_dictionary_does_not_throw_words_away(words):
     assert [w for w, _ in _listed(words, "it", top, whole)] == ["casa", "gatto", "vedere", "tavolo"]
 
 
+def test_foreign_words_are_left_out_when_the_dictionary_is_small(words):
+    """Una de cada quince palabras de la lista del portugués era inglesa o
+    española («the», «world», «las»): salen en los textos de los que se cuenta."""
+    ranks = {"pt": ["casa", "team", "the", "mano"], "en": ["the", *map(str, range(20)), "team", "casa"],
+             "es": ["mano", *map(str, range(30)), "casa"]}
+    words.setattr(vocab, "_RATIO", 2)
+    small = {"mano": "noun"}
+    rows = _listed(words, "pt", {w: w for w in ranks["pt"]}, small)
+    assert [w for w, _ in rows] == ["casa", "team", "the", "mano"]          # con las mismas listas, ninguna sobra
+    words.setattr(vocab, "_RANK_LISTS", {c: {w: i for i, w in enumerate(ws, 1)} for c, ws in ranks.items()})
+    # «mano» es más corriente en español, pero está en el diccionario
+    assert [w for w, _ in vocab._make("pt")] == ["casa", "team", "mano"]
+
+
 def test_without_a_dictionary_invented_lemmas_are_left_out(words):
     """El modelo del español dice que «estado» es de «estadir», que no existe.
     El japonés y el coreano dan siempre raíces, que wordfreq no trae."""
@@ -229,6 +245,17 @@ def test_the_french_index_is_searched_by_word(monkeypatch):
     assert index == {"noun": {"père", "mère"}, "verb": {"aller"}}
 
 
+def test_a_model_without_that_index_loads_all_the_same(monkeypatch):
+    """Los del italiano, el portugués, el neerlandés y el alemán aprenden los
+    lemas y no llevan listas: con el arreglo del francés dejaban de cargar."""
+    class Model:
+        pipe_names = ["lemmatizer"]
+        get_pipe = staticmethod(lambda name: object())
+    monkeypatch.setattr(nlp, "_NLPS", {})
+    monkeypatch.setattr(spacy_models, "load", lambda *a, **kw: Model())
+    assert isinstance(nlp._spacy(), Model)
+
+
 def test_base_forms_come_from_the_model(monkeypatch):
     class Tok:
         def __init__(self, text, lemma, pos):
@@ -242,6 +269,43 @@ def test_base_forms_come_from_the_model(monkeypatch):
     monkeypatch.setattr(nlp, "_spacy", lambda: Model())
     monkeypatch.setattr(forms, "lookup", lambda w: [])
     assert nlp.base_forms(["is", "don't", "5", "la", "casa"]) == ["be", "", "", "la", "casa"]
+
+
+class _Parse:
+    is_known = True
+
+    def __init__(self, kind, base):
+        self.tag, self.normal_form = type("Tag", (), {"POS": kind}), base
+
+
+# lo que dice pymorphy3 de cada palabra, por orden
+RUSSIAN = {
+    "меня": [("NPRO", "я")], "его": [("ADJF", "его"), ("NPRO", "он")], "были": [("VERB", "быть"), ("NOUN", "быль")],
+    "которые": [("ADJF", "который")], "том": [("ADJF", "тот"), ("NOUN", "том")], "стать": [("INFN", "стать")],
+    "больше": [("COMP", "большой"), ("ADVB", "больше")], "недостатка": [("NOUN", "недостаток")],
+    "неё": [("NPRO", "она")], "всего": [("ADJF", "весь")],
+}
+
+
+@pytest.mark.parametrize("form, pos, lemma", [
+    ("Меня", "PRON", "я"), ("его", "PRON", "он"), ("его", "DET", "его"), ("были", "AUX", "быть"),
+    ("которые", "PRON", "который"), ("том", "NOUN", "том"), ("том", "PRON", "тот"), ("стать", "VERB", "стать"),
+    ("больше", "NUM", "больше"), ("недостатка", "NOUN", "недостаток"), ("неё", "NOUN", "она"),
+    ("всего", "ADV", "всего")])
+def test_russian_words_the_model_leaves_as_they_are(monkeypatch, form, pos, lemma):
+    """spaCy no lematiza los auxiliares, ni los pronombres si no le cuadra el
+    caso: «меня» y «мне» contaban como palabras distintas de «я»."""
+    class Lemmatizer:
+        class _morph:
+            parse = staticmethod(lambda w: [_Parse(*x) for x in RUSSIAN[w.lower()]])
+
+    class Model:
+        pipe_names = ["lemmatizer"]
+        get_pipe = staticmethod(lambda name: Lemmatizer)
+    monkeypatch.setattr(nlp, "_spacy", lambda: Model())
+    monkeypatch.setattr(forms, "lookup", lambda w: [])
+    assert nlp._correct(form, form.lower(), pos) == (lemma, pos)
+    assert nlp._correct(form, "otro", pos) == ("otro", pos)                 # lo que sí lematiza, se respeta
 
 
 def test_a_verb_with_its_pronoun_is_the_verb(monkeypatch):
@@ -385,3 +449,18 @@ def test_a_list_that_does_not_arrive_says_so(tmp_path):
     seen, = _window(tmp_path, ["await openLevel(); return [$('lv-words').innerHTML, !!$('lv-next').disabled];"],
                     {"error": "x", "error_key": "err.test"})
     assert "No se pudo cargar la lista" in seen[0] and seen[1]
+
+
+def test_korean_verbs_are_found_by_their_stem(tmp_path, monkeypatch):
+    """El modelo da la raíz («모르») y el diccionario trae el verbo con «다»: el
+    popup se quedaba sin definición."""
+    db = tmp_path / "ko.sqlite"
+    rows = [("모르다", "verb", "to not know"), ("사", "num", "four"), ("사다", "verb", "to buy")]
+    wikdict.build_from_lines([json.dumps({"word": w, "pos": p, "senses": [{"glosses": [g]}]}) for w, p, g in rows], db)
+    con = sqlite3.connect(db)
+    monkeypatch.setattr(wikdict, "_cons", lambda: [con])
+    monkeypatch.setattr(languages, "active_code", lambda: "ko")
+    assert wikdict.lookup("모르") == [("to not know", "verb")] == wikdict.lookup("모르다")
+    assert wikdict.lookup("사") == [("four", "num")]                        # si la palabra está, es esa
+    monkeypatch.setattr(languages, "active_code", lambda: "ja")
+    assert wikdict.lookup("모르") == []

@@ -323,6 +323,7 @@ def _clean(gloss: str) -> str:
 
 def lookup(term: str, limit: int = 6) -> list[tuple[str, str]]:
     """[(glosa, pos)] para el término, en el idioma base activo."""
+    from . import languages
     if not term:
         return []
     out: list[tuple[str, str]] = []
@@ -333,6 +334,8 @@ def lookup(term: str, limit: int = 6) -> list[tuple[str, str]]:
         out += [(_clean(r[0]), r[1]) for r in rs]
         if len(out) >= limit:
             break
+    if not out and not term.endswith("다") and languages.active_code() == "ko":
+        return lookup(term + "다", limit)    # el modelo da la raíz del verbo: «모르», de «모르다»
     return out
 
 

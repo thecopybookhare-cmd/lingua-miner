@@ -13,7 +13,7 @@ _LOCK = threading.Lock()
 _N = 15_000
 _FORMS = 100_000    # formas de wordfreq de las que salen: «is», «was» y «are» son una
 _BLOCK = 10_000     # se miran por tandas, hasta tener las que hacen falta
-_VERSION = 2        # súbelo si cambia cómo se hace la lista
+_VERSION = 3        # súbelo si cambia cómo se hace la lista
 # Las palabras de una letra. Las demás letras sueltas son trozos («l'», «'s»)
 _ONE = {"en": "ai", "fr": "aàyô", "ca": "aio", "es": "aeouy", "pt": "aàeéoó", "it": "aeèio", "nl": "u",
         "ru": "аивкосуя"}
@@ -155,8 +155,10 @@ def _make(code: str) -> list[tuple[str, str]]:
             first = rows[:3000]
             whole = bool(cats) and sum(bool(kinds) for *_, kinds in first) >= _WHOLE * len(first)
         for form, lemma, word, kinds in rows:
-            if lemma in out or (not kinds and whole) or (kinds and kinds <= _NAMES):
-                continue             # «xx», «etc», «Chicago»
+            if lemma in out or (kinds and kinds <= _NAMES):
+                continue             # «Chicago»
+            if not kinds and (whole or (code not in _CJK and not _in_language(form, code))):
+                continue             # «xx», «etc»; con un diccionario pequeño, «the» en portugués
             if rarer(form, word) > 1 and cats.get(form, set()) & _NAMES:
                 continue             # «Paris» no es el plural de «pari»
             # spaCy dice que «lui» es «luire»: se guarda así, pero no se enseña

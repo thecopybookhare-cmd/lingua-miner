@@ -32,6 +32,37 @@ TOK_VERSION = 6
 _POS_EQ = {("VERB", "AUX"), ("AUX", "VERB")}
 
 
+# Qué entradas del diccionario ruso (OpenCorpora) valen para cada categoría de
+# spaCy, por orden
+_RU_KINDS = {"PRON": ("NPRO", "ADJF"), "DET": ("ADJF",), "ADJ": ("ADJF", "ADJS"), "NUM": ("NUMR", "ADJF"),
+             "AUX": ("VERB", "INFN"), "VERB": ("VERB", "INFN"), "NOUN": ("NOUN",), "PROPN": ("NOUN",)}
+
+
+def _russian_base(form: str, pos: str) -> str:
+    """El lema de una palabra que el modelo del ruso ha dejado como estaba.
+
+    spaCy no lematiza los auxiliares («были»), ni lo demás cuando el caso o el
+    género que adivina no son los del diccionario: «меня», «которые» y
+    «недостатка» contaban como palabras aparte. Con los demás idiomas no hace
+    nada: solo el lematizador del ruso lleva ese diccionario."""
+    model = _spacy()
+    if pos not in _RU_KINDS or "lemmatizer" not in getattr(model, "pipe_names", ()):
+        return form
+    morph = getattr(model.get_pipe("lemmatizer"), "_morph", None)
+    if morph is None:
+        return form
+    found: dict[str, list[str]] = {}
+    for p in morph.parse(form):
+        if p.is_known:
+            found.setdefault(str(p.tag.POS), []).append(p.normal_form)
+    for kind in _RU_KINDS[pos]:
+        if kind in found:
+            return form if form in found[kind] else found[kind][0]
+    # spaCy se ha equivocado de categoría: la primera que se decline o conjugue
+    bases = [b for kind, bs in found.items() if kind in {"NPRO", "ADJF", "NOUN", "VERB", "NUMR"} for b in bs]
+    return bases[0] if bases else form
+
+
 def _correct(form: str, lemma: str, pos: str) -> tuple[str, str]:
     """Fix spaCy's lemma with the Softcatalà forms dictionary.
 
@@ -41,7 +72,7 @@ def _correct(form: str, lemma: str, pos: str) -> tuple[str, str]:
     from . import forms
     cands = forms.lookup(form)
     if not cands:
-        return lemma, pos
+        return (_russian_base(lemma, pos) if lemma == form.lower() else lemma), pos
     if lemma in {c[0].lower() for c in cands}:
         return lemma, pos
     for cl, cp in cands:
@@ -81,14 +112,15 @@ def _spacy():
         off = ["ner"] if prof.get("separable_particles") else ["parser", "ner"]
         model = _NLPS[code] = spacy_models.load(prof["spacy"], disable=off)
         if model and "lemmatizer" in model.pipe_names:
-            _index_as_sets(model.get_pipe("lemmatizer").lookups)
+            _index_as_sets(getattr(model.get_pipe("lemmatizer"), "lookups", None))
     return model
 
 
 def _index_as_sets(lookups) -> None:
     """Las palabras del lematizador, en conjuntos: spaCy las trae en listas, y
-    el francés recorre la suya entera por cada palabra que analiza."""
-    if lookups.has_table("lemma_index"):
+    el francés recorre la suya entera por cada palabra que analiza. Hay modelos
+    que aprenden los lemas y no las llevan (italiano, portugués, neerlandés)."""
+    if lookups and lookups.has_table("lemma_index"):
         index = lookups.get_table("lemma_index")
         for pos in list(index):
             index[pos] = set(index[pos])
