@@ -143,7 +143,9 @@ async (page) => {
       await page.waitForTimeout(300); await move(await at("#vocab-level-btn")); await click(); await page.waitForTimeout(600); await frame(2400);
     },
     "06-settings": async () => {
-      await load(APP + "/#ajustes"); await page.waitForTimeout(600); await frame(1800);
+      await load(APP + "/#ajustes"); await page.waitForTimeout(600);
+      await page.evaluate(() => { document.getElementById("set-port").value = ""; });      // el del Anki de mentira
+      await frame(1800);
       for (const id of ["sec-ajustes-anki", "sec-ajustes-deepl"]) {
         await page.evaluate((id) => document.getElementById(id).scrollIntoView({ block: "start" }), id);
         await page.waitForTimeout(300); await frame(1700);
@@ -157,20 +159,21 @@ async (page) => {
     },
     // la guía, como el primer día: sin vídeos y con Anki cerrado hasta que se abre
     "00-guide": async () => {
-      H = 660;
+      H = 760; await page.setViewportSize({ width: 1200, height: H });    // el paso de asbplayer es el más alto
       await open(0, true);
       const checks = { ffmpeg: true, espeak: true, spacy: true, translator: true, forms: true, dictionary: true, tts: true, anki: false };
       await page.route("**/api/setup-status", (r) => r.fulfill({ json: { checks, ready: checks.anki, has_sessions: false } }));
       await page.route("**/api/anki/status", (r) => r.fulfill({ json: { up: checks.anki, port: 8765, reason: checks.anki ? "ok" : "down", diag: {}, decks: [], deck: "", model: "", pending: 0 } }));
       await page.route("**/api/netflix/guide", async (r) => { const j = await (await r.fetch()).json(); await r.fulfill({ json: { ...j, asb: false, ext: false } }); });
-      await load(APP + "/"); await page.evaluate(() => guideGo("how")); await page.waitForTimeout(300); await frame(2300);
+      await load(APP + "/"); await page.evaluate(() => { GUIDE.where = SETTINGS.guide_where = null; guideGo("how"); }); await page.waitForTimeout(300); await frame(2300);
       const next = async () => { await move(await at("#gd-next"), 8); await click(); await page.waitForTimeout(350); };
-      await next(); await frame(1300); await next(); await frame(2300);
-      checks.anki = true; await page.waitForTimeout(3200); await frame(1500);
+      await next(); await frame(1500);                                    // el idioma, ya bajado
       await next(); await frame(900);
       await move(await at('.gd-choice[data-v="netflix"]')); await click(); await page.waitForTimeout(400); await frame(2300);
-      await next(); await frame(2300); await next(); await frame(2300);
-      await page.unrouteAll(); H = 580;
+      await next(); await frame(2300); await next(); await frame(2300);    // la extensión, la primera tarjeta
+      await next(); await frame(2300);                                    // y Anki, que se marca solo al abrirlo
+      checks.anki = true; await page.waitForTimeout(3200); await frame(2000);
+      await page.unrouteAll(); H = 580; await page.setViewportSize({ width: 1200, height: 700 });
     },
   };
 

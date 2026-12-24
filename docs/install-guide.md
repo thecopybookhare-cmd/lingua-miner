@@ -152,7 +152,7 @@ which language you're learning and helps you make your first card. Then it conne
 Anki and, if you want Netflix, sets up the two extensions. Each step ticks itself
 when it's done.
 
-![The guide: how it works, your language, your first card, Netflix and Anki](tutorial/00-guide.webp)
+![The guide: how it works, your language, Netflix, your first card and Anki](tutorial/00-guide.webp)
 
 You can close it and open it again from **Tutorials**. Worth knowing:
 
