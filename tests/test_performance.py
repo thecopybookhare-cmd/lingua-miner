@@ -407,3 +407,15 @@ def test_the_pictures_that_failed_for_it_are_tried_again(c, tmp_path, monkeypatc
     _files(config.MEDIA_DIR, "thumb-abc.failed", "thumb-other.failed")
     main._follow_folder()
     assert _left(config.MEDIA_DIR) == ["thumb-other.failed"]
+
+
+# ---------- the tests themselves ----------
+
+def test_no_test_can_download_anything():
+    """The models folder of whoever runs them is linked: a test that translated
+    into English put 143 MB there, just after they had deleted them."""
+    import requests
+    from huggingface_hub import constants
+    with pytest.raises(requests.ConnectionError):
+        requests.get("https://example.com", timeout=5)
+    assert constants.HF_HUB_OFFLINE

@@ -13,7 +13,7 @@ def _own_data_folder():
     and that way the tests once migrated the real database of whoever ran them.
 
     From the usual folder (or the one in LINGUAMINER_DIR) only the models are
-    linked, so that hundreds of MB aren't downloaded again on every run."""
+    linked, and no test may add anything there: see _no_downloads."""
     given = os.environ.pop("LINGUAMINER_DIR", "") or os.environ.pop("CATALAMINER_DIR", "")
     os.environ.pop("CATALAMINER_DIR", None)
     d = Path(tempfile.mkdtemp(prefix="linguaminer-tests-")).resolve()
@@ -26,7 +26,7 @@ def _own_data_folder():
         try:
             link.symlink_to(models.resolve(), target_is_directory=True)
         except OSError:
-            link.mkdir(exist_ok=True)   # Windows without permission for links: they get downloaded
+            link.mkdir(exist_ok=True)   # Windows without permission for links: without models
 
     def clean():
         if link.is_symlink():
@@ -35,6 +35,16 @@ def _own_data_folder():
     atexit.register(clean)
 
 
+def _no_downloads():
+    """No test reaches the internet, nor the programs it starts: what is missing
+    fails at once, as without a connection. Only this computer answers."""
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    for k in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        os.environ[k] = os.environ[k.lower()] = "http://127.0.0.1:9"
+    os.environ["NO_PROXY"] = os.environ["no_proxy"] = "127.0.0.1,localhost,::1"
+
+
+_no_downloads()                 # before `app`: huggingface_hub reads it on import
 _own_data_folder()
 
 

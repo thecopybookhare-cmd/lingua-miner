@@ -28,12 +28,12 @@ def _session(tmp_path, transcript="[]"):
 
 
 @patch("app.main.translate.translate", side_effect=lambda t: "ES:" + t)
-def test_lookup_returns_senses_and_translations(_tr, tmp_path):
+def test_lookup_returns_senses_and_translations(_tr, tmp_path, monkeypatch):
     c = client(tmp_path)
     # the senses are Spanish→Catalan: Spanish base has to be requested (since
     # v1.12 the default is "auto", which without a Spanish interface gives en)
     c.post("/api/settings", json={"base_language": "es"})
-    main._DICT = main.dictionary.Dictionary({"gos": [("perro", "n")]})
+    monkeypatch.setitem(main._DICTS, "ca", main.dictionary.Dictionary({"gos": [("perro", "n")]}))
     r = c.post("/api/lookup", json={"selection": "gos",
                                     "sentence": "El gos corre"}).json()
     assert r["senses"] == [{"es": "perro", "pos": "n"}]
