@@ -143,3 +143,15 @@ def test_setup_closes_every_parenthesis():
 @pytest.mark.parametrize("name", ["README.md", "docs/install-guide.md"])
 def test_docs_never_tell_windows_users_to_paste_a_download_and_run_line(name):
     assert "| iex" not in read(name)
+
+
+def test_windows_installer_says_what_it_is_and_what_it_sends():
+    """A signed file needs its name and version inside, and whoever installs it
+    is told about the weekly check before it starts, not after."""
+    iss = (ROOT / "installer/windows/LinguaMiner.iss").read_text(encoding="utf-8-sig")
+    for line in ("VersionInfoVersion={#AppVersion}", "VersionInfoProductVersion={#AppVersion}",
+                 "VersionInfoProductName={#AppName}", "VersionInfoDescription={#AppName} Setup"):
+        assert f"\n{line}\n" in iss, line
+    for lang, week in (("en", "once a week"), ("es", "una vez por semana"), ("ca", "un cop per setmana")):
+        welcome = next(x for x in iss.splitlines() if x.startswith(f"{lang}.WelcomeLabel2="))
+        assert week in welcome and "/docs/privacy.md" in welcome, lang

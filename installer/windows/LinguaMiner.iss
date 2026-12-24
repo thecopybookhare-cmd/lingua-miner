@@ -26,6 +26,9 @@ AppPublisher={#AppName} (open source)
 AppPublisherURL={#Repo}
 AppSupportURL={#Repo}/issues
 VersionInfoVersion={#AppVersion}
+VersionInfoProductVersion={#AppVersion}
+VersionInfoProductName={#AppName}
+VersionInfoDescription={#AppName} Setup
 DefaultDirName={localappdata}\Programs\{#AppName}
 DisableDirPage=yes
 DisableProgramGroupPage=yes
@@ -56,9 +59,9 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "ca"; MessagesFile: "compiler:Languages\Catalan.isl"
 
 [Messages]
-en.WelcomeLabel2=This installs {#AppName} {#AppVersion} on your computer.%n%nIt downloads what it needs, so stay connected to the internet. It usually takes a few minutes and you don't have to do anything meanwhile.
-es.WelcomeLabel2=Se va a instalar {#AppName} {#AppVersion} en tu equipo.%n%nDescarga lo que necesita, así que mantén la conexión a internet. Suele tardar unos minutos y mientras tanto no tienes que hacer nada.
-ca.WelcomeLabel2=S'instal·larà {#AppName} {#AppVersion} al teu equip.%n%nBaixa el que necessita, així que mantén la connexió a internet. Sol trigar uns minuts i mentrestant no has de fer res.
+en.WelcomeLabel2=This installs {#AppName} {#AppVersion} on your computer.%n%nIt downloads what it needs, so stay connected to the internet. It usually takes a few minutes and you don't have to do anything meanwhile.%n%nAfterwards it looks for a new version once a week. You can turn that off in Settings. What it sends, and when:%n{#Repo}/blob/main/docs/privacy.md
+es.WelcomeLabel2=Se va a instalar {#AppName} {#AppVersion} en tu equipo.%n%nDescarga lo que necesita, así que mantén la conexión a internet. Suele tardar unos minutos y mientras tanto no tienes que hacer nada.%n%nDespués mira una vez por semana si hay una versión nueva. Puedes apagarlo en Ajustes. Qué envía y cuándo:%n{#Repo}/blob/main/docs/privacy.md
+ca.WelcomeLabel2=S'instal·larà {#AppName} {#AppVersion} al teu equip.%n%nBaixa el que necessita, així que mantén la connexió a internet. Sol trigar uns minuts i mentrestant no has de fer res.%n%nDesprés mira un cop per setmana si hi ha una versió nova. Ho pots apagar a Configuració. Què envia i quan:%n{#Repo}/blob/main/docs/privacy.md
 en.ClickNext=Click Install to begin.
 es.ClickNext=Pulsa Instalar para empezar.
 ca.ClickNext=Prem Instal·la per començar.
