@@ -242,6 +242,12 @@ def create_card(con, *, session_id, segment_index, paraula, lema, pos,
     return cid
 
 
+def has_cards(con, sent: bool = False) -> bool:
+    """¿Hay alguna tarjeta? Con `sent`, ¿ha llegado alguna a Anki?"""
+    q = "SELECT 1 FROM cards" + (" WHERE anki_note_id IS NOT NULL" if sent else "") + " LIMIT 1"
+    return con.execute(q).fetchone() is not None
+
+
 def mark_card_sent(con, cid, anki_note_id):
     with LOCK:
         con.execute("UPDATE cards SET status='sent', anki_note_id=? WHERE id=?",

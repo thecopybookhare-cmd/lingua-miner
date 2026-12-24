@@ -39,14 +39,26 @@ def forget(key: str) -> None:
     _SEEN.pop(key, None)
 
 
-def active() -> list[str]:
+# Lo que trae la descarga del idioma. Mientras no se ha hecho, que falte no es
+# un fallo: a quien acaba de instalar la app le decía «4 cosas no funcionan».
+_LANGUAGE = ("translate-load-", "spacy-", "piper-", "sample-", "nouns-", "slang-", "wikdict-")
+
+
+def forget_language() -> None:
+    """Recién bajado el idioma: lo que siga roto se volverá a avisar."""
+    for key in [k for k in _SEEN if k.startswith(_LANGUAGE)]:
+        forget(key)
+
+
+def active(language_ready: bool = True) -> list[str]:
     """Lo que va degradado, en cristiano y sin la excepción.
 
     El log lo mira quien ya sabe que hay un problema. Esto es para que la app
     lo DIGA: si el traductor está roto, el usuario ve las tarjetas vacías y
     supone que es normal. Nadie reporta lo que cree normal.
     """
-    return [msg for msg, _ in _SEEN.values()]
+    return [msg for key, (msg, _) in _SEEN.items()
+            if language_ready or not key.startswith(_LANGUAGE)]
 
 
 def details() -> list[str]:

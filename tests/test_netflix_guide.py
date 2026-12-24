@@ -154,8 +154,10 @@ def test_reveal_extension_opens_the_folder(monkeypatch):
     monkeypatch.setattr(main.subprocess, "Popen", lambda cmd, **kw: calls.append(cmd))
     r = _client().post("/api/netflix/reveal-extension")
     assert r.status_code == 200 and r.json()["ok"]
-    cmd = {"darwin": "open", "win32": "explorer"}.get(sys.platform, "xdg-open")
-    assert calls == [[cmd, str(config.EXTENSION_DIR)]]
+    folder = config.EXTENSION_DIR             # señalada, no abierta: es lo que hay que elegir
+    assert calls == [{"darwin": ["open", "-R", str(folder)],
+                      "win32": f'explorer /select,"{folder}"'}.get(
+                          sys.platform, ["xdg-open", str(folder.parent)])]
     assert config.EXTENSION_DIR.name == "extension" and (config.EXTENSION_DIR / "manifest.json").is_file()
 
 

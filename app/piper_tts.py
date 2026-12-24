@@ -56,6 +56,15 @@ def download(code: str | None = None):
         dest.write_bytes(r.content)
 
 
+def forget_failure(code: str | None = None) -> None:
+    """Una voz que no cargó se queda en None para siempre: si se acaba de
+    bajar, se vuelve a intentar."""
+    from . import languages
+    code = code or languages.active_code()
+    if _VOICES.get(code) is None:
+        _VOICES.pop(code, None)
+
+
 def _voice(code: str):
     if code not in _VOICES:
         try:

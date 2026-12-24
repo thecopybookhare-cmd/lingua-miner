@@ -39,6 +39,7 @@ from . import (
     jobs,
     languages,
     media,
+    net,
     nlp,
     nouns,
     piper_tts,
@@ -142,6 +143,8 @@ async def no_stale_ui(request, call_next):
     revalidar siempre (ETag -> 304, gratis en localhost)."""
     resp = await call_next(request)
     p = request.url.path
+    if p == "/" and request.query_params.get("embed") == "netflix":
+        _NF_STATE["ext_seen"] = time.time()     # la abre la extensión: funciona
     if p == "/" or p.endswith((".html", ".js", ".css")):
         resp.headers["Cache-Control"] = "no-cache"
     if p == "/" or p.endswith(".html"):
@@ -172,7 +175,7 @@ _ADMIN_POSTS = {
     # crear sesiones y mover el Netflix del anfitrión
     "/api/asbplayer/open", "/api/asbplayer/seek", "/api/asbplayer/capture",
     # abre una ventana del Finder / Explorador en el anfitrión
-    "/api/netflix/reveal-extension", "/api/netflix/open",
+    "/api/netflix/reveal-extension", "/api/netflix/open", "/api/chrome/open",
 }
 
 
@@ -868,6 +871,12 @@ def _segment_es_at(sid: str, idx: int, start: float | None = None,
 
 DEFAULT_SETTINGS = {
     "deck": "LinguaMiner::Mining", "anki_port": None, "language": "ca",
+    # ¿lo eligió alguien, o es el de fábrica? La guía no deja descargar hasta
+    # que se elige: salía ya puesto el catalán, y quien no se fijaba se lo bajaba
+    "language_chosen": False,
+    # la guía de instalación: "on" desde el primer arranque hasta que se acaba
+    # o se cierra ("done"), y si se va a ver Netflix o vídeos propios
+    "guide": "", "guide_where": "",
     # mazo de cada idioma: «deck» es el del idioma activo, y al cambiar de
     # idioma se guarda aquí y se recupera el del nuevo
     "deck_by_lang": {},
@@ -931,7 +940,7 @@ def health():
             "translator": translate.is_downloaded(),
             # lo que está degradado ahora mismo: el frontend lo enseña para
             # que el usuario sepa que no es normal y pueda reportarlo
-            "degraded": failures.active()}
+            "degraded": failures.active(translate.is_downloaded())}
 
 
 def _setup_checks() -> dict:
@@ -977,12 +986,17 @@ def setup_status():
     # son deseables pero la app funciona en cola / sin IPA.
     ready = c["ffmpeg"] and c["translator"] and c["dictionary"]
     return {"checks": c, "ready": ready,
-            "has_sessions": len(db.list_sessions(CON)) > 0}
+            "has_sessions": len(db.list_sessions(CON)) > 0,
+            "has_cards": db.has_cards(CON),
+            "job": jobs.running_with_label("setup")}
 
 
 @app.post("/api/setup/download")
 def setup_download():
     """Pre-descarga traductor + diccionarios (evita la sorpresa del primer uso)."""
+    if running := jobs.running_with_label("setup"):    # la página se recargó
+        return {"job_id": running}
+
     def work(jid):
         prof = languages.profile()
         if not spacy_models.available(prof["spacy"]):
@@ -1002,7 +1016,14 @@ def setup_download():
         jobs.set_progress(jid, 0.1, "Descargando el traductor…",
                           key="job.translator")
         if not translate.is_downloaded():
-            translate.download()
+            try:
+                translate.download()
+            except Exception as e:
+                if net.is_offline(e):
+                    _log.warning("el traductor no baja, sin conexión: %s", e)
+                    raise jobs.JobError("err.no_net", "No se pudo descargar. Comprueba "
+                                        "tu conexión y vuelve a intentarlo.") from e
+                raise
         if prof.get("bidix_url"):
             jobs.set_progress(jid, 0.6, "Diccionario de acepciones…",
                               key="job.bidix")
@@ -1026,6 +1047,9 @@ def setup_download():
                 piper_tts.download()
         except Exception:
             pass                          # degrada a espeak
+        translate.forget_failure()
+        piper_tts.forget_failure()
+        failures.forget_language()
         return {"ok": True}
 
     return {"job_id": jobs.start(work, label="setup")}
@@ -1390,6 +1414,9 @@ def stream_session(req: UrlReq):
         r = stream.resolve(url)
         if r.get("blocked"):
             raise jobs.JobError("err.geo_blocked", ytdlp.BLOCKED_MSG)
+        if r.get("offline"):
+            raise jobs.JobError("err.link_offline", "No se pudo abrir el enlace. "
+                                "Comprueba tu conexión.")
         if r.get("needs_download"):
             raise jobs.JobError(
                 "err.no_direct_format",
@@ -2595,7 +2622,10 @@ def anki_status():
     model = _guarded(anki.model_in_use, default=config.NOTE_TYPE) if up else config.NOTE_TYPE
     return {"up": up, "port": port, "reason": reason, "diag": diag,
             "decks": decks, "deck": _settings()["deck"], "model": model,
-            "pending": len(db.pending_cards(CON))}
+            "pending": len(db.pending_cards(CON)),
+            # ¿le ha llegado alguna tarjeta? Hasta entonces no «no responde»:
+            # es que todavía no se ha conectado
+            "used": db.has_cards(CON, sent=True)}
 
 
 # ---------- puente con asbplayer (Netflix y otras webs) ----------
@@ -3244,9 +3274,14 @@ def netflix_reveal_extension():
     folder = config.EXTENSION_DIR
     if not folder.is_dir():
         return _err("err.no_extension", "no encuentro la carpeta de la extensión", 404)
-    cmd = {"darwin": "open", "win32": "explorer"}.get(sys.platform, "xdg-open")
+    # la carpeta, señalada: abierta por dentro se veían sus archivos, y lo que
+    # hay que elegir en Chrome es ella. En Windows va en una sola cadena:
+    # explorer no entiende «"/select,C:\\…"» entre comillas, que es lo que
+    # escribiría subprocess si la ruta lleva espacios.
+    cmd = {"darwin": ["open", "-R", str(folder)],
+           "win32": f'explorer /select,"{folder}"'}.get(sys.platform, ["xdg-open", str(folder.parent)])
     try:
-        subprocess.Popen([cmd, str(folder)])
+        subprocess.Popen(cmd)
     except OSError as e:
         return _err("err.no_extension", f"no pude abrir la carpeta: {e}", 500)
     return {"ok": True, "path": str(folder)}
@@ -3274,21 +3309,46 @@ def _chrome_commands() -> list[list[str]]:
              "chromium-browser", "microsoft-edge") if (found := shutil.which(name))]
 
 
+def _in_chrome(url: str) -> bool:
+    for cmd in _chrome_commands():
+        try:
+            if sys.platform == "darwin":       # `open` falla si la app no está
+                if subprocess.run([*cmd, url], capture_output=True, timeout=15).returncode:
+                    continue
+            else:
+                subprocess.Popen([*cmd, url])
+            return True
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return False
+
+
+def _open_in_chrome(url: str):
+    return {"ok": True} if _in_chrome(url) else _err(
+        "err.no_chrome", f"no encuentro Chrome; abre {url} en él", 404, (url,))
+
+
 @app.post("/api/netflix/open")
 def netflix_open():
     """«Abrir Netflix en Chrome». Solo desde el equipo (_ADMIN_POSTS) y solo
     esta dirección: el cliente no manda ninguna."""
-    for cmd in _chrome_commands():
-        try:
-            if sys.platform == "darwin":       # `open` falla si la app no está
-                if subprocess.run([*cmd, NETFLIX_URL], capture_output=True, timeout=15).returncode:
-                    continue
-            else:
-                subprocess.Popen([*cmd, NETFLIX_URL])
-            return {"ok": True}
-        except (OSError, subprocess.TimeoutExpired):
-            continue
-    return _err("err.no_chrome", f"no encuentro Chrome; abre {NETFLIX_URL} en él", 404, (NETFLIX_URL,))
+    return _open_in_chrome(NETFLIX_URL)
+
+
+class ChromeReq(BaseModel):
+    what: str
+
+
+@app.post("/api/chrome/open")
+def chrome_open(req: ChromeReq):
+    """Las fichas de la Chrome Web Store: un enlace normal abre el navegador
+    predeterminado, y en Safari no se pueden instalar. El cliente manda un
+    nombre de esta lista, nunca una dirección."""
+    url = {"asbplayer": config.ASBPLAYER_STORE_URL,
+           "extension": config.EXTENSION_STORE_URL}.get(req.what)
+    if not url:
+        return _err("err.no_page", "esa página no existe", 404)
+    return _open_in_chrome(url)
 
 
 class AsbOpenReq(BaseModel):
@@ -3528,8 +3588,12 @@ def words_export():
                  "attachment; filename=linguaminer-paraules.json"})
 
 
+class SampleReq(BaseModel):
+    title: str = ""               # en el idioma de la interfaz, que aquí no se sabe
+
+
 @app.post("/api/sessions/sample")
-def create_sample():
+def create_sample(req: SampleReq | None = None):
     """Sesión de ejemplo, generada al vuelo y ya transcrita.
 
     Un usuario nuevo tiene que buscar contenido y esperar minutos a Whisper
@@ -3548,7 +3612,7 @@ def create_sample():
         # sin language la sesión nace etiquetada "ca" por defecto y la
         # biblioteca, que filtra por idioma, no la enseña nunca
         CON, language=code,
-        title=f"{languages.PROFILES[code]['name']} — sample",
+        title=(req and req.title.strip()[:120]) or languages.PROFILES[code]["name"],
         source_type="local", media_path=r["path"], srt_source="sample",
         model_size="-", duration_secs=r["duration"],
         transcript_json=json.dumps(tokens_for_existing(r["segments"])))
@@ -3731,7 +3795,9 @@ _SETTING_TYPES = {
     "card_examples": int,
     "base_language": str, "rec_min_zipf": (int, float),
     "reader_mark_known": bool, "card_layout": str, "deck_by_lang": dict,
+    "language_chosen": bool, "guide": str, "guide_where": str,
 }
+_SETTING_VALUES = {"guide": ("", "on", "done"), "guide_where": ("", "own", "netflix")}
 _SETTING_RANGES = {"sub_scale": (0.3, 3.0), "speed_default": (0.25, 3.0),
                    "anki_port": (1, 65535), "rec_min_zipf": (0, 7),
                    "card_sentences": (1, 3), "card_examples": (0, 3)}
@@ -3750,6 +3816,8 @@ def post_settings(body: dict):
         if (isinstance(v, bool) and bool not in wants) or not isinstance(v, wants):
             return JSONResponse({"error": f"tipo inválido para {k}"},
                                 status_code=400)
+        if k in _SETTING_VALUES and v not in _SETTING_VALUES[k]:
+            return JSONResponse({"error": f"{k} no soportado"}, status_code=400)
         lo_hi = _SETTING_RANGES.get(k)
         if lo_hi and v is not None and not lo_hi[0] <= v <= lo_hi[1]:
             return JSONResponse({"error": f"{k} fuera de rango {lo_hi}"},
@@ -3784,6 +3852,8 @@ def post_settings(body: dict):
             saved["keymap"] = {**saved.get("keymap", {}), **v}
         else:
             saved[k] = v
+    if "language" in body:
+        saved["language_chosen"] = True
     new_lang = body.get("language", old_lang)
     by_lang = dict(saved.get("deck_by_lang") or before.get("deck_by_lang") or {})
     if new_lang != old_lang:

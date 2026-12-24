@@ -7,7 +7,7 @@ re-resuelven al abrir la sesión y al minar."""
 import re
 import time
 
-from . import failures, subs, ytdlp
+from . import failures, net, subs, ytdlp
 
 _DIRECT = re.compile(r"\.(mp4|m3u8|webm|mov|m4v)(\?|$)", re.I)
 _VIDEO_EXT = {"mp4", "webm", "mkv", "mov", "m4v", "flv", "ts"}
@@ -378,6 +378,8 @@ def resolve(url: str) -> dict:
         try:
             r = _resolve_with(url, lang, args)
         except Exception as e:  # noqa: BLE001
+            if net.is_offline(e):       # ni el sitio ni yt-dlp tienen la culpa
+                return {"offline": True, "title": url}
             err = err or e
             r = {"blocked": True, "title": url} if ytdlp.is_blocked(e) else {}
         if r.get("formats"):

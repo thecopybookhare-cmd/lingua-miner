@@ -1,6 +1,8 @@
 """ffmpeg helpers: card audio cut, video frame, browser-safe remux."""
+import logging
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 from . import jobs
@@ -29,16 +31,39 @@ def _exe(name: str) -> str:
     return path
 
 
-def ffmpeg_available() -> bool:
-    """Hay ffmpeg utilizable (del sistema o binario estático descargable)."""
-    if shutil.which("ffmpeg"):
-        return True
+def _static_ready() -> bool:
+    """¿Está ya bajado el ffmpeg que trae la app? Sin bajarlo."""
     try:
         from static_ffmpeg import run as _sf
-        _sf.get_or_fetch_platform_executables_else_raise()
-        return True
+        return (Path(_sf.get_platform_dir()) / "installed.crumb").exists()
     except Exception:
         return False
+
+
+def _fetch_static() -> None:
+    from static_ffmpeg import run as _sf
+    _sf.get_or_fetch_platform_executables_else_raise()
+
+
+_FETCH: dict = {"thread": None}
+
+
+def ffmpeg_available() -> bool:
+    """¿Hay ffmpeg? Si falta, se baja en segundo plano y se contesta ya: son
+    42-72 MB, y la guía del primer día espera esta respuesta para salir."""
+    if shutil.which("ffmpeg") or _static_ready():
+        return True
+
+    def work():
+        try:
+            _fetch_static()
+        except Exception as e:                          # noqa: BLE001
+            logging.getLogger("media").warning("ffmpeg no se pudo bajar: %s", e)
+    t = _FETCH["thread"]
+    if t is None or not t.is_alive():
+        _FETCH["thread"] = t = threading.Thread(target=work, daemon=True)
+        t.start()
+    return False
 
 
 # Recorta silencio de cabeza y cola dejando ~0.1 s de aire (VAD por umbral de

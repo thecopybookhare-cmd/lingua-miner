@@ -60,6 +60,8 @@ APP_DIR = Path(os.environ.get("LINGUAMINER_DIR")
 EXTENSION_DIR = Path(__file__).resolve().parent.parent / "extension"
 # La extensión en la Chrome Web Store. Las tres se rellenan juntas cuando Google
 # publica una versión; hasta la primera, vacías.
+ASBPLAYER_STORE_URL = ("https://chromewebstore.google.com/detail/"
+                       "asbplayer-language-learni/hkledmpjpaehamkiehglnbelcpdflcab")
 EXTENSION_STORE_URL = ""            # https://chromewebstore.google.com/detail/<id>
 EXTENSION_STORE_VERSION = ""        # la última versión que la tienda publicó
 EXTENSION_STORE_FINGERPRINT = ""    # su huella (scripts/build_extension.py)

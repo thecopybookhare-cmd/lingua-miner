@@ -83,6 +83,15 @@ def download():
     _download(languages.translate_spec())
 
 
+def forget_failure() -> None:
+    """El par activo se acaba de bajar: que no espere al siguiente reintento."""
+    from . import languages
+    key = (languages.active_code(), languages.base_code())
+    if _ENGINES.get(key) is None:
+        _ENGINES.pop(key, None)
+        _FAILED_AT.pop(key, None)
+
+
 def _download(spec: dict) -> None:
     dest = config.MODELS_DIR / spec["dir"]
     if spec.get("zip"):

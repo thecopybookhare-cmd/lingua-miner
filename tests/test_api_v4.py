@@ -418,7 +418,7 @@ def test_language_fr_selectable(tmp_path):
 def test_setup_status_shape(tmp_path):
     c = client(tmp_path)
     r = c.get("/api/setup-status").json()
-    assert set(r) == {"checks", "ready", "has_sessions"}
+    assert set(r) == {"checks", "ready", "has_sessions", "has_cards", "job"}
     assert "ffmpeg" in r["checks"] and "anki" in r["checks"]
     assert r["has_sessions"] is False       # DB nueva, sin sesiones
 
