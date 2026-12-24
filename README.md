@@ -20,7 +20,7 @@ no account and no subscription.
 | | |
 |---|---|
 | **Windows** | Download [**LinguaMiner-Setup.exe**](https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download/LinguaMiner-Setup.exe) and open it. If Windows shows a blue warning, click *More info → Run anyway* ([why it appears](docs/install-guide.md#windows)). |
-| **Mac** | Open Terminal, paste the line below and press Enter. |
+| **Mac** | Open Terminal, paste the line below and press Enter. For Apple silicon (M1 or later) and macOS 14 or later. If macOS warns you about pasting, click *Paste Anyway* ([why it appears](docs/install-guide.md#macos)). |
 | **Linux** | The same line as on a Mac, or [Docker](docs/docker.md). |
 
 ```bash

@@ -79,10 +79,14 @@ git clone https://github.com/thecopybookhare-cmd/lingua-miner.git LinguaMiner
 
 ## macOS
 
+You need a Mac with Apple silicon (M1 or later) and macOS 14 or later. To check,
+open the Apple menu → *About This Mac*. Intel Macs aren't supported for now.
+
 ### 1. Open Terminal
 
 Press `⌘ Space`, type `terminal`, press `Enter`. A window with white or black
-text appears. That is it — it's just a place to paste one line.
+text appears. That is it — it's just a place to paste one line, and you only need
+it this once.
 
 ### 2. Paste this line and press Enter
 
@@ -92,18 +96,42 @@ curl -LsSf https://raw.githubusercontent.com/thecopybookhare-cmd/lingua-miner/ma
 
 Copy it whole, click into the Terminal window, paste (`⌘V`), press `Enter`.
 
-### 3. Wait
+macOS may show an alert that says *Possible malware, Paste blocked*. Click *Paste
+Anyway*. It appears when somebody who hardly ever uses Terminal pastes something
+copied from a web page, whatever the text says, because some scams work that way.
+It is right to be careful, so here is
+[the script that line runs](https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/bootstrap.sh):
+it downloads LinguaMiner from this project's page on GitHub, checks that the file
+is the published one, and puts it in your Applications folder. It never asks for
+your password.
 
-Text scrolls for several minutes. That is normal — it is downloading. If macOS
-asks you to install "command line developer tools", say **yes** and, once that
-finishes, paste the same line again.
+### 3. Wait for the app
 
-When it is done you will see a line telling you the app was created.
+LinguaMiner opens in its own window and downloads what it needs, which takes a few
+minutes. You can close Terminal. When it finishes, the app opens by itself.
 
-### 4. Open the app
+### 4. Open it another day
 
-Press `⌘ Space`, type `LinguaMiner`, press `Enter`. From now on this is how you
-open it — you never need the Terminal again.
+Press `⌘ Space`, type `LinguaMiner`, press `Enter`.
+
+### To remove it
+
+1. Quit LinguaMiner. In Finder, press `⇧ ⌘ G`, paste `~/Applications` and press
+   `Enter`. Move *LinguaMiner* to the Trash.
+2. Press `⇧ ⌘ G` again, paste `~/Library/Application Support` and press `Enter`.
+   Move the *LinguaMinerProgram* folder to the Trash: it is what the app downloaded.
+3. Your words, cards and videos, and the downloaded models, are in the *LinguaMiner*
+   folder next to it. Leave it there if you may come back. What you already sent to
+   Anki stays in Anki.
+
+<details><summary>Do you have an older copy, with a LinguaMiner folder inside your user folder?</summary>
+
+It keeps working and updating as before. If you want the new app, paste the line
+above: your words, cards and settings are kept outside the app, and both use the
+same ones. Then you can delete that old `LinguaMiner` folder. If you loaded the
+browser extension from it, load it again first: the **Netflix** page opens the new
+folder.
+</details>
 
 ---
 
@@ -155,7 +183,7 @@ is lost.
 
 | What you see | What to do |
 |---|---|
-| `command not found: git` (macOS) | Run `xcode-select --install`, wait for it to finish, then paste the install line again |
+| On a Mac, the window says the download didn't finish | Check your connection and press *Try again*, or open LinguaMiner again later: it continues where it left off |
 | Windows says the installer is a trojan, or deletes it | Leave your antivirus on and [tell us](https://github.com/thecopybookhare-cmd/lingua-miner/issues) the name it gives, from *Windows Security → Protection history* |
 | The Windows installer says the download didn't finish | Check your connection and press *Retry*, or open the installer again later: it continues where it left off |
 | The Anki badge is red or says "Anki…" | Open Anki, check AnkiConnect is installed, then click the badge to re-check |
@@ -171,4 +199,4 @@ and paste what the terminal printed.
 ## Updating later
 
 Open **Settings → Updates → Check for updates**. It updates itself. On Windows
-the app closes for a few minutes and opens again by itself.
+and on a Mac the app closes for a few minutes and opens again by itself.

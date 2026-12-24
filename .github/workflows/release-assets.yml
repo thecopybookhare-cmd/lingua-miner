@@ -1,8 +1,9 @@
 name: Release assets
 
-# Los instaladores de Windows van adjuntos a cada release, así
-# «releases/latest/download/LinguaMiner-Setup.exe» apunta siempre al último. El
-# .cmd se mantiene: hay enlaces a él, y quien instaló con él sigue usándolo.
+# Los instaladores van adjuntos a cada release, así
+# «releases/latest/download/LinguaMiner-Setup.exe» apunta siempre al último, y
+# bootstrap.sh encuentra igual la app de Mac. El .cmd se mantiene: hay enlaces a
+# él, y quien instaló con él sigue usándolo.
 on:
   release:
     types: [published]
@@ -44,3 +45,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: gh release upload $env:TAG dist/LinguaMiner-Setup.exe --clobber --repo "${{ github.repository }}"
+
+  mac-app:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - name: Build
+        run: installer/mac/build.sh
+      # SHA256SUMS al final: mientras no está, bootstrap.sh y la app dan por hecho
+      # que esta versión aún no tiene archivos para Mac.
+      - name: Attach the Mac app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          gh release upload "$TAG" dist/LinguaMiner-mac.zip dist/LinguaMiner-src.tar.gz --clobber --repo "${{ github.repository }}"
+          gh release upload "$TAG" dist/SHA256SUMS --clobber --repo "${{ github.repository }}"
