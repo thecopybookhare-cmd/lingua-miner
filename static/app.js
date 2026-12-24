@@ -1722,7 +1722,9 @@ function markStatusButtons(st) {
 async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
   if (pin && POP && !$("word-pop").hidden &&
       POP.selection === selection && POP.segIndex === segIndex) {
-    closePopup();
+    // la abrió el ratón al pasar: el clic la deja fija. Otro clic la cierra
+    if (PINNED) { closePopup(); return; }
+    PINNED = true; RESUME = false; clearTimeout(CLOSE_TIMER);
     return;
   }
   if (!V.paused) { V.pause(); RESUME = !pin; }

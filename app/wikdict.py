@@ -14,6 +14,7 @@ acaban en el mismo índice glosses(word, pos, gloss), así que lookup() no
 distingue de dónde vino.
 """
 import json
+import re
 import sqlite3
 import threading
 import unicodedata
@@ -411,3 +412,26 @@ def respellable(words) -> set[str]:
     ajustes del disco)."""
     index = _folds()
     return {w for w in words if (f := _fold(w)) in index or f != w.strip().lower()}
+
+
+# «plural of Klemme», «Participio pasado de vergehen»: gramática, no significado.
+# «inflection of wellen:» trae además sus casos en las glosas siguientes.
+_GRAM_EN = ("plural|singular|genitive|dative|accusative|nominative|gerund|participle|imperative|"
+            "infinitive|subjunctive|preterite|comparative|superlative|feminine|masculine|neuter")
+_FORM_OF = re.compile(
+    rf"(?:inflection of .+|(?:[\w/-]+ ){{0,4}}(?:{_GRAM_EN})(?: [\w/]+){{0,3}} of [^,;]+"
+    r"|(?:Forma del|Participio|Gerundio|Plural|Singular|Femenino|Masculino|Infinitivo|"
+    r"(?:Primera|Segunda|Tercera)(?: y \w+)? persona)\b.* de(?:l verbo)? \S+)", re.I)
+_FORM_CASE = re.compile(rf"(?:(?:first|second|third|strong|weak|mixed|past|present)[/ -].*)?\b(?:{_GRAM_EN})\b", re.I)
+
+
+def meanings(glosses: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Las glosas que dicen qué significa, sin las que solo dicen qué forma es."""
+    out, listing = [], None                 # listing: categoría de «inflection of X:»
+    for g, p in glosses:
+        if _FORM_OF.fullmatch(g):
+            listing = p if g.endswith(":") else None
+        elif listing != p or not _FORM_CASE.match(g):
+            listing = None
+            out.append((g, p))
+    return out

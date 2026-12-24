@@ -302,6 +302,23 @@ def test_other_languages(monkeypatch, code, rows, lemmas, word, sentence, entry,
     assert (x["entry"], x["es"]) == (entry.lower(), es)
 
 
+def test_an_inflected_separable_verb_is_not_an_expression(monkeypatch):
+    """«Ich bringe den Kuchen mit»: el Wikcionario tiene la entrada «bringe mit»,
+    pero solo dice qué forma es. Salía «first/third-person singular subjunctive I»."""
+    con = sqlite3.connect(":memory:")
+    con.execute("CREATE TABLE glosses (word TEXT, pos TEXT, gloss TEXT)")
+    con.executemany("INSERT INTO glosses VALUES ('bringe mit','verb',?)", [
+        ("inflection of mitbringen:",), ("first-person singular present",),
+        ("first/third-person singular subjunctive I",), ("singular imperative",)])
+    monkeypatch.setattr(languages, "active_code", lambda: "de")
+    monkeypatch.setattr(languages, "base_code", lambda: "en")
+    monkeypatch.setattr(wikdict, "_cons", lambda: [con])
+    monkeypatch.setattr(slang, "_con", lambda: None)
+    monkeypatch.setattr(expressions, "_INDEX", {})
+    monkeypatch.setattr(expressions.nlp, "tokenize", _tokenize)
+    assert expressions.find("bringe", "Ich bringe den Kuchen mit.") == []
+
+
 # ---------- la ventana ----------
 
 LOOKUP = {
@@ -350,3 +367,17 @@ def test_an_expression_behind_does_not_take_the_card(tmp_path):
 def test_without_expression_the_popup_is_the_usual_one(tmp_path):
     rows, made = _pop(tmp_path, {k: v for k, v in LOOKUP.items() if k != "expression"}, "mineFromPopup()")
     assert rows == [("sense active", "apariencia")] and made == [[3, "semblant", ""]]
+
+
+@needs_node
+def test_clicking_the_word_under_the_mouse_keeps_its_popup(tmp_path):
+    """Al pasar el ratón se abre sola; el clic que venía detrás la cerraba.
+    Ahora la deja fija, y es otro clic el que la cierra."""
+    out = run_page(tmp_path, steps=[{"eval": (
+        'SESSION = {id: "s1"}; SEGS = [{text: "Las llaves", start: 0, tokens: []}]; CUR = 0;'
+        'LOOKUP_CACHE["0:llaves"] = ' + json.dumps(LOOKUP) + ';'
+        'const a = document.createElement("span"), at = () => [!$("word-pop").hidden, PINNED];'
+        'const out = []; for (const pin of [false, true, true]) {'
+        '  await openPopup(0, "llaves", a, pin); out.push(at()); } return out;')}])
+    assert out["errors"] == [], out["errors"]
+    assert out["results"][0] == [[True, False], [True, True], [False, False]]

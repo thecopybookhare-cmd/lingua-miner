@@ -272,7 +272,7 @@ def _meaning(x: dict, book) -> dict | None:
         rows = [r for r in rows if not r[0].startswith("-")]       # «-ando»
         if rows:
             return _several(rows)
-        glosses = [g for g, _ in wikdict.lookup(term) if not _NOT_A_SENSE.match(g)]
+        glosses = [g for g, _ in wikdict.meanings(wikdict.lookup(term)) if not _NOT_A_SENSE.match(g)]
         if glosses:
             g = re.sub(r"[₀-₉]", "", glosses[0]).rstrip(".")
             return {"es": (g[:1].lower() + g[1:])[:90], "label": "", "en": ""}
