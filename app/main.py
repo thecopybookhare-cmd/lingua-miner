@@ -294,6 +294,17 @@ try:
     db.backup_daily(CON, config.APP_DIR)
 except Exception:
     pass
+
+
+def _follow_folder() -> None:
+    for sid in db.follow_folder(CON, config.APP_DIR):
+        (config.MEDIA_DIR / f"thumb-{sid}.failed").unlink(missing_ok=True)
+
+
+try:
+    _follow_folder()             # after the backup
+except Exception:
+    logging.getLogger("cards").exception("the sessions couldn't follow the data folder")
 STATIC = Path(__file__).resolve().parent.parent / "static"
 _DICTS: dict = {}   # bidix per language
 
@@ -1431,7 +1442,7 @@ def delete_session(sid: str):
 @app.get("/media-file/{sid}")
 def media_file(sid: str):
     s = db.get_session(CON, sid)
-    if not s:
+    if not s or not Path(s["media_path"]).is_file():
         return JSONResponse({"error": "not found"}, status_code=404)
     return FileResponse(s["media_path"])
 

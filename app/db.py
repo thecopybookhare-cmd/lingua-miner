@@ -363,6 +363,28 @@ def mark_learning_if_new(con, lemma: str, lang: str = "ca"):
             follow_anki(con, lemma, lang)
 
 
+def follow_folder(con, app_dir: Path) -> list[str]:
+    """The data folder changed its name (CatalaMiner) or its place, and the
+    sessions still look for their video in the old one: they are pointed at the
+    copy with the same name in today's. Returns the ones that changed.
+
+    Only what is missing where it says, was in a folder of ours (CatalaMiner or
+    LinguaMiner) and is in this one: your own files aren't touched."""
+    changed = []
+    with LOCK:
+        for sid, old in con.execute("SELECT id, media_path FROM sessions WHERE source_type "
+                                    "IN ('local','youtube','text')").fetchall():
+            p = Path(old or "")
+            if p.parent.parent.name not in ("CatalaMiner", "LinguaMiner") or p.exists():
+                continue
+            new = app_dir / p.parent.name / p.name
+            if p.parent.name in ("downloads", "media") and new.is_file():
+                con.execute("UPDATE sessions SET media_path=? WHERE id=?", (str(new), sid))
+                changed.append(sid)
+        con.commit()
+    return changed
+
+
 def backup_daily(con, app_dir: Path, keep: int = 7):
     """Daily copy of the DB (sqlite backup API, safe with WAL);
     keeps the `keep` most recent ones."""
