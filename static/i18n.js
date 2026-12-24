@@ -181,6 +181,7 @@ const I18N = {
     "nfg.s6": "Pasa el ratón por una palabra para ver qué significa (el vídeo se pausa). Q: tarjeta directa a Anki · Shift+Q: abre el editor · lleva el ratón arriba para ver cuánto entiendes del episodio.",
     "nfg.two_windows": "Sin la extensión: abrir aquí el episodio de asbplayer",
     "nfg.full_guide": "Guía completa",
+    "nfg.full_guide_url": "https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/es/netflix.md",
     "rd.nf_full": "Traer el episodio completo de asbplayer",
     "rd.nf_seek": "Ir a esta línea en Netflix",
     "set.asb_ws": "WebSocket Server URL (Misc → Enable WebSocket client)",
@@ -898,6 +899,7 @@ const I18N = {
     "nfg.s6": "Passa el ratolí per una paraula per veure què vol dir (el vídeo es posa en pausa). Q: targeta directa a Anki · Shift+Q: obre l'editor · porta el ratolí a dalt per veure quant entens de l'episodi.",
     "nfg.two_windows": "Sense l'extensió: obre aquí l'episodi d'asbplayer",
     "nfg.full_guide": "Guia completa",
+    "nfg.full_guide_url": "https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/es/netflix.md",
     "rd.nf_full": "Porta l'episodi sencer d'asbplayer",
     "rd.nf_seek": "Vés a aquesta línia a Netflix",
     "set.asb_ws": "WebSocket Server URL (Misc → Enable WebSocket client)",
@@ -1615,6 +1617,7 @@ const I18N = {
     "nfg.s6": "Hover a word to see what it means (the video pauses). Q: card straight to Anki · Shift+Q: open the editor · move the mouse to the top to see how much of the episode you understand.",
     "nfg.two_windows": "Without the extension: open asbplayer's episode here",
     "nfg.full_guide": "Full guide",
+    "nfg.full_guide_url": "https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/netflix.md",
     "rd.nf_full": "Fetch the whole episode from asbplayer",
     "rd.nf_seek": "Jump to this line on Netflix",
     "set.asb_ws": "WebSocket Server URL (Misc → Enable WebSocket client)",
@@ -2171,6 +2174,7 @@ function applyI18n(root = document) {
   root.querySelectorAll("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
   root.querySelectorAll("[data-i18n-title]").forEach((el) => { el.title = t(el.dataset.i18nTitle); });
   root.querySelectorAll("[data-i18n-aria]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nAria)); });
+  root.querySelectorAll("[data-i18n-href]").forEach((el) => { el.href = t(el.dataset.i18nHref); });
   // placeholder de contenteditable (CSS :empty::before con attr(data-ph))
   root.querySelectorAll("[data-i18n-dph]").forEach((el) => { el.dataset.ph = t(el.dataset.i18nDph); });
 }

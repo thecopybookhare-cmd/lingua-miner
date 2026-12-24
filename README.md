@@ -19,7 +19,7 @@ no account and no subscription.
 
 | | |
 |---|---|
-| **Windows** | Download [**LinguaMiner-Setup.exe**](https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download/LinguaMiner-Setup.exe) and open it. If Windows shows a blue warning, click *More info → Run anyway* ([why it appears](docs/install-guide.md#windows)). |
+| **Windows** | Download [**LinguaMiner-Setup.exe**](https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download/LinguaMiner-Setup.exe) and open it. For 64-bit Windows 10 or 11. If Windows shows a blue warning, click *More info → Run anyway* ([why it appears](docs/install-guide.md#windows)). |
 | **Mac** | Open Terminal, paste the line below and press Enter. For Apple silicon (M1 or later) and macOS 14 or later. If macOS warns you about pasting, click *Paste Anyway* ([why it appears](docs/install-guide.md#macos)). |
 | **Linux** | The same line as on a Mac, or [Docker](docs/docker.md). |
 
@@ -28,7 +28,8 @@ curl -LsSf https://raw.githubusercontent.com/thecopybookhare-cmd/lingua-miner/ma
 ```
 
 First time doing something like this? The
-[illustrated guide](docs/install-guide.md) goes one step at a time.
+[illustrated guide](docs/install-guide.md) goes one step at a time, and it is also
+[in Spanish](docs/es/install-guide.md).
 
 ## How it works
 

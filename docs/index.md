@@ -27,7 +27,7 @@ curl -LsSf https://raw.githubusercontent.com/thecopybookhare-cmd/lingua-miner/ma
 ```
 
 The [step-by-step guide](install-guide.html) is written for people who have never
-done this. There is also [Docker](docker.html).
+done this ([en español](es/install-guide.html)). There is also [Docker](docker.html).
 
 ## How it works
 

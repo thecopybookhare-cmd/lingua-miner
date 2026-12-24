@@ -94,9 +94,12 @@ Marcado a medida que se implementa.
 
 - **Empaquetado**: el modelo local-completo (CTranslate2 + Whisper + ~3 GB) es
   difícil de empaquetar bonito multiplataforma; el **modo compartir/Tailscale**
-  evita ese infierno sirviendo desde tu Mac. BeeWare Briefcase queda como
-  alternativa futura si se quiere instalador nativo (macOS necesita cuenta Apple
-  Developer de pago para firmar/notarizar).
+  evita ese infierno sirviendo desde tu Mac. **Decidido (24-dic-2026):** la app
+  instalada lleva solo un lanzador y uv, y baja lo demás la primera vez. Windows,
+  `LinguaMiner-Setup.exe`; Mac, `LinguaMiner.app` con una línea de Terminal
+  (`installer/mac`). Un .dmg de doble clic necesita la cuenta de Apple Developer
+  (99 USD al año) para que macOS no lo bloquee: se hará si la app se usa.
+  `installer/mac/build.sh` ya admite el certificado (`SIGN_ID`).
 - **Legal**: descargar/streamear para uso personal es zona gris; la herramienta
   se comparte con aviso de "solo uso personal/educativo". Licencias de modelos
   (AINA Apache-2.0, Softcatalà MIT, Apertium GPL, Matcha MPL-2.0) compatibles.

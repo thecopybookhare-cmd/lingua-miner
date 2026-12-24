@@ -1,5 +1,7 @@
 # Netflix with LinguaMiner
 
+[En español](es/netflix.md)
+
 LinguaMiner can't open Netflix. The video is encrypted (DRM), and breaking
 that is off the table. Language Reactor and Migaku don't download it either.
 They are browser extensions that work on top of the Netflix page while you

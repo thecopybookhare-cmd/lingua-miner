@@ -1,12 +1,22 @@
 # Installing LinguaMiner, step by step
 
 For people who have never installed anything like this. Allow about 10 minutes,
-most of it waiting.
+most of it waiting. [En español](es/install-guide.md)
 
 - [Windows](#windows): download a file and open it.
 - [Mac](#macos): paste one line.
 - [Anki](#anki-where-the-flashcards-go): where your cards go.
 - [Netflix](netflix.md): only if you want to use it there.
+
+## What your computer needs
+
+| | |
+|---|---|
+| **Windows** | 64-bit Windows 10 (version 1809) or Windows 11, and about 1.5 GB free |
+| **Mac** | Apple silicon (M1 or later), macOS 14 or later, and about 1.5 GB free |
+
+Each language takes a few hundred MB more, and transcribing videos that have no
+subtitles, at least another 500.
 
 ## How the pieces fit
 
@@ -34,7 +44,7 @@ Windows may show a blue window that says *Windows protected your PC*. Click
 
 It appears because the installer isn't signed: a signature is a paid certificate
 that tells Windows who made the file. It doesn't mean something was found in it.
-The [code that builds it](../installer/windows) is public, and GitHub builds it,
+The [code that builds it](https://github.com/thecopybookhare-cmd/lingua-miner/tree/main/installer/windows) is public, and GitHub builds it,
 not somebody's computer. If your antivirus names a specific threat, that is
 different: leave it on and [tell us](https://github.com/thecopybookhare-cmd/lingua-miner/issues).
 
@@ -138,10 +148,11 @@ folder.
 ## First launch
 
 The app opens on **Library** with a guide. It explains what each piece does, asks
-which language you're learning, connects Anki and, if you want Netflix, sets up
-the two extensions. Each step ticks itself when it's done.
+which language you're learning and helps you make your first card. Then it connects
+Anki and, if you want Netflix, sets up the two extensions. Each step ticks itself
+when it's done.
 
-![The guide: how it works, your language, Anki, Netflix and your first card](tutorial/00-guide.webp)
+![The guide: how it works, your language, your first card, Netflix and Anki](tutorial/00-guide.webp)
 
 You can close it and open it again from **Tutorials**. Worth knowing:
 
@@ -186,13 +197,13 @@ is lost.
 | On a Mac, the window says the download didn't finish | Check your connection and press *Try again*, or open LinguaMiner again later: it continues where it left off |
 | Windows says the installer is a trojan, or deletes it | Leave your antivirus on and [tell us](https://github.com/thecopybookhare-cmd/lingua-miner/issues) the name it gives, from *Windows Security → Protection history* |
 | The Windows installer says the download didn't finish | Check your connection and press *Retry*, or open the installer again later: it continues where it left off |
-| The Anki badge is red or says "Anki…" | Open Anki, check AnkiConnect is installed, then click the badge to re-check |
-| Translations are empty | Open **Library** and press *Download translator and dictionaries* in the *Getting started* card, or run `./install.sh` again |
+| The app says *Anki is not responding* | Open Anki, check AnkiConnect is installed, then click that message to check again |
+| Translations are empty | Open **Tutorials → Open the setup guide**, go to *Language* and press *Download* |
 | Transcription seems stuck | It isn't — analysing a 50-minute episode takes a minute or two before the bar moves; then it shows how long is left. Press *Transcribe* **once** and let it work |
 | A video won't play | `.mkv` files get converted automatically when you import them; give it a moment |
 
-Still stuck? [Open an issue](https://github.com/thecopybookhare-cmd/lingua-miner/issues)
-and paste what the terminal printed.
+Still stuck? [Open an issue](https://github.com/thecopybookhare-cmd/lingua-miner/issues),
+or write to [linguaminer@gmail.com](mailto:linguaminer@gmail.com).
 
 ---
 

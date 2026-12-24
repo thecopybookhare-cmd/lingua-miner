@@ -42,14 +42,14 @@ de Anki con ellas.
 
 1. **La app LinguaMiner**, en este ordenador (Windows, macOS o Linux). Sin ella, la
    extensión solo enseña un aviso que te pide abrirla.
-   [Cómo instalarla](install-guide.md) (en inglés).
+   [Cómo instalarla](es/install-guide.md).
 2. **[asbplayer](https://chromewebstore.google.com/detail/asbplayer-language-learni/hkledmpjpaehamkiehglnbelcpdflcab)**,
    otra extensión de Chrome. Lee la pista de subtítulos y graba el audio y la imagen
    de las tarjetas.
 
 **Después abre la página Netflix** en la barra lateral de LinguaMiner. Te acompaña en
 el resto de la configuración y marca cada paso cuando está hecho. Los detalles están
-en la [guía de Netflix](netflix.md) (en inglés).
+en la [guía de Netflix](es/netflix.md).
 
 **Para apagarla** en Netflix, pulsa su icono en la barra de Chrome. Otro clic la
 vuelve a encender.
