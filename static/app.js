@@ -2707,7 +2707,10 @@ $("set-autopause").onchange = () => saveSettings({ autopause_default: $("set-aut
 $("set-speed").onchange = () => saveSettings({ speed_default: parseFloat($("set-speed").value) });
 $("set-ipa").onchange = () => saveSettings({ ipa_enabled: $("set-ipa").checked });
 $("set-online").onchange = () => saveSettings({ online_enabled: $("set-online").checked });
-$("set-ui-lang").onchange = () => saveSettings({ ui_lang: $("set-ui-lang").value });
+$("set-ui-lang").onchange = async () => {
+  await saveSettings({ ui_lang: $("set-ui-lang").value });
+  refreshAnki(); loadSessions(); refreshOnboarding();     // lo que no se pinta al entrar en su página
+};
 $("set-card-layout").onchange = () => saveSettings({ card_layout: $("set-card-layout").value });
 $("set-card-sentences").onchange = () => saveSettings({ card_sentences: parseInt($("set-card-sentences").value, 10) });
 $("set-card-examples").onchange = () => saveSettings({ card_examples: parseInt($("set-card-examples").value, 10) });

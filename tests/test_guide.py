@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fakebrowser import needs_node, run_page
+from tests.fakebrowser import needs_node, run_page, server
 
 STATIC = Path(__file__).parent.parent / "static"
 I18N = (STATIC / "i18n.js").read_text(encoding="utf-8")
@@ -124,6 +124,23 @@ def test_other_steps_keep_ticking_while_the_language_downloads(tmp_path):
         refreshOnboarding = real; return [label, n];""")
     assert label == "Siguiente", "la guía dice que puedes seguir mientras baja"
     assert asked == 1
+
+
+@needs_node
+def test_changing_the_app_language_repaints_the_guide(tmp_path):
+    """Se quedaba en el idioma de antes hasta pulsar algo, con los menús ya en el nuevo."""
+    seen = 'return $("gd-title").textContent;'
+    saved = server(tmp_path).get("/api/settings").json()
+    out = run_page(tmp_path, [
+        {"eval": 'setUILang("en"); await refreshOnboarding();' + seen},
+        {"eval": '$("set-ui-lang").value = "es"; $("set-ui-lang").onchange();'},
+        {"eval": seen},
+    ], responses={"/api/setup-status": status(NEW),
+                  "POST /api/settings": {**saved, "ui_lang": "es", "base_language": "es"}})
+    assert out["errors"] == [], out["errors"]
+    before, _, after = out["results"]
+    assert before == "What each piece does"
+    assert after == "Qué hace cada pieza"
 
 
 def test_the_drawings_make_room_for_their_words():
