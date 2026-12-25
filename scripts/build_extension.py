@@ -38,6 +38,10 @@ FILES = (
 # tried out): they are removed from the manifest on packaging, along with their
 # files. It was decided to start with Netflix only (24 Dec 2026).
 STORE_SITES = ("https://www.netflix.com/*",)
+# What only going over any other page needs (web-video.js, web-site.js): the store
+# package doesn't do it, and doesn't ask for it.
+FOLDER_ONLY = ("optional_host_permissions", "cross_origin_embedder_policy")
+FOLDER_PERMISSIONS = ("activeTab", "scripting")
 LIMITS = {"name": 75, "short_name": 12, "description": 132}     # the store ones
 _MSG = re.compile(r"__MSG_(\w+)__")
 
@@ -47,8 +51,10 @@ def app_version(root: Path = ROOT) -> str:
 
 
 def store_manifest(man: dict) -> dict:
-    """The manifest with only the sites in STORE_SITES."""
-    out = json.loads(json.dumps(man))
+    """The manifest with only the sites in STORE_SITES, and what they need."""
+    out = {k: v for k, v in json.loads(json.dumps(man)).items() if k not in FOLDER_ONLY}
+    if "permissions" in out:
+        out["permissions"] = [p for p in out["permissions"] if p not in FOLDER_PERMISSIONS]
     for key in ("content_scripts", "web_accessible_resources"):
         for item in out.get(key, []):
             item["matches"] = [u for u in item.get("matches", []) if u in STORE_SITES]

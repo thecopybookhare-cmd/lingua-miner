@@ -3,9 +3,9 @@
 // line, records the tab while it plays, and leaves things as they were.
 //
 // io is what content.js lends: clock() → {t} or null, ready(), paused(), play(),
-// pause(), seek(t), rate(r) → the previous one, crop(), alone(on) → only the video
-// shows, and ask(state).
-const LMRecord = (() => {
+// pause(), seek(t), rate(r) → the previous one, crop() (null: only sound), alone(on) →
+// only the video shows, and ask(state).
+var LMRecord = (() => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const tell = (type, more) => chrome.runtime.sendMessage({ ...more, dest: "background", type })
     .then((r) => r || { error: "no-answer" }, (e) => ({ error: String((e && e.message) || e) }));
@@ -78,7 +78,7 @@ const LMRecord = (() => {
       io.alone(alone = true);
       rate = io.rate(1);
       if (!(await arrive(io, Math.max(0, start - LEAD)))) return { error: "slow" };
-      const open = await tell("open", { crop: io.crop() });
+      const open = await tell("open", { crop: await io.crop() });
       if (open.error) return open;
       link = chrome.runtime.connect({ name: "recording" });
       io.play();

@@ -8,6 +8,7 @@ const SHELL = [
   "/app.js",
   "/nav.js",
   "/embed.js",
+  "/embed-web.js",
   "/i18n.js",
   "/segmap.js",
   "/charts.js",

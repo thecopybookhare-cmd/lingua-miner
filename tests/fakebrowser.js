@@ -74,7 +74,7 @@ const route = (url, opts) => {
   return method === "GET" ? path : `${method} ${path}`;
 };
 const sandbox = {
-  console, URL, URLSearchParams, EventTarget, Intl,
+  console, URL, URLSearchParams, EventTarget, Intl, TextEncoder, TextDecoder,
   Event,                              // node's one: RemoteVideo (embed.js) really dispatches them
   performance: { now: () => performance.now() }, FormData: class {}, Blob: class {},
   MutationObserver: class { observe() {} disconnect() {} },

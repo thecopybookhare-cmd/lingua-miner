@@ -1,0 +1,420 @@
+"""The extension over the video of any other page: what the click on the icon does
+(background.js), which video it goes over (web-video.js) and what is one film and what
+another (web-site.js). In a real Chrome it was tried with pages of our own."""
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from scripts import build_extension as be
+
+ROOT = Path(__file__).resolve().parent.parent
+EXT = ROOT / "extension"
+node = pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+
+
+def run_js(tmp_path, code, *args):
+    script = tmp_path / "t.js"
+    script.write_text(code, encoding="utf-8")
+    r = subprocess.run(["node", str(script), str(EXT), *map(json.dumps, args)], capture_output=True, text=True,
+                       encoding="utf-8", timeout=30)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+# ---------- the click ----------
+
+BACKGROUND = r"""
+const fs = require("fs"), vm = require("vm");
+const [ext, plan] = [process.argv[2], JSON.parse(process.argv[3])];
+const log = [], clicks = [], heard = [], updated = new Set();
+let gesture = false, turn = 0;
+const looks = plan.looks;                       // what each look at the tab finds
+const chrome = {
+  runtime: { lastError: null, onInstalled: { addListener() {} }, onMessage: { addListener: (f) => heard.push(f) },
+             sendMessage: async () => {} },
+  action: { setBadgeText: async ({ text }) => { log.push("badge " + text); }, onClicked: { addListener: (f) => clicks.push(f) } },
+  tabs: { create() {}, onRemoved: { addListener() {} }, get: async () => ({ title: "The tab" }),
+          onUpdated: { addListener: (f) => updated.add(f), removeListener: (f) => updated.delete(f) },
+          sendMessage: async (id, m, o) => { log.push([m.type, m.what || m.host || "", o && o.frameId, ...(m.quiet ? ["quiet"] : [])]); return { enabled: false }; } },
+  permissions: { request(q, cb) {
+    log.push(["ask", q.origins, gesture]);
+    if (plan.answer !== undefined) setTimeout(() => cb(plan.answer), 5); } },
+};
+if (!plan.store) chrome.scripting = { executeScript(o, cb) {
+  const what = o.files.join(" ");
+  if (what === "web-video.js") {
+    const seen = looks[Math.min(turn++, looks.length - 1)];
+    // the first answer to the click still counts as the click
+    const mine = gesture;
+    setTimeout(() => {
+      gesture = mine;
+      chrome.runtime.lastError = seen ? null : { message: "Cannot access" };
+      cb(seen && seen.map(({ id, ...result }) => ({ frameId: id, result })));
+      chrome.runtime.lastError = null; gesture = false; }, 1);
+    return;
+  }
+  log.push(["put", what, o.target.frameIds[0], o.world || ""]);
+  return what === "page-web-subs.js" ? Promise.reject(new Error("no file")) : Promise.resolve([]);
+} };
+const box = vm.createContext({ chrome, console, setTimeout: (f, ms) => setTimeout(f, ms / 100), clearTimeout, Promise, Object, JSON, Date, URL,
+  crypto: { randomUUID: () => "pass-" + Math.random() } });
+vm.runInContext(fs.readFileSync(ext + "/background.js", "utf8"), box);
+const say = (m, tab = 7) => new Promise((ok) => { for (const f of heard) f({ dest: "background", ...m }, { tab: { id: tab } }, ok); });
+const rest = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const click = (url = "https://films.example/x") => {
+  gesture = true; clicks.forEach((f) => f({ id: 7, url })); gesture = false; };
+(async () => {
+  const out = await new Function("w", `with (w) { return (async () => { ${plan.steps || "click();"} })(); }`)({ click, say, rest, updated });
+  await rest(60);
+  console.log(JSON.stringify({ log, out: out ?? null }));
+  process.exit(0);
+})();
+"""
+
+FILM = {"secs": 5400, "playing": True, "area": 300000}
+PLAYER = {"origin": "https://player.example", "player": True, "area": 360000}
+
+
+def frame(id=0, origin="https://films.example", film=None, frames=(), on="", here=False):
+    return {"id": id, "origin": origin, "film": film, "frames": list(frames), "on": on, "here": here}
+
+
+def click(tmp_path, *looks, **plan):
+    return run_js(tmp_path, BACKGROUND, {"looks": list(looks), **plan})
+
+
+def types(log):
+    return [x[0] if isinstance(x, list) else x for x in log]
+
+
+@node
+def test_the_click_goes_to_the_video_of_the_page(tmp_path):
+    log = click(tmp_path, [frame(film=FILM)])["log"]
+    assert ["put", "record.js web-site.js content.js", 0, ""] in log
+    assert ["put", "page-web-subs.js", 0, "MAIN"] in log
+    assert log[-2:] == [["start", "", 0], "badge "]
+    assert "ask" not in types(log)
+
+
+@node
+@pytest.mark.parametrize("url", ["https://www.netflix.com/watch/1", "https://www.disneyplus.com/play/x"])
+def test_netflix_and_disney_go_on_as_they_were(tmp_path, url):
+    log = click(tmp_path, [frame(film=FILM)], steps=f"click('{url}');")["log"]
+    assert log == [["toggle", "", None], "badge off"]
+
+
+@node
+def test_the_store_copy_does_nothing_on_other_pages(tmp_path):
+    log = click(tmp_path, [frame(film=FILM)], store=True)["log"]
+    assert types(log) == ["toggle", "badge off"], "the message nobody there listens to, as always"
+
+
+@node
+def test_a_second_click_hides_it(tmp_path):
+    log = click(tmp_path, [frame(here=True), frame(4, "https://player.example", FILM, on="on", here=True)])["log"]
+    assert log == [["toggle", "", 4], "badge off"]
+
+
+@node
+def test_a_player_of_another_site_is_asked_for_in_the_click_itself(tmp_path):
+    got = click(tmp_path, [frame(frames=[PLAYER])], [frame(frames=[PLAYER], here=True), frame(4, "https://player.example", FILM)],
+                answer=True)["log"]
+    assert ["ask", ["https://player.example/*"], True] in got, "later, Chrome doesn't take the question"
+    assert ["say", "asking", 0] in got
+    assert ["rest", "", 0] in got and ["start", "", 4] in got
+
+
+@node
+def test_no_is_no(tmp_path):
+    log = click(tmp_path, [frame(frames=[PLAYER])], answer=False)["log"]
+    assert ["say", "denied", 0] in log
+    assert "start" not in types(log) and "wait" not in types(log)
+
+
+@node
+def test_a_player_inside_a_player_needs_another_click(tmp_path):
+    """The first permission shows there is one more, and there is no click left to ask."""
+    inner = {**PLAYER, "origin": "https://inner.example"}
+    log = click(tmp_path, [frame(frames=[PLAYER])],
+                [frame(frames=[PLAYER]), frame(4, "https://player.example", frames=[inner])], answer=True)["log"]
+    assert [x[1] for x in log if x[0] == "ask"] == [["https://player.example/*"]]
+    assert ["wait", "inner.example", 0] in log
+
+
+@node
+def test_only_the_player_is_asked_for_not_the_ads(tmp_path):
+    ad = {"origin": "https://ads.example", "player": False, "area": 900000}
+    log = click(tmp_path, [frame(frames=[ad, PLAYER])])["log"]
+    assert [x[1] for x in log if x[0] == "ask"] == [["https://player.example/*"]]
+
+
+@node
+def test_a_small_video_of_the_page_does_not_hide_the_player(tmp_path):
+    clip = {"secs": 30, "playing": False, "area": 40000}
+    assert "ask" in types(click(tmp_path, [frame(film=clip, frames=[PLAYER])])["log"])
+    assert "ask" not in types(click(tmp_path, [frame(film={**clip, "playing": True}, frames=[PLAYER])])["log"])
+
+
+@node
+def test_before_there_is_a_video_it_waits(tmp_path):
+    got = click(tmp_path, [frame()], [frame(here=True)], [frame(here=True), frame(4, "https://films.example", FILM)],
+                steps="click(); await rest(20); const a = await say({ type: 'look' }); const b = await say({ type: 'look' }); return [a, b];")
+    assert ["wait", "", 0] in got["log"]
+    assert got["out"] == [{"found": False, "host": ""}, {"found": True, "host": ""}]
+    assert ["start", "", 4] in got["log"]
+
+
+@node
+def test_pages_of_chrome_itself(tmp_path):
+    assert click(tmp_path, None)["log"] == []
+
+
+@node
+def test_a_pass_is_good_once_and_in_its_tab(tmp_path):
+    got = click(tmp_path, [frame()], steps="""
+      const { pass } = await say({ type: "pass" }), other = (await say({ type: "pass" })).pass;
+      const use = async (p, tab) => (await say({ type: "use-pass", pass: p }, tab)).good;
+      return [await use(pass), await use(pass), await use(other, 8), await use("made-up"), await use(undefined)];""")
+    assert got["out"] == [True, False, False, False, False]
+
+
+@node
+def test_it_goes_on_in_the_next_page_of_the_site(tmp_path):
+    got = click(tmp_path, [frame(film=FILM)], steps="""
+      await say({ type: "gone" }); const n = updated.size;
+      for (const f of [...updated]) { f(8, { status: "complete" }); f(7, { status: "loading" }); f(7, { status: "complete" }); }
+      return [n, updated.size];""")
+    assert got["out"] == [1, 0]
+    assert ["start", "", 0] in got["log"]
+    # another site: Chrome doesn't let it in without a click, and nothing is said
+    assert click(tmp_path, None, steps="await say({ type: 'gone' });")["log"] == []
+
+
+# ---------- which video, and which film ----------
+
+PAGE = r"""
+const fs = require("fs"), vm = require("vm");
+const [ext, steps] = [process.argv[2], JSON.parse(process.argv[3])];
+let now = 100000;
+class El {
+  constructor(tag, over = {}) {
+    Object.assign(this, { localName: tag, parentElement: null, isConnected: true, kids: [], textTracks: [],
+      rect: [0, 0, 640, 360], shown: true, shadow: null }, over);
+  }
+  add(...kids) { for (const k of kids) { k.parentElement = this; this.kids.push(k); } return this; }
+  getBoundingClientRect() { const [left, top, width, height] = this.rect; return { left, top, width, height, right: left + width, bottom: top + height }; }
+  checkVisibility() { return this.shown; }
+  getRootNode() { let n = this; while (n.parentElement) n = n.parentElement; return n.root || doc; }
+  all() { return this.kids.flatMap((k) => [k, ...k.all()]); }
+  matches() { return false; }
+  querySelectorAll(sel) { return find(this.all(), sel); }
+}
+const find = (list, sel) => (sel === "*" ? list : list.filter((e) => sel.split(", ").includes(e.localName)));
+const body = new El("body"), doc = { title: "Film", referrer: "", body, documentElement: new El("html", { rect: [0, 0, 1000, 700] }),
+  fullscreenElement: null, querySelectorAll: (sel) => find(body.all(), sel) };
+const video = (o = {}) => new El("video", { duration: 5400, paused: true, ended: false, muted: false, loop: false, videoWidth: 640,
+  currentSrc: "https://cdn.example/a.mp4", currentTime: 0, played: [], controls: true, ...o });
+const shadow = (host, ...kids) => { const r = { root: null, host, querySelectorAll: (sel) => find(kids.flatMap((k) => [k, ...k.all()]), sel) };
+  for (const k of kids) k.root = r; host.shadow = r; return host; };
+const on = {};
+const box = { console, URL, Date: { now: () => now }, Math, Number, Set, WeakMap, Object, Promise, String, setTimeout, JSON,
+  innerWidth: 1000, innerHeight: 700, document: doc, location: new URL("https://films.example/watch?id=7"), self: { origin: "https://films.example" },
+  chrome: { dom: { openOrClosedShadowRoot: (e) => e.shadow } }, resources: [],
+  performance: { getEntriesByType: () => box.resources.map((name) => ({ name })) },
+  addEventListener: (t, f) => (on[t] ||= []).push(f), removeEventListener() {} };
+box.window = box.top = box.parent = box;
+const w = { El, body, doc, video, shadow, box, on, go(url) { box.location = new URL(url); },
+  ticks(n = 3) { let r; for (let i = 0; i < n; i++) { now += 500; r = box.LMSite.episode(); } return r; }, wait(ms) { now += ms; } };
+vm.createContext(box);
+(async () => {
+  for (const f of ["web-video.js", "web-site.js"]) vm.runInContext(fs.readFileSync(`${ext}/${f}`, "utf8"), box, { filename: f });
+  w.V = box.LMVideo; w.S = box.LMSite;
+  const out = await new Function("w", `with (w) { return (async () => { ${steps} })(); }`)(w);
+  console.log(JSON.stringify(out ?? null)); process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
+@pytest.fixture
+def page(tmp_path):
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    return lambda steps: run_js(tmp_path, PAGE, steps)
+
+
+def test_the_film_and_not_what_goes_around_it(page):
+    """What was seen on real pages: a preview that repeats, a thumbnail, a copy for the
+    background, an ad without size and links with a video inside."""
+    got = page("""
+      const film = video(), loop = video({ loop: true, muted: true, paused: false, duration: 9000 }),
+        thumb = video({ rect: [0, 0, 156, 88], paused: false }), copy = video({ rect: [0, 0, 77, 43], paused: false }),
+        none = video({ rect: [0, 0, 0, 0], paused: false }), hidden = video({ shown: false, paused: false }),
+        link = new El("a", { href: "/other" }).add(video({ paused: false }));
+      body.add(loop, thumb, copy, none, hidden, link, film); return V.best(null) === film;""")
+    assert got is True
+
+
+def test_the_one_that_plays_or_the_longest(page):
+    got = page("""
+      const a = video({ duration: 600 }), b = video({ duration: 5400 }), c = video({ duration: 700 }); body.add(a, b, c);
+      const first = V.best(null) === b;
+      c.paused = false; const playing = V.best(null) === c;
+      c.paused = true; const last = V.best(null) === c;
+      return [first, playing, last];""")
+    assert got == [True, True, True]
+
+
+def test_the_one_in_use_stays_until_another_plays_with_sound(page):
+    got = page("""
+      const a = video({ duration: 600 }), b = video({ duration: 5400 }); body.add(a, b);
+      const stays = V.best(a) === a; b.paused = false; b.muted = true; const quiet = V.best(a) === a;
+      b.muted = false; return [stays, quiet, V.best(a) === b];""")
+    assert got == [True, True, True]
+
+
+def test_an_ad_next_to_the_film(page):
+    got = page("""
+      const film = video(), ad = video({ duration: 20, paused: false }); body.add(film, ad);
+      return [V.best(null) === film, V.covered(film), (ad.paused = true, V.covered(film))];""")
+    assert got == [True, True, False]
+
+
+def test_inside_components_also_nested_and_closed(page):
+    assert page("""
+      const film = video(), inner = shadow(new El("x-inner"), film), outer = shadow(new El("x-player"), new El("div").add(inner));
+      body.add(new El("div").add(outer)); wait(3000);      // it doesn't go through the whole page every time
+      return V.best(null) === film;""") is True
+
+
+def test_only_sound(page):
+    got = page("""
+      const beep = new El("audio", { duration: 2, played: [1], paused: false }), pod = new El("audio", { duration: 1800, played: [], paused: true, controls: true, rect: [0, 0, 300, 40] });
+      body.add(beep, pod); const alone = V.best(null) === pod;
+      const film = video(); body.add(film); w.wait(5000); return [alone, V.sound(pod), V.best(null) === film];""")
+    assert got == [True, True, True], "an <audio> next to a video is part of its player"
+
+
+def test_the_same_film_by_another_way_in(page):
+    # each visit is a page of its own
+    ids = {page(f"go({json.dumps(url)}); body.add(video()); return ticks();") for url in (
+        "https://films.example/watch?id=7", "https://films.example/watch?utm_source=x&id=7&fbclid=1#comments",
+        "https://films.example/watch/?id=7&t=1h2m3s", "https://films.example/watch?autoplay=1&id=7")}
+    assert len(ids) == 1 and re.fullmatch(r"[\w-]{5,80}", ids.pop())
+    # and another film, another
+    a, b = (page(f"go('https://films.example/watch?{q}'); body.add(video()); return ticks();") for q in ("id=8", "topic=1&t=90"))
+    assert a != b and not {a, b} & ids
+
+
+def test_the_address_of_an_app_page_after_the_hash_counts(page):
+    got = page("""body.add(video()); go("https://films.example/#/film/1"); const a = ticks();
+      body.kids[0].currentSrc = "b"; go("https://films.example/#/film/2"); return a !== ticks();""")
+    assert got is True
+
+
+def test_the_next_episode_without_loading_the_page(page):
+    got = page("""
+      const v = video(); body.add(v); const a = ticks();
+      go("https://films.example/watch?id=8"); w.wait(9000); const corner = ticks();      // the same goes on in a corner
+      v.currentSrc = "blob:2"; v.duration = NaN; const loading = [ticks(), S.ad()];
+      v.duration = 5100; const b = ticks();
+      return [corner === a, loading[0] === a, loading[1], b !== a, S.ad()];""")
+    assert got == [True, True, True, True, False]
+
+
+def test_the_ad_before_the_film_is_not_the_film(page):
+    got = page("""
+      const v = video({ duration: 20, currentSrc: "ad", paused: false }); body.add(v); const ad = ticks(), hold = !!S.hold();
+      v.currentSrc = "film"; v.duration = 5400; const film = ticks();
+      v.currentSrc = "ad2"; v.duration = 30; const middle = [ticks(), S.ad()];
+      v.currentSrc = "film-again"; v.duration = 5401; const back = [ticks(), S.ad()];
+      return [ad !== film, hold, middle, back, film];""")
+    film = got[4]
+    assert got[:4] == [True, True, [film, True], [film, False]]
+
+
+def test_two_films_on_a_page_are_two(page):
+    got = page("""
+      const a = video({ duration: 600, paused: false }), b = video({ duration: 700, currentSrc: "b" }); body.add(a, b);
+      const x = ticks(); a.paused = true; b.paused = false; const y = ticks(); b.paused = true; a.paused = false; return [x !== y, ticks() === x];""")
+    assert got == [True, True]
+
+
+def test_between_one_video_and_the_next(page):
+    got = page("""
+      const v = video(); body.add(v); const a = ticks(); body.kids = [];
+      return [ticks(2) === a, ticks(8)];""")
+    assert got == [True, ""]
+
+
+def test_live_is_not_a_film(page):
+    assert page("const v = video({ duration: Infinity, paused: false }); body.add(v); return [ticks(10), S.live()];") == ["", True]
+    # some players start like that and know their length a moment later
+    assert page("""const v = video({ duration: Infinity }); body.add(v); ticks(3); v.duration = 900;
+      return [!!ticks(3), S.live()];""") == [True, False]
+
+
+@pytest.mark.parametrize("raw, title", [("(3) The Film", "The Film"), ("▶ The Film", "The Film"), ("The Film | Films", "The Film"),
+                                        ("Nine - Lives", "Nine - Lives"), ("", "films.example")])
+def test_its_title(page, raw, title):
+    assert page(f"doc.title = {json.dumps(raw)}; return S.title();") == title
+
+
+def test_a_player_in_a_frame_has_the_title_of_the_tab(page):
+    got = page("""box.top = { get location() { throw new Error("other site"); } };
+      const say = (own, outer) => { doc.title = own; S.outer = outer; return S.title(); };
+      return [say("", "(1) The Film"), say("Video Player", "The Film"), say("Own name", "The Film"), S.more().page];""")
+    assert got == ["The Film", "The Film", "Own name", "https://films.example/watch?id=7"]
+
+
+def test_what_the_page_asked_for(page):
+    got = page("""
+      const v = video({ currentSrc: "blob:1" }); body.add(v); ticks();
+      box.resources = ["https://a.example/app.js", "https://a.example/intro.mp4", "https://a.example/seg-1.ts", "https://a.example/seg-1.m4s",
+        "https://a.example/part-1.mp4?x", "https://a.example/part-2.mp4?x", "https://a.example/part-3.mp4?x",
+        "https://a.example/film/master.m3u8?key=1", "https://a.example/film/master.m3u8?key=1", "https://a.example/manifest.mpd"];
+      const list = S.more().media; v.currentSrc = "https://cdn.example/a.mp4";
+      box.resources = Array.from({ length: 20 }, (_, i) => `https://a.example/${"abcdefghijklmnopqrst"[i]}.m3u8`);
+      const many = S.more().media; return [list, many.length, many[0]];""")
+    assert got[0] == ["https://a.example/film/master.m3u8?key=1", "https://a.example/manifest.mpd", "https://a.example/intro.mp4"]
+    assert got[1:] == [6, "https://cdn.example/a.mp4"]
+
+
+def test_only_a_real_key_request_says_it_is_encrypted(page):
+    """Vimeo puts mediaKeys on every film, protected or not."""
+    got = page("""const v = video({ mediaKeys: {} }); body.add(v); ticks(); const before = S.more().locked;
+      for (const f of on.encrypted) f({ target: v }); return [before, S.more().locked];""")
+    assert got == [False, True]
+
+
+def test_the_keys_are_the_pages_until_the_video_is_used(page):
+    got = page("""
+      const v = video({ rect: [100, 100, 400, 200] }); body.add(v); ticks(); const out = [S.using()];
+      const send = (t, x, y, target) => { for (const f of on[t]) f({ clientX: x, clientY: y, target }); out.push(S.using()); };
+      send("pointerdown", 800, 600); send("pointermove", 200, 200); send("pointermove", 800, 600); send("play", 0, 0, v);
+      v.rect = [100, -900, 400, 200]; out.push(S.using());       // scrolled away
+      send("pointerdown", 5, 5); v.rect = [0, 0, 1000, 700]; out.push(S.using());        // the whole window
+      return out;""")
+    assert got == [True, False, True, False, True, False, False, True]
+
+
+# ---------- the store package ----------
+
+def test_the_store_package_stays_as_it_was():
+    files = be.read_files()
+    m = json.loads(files["manifest.json"])
+    assert m["permissions"] == ["storage", "offscreen"] and m["optional_permissions"] == ["tabCapture"]
+    assert not {"optional_host_permissions", "host_permissions", "cross_origin_embedder_policy"} & set(m)
+    assert m["web_accessible_resources"] == [{"resources": ["overlay.html"], "matches": ["https://www.netflix.com/*"]}]
+    assert {u for c in m["content_scripts"] for u in c["matches"]} == {"https://www.netflix.com/*"}
+    assert not [n for n in files if "web-" in n]
+    assert be.problems() == []
+
+
+def test_the_folder_has_the_files_the_click_puts_in():
+    code = (EXT / "background.js").read_text(encoding="utf-8")
+    for name in ("web-video.js", "web-site.js", "record.js", "content.js"):
+        assert name in code and (EXT / name).is_file(), name

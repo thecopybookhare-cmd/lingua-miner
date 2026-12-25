@@ -600,7 +600,7 @@ def test_embed_page_served(env):
     assert i18n < embed < app_js, "embed.js va entre i18n.js y app.js"
     assert 'id="embed-note"' in html
     head = html[:html.index("</head>")]
-    assert "embed=(netflix|disney)" in head, "la clase embed se pone antes de pintar"
+    assert "embed=(netflix|disney|web)" in head, "la clase embed se pone antes de pintar"
 
 
 # ---------- the picture size (asbplayer without "Max media screenshot width") ----------

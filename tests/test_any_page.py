@@ -11,7 +11,8 @@ from fastapi.testclient import TestClient
 
 from app import anki, config, instance, main, tickets
 
-EXT = {"Origin": "chrome-extension://" + "a" * 32}
+# as Chrome sends them from the overlay's page
+EXT = {"Origin": "chrome-extension://" + "a" * 32, "Sec-Fetch-Site": "cross-site"}
 PAGE = "https://films.example"
 USUAL = ("frame-ancestors 'self' chrome-extension: https://www.netflix.com "
          "https://www.disneyplus.com")
@@ -83,11 +84,12 @@ def test_without_a_good_ticket_nothing_changes(env, query):
     "chrome-extension://short", "chrome-extension://" + "a" * 32 + ".evil.example"])
 def test_only_an_extension_gets_a_ticket(env, origin):
     """Otherwise any website could frame the app and trick people into clicking."""
-    r = ticket(env, headers={"Origin": origin} if origin else {})
+    site = {"Sec-Fetch-Site": "cross-site"}
+    r = ticket(env, headers=site | ({"Origin": origin} if origin else {}))
     assert r.status_code == 403 and r.json()["error_key"] == "err.cross_site"
     assert "access-control-allow-origin" not in r.headers
     assert not tickets._TICKETS
-    asked = env.options("/api/streaming/ticket", headers={"Origin": origin} if origin else {})
+    asked = env.options("/api/streaming/ticket", headers=site | ({"Origin": origin} if origin else {}))
     assert asked.status_code == 403 and "access-control-allow-origin" not in asked.headers
 
 
@@ -288,9 +290,9 @@ def test_the_window_that_comes_up_takes_the_link_once(env, dns, monkeypatch):
     assert r["window"] == "shown" and shown == [1]
     waiting = env.get("/api/asbplayer/events").json()["link"]
     assert waiting == r["id"]
-    take = lambda: env.post("/api/streaming/link/take", json={"id": waiting})     # noqa: E731
-    assert take().json() == {"url": LINK}
-    assert take().status_code == 404, "one click, one request to the site"
+    first, again = (env.post("/api/streaming/link/take", json={"id": waiting}) for _ in range(2))
+    assert first.json() == {"url": LINK}
+    assert again.status_code == 404, "one click, one request to the site"
     assert env.get("/api/asbplayer/events").json()["link"] is None
 
 

@@ -534,7 +534,7 @@ def test_disney_can_frame_the_app(env):  # noqa: F811
     csp = env.get("/?embed=disney").headers["content-security-policy"]
     assert DISNEY_URL in csp.split() and "https://www.netflix.com" in csp.split()
     head = env.get("/?embed=disney").text.split("</head>")[0]
-    assert "embed=(netflix|disney)" in head
+    assert "embed=(netflix|disney|web)" in head
 
 
 def test_the_guide_sees_the_extension_from_disney(env):  # noqa: F811

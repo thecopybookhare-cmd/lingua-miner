@@ -13,8 +13,10 @@
   },
   "background": { "service_worker": "background.js" },
   "options_page": "options.html",
-  "permissions": ["storage", "offscreen"],
+  "permissions": ["storage", "offscreen", "activeTab", "scripting"],
   "optional_permissions": ["tabCapture"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "cross_origin_embedder_policy": { "value": "credentialless" },
   "commands": {
     "_execute_action": { "suggested_key": { "default": "Alt+Shift+L" } }
   },
@@ -38,6 +40,7 @@
     }
   ],
   "web_accessible_resources": [
-    { "resources": ["overlay.html"], "matches": ["https://www.netflix.com/*", "https://www.disneyplus.com/*"] }
+    { "resources": ["overlay.html"], "matches": ["https://www.netflix.com/*", "https://www.disneyplus.com/*"] },
+    { "resources": ["overlay.html"], "matches": ["http://*/*", "https://*/*"] }
   ]
 }

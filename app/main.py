@@ -274,6 +274,8 @@ def _cross_site(request) -> bool:
     network) or start the update. Requests that change something must come from
     the app itself; without Origin (curl, desktop programs) they are accepted,
     as until now."""
+    if request.url.path in _OWN_ORIGIN_CHECK:
+        return False
     if request.method in ("GET", "HEAD", "OPTIONS"):
         # Another page can't read the answer, but it can ask thousands of times
         # with an <img>, and some answers leave a file or save a setting. The
@@ -281,8 +283,6 @@ def _cross_site(request) -> bool:
         # extension frames it.
         return (request.headers.get("sec-fetch-site") == "cross-site"
                 and request.url.path.startswith(("/api/", "/media")))
-    if request.url.path in _OWN_ORIGIN_CHECK:
-        return False
     origin = request.headers.get("origin")
     if origin is None:
         return False
