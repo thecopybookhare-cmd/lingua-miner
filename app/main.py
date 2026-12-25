@@ -13,11 +13,11 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import unquote as url_unquote
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, File, Form, Request, UploadFile, WebSocket
+from fastapi import FastAPI, File, Form, Query, Request, UploadFile, WebSocket
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -59,6 +59,7 @@ from . import (
     stream,
     subs,
     textimport,
+    tickets,
     translate,
     tts,
     userdict,
@@ -176,14 +177,21 @@ async def no_stale_ui(request, call_next):
     (ETag -> 304, free on localhost)."""
     resp = await call_next(request)
     p = request.url.path
-    if p == "/" and request.query_params.get("embed") in _EMBED_SITES:
-        _nf_ext_seen(request.query_params["embed"])   # the extension opens it: it works
+    site = request.query_params.get("embed") if p == "/" else None
+    # any other page: only with a ticket (tickets.py)
+    page = tickets.take(request.query_params.get("ticket")) if site == "web" else ()
+    if site in _EMBED_SITES or page:
+        _nf_ext_seen(site)                            # the extension opens it: it works
+        # a page with Cross-Origin-Embedder-Policy only takes frames that say this
+        resp.headers["Cross-Origin-Embedder-Policy"] = "credentialless"
+        resp.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
     if p == "/" or p.endswith((".html", ".js", ".css")):
         resp.headers["Cache-Control"] = "no-cache"
     if p == "/" or p.endswith(".html"):
         # the overlay puts the app in an iframe (extension → Netflix or Disney+);
         # no other site may frame it to trick people into clicking
         resp.headers["Content-Security-Policy"] = "frame-ancestors " + " ".join(
+            ["chrome-extension:", *page] if page else
             ["'self'", "chrome-extension:", *_EMBED_SITES.values(),
              *config.EMBED_ORIGINS])
     return resp
@@ -206,7 +214,9 @@ _ADMIN_POSTS = {
     "/ankiconnect",
     # creating sessions and moving the host's Netflix
     "/api/asbplayer/open", "/api/asbplayer/seek", "/api/asbplayer/capture",
-    "/api/streaming/open", "/api/streaming/title", "/api/streaming/clip",
+    "/api/streaming/open", "/api/streaming/title", "/api/streaming/clip", "/api/streaming/film",
+    # letting a page frame the app, and opening its video here
+    "/api/streaming/ticket", "/api/streaming/link", "/api/streaming/link/take",
     # opens a Finder / Explorer window on the host, or brings the app's to the front
     "/api/netflix/reveal-extension", "/api/netflix/open", "/api/chrome/open",
     "/api/window/show",
@@ -250,8 +260,8 @@ def _host_allowed(request) -> bool:
 
 
 # Routes that already check the Origin themselves (asbplayer arrives from its
-# own website or extension, not from the app).
-_OWN_ORIGIN_CHECK = {"/ankiconnect"}
+# own website or extension, not from the app; tickets are for the extension).
+_OWN_ORIGIN_CHECK = {"/ankiconnect", "/api/streaming/ticket"}
 
 
 def _cross_site(request) -> bool:
@@ -1564,6 +1574,7 @@ def delete_session(sid: str):
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
     db.delete_session(CON, sid)
+    _WEB_MEDIA.pop(sid, None)
     # thumbnail + its "don't retry" mark
     names = (f"thumb-{sid}.jpg", f"thumb-{sid}.failed", f"thumb-{sid}.nopic", f"condensed-{sid}.mp3")
     try:
@@ -3614,7 +3625,7 @@ def _asb_asker(frase: str) -> dict | None:
     itself: asbplayer knows that episode by another name (its file's)."""
     for sid in list(_ASB_QUIET):
         s = db.get_session(CON, sid)
-        if s and s.get("srt_source") in STREAMING_NAMES and any(
+        if s and _streaming_site(s) and any(
                 x["text"] and (x["text"] in frase or frase in x["text"])
                 for x in json.loads(s["transcript_json"])):
             return s
@@ -3707,8 +3718,8 @@ def _asb_tab(s: dict) -> dict | None:
     subtitles and the command goes without a target, to whichever asbplayer
     chooses. Not so with Disney+ involved: it would move or record the other
     site."""
-    if s.get("srt_source") in STREAMING_NAMES:        # the extension read them itself
-        m = _asb_media(None, s["srt_source"], s["title"])
+    if _streaming_site(s):                            # the extension read them itself
+        m = _asb_media(None, _streaming_site(s), s["title"])
         if m is None:
             raise asbws.AsbError("no-media")
         return m
@@ -3945,7 +3956,7 @@ def netflix_reveal_extension():
     return {"ok": True, "path": str(folder)}
 
 
-STREAMING_NAMES = {"netflix": "Netflix", "disney": "Disney+"}
+STREAMING_NAMES = {"netflix": "Netflix", "disney": "Disney+", "web": "Video"}
 STREAMING_URLS = {"netflix": "https://www.netflix.com/browse",
                   "disney": "https://www.disneyplus.com/"}
 
@@ -3988,14 +3999,20 @@ def _open_in_chrome(url: str):
         "err.no_chrome", f"no encuentro Chrome; abre {url} en él", 404, (url,))
 
 
+def _streaming_site(s: dict) -> str:
+    """The site of an episode the extension has over its video, "" for any other
+    session. By its key: srt_source says where its lines came from."""
+    site = (s.get("media_path") or "").partition(":")[0]
+    return site if s.get("source_type") == "asbplayer" and site in STREAMING_NAMES else ""
+
+
 def _episode_url(s: dict, start: float) -> str:
-    """The address of a session's episode, on Netflix at that second (for Disney+ no
+    """The address of a session's episode, on Netflix at that second (for the others no
     way to say it is known). "" if the session isn't an episode the extension read."""
-    site, _, episode = s["media_path"].partition(":")
-    if s["source_type"] != "asbplayer":
-        return ""
+    episode = s["media_path"].partition(":")[2]
     return {"netflix": f"https://www.netflix.com/watch/{episode}?t={int(start)}",
-            "disney": f"https://www.disneyplus.com/play/{episode}"}.get(site, "")
+            "disney": f"https://www.disneyplus.com/play/{episode}",
+            "web": s["page_url"]}.get(_streaming_site(s), "")
 
 
 class StreamingReq(BaseModel):
@@ -4136,13 +4153,14 @@ def asb_events(after: int = -1):
     # a large image the overlay didn't ask for (asbplayer dialog, Ctrl+Shift+Z):
     # the LinguaMiner window gives the warning, once
     warn = _nf_take_warning()
+    link = _link_waiting()                # from the overlay: "Open it in LinguaMiner"
     if after < 0:
         return {"last": n, "events": [], "connected": asbws.HUB.connected,
-                "image_warning": warn}
+                "image_warning": warn, "link": link}
     if after > n:                         # the server was restarted
         after = 0
     return {"last": n, "events": [e for e in list(_ASB_EVENTS) if e["n"] > after],
-            "connected": asbws.HUB.connected, "image_warning": warn}
+            "connected": asbws.HUB.connected, "image_warning": warn, "link": link}
 
 
 # ---------- streaming with the extension alone ----------
@@ -4152,15 +4170,63 @@ def asb_events(after: int = -1):
 # the cards, the library, the statistics, doesn't care who brought it.
 
 _CLIP_MAX = 60.0                    # seconds: the extension cuts itself off before
+_SITE = Literal["netflix", "disney", "web"]      # web: any other page
+_EPISODE = r"^[\w-]{1,80}$"
 
 
 class StreamingOpenReq(BaseModel):
-    site: Literal["netflix", "disney"]
-    episode: str = Field(pattern=r"^[\w-]{1,80}$")
+    site: _SITE
+    episode: str = Field(pattern=_EPISODE)
     title: str = Field("", max_length=300)
+    page: str = Field("", max_length=4000)       # web: the address of the video's page
     lang: str = Field(max_length=20)
     format: Literal["vtt", "ttml"]
     text: str = Field(max_length=5_000_000)
+    own: bool = False                            # a file of the person's, not the page's
+
+
+def _streaming_session(site: str, episode: str, title: str, page: str, duration: float) -> str:
+    """The session of an episode; without one, a new one without lines yet.
+    Call it with _ASB_LOCK."""
+    s = db.find_session_by_media(CON, f"{site}:{episode}", "asbplayer", _lang())
+    if s:
+        return s["id"]
+    page = page if site == "web" and stream.web_host(page) else ""
+    return db.create_session(
+        CON, title=" ".join(title.split()) or stream.web_host(page) or STREAMING_NAMES[site],
+        source_type="asbplayer", media_path=f"{site}:{episode}", srt_source="none", model_size="-",
+        duration_secs=duration, transcript_json="[]", page_url=page, language=_lang(),
+        tok_version=nlp.TOK_VERSION)
+
+
+# Addresses the page of a film has already asked for: what the app can listen to when
+# there are no subtitles. Only here, never in the database or the log: they can carry
+# the person's session on that site.
+_WEB_MEDIA: dict[str, list[str]] = {}
+
+
+def web_media(sid: str) -> list[str]:
+    return list(_WEB_MEDIA.get(sid, []))
+
+
+class StreamingFilmReq(BaseModel):
+    episode: str = Field(pattern=_EPISODE)
+    title: str = Field("", max_length=300)
+    page: str = Field("", max_length=4000)
+    duration: float = Field(ge=0, le=1_000_000)
+    media: list[Annotated[str, Field(max_length=8000)]] = Field([], max_length=12)
+
+
+@app.post("/api/streaming/film")
+def streaming_film(req: StreamingFilmReq):
+    """A video of any other page, without subtitles: its session, still without lines.
+    Only when the person asks for something with it, not for having looked at it."""
+    with _ASB_LOCK:
+        sid = _streaming_session("web", req.episode, req.title, req.page, req.duration)
+    while len(_WEB_MEDIA) >= 20:
+        del _WEB_MEDIA[next(iter(_WEB_MEDIA))]
+    _WEB_MEDIA[sid] = [u for u in req.media if stream.web_host(u)][:6]
+    return {"session_id": sid}
 
 
 @app.post("/api/streaming/open")
@@ -4176,19 +4242,11 @@ def streaming_open(req: StreamingOpenReq):
     segs = tokens_for_existing(cues)
     for i, seg in enumerate(segs):
         seg["para"] = i                  # one line, one paragraph: they're subtitles
-    key = f"{req.site}:{req.episode}"
     with _ASB_LOCK:
-        s = db.find_session_by_media(CON, key, "asbplayer", _lang())
-        if s:
-            _asb_merge_media(json.loads(s["transcript_json"]), segs)
-            db.update_transcript(CON, s["id"], json.dumps(segs), "-", req.site, nlp.TOK_VERSION)
-            sid = s["id"]
-        else:
-            sid = db.create_session(
-                CON, title=" ".join(req.title.split()) or STREAMING_NAMES[req.site],
-                source_type="asbplayer", media_path=key, srt_source=req.site, model_size="-",
-                duration_secs=segs[-1]["end"], transcript_json=json.dumps(segs),
-                language=_lang(), tok_version=nlp.TOK_VERSION)
+        sid = _streaming_session(req.site, req.episode, req.title, req.page, segs[-1]["end"])
+        s = db.get_session(CON, sid)
+        _asb_merge_media(json.loads(s["transcript_json"]), segs)
+        db.update_transcript(CON, sid, json.dumps(segs), "-", "srt" if req.own else req.site, nlp.TOK_VERSION)
     with _NF_LOCK:
         _NF_STATE["layer"].add(req.site)
     _nf_ext_seen(req.site)               # the guide: the extension works
@@ -4196,8 +4254,8 @@ def streaming_open(req: StreamingOpenReq):
 
 
 class StreamingTitleReq(BaseModel):
-    site: Literal["netflix", "disney"]
-    episode: str = Field(pattern=r"^[\w-]{1,80}$")
+    site: _SITE
+    episode: str = Field(pattern=_EPISODE)
     title: str = Field(max_length=300)
 
 
@@ -4209,6 +4267,82 @@ def streaming_title(req: StreamingTitleReq):
     if s and title and title != STREAMING_NAMES[req.site]:
         db.set_title(CON, s["id"], title)
     return {"ok": True}
+
+
+@app.get("/api/streaming/session")
+def streaming_session(site: _SITE, episode: str = Query(pattern=_EPISODE)):
+    """The session an episode already has. own: its lines didn't come from the page
+    (a file of the person's, or transcribed), so they are not to be found there."""
+    s = db.find_session_by_media(CON, f"{site}:{episode}", "asbplayer", _lang())
+    return {"session_id": s["id"] if s else None,
+            "own": bool(s and s["srt_source"] in ("srt", "whisper") and s["transcript_json"] != "[]")}
+
+
+class TicketReq(BaseModel):
+    origins: list[str]
+
+
+@app.options("/api/streaming/ticket")
+def streaming_ticket_preflight(request: Request):
+    origin = request.headers.get("origin")
+    if not tickets.from_extension(origin):
+        return _err("err.cross_site", "petición de otra web rechazada", 403)
+    return Response(status_code=204, headers=ankiproxy.cors_headers(origin))
+
+
+@app.post("/api/streaming/ticket")
+def streaming_ticket(req: TicketReq, request: Request):
+    """The extension is about to put the overlay on a page (see tickets.py)."""
+    origin = request.headers.get("origin")
+    if not tickets.from_extension(origin):
+        return _err("err.cross_site", "petición de otra web rechazada", 403)
+    good = tickets.good_origins(req.origins)
+    return JSONResponse({"ticket": tickets.issue(req.origins)} if good else {"error": "bad origin"},
+                        status_code=200 if good else 422, headers=ankiproxy.cors_headers(origin))
+
+
+# «Open it in LinguaMiner», on a video without subtitles: its address waits here for
+# the app's own window, which opens it like any pasted link.
+_LINKS: dict[str, dict] = {}         # one at most
+_LINK_SECS = 60
+
+
+def _link_waiting() -> str | None:
+    """The one the app's window has to take. A new tab brings its own number."""
+    return next((k for k, v in list(_LINKS.items())
+                 if v["window"] and time.time() - v["at"] < _LINK_SECS), None)
+
+
+class LinkReq(BaseModel):
+    url: str = Field(max_length=4000)
+
+
+@app.post("/api/streaming/link")
+def streaming_link(req: LinkReq):
+    url = req.url.strip()
+    if not stream.web_host(url):
+        return _err("err.bad_url", "la URL debe empezar por http(s)://")
+    # it comes from a page, not from the person
+    if not stream.is_public(url):
+        return _err("err.local_link", "ese enlace es de tu propia red")
+    window = instance.show_window()
+    lid = uuid.uuid4().hex
+    _LINKS.clear()
+    _LINKS[lid] = {"url": url, "at": time.time(), "window": window == "shown"}
+    return {"id": lid, "window": window}
+
+
+class LinkTakeReq(BaseModel):
+    id: str
+
+
+@app.post("/api/streaming/link/take")
+def streaming_link_take(req: LinkTakeReq):
+    """Only once: some sites stop answering if they are asked often."""
+    got = _LINKS.pop(req.id, None)
+    if not got or time.time() - got["at"] >= _LINK_SECS:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    return {"url": got["url"]}
 
 
 @app.post("/api/streaming/clip")
