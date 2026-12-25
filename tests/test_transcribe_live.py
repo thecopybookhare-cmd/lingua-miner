@@ -854,8 +854,9 @@ def test_transcribe_during_the_dying_job_is_refused_with_a_key(tmp_path, monkeyp
 
 
 def test_starting_the_server_again_does_not_break_a_running_transcription(tmp_path, monkeypatch):
-    """Share mode starts a second server of the same app, and somebody can open
-    the app twice: both run the startup sweep while Whisper works."""
+    """On a disk without locks the app can still be open twice, and the second one
+    runs the startup sweep while Whisper works."""
+    monkeypatch.setattr(main, "_STARTED", False)
     c = _client(tmp_path, monkeypatch)
     sid = _file_session(dur=700.0)
     fake = _Fake(monkeypatch)

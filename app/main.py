@@ -39,6 +39,7 @@ from . import (
     failures,
     forms,
     imgsize,
+    instance,
     ipa,
     jobs,
     languages,
@@ -129,18 +130,27 @@ def _sweep_whisper_wavs():
     from a window that was cut off when the app closed (≈10 MB each)."""
     try:
         for f in config.DL_DIR.glob("whisper-*.wav"):
-            # A recent one may be in use: share mode starts a second server, which
-            # comes through here too, and the app can be open twice.
+            # A recent one may be in use: on a disk without locks the app can still
+            # be open twice (see instance.py).
             if time.time() - f.stat().st_mtime > 3600:
                 f.unlink(missing_ok=True)
     except OSError:
         pass
 
 
+_STARTED = False
+
+
 @asynccontextmanager
 async def lifespan(_app):
-    _sweep_whisper_wavs()
-    threading.Thread(target=_warm_models, daemon=True).start()
+    global _STARTED
+    if not instance.hold():
+        raise RuntimeError("LinguaMiner is already open with this data folder. Close it "
+                           "first, or give this one another folder with LINGUAMINER_DIR.")
+    if not _STARTED:                  # share mode starts a second server in this process
+        _STARTED = True
+        _sweep_whisper_wavs()
+        threading.Thread(target=_warm_models, daemon=True).start()
     yield
 
 
@@ -196,8 +206,9 @@ _ADMIN_POSTS = {
     # creating sessions and moving the host's Netflix
     "/api/asbplayer/open", "/api/asbplayer/seek", "/api/asbplayer/capture",
     "/api/streaming/open", "/api/streaming/title", "/api/streaming/clip",
-    # opens a Finder / Explorer window on the host
+    # opens a Finder / Explorer window on the host, or brings the app's to the front
     "/api/netflix/reveal-extension", "/api/netflix/open", "/api/chrome/open",
+    "/api/window/show",
 }
 
 
@@ -1143,6 +1154,12 @@ def health():
             # what is degraded right now: the frontend shows it so the user knows
             # it isn't normal and can report it
             "degraded": failures.active(translate.is_downloaded())}
+
+
+@app.post("/api/window/show")
+def window_show():
+    """What the app asks when it is opened again (desktop.py)."""
+    return {"window": instance.show_window()}
 
 
 def _setup_checks() -> dict:
