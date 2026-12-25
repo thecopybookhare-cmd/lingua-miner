@@ -138,7 +138,7 @@ the site's page
     LinguaMiner     http://127.0.0.1:8977/?embed=netflix, the same page as always
 
 background.js       the icon, and permission to record the tab
-recorder.html       records, out of sight, and closes when the line ends
+recorder.html       records, out of sight, and closes when the line ends or the tab goes away
 
 content.js -> overlay -> /api/streaming/open    the subtitles
                          /api/streaming/clip    the recording

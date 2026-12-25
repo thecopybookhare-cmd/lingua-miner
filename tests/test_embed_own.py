@@ -1,6 +1,8 @@
 """static/embed.js with the extension that needs no asbplayer: its subtitles
 become the session, and its recordings the card's audio and image."""
+import re
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -85,6 +87,38 @@ def test_it_only_asks_for_the_click_when_asbplayer_is_not_there(tmp_path):
     assert page(tmp_path, code) == [[False, True], None]
     assert page(tmp_path, code, **{"POST__/api/asbplayer/capture": CLIP | {"audio_file": "asb.mp3"}}) == [
         [False], "asb.mp3"]
+
+
+@pytest.mark.parametrize("key", ["err.asb_no_media", "err.asb_slow", "err.asb_capture_timeout"])
+def test_when_asbplayer_fails_the_extension_records(tmp_path, key):
+    """asbplayer was open without this episode, and nobody asked for the click: the
+    card came out without voice or picture, again and again."""
+    failed = {"POST__/api/asbplayer/capture": {"error": "x", "error_key": key}}
+    start = OPEN + """
+      $('toast').textContent = '';
+      const posts = []; const f = fetch; fetch = (u, o) => { if (o && o.method === 'POST') posts.push(String(u)); return f(u, o); };
+      const p = nfCapture(0); await wait(); recorded({ error: 'not-allowed' }); await wait(); await wait();
+      const asked = sent.filter((m) => m.op === 'record').map((m) => m.wait);"""
+    got = page(tmp_path, start + """
+      if (NF_RECORDING) recorded({ audio: 'QQ==', image: 'QQ==', from: 0.3, until: 2.3 });
+      const r = await p; return [asked, posts, r && r.audio_file, $('toast').textContent];""", **failed)
+    assert got == [[False, True], ["/api/asbplayer/capture", "/api/streaming/clip"], "a.mp3", ""]
+    # and if it can't either, the notice is the one that says what to do
+    got = page(tmp_path, start + """
+      if (NF_RECORDING) recorded({ error: 'not-allowed' });
+      return [await p, $('toast').textContent, t('err.rec_allow')];""", **failed)
+    assert got[0] is None and got[1] == got[2]
+
+
+def test_the_app_waits_as_long_as_the_extension(tmp_path):
+    """Two clicks with Chrome's question in between, the seek and the line: if the
+    app gave up before, the card was made while it was still recording."""
+    code = (Path(__file__).resolve().parent.parent / "extension/record.js").read_text(encoding="utf-8")
+    click, seek = (int(re.search(rf"\b{k} = (\d+)", code)[1]) for k in ("WAIT_MS", "SEEK_MS"))
+    got = page(tmp_path, OPEN + """
+      const waits = []; setTimeout = (f, ms) => { waits.push(ms); return 0; };
+      const p = nfOwn(SEGS[0], true); recorded({ error: 'slow' }); await p; return waits;""")
+    assert max(got) >= 3 * click + seek + 2 * 2000 + 8000
 
 
 def test_the_extension_is_told_the_language_once(tmp_path):

@@ -10,8 +10,8 @@ el de la documentación de Google; en español, la casilla está en el mismo sit
 
 - El código de la extensión tiene que estar en la rama `main`. Si no, la página
   de privacidad no existe y no hay paquete que subir.
-- Al entrar en `main`, GitHub crea sola una release que se llama **«Extensión
-  \<versión\> para la Chrome Web Store»**. Está en
+- Al entrar en `main`, GitHub crea sola una release que se llama **«Extension
+  \<versión\> for the Chrome Web Store»**. Está en
   [Releases](https://github.com/thecopybookhare-cmd/lingua-miner/releases).
 - Abre la [página de privacidad](https://thecopybookhare-cmd.github.io/lingua-miner/privacy.html)
   y comprueba que se ve.
@@ -197,13 +197,14 @@ It is optional and requested only when the user makes their first flashcard and 
 **Host permission justification: `netflix.com`**
 
 ```text
-The content scripts run only on https://www.netflix.com/*. On watch pages they read the time and state of the <video> element to show the right subtitle line, hide Netflix's own subtitles while LinguaMiner's are on screen, pass LinguaMiner's keys and the clicks on its line to the app, and play, pause, change the speed or jump to a line when the user asks. Jumping goes through Netflix's own player (page.js, in the MAIN world), because changing currentTime from outside stops Netflix with error M7375. page-subs.js reads the list of subtitle tracks and the text file of the one in the user's language. No video or audio is downloaded or decrypted.
+The content scripts run only on https://www.netflix.com/*. On watch pages they read the episode's title and the time and state of the <video> element to show the right subtitle line, hide Netflix's own subtitles while LinguaMiner's are on screen and the player's controls while the sentence of a card is recorded, pass LinguaMiner's keys and the clicks on its line to the app, and play, pause, change the speed or jump to a line when the user asks. Jumping goes through Netflix's own player (page.js, in the MAIN world), because changing currentTime from outside stops Netflix with error M7375. page-subs.js reads the list of subtitle tracks and the text file of the one in the user's language. No video or audio is downloaded or decrypted.
 ```
 
-> Solo corre en netflix.com. Lee el tiempo del vídeo, esconde los subtítulos de
-> Netflix mientras se ven los de LinguaMiner, pasa las teclas a la app y mueve el
-> vídeo cuando lo pides. Lee el texto de los subtítulos en tu idioma. No descarga ni
-> descifra vídeo ni sonido.
+> Solo corre en netflix.com. Lee el título del episodio y el tiempo del vídeo, esconde
+> los subtítulos de Netflix mientras se ven los de LinguaMiner y los controles mientras
+> graba la frase de una tarjeta, pasa las teclas a la app y mueve el vídeo cuando lo
+> pides. Lee el texto de los subtítulos en tu idioma. No descarga ni descifra vídeo ni
+> sonido.
 
 **Remote code:** marca **No, I am not using remote code**. Si aun así pide una
 explicación:
@@ -250,7 +251,7 @@ Browser half of LinguaMiner, a free open source desktop app. To test it: 1) inst
 Si la casilla deja escribir más, añade esto:
 
 ```text
-The interface is loaded from http://127.0.0.1 in an iframe inside overlay.html, with no access to the extension's APIs. It talks to the extension only through postMessage, with a fixed set of commands: play, pause, seek, rate, fullscreen and copy. page.js does one thing: it seeks with Netflix's own player.
+The interface is loaded from http://127.0.0.1 in an iframe inside overlay.html, with no access to the extension's APIs. It talks to the extension only through postMessage, with a fixed set of commands: play, pause, seek, rate, fullscreen, copy and record. The app also says which keys and areas of the screen it is using, and which language it wants the subtitles in. page.js does one thing: it seeks with Netflix's own player.
 ```
 
 ## 8. Enviar a revisión

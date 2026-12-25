@@ -104,3 +104,11 @@ def test_store_guide_describes_the_permissions_the_extension_has():
     for p in m["permissions"] + m["optional_permissions"]:
         assert f"**Permissions justification: `{p}`**" in txt, p
     assert {u for c in m["content_scripts"] for u in c["matches"]} == {"https://www.netflix.com/*"}
+
+
+def test_store_guide_lists_every_command():
+    """The reviewer compares the list with the code: `record` was missing."""
+    code = (ROOT / "extension/content.js").read_text(encoding="utf-8")
+    txt = (ROOT / "docs/store/README.md").read_text(encoding="utf-8")
+    said = re.search(r"fixed set of commands: ([^.]+)\.", txt)[1]
+    assert set(re.split(r", | and ", said)) == set(re.findall(r'\bd\.op === "(\w+)"', code))

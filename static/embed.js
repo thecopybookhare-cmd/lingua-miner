@@ -178,22 +178,23 @@ const nfAsb = (i) => api("/api/asbplayer/capture", {
 function nfOwn(seg, wait) {
   const id = String(performance.now());
   return new Promise((done) => {
-    // the click (25 s), the seek (10 s) and the line: past that, it isn't coming
-    const late = setTimeout(() => done({ error: "slow" }), 60000 + (seg.end - seg.start) * 1000);
+    // two clicks and Chrome's question (25 s each), the seek (10 s) and the line:
+    // past that, it isn't coming
+    const late = setTimeout(() => done({ error: "slow" }), 95000 + (seg.end - seg.start) * 1000);
     NF_RECORDING = { id, done: (r) => { clearTimeout(late); done(r); } };
     embedPost({ type: "cmd", op: "record", id, wait, start: seg.start + OFFSET, end: seg.end + OFFSET });
   }).finally(() => { NF_RECORDING = null; });
 }
 
 // Whoever uses asbplayer and hasn't allowed the extension to record goes on as
-// before, without being asked anything.
+// before, without being asked anything, as long as asbplayer does it.
 async function nfRecord(i) {
   if (!EMBED_CAN.has("record")) return nfAsb(i);
   const seg = SEGS[i], sid = SESSION.id;
   let got = await nfOwn(seg, false);
   if (got.error === "not-allowed") {
     const r = await nfAsb(i);
-    if (r && r.error_key !== "err.asb_offline") return r;
+    if (r && !r.error) return r;
     got = await nfOwn(seg, true);
   }
   if (got.error) {

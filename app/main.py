@@ -3259,6 +3259,9 @@ _ASB_N = 0
 # LinguaMiner window must not jump to them, and the request waits for the
 # recording to arrive.
 _ASB_QUIET: set[str] = set()
+# {session: line} it stopped waiting for: the extension records it instead, and
+# asbplayer's recording may still arrive
+_ASB_LATE: dict[str, str] = {}
 _ASB_COND = threading.Condition()
 
 # What the Netflix guide needs to know, and the large image warning. Without
@@ -3472,15 +3475,18 @@ def _asb_save_media(item, default_ext: str) -> str:
 
 def _asb_merge_media(old: list, new: list):
     """On reloading the subtitles, already captured lines keep their audio and
-    image."""
+    image, and those that say the same, their translation."""
+    recorded, es = ("audio_file", "image_file"), ("text_es", "es_b", "es_v", "es_by")
     for x in old:
-        if x.get("audio_file") or x.get("image_file"):
+        if any(x.get(k) for k in (*recorded, "text_es")):
             i = _asb_locate(new, (x["start"] + x["end"]) / 2, x["text"])
             # two films with the same title share the file name: without a single
             # word in common, that line isn't the one that was recorded
-            if i is not None and (new[i]["text"] == x["text"]
-                                  or _asb_words(new[i]["text"]) & _asb_words(x["text"])):
-                for k in ("audio_file", "image_file"):
+            if i is None:
+                continue
+            same = new[i]["text"] == x["text"]
+            if same or _asb_words(new[i]["text"]) & _asb_words(x["text"]):
+                for k in (*recorded, *es) if same else recorded:
                     if x.get(k):
                         new[i][k] = x[k]
 
@@ -3542,6 +3548,15 @@ def _asb_asker(frase: str) -> dict | None:
     return None
 
 
+def _asb_late(frase: str) -> dict | None:
+    """The session that asked for this line and stopped waiting for it."""
+    for sid, text in list(_ASB_LATE.items()):
+        if frase and _asb_words(text) == _asb_words(frase):
+            _ASB_LATE.pop(sid, None)
+            return db.get_session(CON, sid)
+    return None
+
+
 def _asb_capture(note: dict) -> dict:
     """The line playing on Netflix, with its audio and image, into the episode's
     session; the interface jumps to it to choose the word."""
@@ -3550,10 +3565,16 @@ def _asb_capture(note: dict) -> dict:
     frase = ankiproxy.plain(f.get("Frase"))
     frase = subs.strip_annotations(frase) or frase      # as in _asb_cues_to_segs
     name, ts = _asb_source(ankiproxy.plain(f.get("Font")))
+    late = _asb_late(frase)
+    if late:
+        segs = json.loads(late["transcript_json"])
+        idx = _asb_locate(segs, ts, frase)
+        if idx is not None and segs[idx].get("audio_file"):     # recorded meanwhile
+            return {"result": "→ LinguaMiner", "error": None}
     audio = _asb_save_media(note.get("audio"), "mp3")
     image = _asb_save_media(note.get("picture"), "jpeg")
     picture = _note_picture(note) if image else b""
-    asker = _asb_asker(frase) if frase else None
+    asker = late or (_asb_asker(frase) if frase else None)
     if asker is None and _asb_find(name) is None and asbws.HUB.connected:
         try:
             _asb_open(name)              # the whole episode, if asbplayer is connected
@@ -3587,7 +3608,7 @@ def _asb_capture(note: dict) -> dict:
         db.update_transcript(CON, s["id"], json.dumps(segs), "-", s["srt_source"],
                              nlp.TOK_VERSION)
         _thumb_mark(s["id"], "asbplayer").unlink(missing_ok=True)
-        quiet = s["id"] in _ASB_QUIET
+        quiet = late is not None or s["id"] in _ASB_QUIET
         warn = _nf_image_seen(picture, quiet) if picture else None
         _ASB_N += 1
         lang = _asb_track_lang(name)
@@ -4009,6 +4030,7 @@ def asb_capture_line(req: AsbCaptureReq):
     with _ASB_COND:
         n0 = _ASB_N
         _ASB_QUIET.add(sid)
+        _ASB_LATE.pop(sid, None)
     try:
         target = _asb_goto(_asb_tab(s), seg)      # before mining "the current one"
         r = asbws.HUB.call("mine-subtitle", {"postMineAction": 3,
@@ -4023,6 +4045,7 @@ def asb_capture_line(req: AsbCaptureReq):
         with _ASB_COND:
             _ASB_QUIET.discard(sid)
     if ev is None:
+        _ASB_LATE[sid] = seg["text"]
         return _err("err.asb_capture_timeout",
                     "asbplayer no devolvió la grabación a tiempo", 504)
     got = json.loads(db.get_session(CON, sid)["transcript_json"])[ev["segment_index"]]

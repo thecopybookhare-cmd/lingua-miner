@@ -9,7 +9,7 @@ import subprocess
 import pytest
 from fastapi.testclient import TestClient
 
-from app import anki, config, main, media
+from app import anki, config, deepl, main, media
 
 VTT = """WEBVTT
 
@@ -81,6 +81,25 @@ def test_opening_it_again_is_the_same_session_and_keeps_what_was_recorded(env):
     assert _open(env).json()["session_id"] == sid
     assert _segs(sid)[0]["audio_file"] == "asb-1.mp3"
     assert _open(env, episode="999").json()["session_id"] != sid
+
+
+def _translated(sid):
+    """Asks for the second line's translation, as the overlay does."""
+    return main._segment_es_at(sid, 1, _segs(sid)[1]["start"], best=True)
+
+
+def test_opening_it_again_keeps_the_translations(env, monkeypatch):
+    """Every reload asked DeepL for the same lines, out of the month's allowance."""
+    asked = []
+    monkeypatch.setattr(deepl, "translate", lambda text, context="": asked.append(text) or "Hoy llueve mucho.")
+    sid = _open(env).json()["session_id"]
+    assert _translated(sid)[1:] == ("Hoy llueve mucho.", "deepl")
+    _open(env)
+    assert _translated(sid)[1:] == ("Hoy llueve mucho.", "deepl")
+    assert asked == ["Avui plou molt."]
+    # the line says something else now: that translation isn't its own
+    _open(env, text=VTT.replace("molt", "poc"))
+    assert "text_es" not in _segs(sid)[1]
 
 
 def test_the_same_episode_in_another_language_is_another_session(env):
@@ -252,6 +271,31 @@ def test_what_asbplayer_records_reaches_the_card_that_asked(env, monkeypatch):
     assert _segs(sid)[1]["audio_file"] == r.json()["audio_file"]
     assert "audio_file" not in _segs(sid)[0]
     assert len(env.get("/api/sessions").json()) == 1, "one episode, one session"
+
+
+@pytest.mark.parametrize("recorded", [True, False])
+def test_what_asbplayer_records_too_late_does_not_record_the_card_twice(env, cuts, monkeypatch, recorded):
+    """It took so long that the extension recorded the line. Its recording replaced
+    the good one, or opened the same episode as another session."""
+    from tests.test_netflix import FakeHub
+    hub = FakeHub(capture=False)
+    monkeypatch.setattr(main.asbws, "HUB", hub)
+    monkeypatch.setattr(main, "_asb_capture_timeout", lambda seg: 0.05)
+    sid = _open(env).json()["session_id"]
+    r = env.post("/api/asbplayer/capture", json={"session_id": sid, "segment_index": 1})
+    assert r.json()["error_key"] == "err.asb_capture_timeout"
+    if recorded:
+        ours = _clip(env, sid, segment_index=1, seg_start=4.0).json()
+    before = env.get("/api/asbplayer/events").json()["last"]
+    hub.capture = True
+    hub.call("mine-subtitle", {"postMineAction": 3, "fields": {"Frase": "Avui plou molt."}})
+    line = _segs(sid)[1]
+    if recorded:
+        assert (line["audio_file"], line["image_file"]) == (ours["audio_file"], ours["image_file"])
+    else:
+        assert line["audio_file"], "nobody had recorded it: it is still good for the line"
+    assert len(env.get("/api/sessions").json()) == 1, "one episode, one session"
+    assert all(e["quiet"] for e in env.get(f"/api/asbplayer/events?after={before}").json()["events"])
 
 
 def test_a_card_made_from_asbplayer_itself_goes_where_it_always_did(env, monkeypatch):

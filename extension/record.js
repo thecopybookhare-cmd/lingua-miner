@@ -10,8 +10,8 @@ const LMRecord = (() => {
   const tell = (type, more) => chrome.runtime.sendMessage({ ...more, dest: "background", type })
     .then((r) => r || { error: "no-answer" }, (e) => ({ error: String((e && e.message) || e) }));
 
-  const WAIT_MS = 25000;           // for the click on the icon
-  const WAIT_AGAIN_MS = 8000;      // if the first notice got no click, don't insist as much
+  const WAIT_MS = 25000;           // for each click on the icon
+  const WAIT_AGAIN_MS = 8000;      // whoever knows it and let the last notice go by: don't insist as much
   const SEEK_MS = 10000;           // Disney+ may load again
   const LEAD = 0.2, TAIL = 0.3;    // seconds of air around the line
   let busy = false;
@@ -28,22 +28,28 @@ const LMRecord = (() => {
     if (now.ready || !wait) return !!now.ready;
     io.pause();                      // so that the line doesn't go by meanwhile
     io.ask("click");
-    const limit = Date.now() + (ignored ? WAIT_AGAIN_MS : WAIT_MS);
+    let limit = Date.now() + (ignored && now.known ? WAIT_AGAIN_MS : WAIT_MS);
+    let answered = false;
     ignored = true;
     try {
       while (Date.now() < limit) {
         const m = await Promise.race([new Promise((ok) => { allowed = ok; }),
                                       sleep(limit - Date.now())]);
         if (!m) return false;                        // time ran out
-        if (m.ready) { ignored = false; return true; }
-        if (!m.again) return false;                  // Chrome asked, and the answer was no
+        limit = Date.now() + WAIT_MS;
+        if (m.asking) continue;                      // Chrome's question is on screen
+        if (!m.again) {                              // not ready: the answer was no
+          answered = true;
+          ignored = !m.ready;
+          return m.ready;
+        }
         io.ask("again");
       }
       return false;
     } finally {
       allowed = null;
       io.ask("");
-      tell("stop-waiting");
+      tell("stop-waiting", { late: !answered });
     }
   }
 
@@ -64,7 +70,8 @@ const LMRecord = (() => {
     if (busy) return { error: "busy" };
     busy = true;
     const wasPaused = io.paused();
-    let rate = 1, alone = false;
+    let rate = 0, alone = false;      // what there is to put back
+    let link = null;                  // open while there is a page to record: see recorder.js
     try {
       if (!(await permission(io, wait))) return { error: "not-allowed" };
       io.pause();
@@ -73,6 +80,7 @@ const LMRecord = (() => {
       if (!(await arrive(io, Math.max(0, start - LEAD)))) return { error: "slow" };
       const open = await tell("open", { crop: io.crop() });
       if (open.error) return open;
+      link = chrome.runtime.connect({ name: "recording" });
       io.play();
       const limit = Date.now() + (end - start + LEAD + TAIL) * 1000 + 8000;
       let zero = null;                               // second of the film at second 0 of the recording
@@ -89,8 +97,9 @@ const LMRecord = (() => {
       return got.error ? got : { ...got, from, until };
     } finally {
       busy = false;
+      if (link) link.disconnect();
       if (alone) io.alone(false);
-      io.rate(rate);
+      if (rate) io.rate(rate);
       if (wasPaused) io.pause(); else io.play();
     }
   }

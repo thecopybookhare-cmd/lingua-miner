@@ -47,10 +47,15 @@ const run = (who, files, extra) => {
 // ---------- background ----------
 const bg = { runtime: runtime("background"),
   tabs: { create() {}, onRemoved: { addListener() {} },
-          sendMessage: async (id, m) => send("background", m) },
+          sendMessage: async (id, m) => { if (m.type === "toggle") log.push("toggle"); return send("background", m); } },
   action: { setBadgeText: async ({ text }) => { log.push("badge " + text); },
             onClicked: { addListener: (f) => clicks.push(f) } },
-  permissions: { request: async () => { log.push("asked"); api = plan.answer !== false; return api; } },
+  permissions: { request: async () => {
+    if (api) return true;
+    log.push("asked");
+    await new Promise((ok) => later(ok, plan.thinks));
+    api = plan.answer !== false;
+    return api; } },
   offscreen: { createDocument: async () => { recorder = true; log.push("open"); },
                closeDocument: async () => { recorder = streaming = false; log.push("closed"); } } };
 Object.defineProperty(bg, "tabCapture", { get: () => (api ? {
@@ -82,18 +87,24 @@ const io = {
   rate: (r) => { tick(); const b = film.rate; film.rate = r; return b; },
   crop: () => ({ x: 0, y: 0, w: 1, h: 1 }), alone: (on) => log.push(on ? "alone" : "with the rest"),
   ask: (s) => log.push("sign " + s + (s ? (film.paused ? " paused" : " running") : "")) };
-const page = run("page", ["record.js"], { chrome: { runtime: runtime("page") } });
+// what tells the recorder that the page is still there: how many it opened and closed
+const links = [0, 0];
+const connect = () => { if (!recorder) throw new Error("nobody there"); links[0]++; return { disconnect: () => { links[1]++; } }; };
+const page = run("page", ["record.js"], { chrome: { runtime: { ...runtime("page"), connect } } });
 page.io = io;
 (async () => {
   const out = [], took = [];
   for (const [start, end, wait] of plan.lines) {
-    (plan.clicks || []).forEach((ms) => later(click, ms));
+    const clicks = plan.clicks || [];
+    (Array.isArray(clicks[0]) ? clicks[out.length] : clicks).forEach((ms) => later(click, ms));
     const at = now();
     out.push(await vm.runInContext(`LMRecord.line(io, ${start}, ${end}, ${!!wait})`, page));
     took.push((now() - at) / 1000);
   }
+  await new Promise((ok) => later(ok, plan.after));
+  if (plan.last) await runtime("recorder").sendMessage(plan.last);
   tick();
-  console.log(JSON.stringify({ out, log, took, film: { ...film, last: 0 } }));
+  console.log(JSON.stringify({ out, log, took, links, film: { ...film, last: 0 } }));
   process.exit(0);
 })();
 """
@@ -149,6 +160,15 @@ def test_without_permission_it_does_not_ask_unless_told_to(tmp_path):
 
 
 @needs_node
+@pytest.mark.parametrize("wait", [False, True])
+def test_without_permission_the_speed_stays(tmp_path, wait):
+    """Every card put the film back at normal speed."""
+    r = record(tmp_path, rate=0.75, lines=[[10, 12, wait]])
+    assert r["out"] == [{"error": "not-allowed"}]
+    assert r["film"]["rate"] == 0.75
+
+
+@needs_node
 def test_the_first_time_chrome_asks_and_may_need_another_click(tmp_path):
     r = record(tmp_path, api=False, lateGrant=True, lines=[[10, 12, True]], clicks=[2000, 6000])
     assert "error" not in r["out"][0], r
@@ -170,6 +190,38 @@ def test_an_ignored_notice_waits_less_the_next_time(tmp_path):
     """The film is paused meanwhile."""
     r = record(tmp_path, lines=[[10, 12, True], [20, 22, True]])
     assert 24 < r["took"][0] < 29 and 7 < r["took"][1] < 11
+
+
+@needs_node
+def test_whoever_has_never_allowed_it_always_gets_the_whole_wait(tmp_path):
+    """Finding the icon, answering Chrome and clicking again didn't fit in the
+    shorter one: from the second card on, it could no longer be allowed."""
+    r = record(tmp_path, api=False, lateGrant=True, lines=[[10, 12, True], [20, 22, True], [30, 32]],
+               clicks=[[], [20000, 40000], []])
+    assert [o.get("error") for o in r["out"]] == ["not-allowed", None, None]
+
+
+@needs_node
+def test_the_wait_starts_again_with_every_click(tmp_path):
+    """Also while Chrome's question is on screen, waiting for its answer."""
+    r = record(tmp_path, api=False, lateGrant=True, thinks=20000, lines=[[10, 12, True]],
+               clicks=[20000, 60000])
+    assert "error" not in r["out"][0], r
+
+
+@needs_node
+def test_a_late_click_allows_it_and_the_subtitles_stay(tmp_path):
+    """The notice had just gone: the click switched the subtitles off."""
+    r = record(tmp_path, lines=[[10, 12, True], [20, 22]], clicks=[[28000], []], after=5000)
+    assert "toggle" not in r["log"]
+    r = record(tmp_path, lines=[[10, 12, True]], clicks=[28000, 32000], after=9000)
+    assert r["log"].count("toggle") == 1, "the next one is for the subtitles, as always"
+
+
+@needs_node
+@pytest.mark.parametrize("plan", [{"clicks": [3000, 9000]}, {"clicks": [28000 + 40000]}])
+def test_with_nothing_pending_the_icon_is_for_the_subtitles(tmp_path, plan):
+    assert record(tmp_path, lines=[[10, 12, True]], after=45000, **plan)["log"].count("toggle") == 1
 
 
 @needs_node
@@ -224,7 +276,7 @@ def test_the_picture_has_no_bars(frame, box):
     the image came out with a strip of the bars above and below."""
     js = f"""
       const vm = require("vm"), fs = require("fs");
-      const c = vm.createContext({{ chrome: {{ runtime: {{ onMessage: {{ addListener() {{}} }} }} }} }});
+      const c = vm.createContext({{ chrome: {{ runtime: {{ onMessage: {{ addListener() {{}} }}, onConnect: {{ addListener() {{}} }} }} }} }});
       vm.runInContext(fs.readFileSync({json.dumps(str(EXT / 'recorder.js'))}, "utf8"), c);
       const crop = {{ x: 0, y: 60.5 / 657, w: 1, h: 536 / 657, ratio: 1280 / 657 }};
       console.log(JSON.stringify(c.cut({frame[0]}, {frame[1]}, crop)));
@@ -247,3 +299,42 @@ def test_only_the_video_shows_while_it_is_recorded(tmp_path, plan):
 
 def test_without_permission_nothing_is_hidden(tmp_path):
     assert "alone" not in record(tmp_path, lines=[[10, 12]])["log"]
+
+
+@needs_node
+def test_the_recorder_knows_the_page_is_still_there(tmp_path):
+    assert record(tmp_path, granted=True, lines=[[10, 12], [20, 22]])["links"] == [2, 2]
+    assert record(tmp_path, lines=[[10, 12]])["links"] == [0, 0]
+
+
+@needs_node
+def test_if_the_page_goes_away_the_recording_ends(tmp_path):
+    """The tab closed or loaded again in the middle of a line: it went on being
+    recorded, and Chrome doesn't record the same tab twice. The next card asked for
+    the click over and over."""
+    js = f"""
+      const vm = require("vm"), heard = {{}}, log = [];
+      const on = (name) => ({{ addListener: (f) => {{ heard[name] = f; }} }});
+      const track = {{ stop: () => log.push("stopped") }}, tracks = () => [track];
+      class Sound {{ createMediaStreamSource() {{ return {{ connect() {{}} }}; }} async close() {{}} }}
+      class Recorder {{ start() {{ this.state = "recording"; this.onstart(); }} stop() {{ this.state = "inactive"; }} }}
+      const box = vm.createContext({{ setTimeout, clearTimeout, Promise, Date, MediaStream: class {{}},
+        AudioContext: Sound, MediaRecorder: Recorder,
+        navigator: {{ mediaDevices: {{ getUserMedia: async () => ({{ getTracks: tracks, getAudioTracks: tracks, getVideoTracks: tracks }}) }} }},
+        chrome: {{ runtime: {{ onMessage: on("message"), onConnect: on("connect"),
+          sendMessage: async (m) => {{ log.push(m); }} }} }} }});
+      vm.runInContext(require("fs").readFileSync({json.dumps(str(EXT / 'recorder.js'))}, "utf8"), box);
+      heard.message({{ dest: "recorder", type: "open", streamId: "s", crop: {{}} }}, {{}}, (r) => {{
+        heard.connect({{ onDisconnect: on("gone") }});
+        const before = log.length;
+        heard.gone();
+        console.log(JSON.stringify([!!r.at, before, log]));
+        process.exit(0);
+      }});
+    """
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    at, before, log = json.loads(r.stdout)
+    assert at and before == 0 and log[0] == "stopped"
+    # it can't close itself: only background.js can
+    assert record(tmp_path, granted=True, lines=[], last=log[1])["log"] == ["closed"]
