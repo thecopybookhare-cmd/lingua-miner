@@ -92,6 +92,12 @@ def test_addresses_a_page_must_not_bring():
     assert _heard([url], {url: FILM.replace("s0.ts", "http://192.168.1.1/s0.ts")}, public=public) == []
 
 
+def test_the_address_of_the_page_cannot_carry_headers_of_its_own():
+    [one] = webaudio.sources(["https://cdn.example/a.mp4"], "https://x.example/\r\nCookie: a=b", "UA", "en",
+                             public=lambda u: True, get=lambda u, h: "")
+    assert "Cookie" not in str(one.headers)
+
+
 def test_a_redirect_does_not_get_around_it():
     import http.server
     import threading

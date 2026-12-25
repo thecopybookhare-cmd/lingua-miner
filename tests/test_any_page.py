@@ -199,10 +199,10 @@ def test_a_card_goes_back_to_its_page(env, monkeypatch):
 def test_a_page_seen_before_is_known(env):
     """With a file of one's own there is nothing on the page to find again."""
     ask = "/api/streaming/session?site=web&episode="
-    no = {"session_id": None, "own": False}
+    no = {"session_id": None, "own": False, "unfinished": ""}
     assert env.get(ask + "k3v9x").json() == no
     sid = opened(env).json()["session_id"]
-    assert env.get(ask + "k3v9x").json() == {"session_id": sid, "own": False}
+    assert env.get(ask + "k3v9x").json() == {"session_id": sid, "own": False, "unfinished": ""}
     assert env.get(ask + "another").json() == no
     env.post("/api/settings", json={"language": "fr"})
     assert env.get(ask + "k3v9x").json() == no
@@ -249,7 +249,7 @@ def test_ones_own_file_stays_over_what_the_page_says_later(env):
     ask = "/api/streaming/session?site=web&episode=k3v9x"
     sid = opened(env, own=True).json()["session_id"]
     assert main.db.get_session(main.CON, sid)["srt_source"] == "srt"
-    assert env.get(ask).json() == {"session_id": sid, "own": True}
+    assert env.get(ask).json() == {"session_id": sid, "own": True, "unfinished": ""}
 
 
 def test_a_transcribed_film_is_still_of_its_page(env):
@@ -257,7 +257,7 @@ def test_a_transcribed_film_is_still_of_its_page(env):
     main.db.save_whisper(main.CON, sid, main.db.get_session(main.CON, sid)["transcript_json"], "small", "[]")
     s = main.db.get_session(main.CON, sid)
     assert main._streaming_site(s) == "web" and main._episode_url(s, 1) == WHERE
-    assert env.get("/api/streaming/session?site=web&episode=k3v9x").json() == {"session_id": sid, "own": True}
+    assert env.get("/api/streaming/session?site=web&episode=k3v9x").json() == {"session_id": sid, "own": True, "unfinished": ""}
 
 
 # ---------- "Open it in LinguaMiner" ----------

@@ -103,7 +103,8 @@ def sources(addresses: list, page: str, agent: str, lang: str, *, public, get=No
     """What ffmpeg can listen to, best first. `public(url)`: whether an address that a
     page brought may be opened."""
     where = urlsplit(page)
-    headers = {"User-Agent": agent, "Referer": page, "Origin": f"{where.scheme}://{where.netloc}"}
+    origin = f"{where.scheme}://{where.netloc}"
+    headers = {"User-Agent": agent, "Referer": page if page.isprintable() else origin, "Origin": origin}
 
     def fine(u) -> bool:
         return (isinstance(u, str) and u.startswith(("http://", "https://"))

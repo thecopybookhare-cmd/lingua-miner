@@ -8,6 +8,7 @@ let WEB = {};                     // what content.js says of the video: {page, d
 let WEB_OWN = null;               // its lines are the person's (a file, transcribed). null: not known yet
 let WEB_CLOSED = false;           // the note, closed with its cross
 let WEB_BUSY = false;             // an option on its way: a second click does nothing
+let WEB_DEAF = "";                // why its sound couldn't be heard, if it was tried
 
 function webHost() {
   try { return new URL(WEB.page).hostname.replace(/^www\./, ""); } catch (e) { return t("src.web"); }
@@ -17,6 +18,7 @@ function webEpisode(d) {
   webMore(d);
   WEB_OWN = null;
   WEB_CLOSED = WEB_BUSY = false;
+  WEB_DEAF = "";
   $("embed-ask").hidden = true;
 }
 
@@ -32,6 +34,7 @@ const webPost = (url, body) => api(url, { method: "POST", body: JSON.stringify(b
 // What can be done with a video without subtitles, in this order. To add another, one
 // more here: its texts are embed.web_<id> and embed.web_<id>_how in i18n.js.
 const WEB_OPTIONS = [
+  { id: "transcribe", when: () => /^https?:/.test(WEB.page) && !WEB.locked && !WEB_DEAF, run: () => webTranscribe() },
   { id: "open", when: () => /^https?:/.test(WEB.page) && !WEB.locked, run: webOpenInApp },
   { id: "file", when: () => true, run: () => $("ea-file").click() },
 ];
@@ -39,6 +42,7 @@ const webOptions = () => WEB_OPTIONS.filter((o) => o.when())
   .map((o) => ({ ...o, run: () => (WEB_BUSY ? null : o.run()) }));
 
 function webWhy() {
+  if (WEB_DEAF) return WEB_DEAF;
   const code = SETTINGS?.language;
   const name = webLang(code) || (SETTINGS?.languages || []).find((l) => l.code === code)?.name || "";
   const d = EMBED_SUBS || {};
@@ -78,7 +82,11 @@ async function webOpen() {
     if (EMBED_EP !== ep) return;
     if (!r) { embedNote("embed.lm_offline"); again(3000); return; }
     WEB_OWN = !!r.own;
-    if (WEB_OWN) { await embedShow(r.session_id); return; }
+    if (WEB_OWN) {
+      await embedShow(r.session_id);
+      if (r.unfinished && EMBED_EP === ep) webTranscribe(r.unfinished);
+      return;
+    }
   }
   if (WEB_OWN) return;
   if (!EMBED_SUBS) {
@@ -154,6 +162,41 @@ async function webOpenInApp() {
   } finally {
     setTimeout(() => { WEB_BUSY = false; }, 3000);
   }
+}
+
+// ---------- LinguaMiner listens to it, and writes its lines ----------
+// From where the film is, and it goes on playing meanwhile: the lines arrive in pieces,
+// and a jump makes it go on from there (sendFocus, in app.js). model: the one it was
+// being done with, if it was left halfway.
+async function webTranscribe(model) {
+  if (WEB_BUSY) return;
+  WEB_BUSY = true;
+  const ep = EMBED_EP;
+  let r = null;
+  try {
+    const sid = await webFilm();
+    if (EMBED_EP !== ep) return;
+    if (sid) {
+      await embedShow(sid);
+      r = await webPost(`/api/sessions/${sid}/transcribe`, { model: model || SETTINGS?.default_whisper || "small",
+        start: Math.max(0, V.currentTime || 0) });
+    }
+    if (EMBED_EP !== ep) return;
+    if (!r || !r.job_id) { toast(errMsg(r, t("err.net")), "err"); return; }
+    WEB_OWN = true;                      // whatever the page says from now on
+    $("embed-ask").hidden = true;
+  } finally {
+    if (EMBED_EP === ep) WEB_BUSY = false;
+  }
+  await followLive(SESSION.id, r.job_id, t("job.tr_start"));
+  if (EMBED_EP !== ep || SEGS.length) return;
+  const j = await api("/api/jobs/" + r.job_id).catch(() => null);
+  if (EMBED_EP !== ep || !j || j.status !== "error") return;
+  // not a single line: what else can be done, again
+  hideProgress();
+  WEB_DEAF = jobMsg(j, t("job.failed"));
+  WEB_OWN = false;
+  if (EMBED_SUBS?.state === "ok") webOpen(); else webAsk();
 }
 
 // The film without lines, as a session: for what is going to write them. Its number, or

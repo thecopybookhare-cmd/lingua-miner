@@ -58,7 +58,7 @@ def test_the_subtitles_of_the_page_open_the_video(tmp_path):
 def test_without_subtitles_it_says_what_can_be_done(tmp_path):
     got = page(tmp_path, "await start(); await subs('none'); return [asked(), offers(), posts.map((p) => p[0])];")
     assert "ok.example" in got[0] and "Catalan" in got[0]
-    assert got[1] == ["open", "file"]
+    assert got[1] == ["transcribe", "open", "file"]
     assert not [p for p in got[2] if p.startswith("/api/streaming")], "looking at it creates nothing"
 
 
@@ -115,7 +115,7 @@ def test_a_file_that_is_not_subtitles_says_so(tmp_path):
     got = page(tmp_path, """await start(); await subs('none');
       await webFile('photo.jpg', new Uint8Array([1, 2]).buffer); await wait();
       return [at('/api/streaming/open').length, $('toast').textContent, offers()];""")
-    assert got[0] == 0 and got[1] and got[2] == ["open", "file"]
+    assert got[0] == 0 and got[1] and got[2] == ["transcribe", "open", "file"]
 
 
 @pytest.mark.parametrize("enc, raw", [("utf-8", "Això"), ("utf-8-sig", "Això"), ("utf-16", "Això"), ("cp1252", "Això")])
@@ -147,6 +147,73 @@ def test_what_was_asked_for_only_goes_with_the_choice(tmp_path):
     got = page(tmp_path, "await start(); await subs('none'); const id = await webFilm(); return [id, at('/api/streaming/film')];")
     assert got == ["A", [{"episode": "e1", "title": "Film", "page": PAGE, "duration": 5400,
                           "media": ["https://cdn.example/a.m3u8?k=secret"]}]]
+
+
+# ---------- transcribing it here ----------
+
+EMPTY = {**SESSION, "srt_source": "none", "transcript": [], "live_job": None}
+HEARD = {"POST /api/sessions/A/transcribe": {"job_id": "j1"}, "/api/sessions/A": EMPTY}
+# the job: what it says in each round. By default, it writes a line and ends
+JOB = """const rounds = ROUNDS; const f3 = fetch; let polled = 0, line = false; setTimeout = (fn, ms) => { if (ms < 5000) Promise.resolve().then(fn); return 1; };
+  const say = (x) => Promise.resolve({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => x });
+  fetch = (u, o) => { if (String(u) === '/api/jobs/j1') { const j = rounds[Math.min(polled++, rounds.length - 1)]; line = line || j.rev > 0; return say(j); }
+    if (String(u) === '/api/sessions/A' && line) return say({ ...SES, srt_source: 'whisper' }); return f3(u, o); };
+  for (const id of ['card-panel', 'side-panel', 'help-view', 'conj-view', 'word-pop']) $(id).hidden = true;
+"""
+GOOD = [{"status": "running", "progress": .1, "rev": 0, "key": "job.live_first"}, {"status": "running", "progress": .5, "rev": 1, "key": "job.live", "args": [50]},
+        {"status": "done", "progress": 1, "rev": 1, "result": {"segments": 1}}]
+BAD = [{"status": "error", "progress": 0, "rev": 0, "message": "x", "key": "err.web_audio", "args": ["ok.example"]}]
+
+
+def heard(tmp_path, code, rounds=GOOD, **more):
+    import json
+    return page(tmp_path, JOB.replace("ROUNDS", json.dumps(rounds)).replace("SES", json.dumps(SESSION)) + code, **{**HEARD, **more})
+
+
+def test_transcribe_it_here(tmp_path):
+    got = heard(tmp_path, """await start(); await subs('none'); V._t = 300; V._from = 300; await run('transcribe');
+      return [at('/api/streaming/film').length, at('/api/sessions/A/transcribe'), SEGS.map((s) => s.text), asked(), sent.filter((m) => m.op === 'pause').length];""")
+    films, asked, lines, note, pauses = got
+    assert films == 1 and lines == ["Avui plou."] and note == ""
+    assert [set(a) for a in asked] == [{"model", "start"}] and asked[0]["start"] >= 0
+    assert pauses == 0, "the film goes on"
+
+
+def test_the_page_does_not_take_over_what_is_being_transcribed(tmp_path):
+    got = heard(tmp_path, """await start(); await subs('none'); await run('transcribe');
+      await subs('ok', { format: 'vtt', text: 'of the page' }); return at('/api/streaming/open').length;""")
+    assert got == 0
+
+
+def test_if_it_cannot_be_heard_the_note_comes_back(tmp_path):
+    got = heard(tmp_path, """await start(); await subs('none'); await run('transcribe');
+      return [asked(), offers(), $('progress-pill').hidden];""", rounds=BAD)
+    assert "ok.example" in got[0] and "listen" in got[0], "and says why"
+    assert got[1] == ["open", "file"], "without what has just failed"
+    assert got[2] is True, "said once"
+
+
+def test_a_page_that_brings_its_subtitles_after_a_failure(tmp_path):
+    got = heard(tmp_path, """await start(); await subs('none'); await run('transcribe');
+      await subs('ok', { format: 'vtt', text: 'of the page' }); return at('/api/streaming/open').length;""", rounds=BAD)
+    assert got == 1
+
+
+def test_a_transcription_left_halfway_goes_on(tmp_path):
+    got = heard(tmp_path, "await start(); await wait(); return [at('/api/sessions/A/transcribe').map((b) => b.model), at('/api/streaming/film').length, asked()];",
+                **{"/api/streaming/session": {"session_id": "A", "own": True, "unfinished": "large-v3"}, "/api/sessions/A": {**SESSION, "srt_source": "whisper"}})
+    assert got == [["large-v3"], 1, ""]
+    got = heard(tmp_path, "await start(); await wait(); return at('/api/sessions/A/transcribe').length;",
+                **{"/api/streaming/session": {"session_id": "A", "own": True, "unfinished": ""}, "/api/sessions/A": {**SESSION, "srt_source": "whisper"}})
+    assert got == 0
+
+
+def test_the_next_film_leaves_the_one_being_transcribed(tmp_path):
+    """The answer about the first film arrives with the second on screen."""
+    got = heard(tmp_path, """await start(); await subs('none'); const o = webOptions().find((x) => x.id === 'transcribe'); const p = o.run();
+      embedEpisode({ id: 'e2', title: 'Another', page: 'https://ok.example/2', duration: 60, media: [] }); await p; await wait();
+      return [WEB_OWN === true, SEGS.length];""")
+    assert got == [False, 0]
 
 
 # ---------- the app's own window ----------

@@ -1982,6 +1982,10 @@ def do_transcribe(sid: str, req: TranscribeReq):
                     f"modelo «{req.model}» no disponible para este idioma",
                     args=(req.model,))
 
+    if _streaming_site(s) not in ("", "web"):
+        # Netflix, Disney+: their films are protected, and their lines come from the site
+        return _err("err.web_protected", "ese vídeo está protegido: LinguaMiner no puede escucharlo", 409)
+
     # there is already a transcription running for this session: return that one
     # instead of starting another Whisper (two models at once fight over the CPU
     # and everything looks hung; this happened when pressing the button several
@@ -2064,7 +2068,7 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
         cov = []
     fresh = [not follows]
     stat = {"sources": None, "good": 0, "refetched": False}
-    is_stream = s.get("source_type") == "stream" and bool(s.get("page_url"))
+    remote = _heard_remotely(s)
     lang = s.get("language") or None     # the session's, not the active one
     # the first time the model gets downloaded: let the message say so
     # on resuming, the bar starts where it left off, not at 0 %
@@ -2080,7 +2084,10 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
         failure = None
         while True:
             if stat["sources"] is None:
-                stat["sources"] = _whisper_sources(s)
+                own = [] if stat["refetched"] else _page_sources(s)
+                stat["sources"] = own or _whisper_sources(s)
+                if not own and _streaming_site(s) == "web":
+                    stat["refetched"] = True         # a page is extracted a single time
             srcs = stat["sources"]
             order = list(range(stat["good"], len(srcs))) + list(range(stat["good"]))
             for i in order:
@@ -2093,16 +2100,11 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
                 except (subprocess.CalledProcessError, OSError) as e:
                     out.unlink(missing_ok=True)
                     failure = e
-                    _log.warning("no se pudo bajar el audio para Whisper (%s): %s",
-                                 s.get("page_url") or s["media_path"],
-                                 getattr(e, "stderr", "") or e)
+                    _log_unheard(s, srcs[i], e)
             # ok.ru stops answering if extracted often: once more per job, for
             # expired URLs, and no further attempts
-            if not is_stream or stat["refetched"]:
-                raise jobs.JobError(
-                    "err.audio_fetch",
-                    "No pude bajar el audio de este vídeo. Ábrelo otra vez y "
-                    "vuelve a probar.") from failure
+            if not remote or stat["refetched"]:
+                raise _unheard(s) from failure
             stat["refetched"] = True
             stream.forget(s["page_url"])
             stat["sources"] = None
@@ -2138,11 +2140,49 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
 
     final = progressive.run(
         dur=dur, start=max(0.0, min(req.start or 0.0, dur)), cov=cov, listen=listen,
-        save=save, focus=lambda: _TR_FOCUS.pop(sid, None), progress=progress)
+        save=save, focus=lambda: _TR_FOCUS.pop(sid, None), progress=progress,
+        # over a web page they are watching it already: the first lines, as soon as possible
+        first=30.0 if _streaming_site(s) == "web" else progressive.CHUNK)
     _TR_FOCUS.pop(sid, None)
     last = db.get_session(CON, sid)
     return {"segments": len(json.loads(last["transcript_json"])) if last else 0,
             "done": final}
+
+
+def _heard_remotely(s: dict) -> bool:
+    """Whether its sound has to be asked for on the internet: a stream, or the film of
+    a web page the extension is on."""
+    return bool(s.get("page_url")) and (s.get("source_type") == "stream" or _streaming_site(s) == "web")
+
+
+def _unheard(s: dict) -> jobs.JobError:
+    if _streaming_site(s) == "web":
+        site = stream.web_host(s["page_url"]).removeprefix("www.")
+        return jobs.JobError("err.web_audio", f"{site} no deja que LinguaMiner escuche este vídeo.", (site,))
+    return jobs.JobError(
+        "err.audio_fetch",
+        "No pude bajar el audio de este vídeo. Ábrelo otra vez y vuelve a probar.")
+
+
+def _log_unheard(s: dict, src, e: Exception):
+    said = str(getattr(e, "stderr", "") or e)
+    if _streaming_site(s) == "web":       # its address can carry the person's session there
+        said = re.sub(r"https?://\S+", lambda m: stream.web_host(m[0]), said)
+    _log.warning("no se pudo bajar el audio para Whisper (%s): %s", s.get("page_url") or s["media_path"], said)
+
+
+def _page_sources(s: dict) -> list:
+    """For the film of a web page, what its own player had asked for; it goes before
+    asking the site again with yt-dlp (_whisper_sources). Nothing for the others."""
+    if _streaming_site(s) != "web":
+        return []
+    from . import webaudio
+    try:
+        return webaudio.sources(web_media(s["id"]), s["page_url"], _web_agent(s["id"]),
+                                s.get("language") or "", public=stream.is_public)
+    except webaudio.Protected:
+        raise jobs.JobError(
+            "err.web_protected", "ese vídeo está protegido: LinguaMiner no puede escucharlo") from None
 
 
 def _whisper_sources(s: dict) -> list:
@@ -2152,15 +2192,12 @@ def _whisper_sources(s: dict) -> list:
 
     A single extraction (`resolve`) per call: ok.ru stops answering if asked
     in bursts, and a failure isn't cached. No formats, immediate error."""
-    if s.get("source_type") != "stream" or not s.get("page_url"):
+    if not _heard_remotely(s):
         return [s["media_path"]]
     r = stream.resolve(s["page_url"])
     fmts = (r or {}).get("formats") or []
     if not fmts:
-        raise jobs.JobError(
-            "err.audio_fetch",
-            "No pude bajar el audio de este vídeo. Ábrelo otra vez y vuelve "
-            "a probar.")
+        raise _unheard(s)
     listen = r.get("listen")
     sources = [media.Remote(listen["url"], listen["headers"])] if listen else []
     h = stream.pick_listen_height(fmts)
@@ -2175,9 +2212,9 @@ def _whisper_source(jid: str, s: dict) -> tuple[str, Path | None]:
     file to delete afterwards: a local file, as is; for a stream, its whole
     audio downloaded to a wav first (Whisper opened the saved URL, which
     expires and doesn't carry the headers ok.ru asks for)."""
-    if s.get("source_type") != "stream" or not s.get("page_url"):
+    if not _heard_remotely(s):
         return s["media_path"], None
-    sources = _whisper_sources(s)
+    sources = _page_sources(s) or _whisper_sources(s)
     tmp = config.DL_DIR / f"whisper-{s['id']}.wav"
 
     def report(p: float):
@@ -2194,12 +2231,8 @@ def _whisper_source(jid: str, s: dict) -> tuple[str, Path | None]:
         except (subprocess.CalledProcessError, OSError) as e:
             tmp.unlink(missing_ok=True)
             failure = e
-            _log.warning("no se pudo bajar el audio para Whisper (%s): %s",
-                         s["page_url"], getattr(e, "stderr", "") or e)
-    raise jobs.JobError(
-        "err.audio_fetch",
-        "No pude bajar el audio de este vídeo. Ábrelo otra vez y vuelve "
-        "a probar.") from failure
+            _log_unheard(s, src, e)
+    raise _unheard(s) from failure
 
 
 def _stream_src(s: dict, height: int | None = None) -> str:
@@ -4204,11 +4237,16 @@ def _streaming_session(site: str, episode: str, title: str, page: str, duration:
 # Addresses the page of a film has already asked for: what the app can listen to when
 # there are no subtitles. Only here, never in the database or the log: they can carry
 # the person's session on that site.
-_WEB_MEDIA: dict[str, list[str]] = {}
+# With them, the browser's own name: some only answer to the one that asked first.
+_WEB_MEDIA: dict[str, tuple[list[str], str]] = {}
 
 
 def web_media(sid: str) -> list[str]:
-    return list(_WEB_MEDIA.get(sid, []))
+    return list(_WEB_MEDIA.get(sid, ([], ""))[0])
+
+
+def _web_agent(sid: str) -> str:
+    return _WEB_MEDIA.get(sid, ([], ""))[1] or stream._BROWSER_UA
 
 
 class StreamingFilmReq(BaseModel):
@@ -4220,14 +4258,14 @@ class StreamingFilmReq(BaseModel):
 
 
 @app.post("/api/streaming/film")
-def streaming_film(req: StreamingFilmReq):
+def streaming_film(req: StreamingFilmReq, request: Request):
     """A video of any other page, without subtitles: its session, still without lines.
     Only when the person asks for something with it, not for having looked at it."""
     with _ASB_LOCK:
         sid = _streaming_session("web", req.episode, req.title, req.page, req.duration)
     while len(_WEB_MEDIA) >= 20:
         del _WEB_MEDIA[next(iter(_WEB_MEDIA))]
-    _WEB_MEDIA[sid] = [u for u in req.media if stream.web_host(u)][:6]
+    _WEB_MEDIA[sid] = ([u for u in req.media if stream.web_host(u)][:6], request.headers.get("user-agent", ""))
     return {"session_id": sid}
 
 
@@ -4286,6 +4324,12 @@ def streaming_title(req: StreamingTitleReq):
     return {"ok": True}
 
 
+def _unfinished(s) -> str:
+    cov = json.loads(s["whisper_done"] or "[]") if s["srt_source"] == "whisper" else []
+    left = cov and s["duration_secs"] and progressive.gap_at(cov, 0.0, s["duration_secs"])
+    return s["model_size"] if left else ""
+
+
 def _own_lines(s) -> bool:
     return s["srt_source"] in ("srt", "whisper") and s["transcript_json"] != "[]"
 
@@ -4293,10 +4337,12 @@ def _own_lines(s) -> bool:
 @app.get("/api/streaming/session")
 def streaming_session(site: _SITE, episode: str = Query(pattern=_EPISODE)):
     """The session an episode already has. own: its lines didn't come from the page
-    (a file of the person's, or transcribed), so they are not to be found there."""
+    (a file of the person's, or transcribed), so they are not to be found there.
+    unfinished: the model it was being transcribed with, if it was left halfway."""
     s = db.find_session_by_media(CON, f"{site}:{episode}", "asbplayer", _lang())
     return {"session_id": s["id"] if s else None,
-            "own": bool(s and _own_lines(s))}
+            "own": bool(s and _own_lines(s)),
+            "unfinished": _unfinished(s) if s else ""}
 
 
 class TicketReq(BaseModel):
