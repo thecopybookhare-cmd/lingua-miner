@@ -109,6 +109,10 @@ your cards have voice and picture.
   site, click again.
 - **With only sound**, a podcast for instance, the line goes at the bottom of the window.
 
+- **Some pages only let their subtitles be read as they appear.** LinguaMiner says so, and
+  its lines come once each one has passed: go back with **A** to use them. The more you
+  watch, the more there are, and they stay for the next time.
+
 ### If the page has no subtitles
 
 A note on the video offers two things:
@@ -118,6 +122,9 @@ A note on the video offers two things:
   encrypted.
 - **Use a subtitle file.** Choose a .srt or .vtt, or drop it on the video. LinguaMiner
   remembers it for that video.
+
+If it asks you to **reload the page**, do it before giving up: the subtitles may be among the
+things Chrome forgot, and LinguaMiner comes back by itself.
 
 ### What doesn't work
 

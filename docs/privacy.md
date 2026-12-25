@@ -45,7 +45,9 @@ tab, it reads:
 - which videos there are, their time, length and speed, and whether they are playing;
 - the address and the title of the page. If the player belongs to another site, also that
   site's name, and its address once Chrome asks you and you say yes;
-- the text of the subtitles the page has for its video;
+- the text of the subtitles the page has for its video. To find them it looks at the list of
+  files the page has loaded, and downloads the subtitle ones again from where the page got
+  them. If that isn't possible, it reads the lines as the page shows them;
 - the same keys and clicks as on Netflix, and only while you use the video;
 - a subtitle file, if you drop or choose one;
 - the addresses of the video files the page has loaded. They go to the app only if you
@@ -157,7 +159,9 @@ pestaña, lee:
 - qué vídeos hay, su tiempo, su duración, su velocidad y si se están reproduciendo;
 - la dirección y el título de la página. Si el reproductor es de otra web, también el nombre
   de esa web, y su dirección cuando Chrome te pregunta y dices que sí;
-- el texto de los subtítulos que la página tiene para su vídeo;
+- el texto de los subtítulos que la página tiene para su vídeo. Para encontrarlos mira la lista
+  de archivos que la página ha cargado, y descarga otra vez los de subtítulos de donde los sacó
+  la página. Si no se puede, lee las líneas según las enseña la página;
 - las mismas teclas y clics que en Netflix, y solo mientras usas el vídeo;
 - un archivo de subtítulos, si lo sueltas o lo eliges;
 - las direcciones de los archivos de vídeo que la página ha cargado. Solo llegan a la app si

@@ -104,6 +104,10 @@ mismo clic las tarjetas ya pueden llevar voz e imagen.
   que pulsar otra vez.
 - **Si solo hay sonido**, como en un pódcast, la línea va abajo en la ventana.
 
+- **Algunas páginas solo dejan leer sus subtítulos según van saliendo.** LinguaMiner lo dice, y
+  sus líneas llegan cuando cada una ya ha pasado: vuelve atrás con **A** para usarlas. Cuanto
+  más ves, más hay, y se quedan para la próxima vez.
+
 ### Si la página no trae subtítulos
 
 Un aviso sobre el vídeo te ofrece dos cosas:
@@ -112,6 +116,9 @@ Un aviso sobre el vídeo te ofrece dos cosas:
   escribir los subtítulos escuchándolo. No sale si el vídeo está cifrado.
 - **Usar un archivo de subtítulos.** Elige un .srt o un .vtt, o suéltalo sobre el vídeo.
   LinguaMiner lo recuerda para ese vídeo.
+
+Si te pide **recargar la página**, hazlo antes de darlo por perdido: puede que los subtítulos
+estén entre lo que Chrome ha olvidado, y LinguaMiner vuelve solo.
 
 ### Lo que no funciona
 
