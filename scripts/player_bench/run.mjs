@@ -115,6 +115,16 @@ async function visit(id) {
     if (goal ? out.lines < goal : out.lines > 0) out.bad.push(`lines ${out.lines}, wanted ${want.lines}`);
     if (want.lines === "all" && out.lines > LINES.length) out.bad.push(`lines ${out.lines}: repeated or of something else`);
     if (want.text && !(await ev("return SEGS.map(s=>s.text).join(' ')", A)).includes(want.text)) out.bad.push(`the text lost its «${want.text}»`);
+    if (want.clear) {
+      // the same piece of the film with LinguaMiner over it and without: it has to be equal
+      const r = await ev(FILM + "big.pause();big.currentTime=20;await new Promise(r=>setTimeout(r,900));const b=big.getBoundingClientRect();return [b.left+b.width*.3,b.top+b.height*.3,b.width*.4,b.height*.25]", F);
+      const piece = async () => (await cdp("Page.captureScreenshot", { format: "png", clip: { x: r[0], y: r[1], width: r[2], height: r[3], scale: 1 } }, main)).result.data;
+      const show = (v) => ev(`for(const f of document.querySelectorAll("iframe"))if(/^chrome-extension/.test(f.src))f.style.setProperty("visibility","${v}")`, main).then(() => sleep(400));
+      const over = await piece(); await show("hidden");
+      const without = await piece(); await show("visible");
+      if (over !== without) out.bad.push("it covers the film");
+      await shot();
+    }
     if (want.dur) { const d = await ev("return V.duration", A); if (Math.abs(d - want.dur) > 2) out.bad.push(`took a video of ${d} s`); }
     if (want.note) {
       const said = await until(() => ev("const n=document.getElementById('embed-ask');return !n.hidden&&n.getBoundingClientRect().height>30?n.innerText:''", A), 24000);     // short: it may be an ad, and it waits

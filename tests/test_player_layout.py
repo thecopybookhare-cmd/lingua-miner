@@ -1104,6 +1104,13 @@ def test_nf_bar_floats():
     assert _decl("body.embed #nf-bar", "border-radius") == "10px"
 
 
+def test_no_page_can_put_a_white_sheet_behind_the_overlay():
+    """Chrome paints the frame opaque if its scheme isn't the one of what is in it, and
+    "normal" is the page's: with <meta name="color-scheme" content="dark">, the film was gone."""
+    css = re.search(r"\n    frame\.style\.cssText = (.*?);\n", CONTENT_JS, re.S)[1]
+    assert "color-scheme:only light!important" in css and "background:transparent!important" in css
+
+
 def test_embed_note_same_style():
     """The app's notice inside the iframe has the same as the bar."""
     assert _decl("#embed-note", "background") == "var(--pop)"

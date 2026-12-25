@@ -1526,8 +1526,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
    The page is a transparent overlay on top of the Netflix video: only the
    subtitle, the popup, the editor, the line list, the help and notices show. */
 html.embed, html.embed body { background: transparent !important; }
-/* The extension declares color-scheme normal on its iframes: if the root differs,
-   Chrome paints the iframe opaque. The root stays normal and the body, dark. */
+/* The extension declares its frame light, whatever the page is: if the root differs,
+   Chrome paints the iframe opaque. The root stays normal (light) and the body, dark. */
 html.embed { color-scheme: normal; }
 html.embed body { color-scheme: dark; }
 html.embed body { min-height: 0; overflow: hidden; }

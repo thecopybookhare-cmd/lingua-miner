@@ -476,9 +476,11 @@
     frame.src = `${OVERLAY}#port=${lmPort}&site=${SITE.id}`;
     frame.allow = "clipboard-write; autoplay";
     frame.setAttribute("aria-hidden", "true");
+    // Chrome paints a white sheet behind a frame that isn't as light or dark as what is
+    // in it, and "normal" is whatever the page's <meta name="color-scheme"> says
     frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;"
-      + "padding:0;background:transparent;z-index:2147483000;pointer-events:none;"
-      + "color-scheme:normal";
+      + "padding:0;background:transparent!important;z-index:2147483000;pointer-events:none;"
+      + "color-scheme:only light!important";
     // every load (also on moving it to fullscreen, which reloads it) opens a new
     // channel: the previous one died with the previous page
     frame.addEventListener("load", async () => {

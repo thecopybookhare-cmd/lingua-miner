@@ -132,6 +132,11 @@ export const PAGES = {
   "late-video": { html: `<div id="x"></div><script>setTimeout(()=>{x.innerHTML=${JSON.stringify(box(TRACKED)).replaceAll("</", "<\\/")};document.querySelector("video").play()},5000)</script>`, expect: { lines: "all" } },
   "ad-same-element": { html: box(`<video id="v" src="${FILES}/ad.mp4" autoplay muted controls crossorigin></video>`) + `<script>v.onended=()=>{v.onended=null;v.innerHTML=${JSON.stringify(track(`${FILES}/en.vtt`, EN))};v.src="${FILES}/film.mp4";v.play()}</script>`, expect: { lines: "all", dur: 122 } },
   "ad-other-element": { html: box(`<video src="${FILES}/ad.mp4" autoplay muted loop style="position:absolute;inset:0;width:960px;height:540px;z-index:2" onplaying="setTimeout(()=>this.remove(),4000)"></video>${TRACKED}`), expect: { lines: "all", dur: 122 } },
+  // Chrome paints a white sheet behind a frame that isn't as dark as its page
+  "dark-page-by-meta": { html: `<meta name="color-scheme" content="dark">` + box(TRACKED), expect: { lines: "all", clear: true } },
+  "dark-page-by-style": { html: `<style>:root{color-scheme:dark;background:#111}</style>` + box(TRACKED), expect: { lines: "all", clear: true } },
+  "paints-its-frames": { html: `<style>iframe{background:#fff!important;color-scheme:dark!important}</style>` + box(TRACKED), expect: { lines: "all", clear: true } },
+  "light-page": { html: `<meta name="color-scheme" content="light dark">` + box(TRACKED), expect: { lines: "all", clear: true } },
   "decoration": { html: `<video src="${FILES}/ad.mp4" autoplay muted loop style="width:1200px;height:300px;object-fit:cover"></video>` + box(TRACKED), expect: { lines: "all", dur: 122 } },
   "two-copies": { html: box(TRACKED) + `<video src="${FILES}/film.mp4" style="width:77px;height:43px"></video>`, expect: { lines: "all" } },
   "next-episode": { html: box(TRACKED) + `<script>window.nextEpisode=()=>{history.pushState({},"","/p/next-episode?ep=2");v.innerHTML=${JSON.stringify(track(`${FILES}/es.vtt`, ES))};v.src="${FILES}/film.mp4?2";v.play()}</script>`, expect: { lines: "all", next: 0 } },
