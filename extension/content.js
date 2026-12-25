@@ -287,9 +287,6 @@
       case "blocked":                      // the app is open, and the page doesn't let it in
         blocked();
         break;
-      case "again":                        // its pass was for another load: a new one
-        unmount();
-        break;
       case "showing":                      // there is a line on the overlay, or none
         showing = !!d.on;
         showOurs();
@@ -468,9 +465,12 @@
     if (to.moveBefore) to.moveBefore(frame, null); else to.appendChild(frame);
   }
 
+  // pass: on any other page, the overlay only listens to who brings one from
+  // background.js, good once. The page can also put overlay.html in a frame, read this
+  // one's address or speak to it first; what it can't is read a message to the extension.
   function mount(pass) {
     frame = document.createElement("iframe");
-    frame.src = `${OVERLAY}#port=${lmPort}&site=${SITE.id}${pass ? `&pass=${pass}` : ""}`;
+    frame.src = `${OVERLAY}#port=${lmPort}&site=${SITE.id}`;
     frame.allow = "clipboard-write; autoplay";
     frame.setAttribute("aria-hidden", "true");
     frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;margin:0;"
@@ -478,7 +478,7 @@
       + "color-scheme:normal";
     // every load (also on moving it to fullscreen, which reloads it) opens a new
     // channel: the previous one died with the previous page
-    frame.addEventListener("load", () => {
+    frame.addEventListener("load", async () => {
       if (port) port.close();
       live = false;
       subsKey = "";                      // the new page knows nothing yet
@@ -487,7 +487,13 @@
       const ch = new MessageChannel();
       port = ch.port1;
       port.onmessage = (e) => onApp(e.data);
-      frame.contentWindow.postMessage({ type: "lm-hello" }, EXT_ORIGIN, [ch.port2]);
+      const hello = { type: "lm-hello" };
+      if (WEB) {
+        hello.pass = pass || ((await tell("pass")) || {}).pass;
+        pass = "";
+        if (port !== ch.port1) return;   // it loaded again, or it is gone
+      }
+      frame.contentWindow.postMessage(hello, EXT_ORIGIN, [ch.port2]);
       sendEpisode();
       sendState();
     });
@@ -500,8 +506,6 @@
     setTimeout(() => { if (frame === mine && !heard) blocked(); }, 12000);
   }
 
-  // On any other page, the overlay needs a pass from background.js, good once: the page
-  // itself can also put overlay.html in a frame, and without a pass it does nothing.
   let asking = false;
   async function mountHere(id) {
     if (asking) return;
@@ -596,7 +600,7 @@
       }, 150);
     }, true);
     // a subtitle file dropped on the video: Chrome would open it instead of the page
-    const brings = (e) => frame && e.dataTransfer && [...e.dataTransfer.types].includes("Files") && spot(e).in;
+    const brings = (e) => e.isTrusted && frame && e.dataTransfer && [...e.dataTransfer.types].includes("Files") && spot(e).in;
     window.addEventListener("dragover", (e) => { if (brings(e)) { stop(e); e.dataTransfer.dropEffect = "copy"; } }, true);
     window.addEventListener("drop", async (e) => {
       if (!brings(e)) return;
@@ -676,7 +680,7 @@
   window.addEventListener("blur", () => setTop(false));
   for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick"]) {
     window.addEventListener(type, (e) => {
-      if (!frame || ad) return;
+      if (!e.isTrusted || !frame || ad) return;      // the page can make up a click, a key or a drop
       if (type === "pointerdown") {
         const p = spot(e);
         swallow = false;
@@ -702,7 +706,7 @@
   // ---------- keyboard: LinguaMiner's keys before Netflix's ----------
   // (and before asbplayer's, which listens on document: this is window, in capture)
   // composedPath: the field being typed in, even if it is inside a component
-  const ours = (e) => port && active() && (!WEB || WEB.using()) && !e.ctrlKey && !e.metaKey && !e.altKey
+  const ours = (e) => e.isTrusted && port && active() && (!WEB || WEB.using()) && !e.ctrlKey && !e.metaKey && !e.altKey
     && !e.isComposing && !editable(e.composedPath()[0] || e.target);
   window.addEventListener("keydown", (e) => {
     if (!ours(e)) return;

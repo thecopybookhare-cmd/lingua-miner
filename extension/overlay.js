@@ -6,12 +6,12 @@
 // show's site never talks to LinguaMiner directly.
 //
 // On a page that isn't Netflix or Disney+ (site=web) it does nothing without a pass:
-// any page can put this one in a frame, and only content.js, which is there after a
-// click on the icon, brings one. Then it asks the app for a ticket for that page.
+// any page can put this one in a frame, or speak to it before content.js does. Only
+// content.js, which is there after a click on the icon, has one, and it comes in the
+// message that brings its port. Then it asks the app for a ticket for that page.
 (() => {
   const port = (/[#&]port=(\d+)/.exec(location.hash) || [])[1] || "8977";
   const SITE = (/[#&]site=(netflix|disney|web)(?:&|$)/.exec(location.hash) || [])[1] || "netflix";
-  const PASS = (/[#&]pass=([\w-]+)/.exec(location.hash) || [])[1] || "";
   const LM = `http://127.0.0.1:${port}`;
   // what this extension does on its own; for the rest, asbplayer
   const CAN = ["subs", "record"];
@@ -47,12 +47,23 @@
     else { toApp.push(m); if (toApp.length > 50) toApp.shift(); }
   }
 
+  function meet(port) {
+    if (cs) return false;
+    cs = port;
+    cs.onmessage = (ev) => sendApp(ev.data);
+    toCs.splice(0).forEach((m) => cs.postMessage(m));
+    return true;
+  }
+  async function good(pass) {
+    const r = typeof pass === "string" && await chrome.runtime.sendMessage({ dest: "background", type: "use-pass", pass }).catch(() => null);
+    return !!r && r.good === true;
+  }
+
   window.addEventListener("message", (e) => {
     const d = e.data;
-    if (e.source === window.parent && d && d.type === "lm-hello" && e.ports[0] && !cs) {
-      cs = e.ports[0];
-      cs.onmessage = (ev) => sendApp(ev.data);
-      toCs.splice(0).forEach((m) => cs.postMessage(m));
+    if (e.source === window.parent && d && d.type === "lm-hello" && e.ports[0]) {
+      if (SITE !== "web") meet(e.ports[0]);
+      else good(d.pass).then((yes) => { if (yes && meet(e.ports[0])) ticket(); });
       return;
     }
     if (e.source !== frame.contentWindow || e.origin !== LM || !d || typeof d !== "object") return;
@@ -73,8 +84,6 @@
   const timer = setTimeout(() => { if (!alive) sendCs({ type: shut }); }, 8000);
 
   async function ticket() {
-    const own = PASS && await chrome.runtime.sendMessage({ dest: "background", type: "use-pass", pass: PASS }).catch(() => null);
-    if (!own || !own.good) { if (PASS) sendCs({ type: "again" }); return; }
     // the page and every frame around, as Chrome tells them
     const r = await fetch(`${LM}/api/streaming/ticket`, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ origins: [...location.ancestorOrigins] }) }).catch(() => null);
@@ -84,7 +93,6 @@
     open(`&ticket=${(await r.json()).ticket}`);
   }
   if (SITE === "web") {
-    ticket();
     // the keyboard, for the app
     window.addEventListener("focus", () => setTimeout(() => frame.contentWindow && frame.contentWindow.focus(), 0));
   } else open("");

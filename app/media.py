@@ -1,5 +1,6 @@
 """ffmpeg helpers: card audio cut, video frame, browser-safe remux."""
 import logging
+import os
 import shutil
 import subprocess
 import threading
@@ -84,13 +85,17 @@ class Remote(str):
     Some sites only serve the file to the browser it was extracted with (ok.ru
     signs its mp4 files with srcAg=CHROME), and answer 400 to ffmpeg, which
     presents itself as "Lavf". It is a str so that it reaches ffmpeg through
-    the same functions as always, without changing their signatures."""
+    the same functions as always, without changing their signatures.
+
+    via: the proxy to ask for it through (`door.url()`, what a web page brings)."""
 
     headers: dict
+    via: str
 
-    def __new__(cls, url: str, headers: dict):
+    def __new__(cls, url: str, headers: dict, via: str = ""):
         obj = super().__new__(cls, url)
         obj.headers = dict(headers)
+        obj.via = via
         return obj
 
 
@@ -213,8 +218,12 @@ def extract_audio(src, out: str, duration: float = 0, progress=None,
             return extract_audio(str(part), out, duration, progress, timeout, max(0.0, start - begins), length)
         finally:
             part.unlink(missing_ok=True)
+    # by the environment and not with -http_proxy: this way it also reaches the pieces
+    # of a list and its keys, in every version of ffmpeg
+    via = getattr(src, "via", "")
+    env = {**{k: v for k, v in os.environ.items() if k.lower() != "no_proxy"}, "http_proxy": via} if via else None
     proc = subprocess.Popen(listen_cmd(src, out, start, length), stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True)
+                            stderr=subprocess.PIPE, text=True, env=env)
     timer = threading.Timer(timeout, proc.kill)
     timer.start()
     last = 0.0

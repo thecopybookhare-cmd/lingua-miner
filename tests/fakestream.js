@@ -51,7 +51,7 @@ Object.assign(doc, {
   fullscreenElement: null,
   createElement: (t) => {
     const e = new El(t);
-    if (t === "iframe") e.contentWindow = { postMessage: (m, o, ports) => { e.port = ports[0]; } };
+    if (t === "iframe") e.contentWindow = { postMessage: (m, o, ports) => { e.port = ports[0]; w.hellos.push([m, o]); } };
     return e;
   },
   getElementById: (id) => doc.documentElement.children.find((c) => c.id === id) || null,
@@ -94,6 +94,9 @@ Object.assign(win, {
   },
 });
 win.window = win;
+// what arrives here is the person's, unless the test says that the page made it up
+const give = win.dispatchEvent.bind(win);
+win.dispatchEvent = (e) => give(Object.defineProperty(e, "isTrusted", { value: !e.madeUp }));
 
 function key(k, inside) {               // inside: the field being typed in, inside a component
   const e = new Event("keydown", { cancelable: true });
@@ -114,7 +117,7 @@ const frame = () => {
   return find(doc.documentElement) || null;
 };
 const w = {
-  moved: [], focus: [],                 // where the overlay was moved without reloading it; who has the keyboard
+  moved: [], focus: [], hellos: [],                 // where the overlay was moved without reloading it; who has the keyboard
   win, doc, nodes, El, FULL, tick, key, frame, location: win.location, store,
   video(over = {}) {
     const v = new El("video");

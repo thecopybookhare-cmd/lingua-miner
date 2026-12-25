@@ -10,7 +10,7 @@ import socket
 import time
 from urllib.parse import urlparse
 
-from . import failures, net, subs, ytdlp
+from . import door, failures, net, subs, ytdlp
 
 _DIRECT = re.compile(r"\.(mp4|m3u8|webm|mov|m4v)(\?|$)", re.I)
 _VIDEO_EXT = {"mp4", "webm", "mkv", "mov", "m4v", "flv", "ts"}
@@ -44,9 +44,11 @@ def web_host(url: str) -> str:
     """The site of an http(s) address, or "" if it isn't one."""
     try:
         u = urlparse(url)
-        return (u.hostname or "") if u.scheme in ("http", "https") else ""
+        host = (u.hostname or "") if u.scheme in ("http", "https") else ""
     except ValueError:
         return ""
+    # a browser ends the site at a backslash, and urlparse doesn't: they would be two
+    return host if re.fullmatch(r"[\w.:%-]+", host) and "\\" not in u.netloc else ""
 
 
 def is_public(url: str) -> bool:
@@ -54,6 +56,8 @@ def is_public(url: str) -> bool:
     nor on the home network (the router, a NAS). A link pasted by the person may be
     of anywhere."""
     host = web_host(url).rstrip(".")
+    if "@" in urlparse(url).netloc or re.search(r"[\x00-\x20]", url):
+        return False
     try:
         found = [host] if ipaddress.ip_address(host) else []
     except ValueError:
@@ -62,9 +66,8 @@ def is_public(url: str) -> bool:
         try:
             found = [a[4][0] for a in socket.getaddrinfo(host, None)]
         except OSError:
-            return True                   # opening it will fail, and say why
-    ips = [ipaddress.ip_address(x.split("%")[0]) for x in found]
-    return all((getattr(ip, "ipv4_mapped", None) or ip).is_global for ip in ips)
+            return True                   # opening it will fail (`door` looks again), and say why
+    return all(door.outside(ip) for ip in found)
 
 
 def is_direct(url: str) -> bool:

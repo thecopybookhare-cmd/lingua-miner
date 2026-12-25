@@ -494,8 +494,76 @@ def test_nothing_until_the_click(tmp_path):
     before, after = over(tmp_path, "w.tick(3000); return [!!w.frame(), [...w.asked]];",
                          "await w.on(); return [w.frame().src.split('#')[1], w.sent('episode').at(-1)];")
     assert before == [False, []]
-    assert after[0] == "port=8977&site=web&pass=P1"
+    assert after[0] == "port=8977&site=web"
     assert after[1]["id"] == "film1" and after[1]["duration"] == 5400
+
+
+@node
+def test_the_pass_goes_where_the_page_can_not_read_it(tmp_path):
+    """Not in the frame's address: in the message, that only the extension's page gets.
+    And a new one every time the frame loads."""
+    got = over(tmp_path, """let n = 0; const old = w.win.chrome.runtime.sendMessage;
+      w.win.chrome.runtime.sendMessage = async (m) => (m.type === "pass" ? { pass: `P${++n}` } : old(m));
+      await w.on(); for (let i = 0; i < 9; i++) await null; w.load(); for (let i = 0; i < 9; i++) await null; return w.hellos;""")
+    # ("null" is what node says of an address of Chrome's; what matters is that it isn't "*")
+    assert got == [[[{"type": "lm-hello", "pass": p}, "null"] for p in ("P1", "P2")]]
+
+
+@node
+def test_what_the_page_makes_up_is_not_the_person(tmp_path):
+    """dispatchEvent: neither a key nor a click nor a file."""
+    got = over(tmp_path, """await w.on(); w.app({ type: "zones", rects: [{ x: 0, y: 0, w: 640, h: 360 }], modal: false }); w.app({ type: "release" });
+      const kept = [], send = async (type, more) => { const e = Object.assign(new Event(type, { cancelable: true }), { clientX: 300, clientY: 200, composedPath: () => [w.v, w.win] }, more);
+        w.win.dispatchEvent(e); for (let i = 0; i < 5; i++) await null; kept.push(e.defaultPrevented); };
+      const data = { types: ["Files"], files: [{ name: "a.srt", arrayBuffer: async () => "BYTES" }] };
+      for (const madeUp of [true, false]) { await send("keydown", { key: "d", code: "KeyD", madeUp }); await send("pointerdown", { madeUp });
+        await send("dragover", { dataTransfer: data, madeUp }); await send("drop", { dataTransfer: data, madeUp });
+        kept.push(["key", "click-at", "file"].map((t) => w.sent(t).length)); }
+      return kept;""")
+    assert got == [[False, False, False, False, [0, 0, 0], True, True, True, True, [1, 1, 1]]]
+
+
+OVERLAY = r"""
+const fs = require("fs"), vm = require("vm");
+const [ext, plan] = [process.argv[2], JSON.parse(process.argv[3])];
+const asked = [], heard = {}, posted = [];
+const parent = {}, app = { postMessage: (m) => posted.push(m) };
+class Port { constructor(name) { this.name = name; this.got = []; } postMessage(m) { this.got.push(m); } }
+const box = vm.createContext({ parent, console, URL, setTimeout: () => 0, clearTimeout() {},
+  location: { hash: plan.hash, ancestorOrigins: ["https://films.example"] },
+  document: { createElement: () => ({ style: {}, contentWindow: app }), body: { appendChild: (f) => { box.frame = f; } } },
+  addEventListener: (t, f) => { heard[t] = f; },
+  fetch: async (url, o) => { asked.push(["fetch", url, JSON.parse(o.body)]); return { ok: true, json: async () => ({ ticket: "T1" }) }; },
+  chrome: { runtime: { getManifest: () => ({ version: "1.0" }), sendMessage: async (m) => { asked.push([m.type, m.pass]); return { good: m.pass === "mine" }; } },
+            management: { getSelf: async () => ({ installType: "development" }) } } });
+box.window = box;
+vm.runInContext(fs.readFileSync(ext + "/overlay.js", "utf8"), box);
+const hello = async (port, more) => { heard.message({ source: parent, data: { type: "lm-hello", ...more }, ports: [port] }); for (let i = 0; i < 20; i++) await null; };
+const alive = async () => { heard.message({ source: app, origin: "http://127.0.0.1:8977", data: { type: "alive" }, ports: [] }); for (let i = 0; i < 20; i++) await null; };
+(async () => {
+  const out = await new Function("w", `with (w) { return (async () => { ${plan.steps} })(); }`)({ hello, alive, Port, asked, posted, box });
+  console.log(JSON.stringify(out)); process.exit(0);
+})();
+"""
+
+
+@node
+def test_the_overlay_only_listens_to_who_has_the_pass(tmp_path):
+    """The page's scripts are its parent too, and can speak before the extension does."""
+    got = run_js(tmp_path, OVERLAY, {"hash": "#port=8977&site=web", "steps": """
+      const [page, mine, late] = [new Port("page"), new Port("mine"), new Port("late")];
+      await hello(page); await hello(page, { pass: "guess" }); const before = [!!box.frame, !!page.onmessage];
+      await hello(mine, { pass: "mine" }); await hello(late, { pass: "mine" }); await alive();
+      mine.onmessage({ data: { type: "episode", id: "e1" } });
+      return [before, box.frame.src, !!page.onmessage, !!late.onmessage, posted.map((m) => m.type), asked.filter((a) => a[0] === "fetch").length];"""})
+    assert got == [[False, False], "http://127.0.0.1:8977/?embed=web&ticket=T1", False, False, ["hello", "episode"], 1]
+
+
+@node
+def test_the_overlay_of_netflix_opens_by_itself(tmp_path):
+    got = run_js(tmp_path, OVERLAY, {"hash": "#port=8977&site=netflix", "steps": """
+      const src = box.frame.src, mine = new Port("mine"); await hello(mine); return [src, !!mine.onmessage, asked];"""})
+    assert got == ["http://127.0.0.1:8977/?embed=netflix", True, []]
 
 
 @node
