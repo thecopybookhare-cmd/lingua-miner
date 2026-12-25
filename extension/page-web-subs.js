@@ -242,19 +242,20 @@
     dur: "dur duration durationms durationseconds ddurationms length d",
     text: "text content caption subtitle line sentence value utf8 body transcript segs",
   }).map(([what, all]) => [what, new Set(all.split(" "))]);
-  function json(text, dur) {
+  const json = (text, dur) => rowsIn(parse(text), dur);
+  function rowsIn(what, dur) {
     const value = (v) => {
       const m = typeof v === "string" && clock.exec(v.trim());
       return m ? secs(m[1], m[2], m[3]) : typeof v === "number" || (typeof v === "string" && v.trim()) ? Number(v) : NaN;
     };
     const rows = [];
     let ms = false;
-    walk(parse(text), (x) => {
+    walk(what, (x) => {
       const row = {};
       for (const k of Object.keys(x).slice(0, 40))
         for (const [what, all] of KEYS)
           if (row[what] === undefined && all.has(k.toLowerCase().replace(/[^a-z\d]/g, ""))) { row[what] = x[k]; ms = ms || /ms$/i.test(k); }
-      const said = Array.isArray(row.text) ? row.text.map((p) => (p && p.utf8) || "").join("") : row.text;
+      const said = Array.isArray(row.text) ? row.text.map((p) => (typeof p === "string" ? `${p}\n` : (p && p.utf8) || "")).join("") : row.text;
       const start = value(row.start);
       if (typeof said !== "string" || !(start >= 0)) return false;
       rows.push({ start, end: row.end !== undefined ? value(row.end) : start + value(row.dur), text: said });
@@ -265,6 +266,24 @@
     const scale = ms || (rows.length && rows[rows.length - 1].start > dur * 1.1 + 60) ? 0.001 : 1;
     return rows.map((r, i) => ({ text: r.text, start: r.start * scale,
       end: (r.end >= r.start ? r.end : Math.min(rows[i + 1] ? rows[i + 1].start : Infinity, r.start + 6 / scale)) * scale }));
+  }
+
+  // Or all the languages in one file, each with its lines: under its name, or next to it
+  function tongues(text, base) {
+    const found = [], ours = parse(text);
+    const add = (lang, label, what) => {
+      if (!code(lang) || found.length >= 100 || !rowsIn(what, Infinity).length) return false;
+      const url = `${base}#${found.length}`;
+      found.push({ url, lang, label, from: { doubt: true }, files: [{ url, text: JSON.stringify(what), at: 0, from: 0, len: Infinity }] });
+      return true;
+    };
+    walk(ours, (x) => {
+      const named = Object.keys(x).filter((k) => x[k] && typeof x[k] === "object" && /^[a-z]{2,3}(?:[-_][a-z\d]{2,4})?$/i.test(k) && code(k));
+      if (named.length > 1 && named.filter((k) => add(k, "", x[k])).length) return true;
+      const lang = ["srclang", "language", "lang", "languageCode", "locale"].map((k) => x[k]).find((v) => typeof v === "string" && v);
+      return !!lang && Object.values(x).some((v) => v && typeof v === "object") && add(lang, x.label || x.name || x.title, x);
+    });
+    return found;
   }
 
   // by what is inside: neither the name nor what the server says can be trusted
@@ -398,7 +417,7 @@
     if (failed) throw failed;
     const first = t.files[0].text;
     if (t.loose && isList(first)) { asked.get(t.url).list = t.not = true; return; }
-    if (t.loose && /^\s*[[{]/.test(first)) try { film.said.push(...filesSaid(first, t.url)); } catch (e) { /* it isn't a JSON */ }
+    if (t.loose && /^\s*[[{]/.test(first)) try { film.said.push(...filesSaid(first, t.url), ...tongues(first, t.url)); } catch (e) { /* it isn't a JSON */ }
     if (t.files.length === 1) t.files[0].len = Infinity;           // whatever its list says, it is all there
     let cues = [];
     try {
@@ -936,7 +955,8 @@
       if (left.length) return null;
       const listed = known.flatMap((l) => l.tracks);
       // what a player asks for one by one are the pieces of its list
-      all.push(...listed, ...loose(film).filter((x) => !all.includes(x) && !(listed.length && x.loose && (x.loose.length > 2 || !x.lang))));
+      const good = listed.some(usable);                 // or the list was of another video of the page
+      all.push(...listed, ...loose(film).filter((x) => !all.includes(x) && !(good && x.loose && (x.loose.length > 2 || !x.lang))));
       if (!best()) {
         const mine = inMemory(film);
         for (const x of mine) if (x.lang === lang || !x.lang) remember(film, x);

@@ -508,9 +508,34 @@ def test_comments_with_a_time_are_not_lines():
     assert states(r) == [("none", [])]
 
 
-def test_two_languages_in_one_list_are_not_mixed():
-    body = {lang: [{"start": a, "end": b, "text": f"{lang} {t}"} for a, b, t in L] for lang in ("en", "es")}
+def both(wrap):
+    return json.dumps(wrap({lang: [{"start": a, "end": b, "text": [lang, t]} for a, b, t in L] for lang in ("en", "es")}))
+
+
+@pytest.mark.parametrize("body", [
+    both(lambda x: x), both(lambda x: {"data": {"es-ES": x["es"], "en-US": x["en"]}}),
+    both(lambda x: {"captions": [{"language": {"en": "eng", "es": "spa"}[k], "name": k, "hash": {"lines": v}} for k, v in x.items()]})],
+    ids=["by key", "by key with country", "wistia"])
+def test_all_the_languages_in_one_file(body):
+    """Each one on its own, wherever its name is."""
+    files, seen = {HOST + "embed/captions/x1.json": body}, "video(); seen('embed/captions/x1.json')"
+    for lang in ("en", "es"):
+        r = ask(files, seen, lang=lang)
+        assert states(r) == ["ok"] and len(r["fetched"]) == 1
+        assert lines(r["answers"][0])[0][1].split() == [lang, *L[0][2].split()]
+    assert states(ask(files, seen, lang="ca", asks=40)) == [("none", ["en", "es"])]
+
+
+def test_languages_together_without_their_names_are_not_mixed():
+    body = {"a": [{"start": a, "end": b, "text": f"one {t}"} for a, b, t in L], "b": [{"start": a, "end": b, "text": f"two {t}"} for a, b, t in L]}
     r = ask({HOST + "api/captions?id=1&lang=en": json.dumps(body)}, "video(); seen('api/captions?id=1&lang=en')", asks=40)
+    assert "ok" not in states(r)
+
+
+def test_the_languages_of_another_video_of_the_page():
+    """A page with three videos asks for the captions of the three."""
+    short = json.dumps({"captions": [{"language": "eng", "lines": [{"start": i, "end": i + 1, "text": "you and the"} for i in range(30)]}]})
+    r = ask({HOST + "embed/captions/x1.json": short}, "video(); seen('embed/captions/x1.json')", asks=40)
     assert "ok" not in states(r)
 
 
@@ -698,6 +723,14 @@ def hls(name="f", *, chunks=6, length=100, tracks=None, before="", after="", hea
 
 MASTER = f"seen('{CDN}f/master.m3u8', {{initiatorType: 'xmlhttprequest'}});"
 PIECES = [(58.85 + 100 * i, f"English: {i}") for i in range(6)]
+
+
+def test_the_list_of_another_video_does_not_hide_the_file_of_this_one():
+    """Wistia's front page: three videos, each with its list, and the captions of the large one apart."""
+    other = hls(chunks=1, length=17, text=lambda i, at: vtt((1, 3, "a line"), (9, 12, "line b")))
+    mine = json.dumps({"captions": [{"language": "eng", "hash": {"lines": [{"start": a, "end": b, "text": [t]} for a, b, t in L]}}]})
+    r = ask({**other, HOST + "embed/captions/x1.json": mine}, "video(); " + MASTER + "seen('embed/captions/x1.json')")
+    assert states(r) == ["ok"] and lines(r["answers"][0])[0][1] == L[0][2]
 
 
 def test_the_pieces_of_a_list_come_out_as_one_text():
