@@ -916,6 +916,8 @@ button.small { font-size: 12px; padding: 6px 10px; }
   .wl-lv, .wl-d { display: none; }
   #wl-list .row-main { flex-wrap: wrap; justify-content: flex-start; gap: 0 12px; }
   #wl-list .row-s { flex-basis: 100%; }
+  /* a card without voice: its button takes the place of the video's name */
+  #day-cards .row:has([data-voice]) .row-src { display: none; }
 }
 .wm-senses { margin: 10px 0; font-size: 15px; }
 .wm-ex, .wm-ex:hover {
