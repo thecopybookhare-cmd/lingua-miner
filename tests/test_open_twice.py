@@ -472,3 +472,12 @@ def test_a_server_that_did_not_start_lets_the_next_try(folder, monkeypatch):
     second, got = _other_copy(folder, then="")
     second.wait()
     assert got == "True"
+
+
+@pytest.mark.parametrize("name", ["run.sh", "run.bat"])
+def test_the_browser_launchers_look_before_opening(name):
+    """They opened the page without knowing whose it was, and started a server that
+    cleaned before finding the port taken."""
+    src = (ROOT / name).read_text(encoding="utf-8")
+    assert "-m app.desktop --browser" in src
+    assert "uvicorn" not in src
