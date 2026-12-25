@@ -275,3 +275,33 @@ def test_what_the_line_says_beats_any_other_translation(fr):
     senses, word_es, from_wd = main._word_senses("sournoise", info, "Es muy astuta.")
     assert from_wd and senses[0] == ("astuto", "adj")
     assert word_es == "astuto" and info["at"] == 0
+
+
+def test_a_form_no_dictionary_has_is_its_verb_and_not_another_word_with_an_accent(fr, monkeypatch):
+    """«la roue tourne»: spaCy says «tourn», an adjective. Neither is in any
+    dictionary, but «tourné» is, and the card said «agrio»."""
+    real = main.wikdict.lookup
+    rows = {"tourné": [("agrio", "adj")]}
+    monkeypatch.setattr(main, "_dict", lambda: main.dictionary.Dictionary(
+        BIDIX | {"tourner": [("girar", "vblex")]}))
+    monkeypatch.setattr(main.wikdict, "lookup", lambda w, **k: rows.get(w.lower()) or real(w, **k))
+    monkeypatch.setattr(main.wikdict, "respellings",
+                        lambda w: ["tourné"] if w in ("tourne", "tourn") else [])
+    r = _lookup("tourne", "tourn", "ADJ", "Un jour, la roue tourne.", "Un día, la rueda gira.")
+    assert (r["headword"], r["pos"], r["word_es"]) == ("tourner", "VERB", "girar")
+    assert r["lemma"] == "tourn", "the words already marked keep their mark"
+    # a word written without its accent, that is no verb, is still that word
+    monkeypatch.setattr(main.wikdict, "respellings", lambda w: ["tourné"] if w == "tourn" else [])
+    r = _lookup("tourn", "tourn", "ADJ", "Le lait est tourn.", "La leche está agria.")
+    assert r["headword"] != "tourner"
+
+
+def test_a_noun_or_a_feminine_no_dictionary_has_is_not_a_verb(fr, monkeypatch):
+    """«une copine» isn't copiner, nor «Prête ?» prêter."""
+    monkeypatch.setattr(main, "_dict", lambda: main.dictionary.Dictionary(
+        BIDIX | {"copiner": [("amigarse", "vblex")], "prêter": [("prestar", "vblex")],
+                 "prêt": [("listo", "adj")], "regard": [("mirada", "n")],
+                 "regarder": [("mirar", "vblex")]}))
+    for word, line in (("copine", "J'ai croisé une copine là."), ("prête", "Prête ? - Oui.")):
+        assert _lookup(word, word, "NOUN", line, "")["headword"] == "", word
+    assert _lookup("regarde", "regarde", "NOUN", "Ou là. Regarde, là.", "")["headword"] == "regarder"

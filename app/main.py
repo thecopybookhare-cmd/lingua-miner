@@ -758,6 +758,10 @@ def _word_info(selection: str, sentence: str) -> dict:
             itself, headword, key, pos = verb, verb, verb, "VERB"
             reflexive = False
     if not word_es and not itself:
+        itself = _only_a_verb(selection, sentence, lemma, pos)
+        if itself:
+            headword, key, pos = itself, itself, "VERB"
+    if not word_es and not itself:
         # «Adeu» for «adéu»: the gloss and the translation come from the accented
         # entry. The word status key is still the lemma.
         entry = _respelled(pos, key, lemma, selection)
@@ -794,6 +798,29 @@ def _phrase_info(selection: str, sentence: str) -> dict | None:
     return {"lemma": entry.lower(), "pos": "EXPR", "headword": "" if same else entry,
             "gloss_key": entry, "word_es": x["es"], "mt": False,
             "reflexive": False, "as_verb": False}
+
+
+_FR_DETERMINERS = (r"(?:une?|ma|mon|mes|ta|ton|tes|sa|son|ses|des|cet|cette|ces|nos|vos|leurs?"
+                   r"|chaque|quelles?)")
+
+
+def _only_a_verb(selection: str, sentence: str, lemma: str, pos: str) -> str:
+    """The infinitive of a form that is in no dictionary, or ''.
+
+    «la roue tourne»: spaCy says «tourn», an adjective, and the accent that
+    seemed to be missing made it «tourné», «agrio». Not so with a name («Marie»
+    isn't marier), a noun («une copine») or a feminine («prête», from «prêt»)."""
+    word = selection.strip().lower()
+    if pos == "PROPN" or _known_word(lemma, selection) or re.search(
+            rf"\b{_FR_DETERMINERS}\s+{re.escape(word)}\b", sentence, re.I):
+        return ""
+    verb = next((v for v in verbforms.infinitives(word) if _is_verb(v)), "")
+    if not verb or pos in ("VERB", "AUX"):
+        return verb
+    base = re.sub(r"(?:es|e|s)$", "", word)
+    adjective = base != word and any(
+        _kind(p) == "adj" for _, p in _dict().lookup(base) + wikdict.lookup(base) + wikdict.translations(base))
+    return "" if adjective else verb
 
 
 def _is_verb(word: str) -> bool:
@@ -3341,6 +3368,18 @@ def _asb_is_capture(note) -> bool:
                 and not ankiproxy.highlighted(f.get("Frase")))
 
 
+def _asb_asker(frase: str) -> dict | None:
+    """The session waiting for this line, if the extension read its subtitles
+    itself: asbplayer knows that episode by another name (its file's)."""
+    for sid in list(_ASB_QUIET):
+        s = db.get_session(CON, sid)
+        if s and s.get("srt_source") in STREAMING_NAMES and any(
+                x["text"] and (x["text"] in frase or frase in x["text"])
+                for x in json.loads(s["transcript_json"])):
+            return s
+    return None
+
+
 def _asb_capture(note: dict) -> dict:
     """The line playing on Netflix, with its audio and image, into the episode's
     session; the interface jumps to it to choose the word."""
@@ -3352,14 +3391,15 @@ def _asb_capture(note: dict) -> dict:
     audio = _asb_save_media(note.get("audio"), "mp3")
     image = _asb_save_media(note.get("picture"), "jpeg")
     picture = _note_picture(note) if image else b""
-    if _asb_find(name) is None and asbws.HUB.connected:
+    asker = _asb_asker(frase) if frase else None
+    if asker is None and _asb_find(name) is None and asbws.HUB.connected:
         try:
             _asb_open(name)              # the whole episode, if asbplayer is connected
         except Exception as e:                          # noqa: BLE001
             _log.info("asbplayer: sin el episodio entero (%s); solo la línea", e)
     from .transcribe import tokens_for_existing
     with _ASB_LOCK:
-        s = _asb_find(name)
+        s = db.get_session(CON, asker["id"]) if asker else _asb_find(name)
         if s is None:
             sid = db.create_session(
                 CON, title=_asb_title(name), source_type="asbplayer",
