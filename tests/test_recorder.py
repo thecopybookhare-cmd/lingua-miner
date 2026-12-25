@@ -87,7 +87,10 @@ const io = {
   rate: (r) => { tick(); const b = film.rate; film.rate = r; return b; },
   crop: () => ({ x: 0, y: 0, w: 1, h: 1 }), alone: (on) => log.push(on ? "alone" : "with the rest"),
   ask: (s) => log.push("sign " + s + (s ? (film.paused ? " paused" : " running") : "")) };
-const page = run("page", ["record.js"], { chrome: { runtime: runtime("page") } });
+// what tells the recorder that the page is still there: how many it opened and closed
+const links = [0, 0];
+const connect = () => { if (!recorder) throw new Error("nobody there"); links[0]++; return { disconnect: () => { links[1]++; } }; };
+const page = run("page", ["record.js"], { chrome: { runtime: { ...runtime("page"), connect } } });
 page.io = io;
 (async () => {
   const out = [], took = [];
@@ -99,8 +102,9 @@ page.io = io;
     took.push((now() - at) / 1000);
   }
   await new Promise((ok) => later(ok, plan.after));
+  if (plan.last) await runtime("recorder").sendMessage(plan.last);
   tick();
-  console.log(JSON.stringify({ out, log, took, film: { ...film, last: 0 } }));
+  console.log(JSON.stringify({ out, log, took, links, film: { ...film, last: 0 } }));
   process.exit(0);
 })();
 """
@@ -272,7 +276,7 @@ def test_the_picture_has_no_bars(frame, box):
     the image came out with a strip of the bars above and below."""
     js = f"""
       const vm = require("vm"), fs = require("fs");
-      const c = vm.createContext({{ chrome: {{ runtime: {{ onMessage: {{ addListener() {{}} }} }} }} }});
+      const c = vm.createContext({{ chrome: {{ runtime: {{ onMessage: {{ addListener() {{}} }}, onConnect: {{ addListener() {{}} }} }} }} }});
       vm.runInContext(fs.readFileSync({json.dumps(str(EXT / 'recorder.js'))}, "utf8"), c);
       const crop = {{ x: 0, y: 60.5 / 657, w: 1, h: 536 / 657, ratio: 1280 / 657 }};
       console.log(JSON.stringify(c.cut({frame[0]}, {frame[1]}, crop)));
@@ -295,3 +299,42 @@ def test_only_the_video_shows_while_it_is_recorded(tmp_path, plan):
 
 def test_without_permission_nothing_is_hidden(tmp_path):
     assert "alone" not in record(tmp_path, lines=[[10, 12]])["log"]
+
+
+@needs_node
+def test_the_recorder_knows_the_page_is_still_there(tmp_path):
+    assert record(tmp_path, granted=True, lines=[[10, 12], [20, 22]])["links"] == [2, 2]
+    assert record(tmp_path, lines=[[10, 12]])["links"] == [0, 0]
+
+
+@needs_node
+def test_if_the_page_goes_away_the_recording_ends(tmp_path):
+    """The tab closed or loaded again in the middle of a line: it went on being
+    recorded, and Chrome doesn't record the same tab twice. The next card asked for
+    the click over and over."""
+    js = f"""
+      const vm = require("vm"), heard = {{}}, log = [];
+      const on = (name) => ({{ addListener: (f) => {{ heard[name] = f; }} }});
+      const track = {{ stop: () => log.push("stopped") }}, tracks = () => [track];
+      class Sound {{ createMediaStreamSource() {{ return {{ connect() {{}} }}; }} async close() {{}} }}
+      class Recorder {{ start() {{ this.state = "recording"; this.onstart(); }} stop() {{ this.state = "inactive"; }} }}
+      const box = vm.createContext({{ setTimeout, clearTimeout, Promise, Date, MediaStream: class {{}},
+        AudioContext: Sound, MediaRecorder: Recorder,
+        navigator: {{ mediaDevices: {{ getUserMedia: async () => ({{ getTracks: tracks, getAudioTracks: tracks, getVideoTracks: tracks }}) }} }},
+        chrome: {{ runtime: {{ onMessage: on("message"), onConnect: on("connect"),
+          sendMessage: async (m) => {{ log.push(m); }} }} }} }});
+      vm.runInContext(require("fs").readFileSync({json.dumps(str(EXT / 'recorder.js'))}, "utf8"), box);
+      heard.message({{ dest: "recorder", type: "open", streamId: "s", crop: {{}} }}, {{}}, (r) => {{
+        heard.connect({{ onDisconnect: on("gone") }});
+        const before = log.length;
+        heard.gone();
+        console.log(JSON.stringify([!!r.at, before, log]));
+        process.exit(0);
+      }});
+    """
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    at, before, log = json.loads(r.stdout)
+    assert at and before == 0 and log[0] == "stopped"
+    # it can't close itself: only background.js can
+    assert record(tmp_path, granted=True, lines=[], last=log[1])["log"] == ["closed"]

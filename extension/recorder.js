@@ -109,6 +109,14 @@ async function image(r, from, until) {
   return base64(new Blob([animatedWebp(frames, r.width, r.height)]));
 }
 
+// The show's page keeps this open while it records. If it is closed or loads again,
+// nobody will come for the line, and until this ends Chrome doesn't let that tab be
+// recorded again.
+chrome.runtime.onConnect.addListener((port) => port.onDisconnect.addListener(() => {
+  stop();
+  chrome.runtime.sendMessage({ dest: "background", type: "left" }).catch(() => {});
+}));
+
 chrome.runtime.onMessage.addListener((m, _sender, reply) => {
   if (!m || m.dest !== "recorder") return;
   (m.type === "open" ? open(m) : close(m))

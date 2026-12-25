@@ -71,6 +71,7 @@ const LMRecord = (() => {
     busy = true;
     const wasPaused = io.paused();
     let rate = 0, alone = false;      // what there is to put back
+    let link = null;                  // open while there is a page to record: see recorder.js
     try {
       if (!(await permission(io, wait))) return { error: "not-allowed" };
       io.pause();
@@ -79,6 +80,7 @@ const LMRecord = (() => {
       if (!(await arrive(io, Math.max(0, start - LEAD)))) return { error: "slow" };
       const open = await tell("open", { crop: io.crop() });
       if (open.error) return open;
+      link = chrome.runtime.connect({ name: "recording" });
       io.play();
       const limit = Date.now() + (end - start + LEAD + TAIL) * 1000 + 8000;
       let zero = null;                               // second of the film at second 0 of the recording
@@ -95,6 +97,7 @@ const LMRecord = (() => {
       return got.error ? got : { ...got, from, until };
     } finally {
       busy = false;
+      if (link) link.disconnect();
       if (alone) io.alone(false);
       if (rate) io.rate(rate);
       if (wasPaused) io.pause(); else io.play();

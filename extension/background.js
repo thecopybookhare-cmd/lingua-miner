@@ -100,7 +100,9 @@ const ASKED = {
   },
 };
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  if (!m || m.dest !== "background" || !sender.tab || !Object.hasOwn(ASKED, m.type)) return;
+  if (!m || m.dest !== "background") return;
+  if (m.type === "left") chrome.offscreen.closeDocument().catch(() => {});   // recorder.js says so
+  if (!sender.tab || !Object.hasOwn(ASKED, m.type)) return;
   ASKED[m.type](sender.tab.id, m).then(reply, (e) => reply({ error: String((e && e.message) || e) }));
   return true;
 });
