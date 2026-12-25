@@ -52,38 +52,43 @@ def gap_at(cov, t, dur):
     return gaps[0] if gaps else None
 
 
-def keep(segs, a, w, last):
+def keep(segs, a, w, last, chunk=CHUNK):
     """The lines kept from window [a, w] and where the next one starts."""
     if last:
         return [s for s in segs if s["start"] < w - 0.3], w
     kept, dropped = [], []
     for s in segs:
-        ok = s["start"] < a + CHUNK and s["end"] < w - 1.0
+        ok = s["start"] < a + chunk and s["end"] < w - 1.0
         (kept if ok else dropped).append(s)
-    hi = min([a + CHUNK] + [s["start"] for s in dropped])
+    hi = min([a + chunk] + [s["start"] for s in dropped])
     if kept:
         hi = max(hi, kept[-1]["end"])
     if hi < a + 1.0:
-        hi = a + CHUNK
+        hi = a + chunk
     return kept, hi
 
 
-def run(*, dur, start, cov, listen, save, focus=lambda: None, progress=lambda p: None):
+def run(*, dur, start, cov, listen, save, focus=lambda: None, progress=lambda p: None,
+        first=CHUNK):
     """Goes through the gaps from `start`, window by window. Returns the
     stretches done.
 
     listen(a, w) gives the stretch's lines in absolute time; save(lines, cov)
-    receives those that are kept and the stretches already covered."""
+    receives those that are kept and the stretches already covered.
+
+    first: how much the first window advances, there and after each jump; each one
+    after it doubles, up to CHUNK. Short ones bring the first lines sooner."""
     cov = [list(c) for c in cov]
+    chunk = first
     cursor = max(0.0, start - LEAD)
     while True:
         f = focus()
         # only jump to a real gap: not to a remainder under MIN_GAP nor to the end
-        if (f is not None and f < dur and not cursor <= f < cursor + CHUNK
+        if (f is not None and f < dur and not cursor <= f < cursor + chunk
                 and not is_covered(cov, f)):
             hole = gap_at(cov, f, dur)
             if hole and hole[0] <= f < hole[1]:
-                cursor = max(0.0, f - LEAD)
+                cursor, chunk = max(0.0, f - LEAD), first
         gap = gap_at(cov, cursor, dur)
         if gap is None:
             return cov
@@ -95,8 +100,9 @@ def run(*, dur, start, cov, listen, save, focus=lambda: None, progress=lambda p:
             progress(min(1.0, done(cov, dur) / dur))
             cursor = hi_gap
             continue
-        w = min(a + CHUNK + PAD, hi_gap)
-        kept, nxt = keep(listen(a, w), a, w, w >= hi_gap)
+        w = min(a + chunk + PAD, hi_gap)
+        kept, nxt = keep(listen(a, w), a, w, w >= hi_gap, chunk)
+        chunk = min(chunk * 2, CHUNK)
         cov = add(cov, a, nxt)
         save(kept, cov)
         progress(min(1.0, done(cov, dur) / dur))

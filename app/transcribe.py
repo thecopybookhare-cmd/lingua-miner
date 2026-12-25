@@ -81,17 +81,43 @@ def transcribe_window(model_key: str, wav_path: str, offset: float,
     return _build(segments, offset)
 
 
+_SENTENCE_END = (".", "?", "!", "…", "。", "？", "！")
+PAUSE = 0.8          # seconds of silence after a sentence that make another line
+SILENCE = 2.0        # and that make it even in the middle of one
+LONG_LINE = 7.0      # from here on, the end of a sentence is enough
+
+
+def _pieces(words: list) -> list[list]:
+    """A segment's words, by lines: Whisper sometimes gives as a single one half a
+    minute with several people talking in it."""
+    out = [[]]
+    for i, w in enumerate(words):
+        out[-1].append(w)
+        if i == len(words) - 1:
+            break
+        after = words[i + 1]
+        gap = after.start - w.end
+        ends = w.word.rstrip(" \"'»”)").endswith(_SENTENCE_END)
+        if gap >= SILENCE or ends and (gap >= PAUSE or w.end - out[-1][0].start >= LONG_LINE):
+            out.append([])
+    return out
+
+
 def _build(segments, offset: float, on_seg=lambda end: None) -> list[dict]:
     """The lines that get saved, from the Whisper segments."""
     out = []
     for seg in segments:
-        words = [{"w": w.word.strip(), "start": w.start + offset,
-                  "end": w.end + offset} for w in (seg.words or [])]
-        out.append({"start": seg.start + offset, "end": seg.end + offset,
-                    "text": seg.text.strip(),
-                    "logprob": seg.avg_logprob,
-                    "words": words,
-                    "tokens": nlp.tokenize(seg.text.strip())})
+        pieces = _pieces(seg.words or [])
+        for ws in pieces:
+            whole = len(pieces) == 1
+            start, end = (seg.start, seg.end) if whole else (ws[0].start, ws[-1].end)
+            text = (seg.text if whole else "".join(w.word for w in ws)).strip()
+            out.append({"start": start + offset, "end": end + offset,
+                        "text": text,
+                        "logprob": seg.avg_logprob,
+                        "words": [{"w": w.word.strip(), "start": w.start + offset,
+                                   "end": w.end + offset} for w in ws],
+                        "tokens": nlp.tokenize(text)})
         on_seg(seg.end + offset)
     return out
 

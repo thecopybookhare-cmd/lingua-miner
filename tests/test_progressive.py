@@ -72,10 +72,10 @@ def test_silence_moves_one_chunk():
     assert len(kept) == 1 and hi == 300.0
 
 
-def _run(dur, start, cov=None, focus=None, film=(10, 4)):
+def _run(dur, start, cov=None, focus=None, film=(10, 4), **kw):
     lines, listen, heard = _film(dur, *film)
     saved, prog = [], []
-    kw = {"focus": focus(heard)} if focus else {}
+    kw |= {"focus": focus(heard)} if focus else {}
     cov = P.run(dur=dur, start=start, cov=cov or [], listen=listen,
                 save=lambda segs, c: saved.extend(segs), progress=prog.append, **kw)
     return lines, saved, cov, heard, prog
@@ -104,8 +104,8 @@ def test_run_lines_never_overlap_and_cover_every_word():
     # with 7 s / 5 s the window at a + 315 falls mid-line
     cases += [(st, (13, 6)) for st in (0.0, 902.0, 13.0, 1203.0, 8.0)]
     cases += [(st, (7, 5)) for st in (0.0, 902.0, 13.0, 1203.0, 8.0, 456.5)]
-    for start, film in cases:
-        lines, saved, cov, _, _ = _run(1800.0, start, film=film)
+    for start, film, first in [(*c, f) for c in cases for f in (P.CHUNK, 45.0)]:
+        lines, saved, cov, _, _ = _run(1800.0, start, film=film, first=first)
         saved.sort(key=lambda s: s["start"])
         for x, y in zip(saved, saved[1:], strict=False):
             assert y["start"] >= x["end"] - 0.01, (start, film, x, y)
@@ -161,3 +161,15 @@ def test_no_window_shorter_than_min_gap_is_heard():
     # the cursor falls 0.5 s before the end of the gap: taken as done without listening
     _, _, cov, heard, prog = _run(1800.0, 1001.5, cov=[[0.0, 999.0], [1000.0, 1800.0]])
     assert heard == [] or all(w - a >= P.MIN_GAP for a, w in heard)
+
+
+def test_short_windows_first_and_again_after_a_jump():
+    jumps, heard = [None, None, 2000.0], []
+
+    def listen(a, w):
+        heard.append((a, w - a))
+        return []
+    P.run(dur=5000.0, start=0.0, cov=[], listen=listen, save=lambda kept, cov: None,
+          focus=lambda: jumps.pop(0) if jumps else None, first=45.0)
+    assert heard[:5] == [(0.0, 60.0), (45.0, 105.0), (1998.0, 60.0), (2043.0, 105.0), (2133.0, 195.0)]
+    assert max(n for _, n in heard) == P.CHUNK + P.PAD
