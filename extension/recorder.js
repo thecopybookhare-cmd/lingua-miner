@@ -5,7 +5,7 @@
 // after pressing the card key. What comes out goes to the LinguaMiner app on
 // this computer and nowhere else.
 const WIDTH = 420;                 // the image of a card, as in the app's own clips
-const FRAME_MS = 40;               // 25 a second
+const FRAME_MS = 80;               // 12 a second: with 25, a card weighed over 1 MB
 const IMAGE_MS = 6000;             // a longer line keeps its first seconds
 const MAX_MS = 45000;              // if nobody stops it, it stops itself
 

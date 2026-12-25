@@ -21,6 +21,7 @@ class El extends EventTarget {
   }
   setAttribute(k, v) { this.attrs[k] = v; }
   hasAttribute(k) { return k in this.attrs; }
+  removeAttribute(k) { delete this.attrs[k]; }
   appendChild(c) { c.remove(); c.parentElement = this; this.children.push(c); return c; }
   remove() {
     if (this.parentElement) this.parentElement.children = this.parentElement.children.filter((x) => x !== this);
@@ -125,7 +126,7 @@ const w = {
   load() { frame().dispatchEvent(new Event("load")); },
   app(m) { ports[ports.length - 1].onmessage({ data: m }); },
   sent: (type) => ports.flatMap((p) => p.sent).filter((m) => !type || m.type === type),
-  css: () => (doc.getElementById("linguaminer-hide-subs") || {}).textContent || "",
+  css: (id = "linguaminer-hide-subs") => (doc.getElementById(id) || {}).textContent || "",
 };
 vm.createContext(win);
 const results = [];

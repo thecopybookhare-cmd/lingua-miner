@@ -80,7 +80,7 @@ const io = {
   paused: () => film.paused, play: () => { tick(); film.paused = false; }, pause: () => { tick(); film.paused = true; },
   seek: (t) => { log.push("seek " + t.toFixed(1)); if (!film.stuck) later(() => { tick(); film.t = t; }, 200); },
   rate: (r) => { tick(); const b = film.rate; film.rate = r; return b; },
-  crop: () => ({ x: 0, y: 0, w: 1, h: 1 }),
+  crop: () => ({ x: 0, y: 0, w: 1, h: 1 }), alone: (on) => log.push(on ? "alone" : "with the rest"),
   ask: (s) => log.push("sign " + s + (s ? (film.paused ? " paused" : " running") : "")) };
 const page = run("page", ["record.js"], { chrome: { runtime: runtime("page") } });
 page.io = io;
@@ -117,7 +117,7 @@ def test_records_the_line_and_leaves_the_film_as_it_was(tmp_path):
     assert 0 <= got["from"] < 1.5
     assert abs((got["until"] - got["from"]) - 2.5) < 0.2
     assert got["got"] == [got["from"], got["until"]], "the recorder has to receive the same cut"
-    assert r["log"] == ["seek 9.8", "open", "open", "close", "closed"]
+    assert r["log"] == ["alone", "seek 9.8", "open", "open", "close", "closed", "with the rest"]
     assert r["film"]["rate"] == 1.5 and not r["film"]["paused"]
 
 
@@ -233,3 +233,17 @@ def test_the_picture_has_no_bars(frame, box):
     assert r.returncode == 0, r.stderr
     got = json.loads(r.stdout)
     assert [round(got[k], 1) for k in "xywh"] == pytest.approx(box, abs=0.6)
+
+
+@pytest.mark.parametrize("plan", [{}, {"stuck": True}])
+def test_only_the_video_shows_while_it_is_recorded(tmp_path, plan):
+    """The player shows its controls on every seek, and the card's picture had the
+    progress bar and the title on it."""
+    log = record(tmp_path, granted=True, lines=[[10, 12]], **plan)["log"]
+    first = next(i for i, x in enumerate(log) if x.startswith("seek"))
+    assert log.index("alone") < first and log.count("alone") == 1
+    assert log[-1] == "with the rest"
+
+
+def test_without_permission_nothing_is_hidden(tmp_path):
+    assert "alone" not in record(tmp_path, lines=[[10, 12]])["log"]

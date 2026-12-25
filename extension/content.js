@@ -278,6 +278,28 @@
              ratio: innerWidth / innerHeight };
   }
 
+  // Nothing but the video in the window: on every seek the player shows its controls
+  // and the title, and they stayed in the card's picture. The rule names what holds
+  // the video, so it also covers whatever the player adds meanwhile.
+  function alone(v, on) {
+    const roots = new Set();
+    for (let el = v; el; el = el.parentElement || (el.getRootNode && el.getRootNode().host)) {
+      if (el === document.documentElement) break;
+      if (on) el.setAttribute("data-linguaminer-video", ""); else el.removeAttribute("data-linguaminer-video");
+      const root = el.getRootNode ? el.getRootNode() : document;
+      roots.add(root.host ? root : document.documentElement);
+    }
+    for (const root of roots) {
+      const old = [...root.children].find((x) => x.id === "linguaminer-only-video");
+      if (old) old.remove();
+      if (!on) continue;
+      const st = document.createElement("style");
+      st.id = "linguaminer-only-video";
+      st.textContent = "[data-linguaminer-video] > :not([data-linguaminer-video]) { opacity: 0 !important; }";
+      root.appendChild(st);
+    }
+  }
+
   async function record(d) {
     const v = video;
     let sign = null;
@@ -290,6 +312,7 @@
       seek: (t) => ask("seek", Math.round(t * 1000)),
       rate(r) { const before = v.playbackRate; v.playbackRate = r; return before; },
       crop: picture,
+      alone: (on) => alone(v, on),
       ask(state) {
         if (sign) sign.remove();
         // the shortcut in manifest.json, as each keyboard names it

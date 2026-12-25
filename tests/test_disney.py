@@ -700,3 +700,19 @@ def test_the_store_package_only_asks_for_netflix():
     assert "disney" not in json.dumps(m)
     assert [c["js"] for c in m["content_scripts"]] == [["record.js", "content.js"], ["page.js", "page-subs.js"]]
     assert "page-disney.js" not in files
+
+
+@needs_node
+def test_while_recording_only_what_holds_the_video_is_left(tmp_path):
+    marks = """[w.v, w.box, w.doc.body, w.bar].map((e) => e.hasAttribute('data-linguaminer-video'))"""
+    before, during, css, after = netflix(tmp_path, [
+        "w.bar = new w.El('div'); w.doc.body.appendChild(w.bar);" + UP + f"return {marks};",
+        "w.win.LMRecord = { line: async (io) => { w.io = io; return {}; } };"
+        "w.app({ type: 'cmd', op: 'record', id: 1, start: 1, end: 2 });"
+        f"w.io.alone(true); return {marks};",
+        "return w.css('linguaminer-only-video');",
+        f"w.io.alone(false); return [...{marks}, w.css('linguaminer-only-video')];"])
+    assert before == [False] * 4
+    assert during == [True, True, True, False]
+    assert css == "[data-linguaminer-video] > :not([data-linguaminer-video]) { opacity: 0 !important; }"
+    assert after == [False] * 4 + [""]
