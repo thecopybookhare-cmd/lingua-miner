@@ -233,7 +233,7 @@ def test_real_subtitles_with_the_kind_of_something_else():
 SPRITES = vtt(*[(i * 10, i * 10 + 10, f"sprite.jpg#xywh={i * 160},0,160,90") for i in range(60)])
 IMAGES = vtt(*[(i * 10, i * 10 + 10, f"https://x.example/thumb-{i}.webp") for i in range(60)])
 CHAPTERS = vtt((0, 150, "The house"), (150, 390, "The road and the river"), (390, 600, "What is left of it"))
-DATA = vtt(*[(i * 10, i * 10 + 10, '{"id": %d, "text": "you and the"}' % i) for i in range(60)])
+DATA = vtt(*[(i * 10, i * 10 + 10, json.dumps({"id": i, "text": "you and the"})) for i in range(60)])
 
 
 @pytest.mark.parametrize("text", [SPRITES, IMAGES, CHAPTERS, DATA], ids=["sprites", "images", "chapters", "data"])
@@ -315,6 +315,12 @@ def test_inside_shadow_roots():
     assert states(r) == ["ok"]
 
 
+def test_a_page_with_only_sound():
+    """A podcast: an <audio>, that may have nothing to see."""
+    r = ask({HOST + "en.vtt": WHOLE}, "const a = new El('audio'); Object.assign(a, {currentSrc: 'a.mp3', duration: 600, currentTime: 0, textTracks: []}); body.add(a); track(a, 'en.vtt', {srclang: 'en'})")
+    assert states(r) == ["ok"]
+
+
 def test_without_an_address_it_waits():
     """3Cat: the <video> has none until someone presses play."""
     r = ask({HOST + "en.vtt": WHOLE}, "page.v = video({currentSrc: '', duration: NaN}); track(page.v, 'en.vtt', {srclang: 'en'})",
@@ -356,17 +362,47 @@ def test_lines_put_by_the_page_itself():
     assert set(r["modes"][::2]) == {"hidden"} and set(r["modes"][1::2]) == {"disabled"} and len(r["modes"]) % 2 == 0
 
 
-@pytest.mark.parametrize("held", ["talk(40)", "[...talk(40), ...talk(600).slice(-4)]", "talk(600).slice(-6)", "[]"],
-                         ids=["the start", "with a hole", "the end", "none yet"])
-def test_a_part_does_not_pass_for_the_whole(held):
-    """dash.js has 3 lines of a film of ten minutes; hls.js, none at the start."""
-    r = ask({}, f"texts(video(), {{language: 'en', held: {held}, m: 'showing'}})", asks=50)
-    assert states(r) == ["failed"] and set(r["modes"]) <= {"showing"}
+@pytest.mark.parametrize("held,n", [("talk(40)", 4), ("[...talk(40), ...talk(600).slice(-4)]", 8), ("talk(600).slice(-6)", 6)],
+                         ids=["the start", "with a hole", "the end"])
+def test_a_part_does_not_pass_for_the_whole(held, n):
+    """dash.js has 3 lines of a film of ten minutes, and that is all there is of a film
+    with its text inside mp4 files: better than nothing, but it says it."""
+    r = ask({}, f"texts(video(), {{language: 'en', label: 'English', held: {held}, m: 'showing'}})", asks=50)
+    (a,) = r["answers"]
+    assert a["state"] == "ok" and a["partial"] is True and a["label"] == "English (partial)" and len(lines(a)) == n
+    assert set(r["modes"]) <= {"showing"}
+
+
+@pytest.mark.parametrize("o", ["held: []", "held: [cue(1, 500, '{\"a\": 1}')]", "held: talk(40), label: 'English (forced)'"], ids=["none yet", "data", "signs"])
+def test_a_part_with_nothing_in_it(o):
+    r = ask({}, f"texts(video(), {{language: 'en', {o}, m: 'showing'}})", asks=50)
+    assert states(r) in (["failed"], [("none", [])])
 
 
 def test_a_part_that_grows_is_not_the_whole_until_it_is():
     r = ask({}, "page.t = texts(video(), {language: 'en', held: talk(40), m: 'hidden'})", asks=60, then={"30": "page.t.held = talk(600)"})
-    assert states(r) == ["failed", "ok"] and len(lines(r["answers"][1])) == 60
+    assert [(a.get("partial"), len(lines(a))) for a in r["answers"]] == [(True, 4), (None, 60)]
+
+
+def test_the_parts_a_player_forgets_are_kept():
+    """A player that only holds the last minute: what was there is still good."""
+    r = ask({}, "page.t = texts(video(), {language: 'en', m: 'hidden'})", asks=140, each="page.t.held = talk(600).slice(Math.max(0, i / 2 - 6), i / 2)")
+    counts = [len(lines(a)) for a in r["answers"] if a["state"] == "ok"]
+    assert counts == sorted(set(counts)) and counts[-1] == 60 and r["answers"][-1].get("partial") is None
+    assert len(counts) <= 14                             # not at every line
+
+
+def test_the_part_of_the_video_before_is_not_mixed():
+    r = ask({}, "page.v = video(); page.t = texts(page.v, {language: 'en', held: talk(40), m: 'hidden'})", asks=60, then={
+        "20": "page.v.currentSrc = 'blob:2'; page.v.duration = 900", "22": "page.t.held = []",
+        "26": "page.t.held = [cue(2, 4, 'another'), cue(5, 7, 'and another')]"})
+    assert [t for _, t in lines(r["answers"][-1])] == ["another", "and another"]
+
+
+def test_looking_at_a_part_leaves_the_page_in_peace():
+    """Each look at a track that is off tells the page twice that something changed."""
+    r = ask({}, "texts(video(), {language: 'en', held: talk(40)})", asks=240)
+    assert len(r["modes"]) < 60
 
 
 def test_lines_that_only_come_when_the_track_is_on():
@@ -490,9 +526,20 @@ def test_only_what_may_be_subtitles_is_asked_for_again():
     assert r["fetched"] == [] and states(r) == [("none", [])]
 
 
-def test_what_the_server_says_it_is():
-    r = ask({HOST + "get?id=1": WHOLE}, "video(); seen('get?id=1', {contentType: 'text/vtt'})", lang="xx")
+@pytest.mark.parametrize("type", ["text/vtt", "text/srt", "text/x-ssa", "application/xml"])
+def test_what_the_server_says_it_is(type):
+    """As Chrome tells it: a TTML and a DASH list are both «application/xml»."""
+    r = ask({HOST + "get?id=1": WHOLE}, f"video(); seen('get?id=1', {{contentType: '{type}'}})", lang="xx")
     assert r["fetched"] == [HOST + "get?id=1"]
+
+
+def test_an_xml_of_adverts_is_not_asked_for_again():
+    assert ask({}, "video(); for (const u of ['vast?id=1', 'ads/4', 'vmap/9', 'feed.svg']) seen(u, {contentType: 'application/xml'})")["fetched"] == []
+
+
+def test_a_list_nobody_would_recognize_by_its_address():
+    files = {CDN + "f/9": mpd(dash_text("<BaseURL>en.vtt</BaseURL>")), CDN + "f/en.vtt": WHOLE}
+    assert states(ask(files, "video(); seen('https://cdn.example/f/9', {contentType: 'application/xml'})", asks=40)) == ["ok"]
 
 
 def test_the_pieces_of_a_film_do_not_pass_for_it():
@@ -596,7 +643,7 @@ def hls(name="f", *, chunks=6, length=100, tracks=None, before="", after="", hea
     return out
 
 
-MASTER = "seen('%sf/master.m3u8', {initiatorType: 'xmlhttprequest'});" % CDN
+MASTER = f"seen('{CDN}f/master.m3u8', {{initiatorType: 'xmlhttprequest'}});"
 PIECES = [(58.85 + 100 * i, f"English: {i}") for i in range(6)]
 
 
@@ -709,7 +756,7 @@ def test_a_missing_piece_is_not_kept_quiet():
     hls(end=""), hls(head='#EXT-X-MAP:URI="init.mp4"\n'), hls(head='#EXT-X-KEY:METHOD=AES-128,URI="k"\n'), hls(chunks=3100, length=1)],
     ids=["live", "mp4", "encrypted", "endless"])
 def test_the_lists_that_cannot_be_read(files):
-    r = ask(files, "video({duration: %d}); " % (3100 if len(files) > 3000 else 600) + MASTER, asks=40)
+    r = ask(files, f"video({{duration: {3100 if len(files) > 3000 else 600}}}); {MASTER}", asks=40)
     assert states(r) == ["failed"] and not [u for u in r["fetched"] if "seg" in u or "init" in u]
 
 
@@ -1016,9 +1063,9 @@ def test_the_lines_of_two_boxes_and_new_ones_each_time():
 def test_lines_that_roll_and_grow():
     """Live captions: word by word, with the line before still there."""
     words = " ".join(SAID).split()
-    each = """page.v.currentTime = i / 2; const w = %s; const n = i %% 80, row = Math.floor(n / 6);
+    each = f"const w = {json.dumps(words)};" + """page.v.currentTime = i / 2; const n = i % 80, row = Math.floor(n / 6);
               const rows = Array.from({length: row + 1}, (_, k) => w.slice(k * 6, Math.min(k * 6 + 6, n + 1)).join(' ')).filter(Boolean);
-              if (n < w.length) say(page.el, rows.slice(-2).join("\\n"));""" % json.dumps(words)
+              if (n < w.length) say(page.el, rows.slice(-2).join("\\n"));"""
     r = ask({}, screen(), each=each, asks=60)
     got = [t for _, t in lines(r["answers"][-1])]
     rows = [" ".join(words[k:k + 6]) for k in range(0, len(words), 6)]
