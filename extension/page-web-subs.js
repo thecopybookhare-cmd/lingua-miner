@@ -481,17 +481,20 @@
       if (!t.list) t.files = [{ url: t.url, at: 0, from: 0, len: Infinity }];
       else { const { text, url } = await get(t.url, film, t.tries); t.files = ofFilm(t.from, piecesIn(text, url)); }
     }
-    const left = t.files.filter((f) => f.text === undefined);
-    let failed = null;
+    // the ones of what is being watched go first
+    const left = t.files.filter((f) => f.text === undefined), here = film.v.currentTime || 0;
+    left.push(...left.splice(0, Math.max(0, left.findIndex((f) => f.at + f.len > here - 10))));
+    t.began = t.began || now();
+    let failed = null, fails = 0;
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-      for (let f; !failed && (f = left.shift());)
+      for (let f; fails < 3 && (f = left.shift());)
         try {
           const { text = "", bytes } = await get(f.url, film, t.tries, f.mp4);
           if (bytes) { f.text = ""; f.cues = inMp4(bytes, f.len, film.dur); continue; }
           // an error page in the place of a piece would be a hole nobody notices
           if (t.files.length > 1 && !/^\s*(?:$|WEBVTT|<(?!!doctype|html))/i.test(text.slice(0, 1000))) throw new Error("not a piece");
           f.text = text;
-        } catch (e) { failed = e; }
+        } catch (e) { failed = e; fails += e.over ? 3 : 1; }
     }));
     if (failed && t.el) return settle(film, t, await byBrowser(t.el));
     if (failed) throw failed;
@@ -508,6 +511,22 @@
     }
     t.files = [];
     settle(film, t, cues);
+  }
+
+  // Two hours in pieces are hundreds of files: meanwhile, the lines there are so far
+  function soFar(film, t, lang) {
+    const last = film.part[lang];
+    if (t.guess || t.loose || !t.files || (t.from && t.from.doubt) || !(now() - (last ? last.at : t.began) > 5000)) return null;
+    let cues = [];
+    try {
+      const read = t.files.filter((f) => f.text !== undefined);
+      for (const f of read) f.cues = f.cues || linesIn(f.text, film.dur);
+      cues = tidy(onTime(read.map((f) => ({ ...f, map: mapOf(f.text) }))));
+    } catch (e) {
+      return null;                                                 // at the end it will be known what is wrong
+    }
+    if (!isTalk(cues) || (last && cues.length <= last.many)) return null;
+    return film.part[lang] = { n: `part${cues.length}`, many: cues.length, at: now(), label: t.label || t.lang, text: vtt(cues), partial: "reading" };
   }
 
   // The browser may load a file the page may not read: it is put on for a moment,
@@ -1083,7 +1102,7 @@
       t = best();
     }
     if (t && t.text) return longer(film, t) || ofAnother(film, t, all) ? null : t;
-    if (t) { attempt(t, (x) => readTrack(film, x)); return null; }
+    if (t) { attempt(t, (x) => readTrack(film, x)); return soFar(film, t, lang); }
     const unknown = all.filter((x) => x.guess && x.url && !x.text && usable(x)).slice(0, MAX_GUESS);
     for (const x of unknown) attempt(x, (y) => readTrack(film, y));
     if (unknown.length) return null;

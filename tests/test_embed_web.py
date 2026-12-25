@@ -320,6 +320,13 @@ def test_it_says_once_that_there_is_only_a_part(tmp_path):
     assert got[1] == ""
 
 
+def test_what_is_still_being_read_is_not_a_part(tmp_path):
+    """All its subtitles can be read: they only take a while."""
+    got = page(tmp_path, """await start(); await subs('ok', { format: 'vtt', text: 'x', partial: 'reading' });
+      return [$('toast').textContent, at('/api/streaming/open').map((b) => b.partial)];""")
+    assert "as they appear" not in got[0] and got[1] == [True]
+
+
 def test_the_page_asked_for_too_many_things(tmp_path):
     got = page(tmp_path, "await start(); await subs('none', { missed: true }); const a = asked(); await subs('failed', { missed: true }); return [a, asked()];")
     assert all("Reload the page" in x for x in got)

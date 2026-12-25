@@ -113,7 +113,7 @@ const box = vm.createContext({ console, Promise, URL, TextDecoder, AbortSignal, 
   fetch: async (url, o = {}) => {
     const u = new URL(url, location.href).href;
     fetched.push(u); most = Math.max(most, ++open); seen(u);
-    await new Promise((r) => later(r, 120)); open--;
+    await new Promise((r) => later(r, plan.slow || 120)); open--;
     let f = files[u];
     if (typeof f === "string") f = { body: f };
     if (!f) f = { body: "", status: 404 };
@@ -861,6 +861,26 @@ def test_an_error_page_in_the_place_of_a_piece(instead):
 def test_an_empty_piece_is_only_silence():
     r = ask(hls() | {CDN + "f/0/seg3.vtt?t=1": ""}, "video(); " + MASTER)
     assert lines(r["answers"][0]) == PIECES[:3] + PIECES[4:]
+
+
+def test_a_long_film_in_many_pieces_shows_what_it_has_read():
+    """Two hours are hundreds of pieces, and some servers take their time. It starts
+    where the person is, and says the lines it has while it reads the rest."""
+    files = hls(chunks=60, length=10, text=lambda i, at: vtt((at + 1, at + 3, f"line {i}")))
+    r = ask(files, "video({currentTime: 300}); " + MASTER, asks=100, slow=2000)
+    asked = [int(u.split("seg")[1].split(".")[0]) for u in r["fetched"] if "seg" in u]
+    assert asked[0] in range(26, 31) and sorted(asked) == list(range(60)) and r["most"] == 4
+    one, *_, last = r["answers"]
+    assert one["partial"] == "reading" and 3 <= len(lines(one)) < 40 and 301.0 in [t for t, _ in lines(one)]
+    assert not last.get("partial") and len(lines(last)) == 60 and lines(last)[0] == (1.0, "English: 0")
+    counts = [len(lines(a)) for a in r["answers"]]
+    assert counts == sorted(set(counts)) and len(counts) < 10
+
+
+def test_a_long_film_whose_last_piece_never_comes_keeps_the_rest():
+    files = hls(chunks=60, length=10, text=lambda i, at: vtt((at + 1, at + 3, f"line {i}"))) | {CDN + "f/0/seg50.vtt?t=1": {"body": "x", "status": 500}}
+    r = ask(files, "video(); " + MASTER, asks=160, slow=2000)
+    assert r["answers"][-1]["state"] == "ok" and r["answers"][-1]["partial"] and len(lines(r["answers"][-1])) > 40
 
 
 def test_a_missing_piece_is_not_kept_quiet():

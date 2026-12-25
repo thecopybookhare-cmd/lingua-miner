@@ -129,7 +129,8 @@ async function webLines(d, own) {
     return true;
   }
   await embedShow(r.session_id);
-  if (d.partial) toast(t("embed.web_part", webHost()), "ok");
+  // "reading": all of them can be read, and the rest is on its way
+  if (d.partial && d.partial !== "reading") toast(t("embed.web_part", webHost()), "ok");
   return true;
 }
 
