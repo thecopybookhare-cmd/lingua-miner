@@ -529,3 +529,308 @@ def test_hostile_files_do_not_hang_the_page(what):
 def test_too_much_is_not_read():
     r = ask({HOST + "en.vtt": "WEBVTT\n\n" + "x" * 6_000_000}, "video(); seen('en.vtt')", asks=40)
     assert states(r) == ["failed"] and len(r["fetched"]) == 1
+
+
+TALK = [
+    ("ca", "Què fas aquí a aquesta hora?|No ho sé, em pensava que vindries.|La meva mare diu que tornis aviat.|Doncs digue-li que no vull anar-hi.|Hem de sortir abans que arribin els altres.|Has vist les claus del cotxe?"),
+    ("es", "¿Qué haces aquí a estas horas?|No sé, pensaba que vendrías.|Mi madre dice que vuelvas pronto.|Pues dile que no quiero ir.|Tenemos que salir antes de que lleguen los demás.|¿Has visto las llaves del coche?"),
+    ("fr", "Qu'est-ce que tu fais ici à cette heure ?|Je ne sais pas, je pensais que tu viendrais.|Ma mère dit que tu dois rentrer bientôt.|Alors dis-lui que je ne veux pas y aller.|On doit partir avant que les autres arrivent.|Tu as vu les clés de la voiture ?"),
+    ("en", "What are you doing here at this hour?|I don't know, I thought you would come.|My mother says you should be back soon.|Then tell her I don't want to go.|We have to leave before the others arrive.|Have you seen the car keys?"),
+    ("de", "Was machst du hier um diese Zeit?|Ich weiß nicht, ich dachte, du kommst.|Meine Mutter sagt, du sollst bald zurück sein.|Dann sag ihr, dass ich nicht gehen will.|Wir müssen los, bevor die anderen kommen.|Hast du die Autoschlüssel gesehen?"),
+    ("pt", "O que você está fazendo aqui a esta hora?|Não sei, pensei que você viria.|Minha mãe diz para você voltar logo.|Então diga a ela que eu não quero ir.|Temos que sair antes que os outros cheguem.|Você viu as chaves do carro?"),
+    ("pt", "Que fazes aqui a esta hora?|Não sei, pensava que vinhas.|A minha mãe diz que voltes cedo.|Então diz-lhe que não quero ir.|Temos de sair antes que os outros cheguem.|Viste as chaves do carro?"),
+    ("it", "Che cosa fai qui a quest'ora?|Non lo so, pensavo che saresti venuto.|Mia madre dice che devi tornare presto.|Allora dille che non voglio andarci.|Dobbiamo uscire prima che arrivino gli altri.|Hai visto le chiavi della macchina?"),
+    ("nl", "Wat doe je hier op dit uur?|Ik weet het niet, ik dacht dat je zou komen.|Mijn moeder zegt dat je snel terug moet zijn.|Zeg haar dan dat ik niet wil gaan.|We moeten weg voordat de anderen komen.|Heb je de autosleutels gezien?"),
+    ("da", "Hvad laver du her på dette tidspunkt?|Det ved jeg ikke, jeg troede du ville komme.|Min mor siger, at du skal være tilbage snart.|Så sig til hende, at jeg ikke vil gå.|Vi skal af sted, før de andre kommer.|Har du set bilnøglerne?"),
+    ("sv", "Vad gör du här vid den här tiden?|Jag vet inte, jag trodde att du skulle komma.|Min mamma säger att du ska vara tillbaka snart.|Säg då till henne att jag inte vill gå.|Vi måste gå innan de andra kommer.|Har du sett bilnycklarna?"),
+    ("ro", "Ce faci aici la ora asta?|Nu știu, credeam că o să vii.|Mama spune că trebuie să te întorci repede.|Atunci spune-i că nu vreau să merg.|Trebuie să plecăm înainte să vină ceilalți.|Ai văzut cheile de la mașină?"),
+    ("pl", "Co ty tu robisz o tej porze?|Nie wiem, myślałem, że przyjdziesz.|Moja mama mówi, że masz szybko wrócić.|To powiedz jej, że nie chcę iść.|Musimy wyjść, zanim przyjdą inni.|Widziałeś kluczyki do samochodu?"),
+]
+
+
+@pytest.mark.parametrize("lang,said", TALK, ids=[f"{i}-{x[0]}" for i, x in enumerate(TALK)])
+def test_the_language_by_what_is_said(lang, said):
+    """The ones it doesn't know are left without a language, not taken for a neighbour."""
+    said = said.split("|")
+    r = ask({HOST + "1.vtt": vtt(*[(k * 5, k * 5 + 3, said[k % 6]) for k in range(120)])}, "video(); seen('1.vtt')", lang="xx")
+    assert states(r) == [("none", [lang] if lang in "ca es fr en de pt it nl".split() else [])]
+
+
+# ---------- 2. the lists of the film: HLS ----------
+def media(name, lang, uri, more="", **attrs):
+    attrs = {"GROUP-ID": '"subs"', "NAME": f'"{name}"', "LANGUAGE": f'"{lang}"', "FORCED": "NO"} | attrs
+    return "#EXT-X-MEDIA:TYPE=SUBTITLES," + ",".join(f"{k}={v}" for k, v in attrs.items()) + f',URI="{uri}"{more}'
+
+
+def master(*tracks):
+    return "\n".join(["#EXTM3U", '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English",LANGUAGE="en",URI="audio.m3u8"', *tracks,
+                      '#EXT-X-STREAM-INF:BANDWIDTH=1,SUBTITLES="subs"', "v1.m3u8", '#EXT-X-STREAM-INF:BANDWIDTH=2', "v2.m3u8"])
+
+
+def hls(name="f", *, chunks=6, length=100, tracks=None, before="", after="", head="", end="#EXT-X-ENDLIST",
+        text=lambda i, at: vtt((at + 58.85, at + 61, f"line {i}"))):
+    """The files of a film: {address: text}. Its tracks share the text's shape."""
+    tracks = tracks or [("English", "en", {})]
+    out = {f"{CDN}{name}/master.m3u8": master(*[media(label, lang, f"{i}/list.m3u8", **more) for i, (label, lang, more) in enumerate(tracks)])}
+    for i, (label, *_) in enumerate(tracks):
+        body = "".join(f"#EXTINF:{length:.3f},\nseg{n}.vtt?t=1\n" for n in range(chunks))
+        out[f"{CDN}{name}/{i}/list.m3u8"] = f"#EXTM3U\n#EXT-X-TARGETDURATION:{length}\n{head}{before}{body}{after}{end}\n"
+        for n in range(chunks):
+            out[f"{CDN}{name}/{i}/seg{n}.vtt?t=1"] = text(n, n * length).replace("line", f"{label}:")
+    return out
+
+
+MASTER = "seen('%sf/master.m3u8', {initiatorType: 'xmlhttprequest'});" % CDN
+PIECES = [(58.85 + 100 * i, f"English: {i}") for i in range(6)]
+
+
+def test_the_pieces_of_a_list_come_out_as_one_text():
+    r = ask(hls(), "video(); " + MASTER)
+    (a,) = r["answers"]
+    assert (a["state"], a["label"]) == ("ok", "English") and lines(a) == PIECES
+    assert not [u for u in r["fetched"] if "audio" in u or "/v" in u]
+
+
+def test_only_the_text_of_one_language_is_read():
+    files = hls(chunks=40, length=15, tracks=[("Français", "fr-FR", {}), ("English", "eng", {})])
+    r = ask(files, "video(); " + MASTER)
+    assert not [u for u in r["fetched"] if "/0/" in u]
+    assert len(r["fetched"]) == len(set(r["fetched"])) == 42 and r["most"] <= 4
+
+
+def test_the_lists_of_the_picture_are_left_alone():
+    """After the main one the player asks for the ones it chose, and for the pieces."""
+    setup = "video(); " + MASTER + f"for (const u of ['v1.m3u8', '0/list.m3u8', '0/seg0.vtt?t=1', '0/seg1.vtt?t=1', '0/seg2.vtt?t=1']) seen('{CDN}f/' + u)"
+    r = ask(hls(), setup)
+    assert states(r) == ["ok"] and not [u for u in r["fetched"] if "v1" in u]
+    r = ask(hls(), setup, lang="fr")
+    assert states(r) == [("none", ["en"])] and not [u for u in r["fetched"] if "seg" in u]
+
+
+def test_arte():
+    """A normal version, one for the deaf and one with the signs alone, on another host."""
+    cc = {"CHARACTERISTICS": '"public.accessibility.describes-music-and-sound"'}
+    for tracks in ([("Deutsch (Forced)", "de", {"FORCED": "YES"}), ("Deutsch (Gehörlose)", "de", cc), ("Deutsch", "de", {})],
+                   [("Deutsch", "de", {}), ("Deutsch SDH", "de", {}), ("Deutsch--forced--", "de", {})]):
+        r = ask(hls(tracks=tracks), "video(); " + MASTER, lang="de", at="https://www.arte.tv/de/videos/1-000-A/x/")
+        assert [a["label"] for a in r["answers"]] == ["Deutsch"]
+    assert states(ask(hls(tracks=tracks[2:]), "video(); " + MASTER, lang="de")) == [("none", [])]
+
+
+def test_arte_by_the_names_of_its_files():
+    """What isn't «VO» there is only the signs, whatever its name says."""
+    names = {"VF-FRA": "signs", "VO-FRA": "whole", "VF-MAL": "deaf"}
+    files = {CDN + "f/master.m3u8": master(*[media("Français", "fr", f"1_st_{n}.m3u8") for n in names])}
+    for n, text in names.items():
+        files[CDN + f"f/1_st_{n}.m3u8"] = f"#EXTM3U\n#EXTINF:600,\n1_st_{n}.vtt\n#EXT-X-ENDLIST"
+        files[CDN + f"f/1_st_{n}.vtt"] = vtt(*lines_of(text=text + " {}"))
+    r = ask(files, "video(); " + MASTER, lang="fr", at="https://www.arte.tv/fr/videos/1-000-A/x/")
+    assert [lines(a)[0][1] for a in r["answers"]] == ["whole 0"]
+
+
+@pytest.mark.parametrize("text", [
+    lambda i, at: vtt((58.85, 61, f"line {i}")),                                        # from the start of each piece
+    lambda i, at: vtt((58.85, 61, f"line {i}"), head=f"WEBVTT\nX-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:{900000 + at * 90000}"),
+    lambda i, at: vtt((at + 58.85, at + 61, f"line {i}"), head="WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000"),
+    lambda i, at: vtt((at + 3658.85, at + 3661, f"line {i}"), head="WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:01:00:00.000"),
+    lambda i, at: vtt((at + 58.85, at + 61, f"line {i}")).replace("\n", "\r\n")],
+    ids=["per-piece", "mapped", "same-map", "local-map", "crlf"])
+def test_the_times_are_the_films(text):
+    assert lines(ask(hls(text=text), "video(); " + MASTER)["answers"][0]) == PIECES
+
+
+def test_times_that_match_nothing_are_not_given():
+    r = ask(hls(text=lambda i, at: vtt((at + 9058, at + 9061, "line"))), "video(); " + MASTER, asks=40)
+    assert states(r) == ["failed"]
+
+
+def test_adverts_in_the_middle_count_if_the_player_counts_them():
+    ad = {CDN + "f/0/ad.vtt": "WEBVTT\n\n"}
+    cut = "#EXT-X-DISCONTINUITY\n#EXTINF:30,\nad.vtt\n#EXT-X-DISCONTINUITY\n"
+
+    def first(dur, by):
+        files = hls(chunks=60, length=10, before=cut, text=lambda i, at: vtt((at + by + 1, at + by + 3, f"line {i}")))
+        a = ask(files | ad, f"video({{duration: {dur}}}); " + MASTER)["answers"][0]
+        assert len(lines(a)) == 60
+        return lines(a)[0][0]
+    assert first(600, 0) == 1                # it isn't counted
+    assert first(630, 30) == 31              # it is
+    assert first(630, 0) == 31               # it is, and the times start after it
+
+
+def test_a_line_on_both_sides_of_a_cut_comes_once():
+    def text(i, at):
+        return vtt(*([(at, at + 2, f"cut {i}")] if i else []), (at + 9, at + 10, "x"), (at + 98, at + 100, f"cut {i + 1}"))
+    a = ask(hls(text=text), "video(); " + MASTER)["answers"][0]
+    got = [t for _, t in lines(a)]
+    assert [got.count(f"cut {i}") for i in range(1, 6)] == [1] * 5 and got.count("x") == 6
+    assert "00:01:38.000 --> 00:01:42.000\ncut 1" in a["text"]
+
+
+@pytest.mark.parametrize("instead", [{"body": "<!DOCTYPE html><html><body>Too many requests</body></html>", "type": "text/html"},
+                                     {"body": "Not found"}, {"body": "x", "type": "video/mp4"}, {"body": "", "status": 404}])
+def test_an_error_page_in_the_place_of_a_piece(instead):
+    r = ask(hls() | {CDN + "f/0/seg3.vtt?t=1": instead}, "video(); " + MASTER, asks=40)
+    assert states(r) == ["failed"]
+
+
+def test_an_empty_piece_is_only_silence():
+    r = ask(hls() | {CDN + "f/0/seg3.vtt?t=1": ""}, "video(); " + MASTER)
+    assert lines(r["answers"][0]) == PIECES[:3] + PIECES[4:]
+
+
+def test_a_missing_piece_is_not_kept_quiet():
+    files = hls()
+    files[CDN + "f/0/seg3.vtt?t=1"] = {"body": files[CDN + "f/0/seg3.vtt?t=1"], "fails": 1}
+    r = ask(files, "video(); " + MASTER)
+    assert states(r) == ["ok"] and lines(r["answers"][0]) == PIECES and r["fetched"].count(CDN + "f/0/seg0.vtt?t=1") == 1
+    files[CDN + "f/0/seg3.vtt?t=1"]["fails"] = 99
+    r = ask(files, "video(); " + MASTER, asks=40)
+    assert states(r) == ["failed"] and r["fetched"].count(CDN + "f/0/seg3.vtt?t=1") == 3
+
+
+@pytest.mark.parametrize("files", [
+    hls(end=""), hls(head='#EXT-X-MAP:URI="init.mp4"\n'), hls(head='#EXT-X-KEY:METHOD=AES-128,URI="k"\n'), hls(chunks=3100, length=1)],
+    ids=["live", "mp4", "encrypted", "endless"])
+def test_the_lists_that_cannot_be_read(files):
+    r = ask(files, "video({duration: %d}); " % (3100 if len(files) > 3000 else 600) + MASTER, asks=40)
+    assert states(r) == ["failed"] and not [u for u in r["fetched"] if "seg" in u or "init" in u]
+
+
+def test_the_list_of_another_film_is_not_this_ones():
+    """The next episode is asked for early, and an advert has its own."""
+    files = hls("ad", chunks=1, length=20) | hls("f") | hls("next", length=106)
+    r = ask(files, "video(); " + "".join(f"seen('{CDN}{n}/master.m3u8');" for n in ("ad", "f", "next")))
+    assert [lines(a) for a in r["answers"]] == [PIECES]
+    assert states(ask(hls("next", length=300), f"video(); seen('{CDN}next/master.m3u8')")) == [("none", [])]
+
+
+def test_a_list_that_cannot_be_read_does_not_stop_the_others():
+    """ARD: one of its lists comes back as a page with an error."""
+    files = hls() | {CDN + "a.m3u8": {"body": "<html><body>Error</body></html>", "type": "text/html"}, CDN + "c.m3u8": {"body": "x", "status": 500}}
+    r = ask(files, f"video(); seen('{CDN}a.m3u8'); seen('{CDN}b.m3u8'); seen('{CDN}c.m3u8'); " + MASTER, asks=60)
+    assert states(r)[-1] == "ok"
+
+
+def test_the_list_goes_before_the_part_the_browser_holds():
+    r = ask(hls(), "const v = video(); texts(v, {language: 'en', held: talk(40), m: 'hidden'}); " + MASTER)
+    assert [lines(a) for a in r["answers"]] == [PIECES]
+
+
+def test_a_list_without_its_main_one():
+    """Only the one with the pieces of the text was seen."""
+    r = ask(hls(), f"video(); seen('{CDN}f/0/list.m3u8')", asks=40, lang="xx")
+    assert states(r) == [("none", [])]
+    files = {u.replace("f/0/", "f/en/"): t for u, t in hls().items()}
+    assert states(ask(files, f"video(); seen('{CDN}f/en/list.m3u8')", asks=40)) == ["ok"]
+
+
+def test_one_file_in_a_list_that_lies_about_how_long_it_is():
+    files = {CDN + "f/master.m3u8": master(media("English", "en", "en.m3u8")),
+             CDN + "f/en.m3u8": "#EXTM3U\n#EXTINF:10,\nen.vtt\n#EXT-X-ENDLIST", CDN + "f/en.vtt": WHOLE}
+    assert lines(ask(files, "video(); " + MASTER)["answers"][0])[:2] == FIRST
+
+
+def test_one_file_cut_by_bytes_is_read_once():
+    files = {CDN + "f/master.m3u8": master(media("English", "en", "en.m3u8")),
+             CDN + "f/en.m3u8": "#EXTM3U\n" + "".join(f"#EXTINF:100,\n#EXT-X-BYTERANGE:100@{i * 100}\nen.vtt\n" for i in range(6)) + "#EXT-X-ENDLIST",
+             CDN + "f/en.vtt": WHOLE}
+    r = ask(files, "video(); " + MASTER)
+    assert len(lines(r["answers"][0])) == 60 and r["fetched"].count(CDN + "f/en.vtt") == 1
+
+
+def test_a_list_that_was_moved():
+    files = hls()
+    files = {HOST + "play?id=1": {"body": files[CDN + "f/master.m3u8"], "final": CDN + "f/master.m3u8"}} | files
+    r = ask(files, "video(); seen('play?id=1', {contentType: 'application/vnd.apple.mpegurl'})")
+    assert states(r) == ["ok"]
+
+
+def test_the_video_that_is_a_list_itself():
+    assert states(ask(hls(), f"video({{currentSrc: '{CDN}f/master.m3u8'}})")) == ["ok"]
+
+
+def test_a_live_programme():
+    r = ask(hls(end=""), "video({duration: Infinity}); " + MASTER, asks=40)
+    assert states(r) == ["failed"]
+
+
+# ---------- 2. the lists of the film: DASH ----------
+def mpd(*sets, dur="PT10M", more="", period=""):
+    return (f'<?xml version="1.0"?>\n<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="{dur}" {more}>\n<Period {period}>'
+            '<AdaptationSet mimeType="video/mp4" contentType="video"><SegmentTemplate media="v$Number$.m4s" duration="4"/><Representation id="v" bandwidth="1"/></AdaptationSet>'
+            + "".join(sets) + "</Period></MPD>")
+
+
+def dash_text(inside, lang="en", attrs='mimeType="text/vtt"', rep="", before=""):
+    return f'<AdaptationSet contentType="text" lang="{lang}" {attrs}>{before}<Representation id="t-{lang}" bandwidth="256" {rep}>{inside}</Representation></AdaptationSet>'
+
+
+MPD = f"video(); seen('{CDN}f/a.mpd');"
+CUT = {CDN + f"f/t-en/{i + 1:03d}.vtt": vtt((i * 100 + 58.85, i * 100 + 61, f"English: {i}")) for i in range(6)}
+
+
+def test_dash_with_a_whole_file():
+    files = {CDN + "f/a.mpd": mpd(dash_text("<BaseURL>fr.vtt</BaseURL>", "fr"), dash_text("<BaseURL>subs/en.vtt?a=1&amp;b=2</BaseURL>")),
+             CDN + "f/subs/en.vtt?a=1&b=2": WHOLE}
+    r = ask(files, MPD)
+    assert lines(r["answers"][0])[:2] == FIRST and len(r["fetched"]) == 2
+    assert states(ask(files, MPD, lang="ca")) == [("none", ["en", "fr"])]
+
+
+@pytest.mark.parametrize("cut", [
+    '<SegmentTemplate media="$RepresentationID$/$Number%03d$.vtt" duration="9000000" timescale="90000" startNumber="1"/>',
+    '<SegmentTemplate media="$RepresentationID$/$Number%03d$.vtt" timescale="1000"><SegmentTimeline><S t="0" d="100000" r="3"/><S d="100000" r="1"/></SegmentTimeline></SegmentTemplate>',
+    '<SegmentTemplate media="$RepresentationID$/$Number%03d$.vtt" timescale="1000"><SegmentTimeline><S t="0" d="100000" r="-1"/></SegmentTimeline></SegmentTemplate>',
+    '<SegmentList duration="100">' + "".join(f'<SegmentURL media="t-en/{i + 1:03d}.vtt"/>' for i in range(6)) + "</SegmentList>"],
+    ids=["numbers", "timeline", "timeline to the end", "list"])
+def test_dash_in_pieces(cut):
+    for where in ({"inside": cut}, {"inside": "", "before": cut}):
+        assert lines(ask({CDN + "f/a.mpd": mpd(dash_text(**where))} | CUT, MPD)["answers"][0]) == PIECES
+
+
+def test_dash_in_pieces_of_ttml_by_their_time():
+    """The dash.js sample: TTML, with nothing but the list to go by."""
+    files = {CDN + f"f/{i * 100}.ttml": ttml([(i * 100 + 58.85, i * 100 + 61, f"English: {i}")]) for i in range(6)}
+    cut = '<SegmentTemplate media="$Time$.ttml"><SegmentTimeline><S t="0" d="100" r="5"/></SegmentTimeline></SegmentTemplate>'
+    r = ask({CDN + "f/a.mpd": mpd(dash_text(cut, attrs='mimeType="application/ttml+xml"'))} | files, MPD)
+    assert lines(r["answers"][0]) == PIECES
+
+
+def test_dash_in_two_periods():
+    one = dash_text('<SegmentTemplate media="$RepresentationID$/$Number%03d$.vtt" duration="100" startNumber="1"/>')
+    two = dash_text('<SegmentTemplate media="$RepresentationID$/$Number%03d$.vtt" duration="100" startNumber="4"/>')
+    files = {CDN + "f/a.mpd": mpd(one, "</Period><Period>", two, period='duration="PT300S"')} | CUT
+    assert lines(ask(files, MPD)["answers"][0]) == PIECES
+
+
+@pytest.mark.parametrize("track,state", [
+    (dash_text("<BaseURL>t.mp4</BaseURL>", attrs='mimeType="application/mp4" codecs="wvtt"'), "failed"),
+    (dash_text("<BaseURL>t.mp4</BaseURL>", attrs='mimeType="application/mp4" codecs="stpp.ttml.im1t"'), "failed"),
+    (dash_text("<BaseURL>t.mp4</BaseURL>", attrs='mimeType="application/mp4" codecs="stpp.ttml.im1i"'), "pictures"),
+    (dash_text('<BaseURL>t.vtt</BaseURL></Representation><Representation>', before='<Role schemeIdUri="x" value="forced-subtitle"/>'), ("none", []))],
+    ids=["wvtt", "stpp", "pictures", "forced"])
+def test_the_dash_tracks_that_cannot_be_read(track, state):
+    r = ask({CDN + "f/a.mpd": mpd(track)}, MPD, asks=40)
+    assert states(r) == [state] and r["fetched"] == [CDN + "f/a.mpd"]
+
+
+def test_dash_live():
+    r = ask({CDN + "f/a.mpd": mpd(dash_text("<BaseURL>en.vtt</BaseURL>")).replace('"static"', '"dynamic"')}, MPD, asks=40)
+    assert states(r) == ["failed"]
+
+
+@pytest.mark.parametrize("bad", [
+    '<SegmentTemplate media="$Number$.vtt" duration="0"/>', '<SegmentTemplate media="$Number$.vtt" duration="0.00001"/>', "<SegmentTemplate/>",
+    '<SegmentTemplate media="$Time$.vtt"><SegmentTimeline><S d="0" r="-1"/></SegmentTimeline></SegmentTemplate>',
+    '<SegmentTemplate media="$Time$.vtt"><SegmentTimeline><S d="1" r="999999999"/></SegmentTimeline></SegmentTemplate>',
+    '<SegmentTemplate media="$Number%099d$.vtt" duration="100"/>', "<BaseURL>http://[</BaseURL>"])
+def test_hostile_lists_do_not_hang_the_page(bad):
+    r = ask({CDN + "f/a.mpd": mpd(dash_text(bad))}, MPD, asks=40)
+    assert states(r) in ([("none", [])], ["failed"]) and len(r["fetched"]) < 30
+
+
+def test_pictures_in_a_file():
+    body = '<tt xmlns="http://www.w3.org/ns/ttml"><body><div begin="1s" end="2s" smpte:backgroundImage="#a"/></body></tt>'
+    r = ask({HOST + "en.ttml": body}, "track(video(), 'en.ttml', {srclang: 'en'})", asks=40)
+    assert states(r) == ["pictures"]

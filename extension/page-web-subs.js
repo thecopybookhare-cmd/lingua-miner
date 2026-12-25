@@ -20,6 +20,8 @@
   const AT_ONCE = 4;              // files at a time
   const TRIES = 3;
   const MAX_BYTES = 5e6;          // for a film, all in all
+  const MAX_FILES = 3000;         // pieces of a track
+  const MAX_LISTS = 12;
   const MAX_GUESS = 8;            // files that don't say their language
   const BEFORE = 120000;          // what is asked for this long before a film starts may be its own
   const WAIT = 6000;              // before saying there are none: some players add them late
@@ -177,7 +179,7 @@
   // TTML (dfxp, imsc). The times as parse_ttml in app/subs.py reads them
   function ttml(text) {
     const tt = xml(text).kids.find((k) => k.tag === "tt");
-    if (!tt) return [];
+    if (!tt) throw over("not a TTML");
     const fps = Number(tt.at.frameRate) || 30, tick = Number(tt.at.tickRate) || fps;
     const unit = { h: 3600, m: 60, s: 1, ms: 0.001, f: 1 / fps, t: 1 / tick };
     const time = (value) => {
@@ -243,6 +245,27 @@
     if (/^\[(?:script info|v4|events)|^dialogue:/im.test(head)) return ass(text);
     if (/^[[{]/.test(head)) return json(text, dur, sure);
     return head[0] === "<" ? ttml(text) : plain(text);
+  }
+
+  // the note of an HLS piece: which moment of the film its own time LOCAL is
+  function mapOf(text) {
+    const line = (/^X-TIMESTAMP-MAP=.{0,200}/m.exec(text.slice(0, 2000)) || [""])[0];
+    const film = /MPEGTS:(\d{1,12})/.exec(line), own = /LOCAL:([\d:.]{1,20})/.exec(line), m = own && clock.exec(own[1]);
+    return film && m ? { film: film[1] / 90000, own: secs(m[1], m[2], m[3]) } : null;
+  }
+
+  // Many files, one time: they may count from the start of the film, from their own,
+  // from the one of their part (an advert cuts it), or as their note says. It is
+  // the way in which the lines fall inside their pieces.
+  function onTime(files) {
+    const first = files.find((f) => f.map);
+    const ways = [() => 0, (f) => f.at, (f) => f.from,
+                  (f) => (f.map ? f.map.film - first.map.film + first.at - f.map.own : 0)];
+    const right = (way) => files.reduce((n, f) => n
+      + f.cues.filter((c) => c.end + way(f) > f.at - 2 && c.start + way(f) < f.at + f.len + 2).length, 0);
+    const [n, way] = ways.map((w) => [right(w), w]).reduce((a, b) => (b[0] > a[0] ? b : a));
+    if (n < files.reduce((m, f) => m + f.cues.length, 0) * 0.8) throw over("times");
+    return files.flatMap((f) => f.cues.map((c) => ({ ...c, start: c.start + way(f), end: c.end + way(f) })));
   }
 
   // In order, and once: a line on both sides of a cut comes in the two pieces, and an
@@ -318,24 +341,42 @@
   // up to three times, with no hurry to ask again
   const gaveUp = (x) => !x.done && !x.busy && x.tries >= TRIES;
   function attempt(x, job) {
-    if (x.done || x.busy || gaveUp(x)) return;
+    if (x.done || x.busy || gaveUp(x) || now() < x.again) return;
     x.busy = true;
     x.tries++;
-    job(x).then(() => { x.done = true; }, (e) => { if (e.over) x.tries = TRIES; })
-      .then(() => { setTimeout(() => { x.busy = false; }, x.done || gaveUp({ ...x, busy: false }) ? 0 : 2000); });
+    job(x).then(() => { x.done = true; }, (e) => { x.again = now() + 2000; if (e.over) x.tries = TRIES; })
+      .then(() => { x.busy = false; look(); });
   }
 
   async function readTrack(film, t) {
-    let text;
-    try {
-      ({ text } = await get(t.url, film, t.tries));
-    } catch (e) {
-      if (!t.el) throw e;
-      return settle(film, t, await byBrowser(t.el));
+    if (!t.files) {
+      if (!t.list) t.files = [{ url: t.url, at: 0, from: 0, len: Infinity }];
+      else { const { text, url } = await get(t.url, film, t.tries); t.files = ofFilm(t.from, piecesIn(text, url)); }
     }
+    const left = t.files.filter((f) => f.text === undefined);
+    let failed = null;
+    await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+      for (let f; !failed && (f = left.shift());)
+        try {
+          const { text } = await get(f.url, film, t.tries);
+          // an error page in the place of a piece would be a hole nobody notices
+          if (t.files.length > 1 && !/^\s*(?:$|WEBVTT|<(?!!doctype|html))/i.test(text.slice(0, 1000))) throw new Error("not a piece");
+          f.text = text;
+        } catch (e) { failed = e; }
+    }));
+    if (failed && t.el) return settle(film, t, await byBrowser(t.el));
+    if (failed) throw failed;
+    if (t.loose && isList(t.files[0].text)) { asked.get(t.url).list = t.not = true; return; }
+    if (t.files.length === 1) t.files[0].len = Infinity;           // whatever its list says, it is all there
     let cues = [];
-    try { cues = linesIn(text, film.dur, /transcript|sub|caption/i.test(t.url)); } catch (e) { t.pictures = !!e.pictures; }
-    if (t.pictures) throw over("pictures");
+    try {
+      const sure = /transcript|sub|caption/i.test(t.url);
+      cues = onTime(t.files.map((f) => ({ ...f, map: mapOf(f.text), cues: linesIn(f.text, film.dur, sure) })));
+    } catch (e) {
+      t.pictures = !!e.pictures;
+      if (!t.loose || t.pictures) throw over(e.message);
+    }
+    t.files = [];
     settle(film, t, cues);
   }
 
@@ -364,14 +405,127 @@
     cues = tidy(cues);
     if (!cues.length && !t.loose) throw over("empty");
     // a loose file may be of another film
-    if (!isTalk(cues) || (t.loose && cues[cues.length - 1].start > film.dur + 10)) { t.not = true; return; }
+    const doubt = t.loose || (t.from && t.from.doubt);
+    if (!isTalk(cues) || (doubt && cues[cues.length - 1].start > film.dur + 10)) { t.not = true; return; }
     if (t.guess) t.lang = heard(cues) || t.lang;
     // or one of the pieces of this one
-    if (t.loose && !whole(cues, film.dur) && (t.loose.length > 2 || cues[cues.length - 1].end < film.dur / 2)) {
-      for (const x of t.loose) x.part = true;
+    if (doubt && !whole(cues, film.dur) && (doubt.length > 2 || cues[cues.length - 1].end < film.dur / 2)) {
+      for (const x of t.loose || [t]) x.part = true;
       return;
     }
     t.text = vtt(cues);
+  }
+
+  // ---------- lists: HLS ----------
+  const isList = (text) => /^\s*#EXTM3U|<MPD[\s>]/i.test(text.slice(0, 3000));
+
+  // the ones of a main list, and the lists it speaks of: there is nothing to look for there
+  function hls(text, base) {
+    const tracks = [], inside = [];
+    if (!/^#EXT-X-(?:STREAM-INF|MEDIA):/m.test(text)) {
+      if (/^[^#\s][^\s]{0,2000}\.(?:web)?vtt(?:[?#]|\s|$)/m.test(text)) tracks.push({ url: base, list: true });
+      return { tracks, inside };
+    }
+    for (const line of text.split(/\r?\n/)) {
+      if (line && line[0] !== "#") inside.push(new URL(line.trim(), base).href);
+      if (!line.startsWith("#EXT-X-MEDIA:")) continue;
+      const a = Object.fromEntries([...line.matchAll(/([A-Z\d-]{1,40})=(?:"([^"]*)"|([^,]*))/g)].map((m) => [m[1], m[2] ?? m[3]]));
+      if (!a.URI) continue;
+      const url = new URL(a.URI, base).href;
+      inside.push(url);
+      if (a.TYPE === "SUBTITLES") tracks.push({ url, list: true, lang: a.LANGUAGE, label: a.NAME, forced: a.FORCED === "YES",
+        cc: /describes-music-and-sound/.test(a.CHARACTERISTICS) });
+    }
+    return { tracks, inside };
+  }
+
+  // the files of a track: {url, at, len, from}, where it falls and where its part starts
+  function piecesIn(text, base) {
+    const files = [];
+    let at = 0, from = 0, len = 0;
+    if (!/^#EXT-X-(?:ENDLIST|PLAYLIST-TYPE:VOD)/m.test(text)) throw over("live");       // still being written
+    for (const line of text.split(/\r?\n/).map((l) => l.trim())) {
+      if (/^#EXT-X-(?:MAP:|KEY:(?!METHOD=NONE))/.test(line)) throw over("not text");
+      if (line === "#EXT-X-DISCONTINUITY") from = at;
+      else if (line.startsWith("#EXTINF:")) len = parseFloat(line.slice(8)) || 0;
+      else if (line && line[0] !== "#") {
+        const url = new URL(line, base).href, last = files[files.length - 1];
+        if (last && last.url === url) last.len += len;             // one file, cut by bytes
+        else files.push({ url, at, from, len });
+        at += len;
+        if (files.length > MAX_FILES) throw over("too many");
+      }
+    }
+    return files;
+  }
+  const partsOf = (files) => files.reduce((m, f) => m.set(f.from, (m.get(f.from) || 0) + f.len), new Map());
+  const longest = (files) => [...partsOf(files)].reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0]);
+  // A player that doesn't count the logo in front or the adverts counts the longest part
+  const ofFilm = (l, files) => (l.alone ? files.filter((f) => f.from === longest(files)[0]).map((f) => ({ ...f, at: f.at - f.from, from: 0 })) : files);
+
+  // ---------- lists: DASH ----------
+  const kidsOf = (el, tag) => el.kids.filter((k) => k.tag === tag);
+  const iso = (text) => {
+    const m = /^P(?:(\d{1,3})D)?T?(?:(\d{1,4})H)?(?:(\d{1,6})M)?(?:(\d{1,9}(?:\.\d{1,9})?)S)?$/.exec(text || "");
+    return m ? (m[1] || 0) * 86400 + (m[2] || 0) * 3600 + (m[3] || 0) * 60 + Number(m[4] || 0) : NaN;
+  };
+  function dash(text, base) {
+    const mpd = every(xml(text), "MPD")[0], all = iso(mpd.at.mediaPresentationDuration), tracks = new Map();
+    let end = 0;
+    for (const period of kidsOf(mpd, "Period")) {
+      const start = period.at.start ? iso(period.at.start) : end;
+      const dur = period.at.duration ? iso(period.at.duration) : all - start;
+      end = start + dur;
+      for (const set of kidsOf(period, "AdaptationSet")) {
+        const rep = kidsOf(set, "Representation")[0];
+        const kind = rep && [set.at.contentType, set.at.mimeType, rep.at.mimeType, set.at.codecs, rep.at.codecs].join(" ");
+        if (!rep || !/\btext\b|ttml|vtt|stpp|subrip/i.test(kind)) continue;
+        const roles = kidsOf(set, "Role").concat(kidsOf(set, "Accessibility")).map((r) => r.at.value).join(" ");
+        const label = set.at.label || kidsOf(set, "Label").map((l) => l.kids.join("")).join(" ");
+        const id = `${base} ${set.at.lang} ${label} ${roles}`;
+        const t = tracks.get(id) || { id, url: base, lang: set.at.lang, label, kind: roles, forced: /forced/.test(roles), files: [] };
+        tracks.set(id, t);
+        // text inside an mp4 needs a reader of its own, and there isn't one
+        if (/mp4|wvtt|stpp/i.test(kind) || mpd.at.type === "dynamic") { t.tries = TRIES; t.pictures = /\.im\di/.test(kind); continue; }
+        try {
+          const where = [mpd, period, set, rep].reduce((u, el) => new URL(entities(kidsOf(el, "BaseURL").flatMap((b) => b.kids)[0] || "").trim() || u, u).href, base);
+          t.files.push(...filesOf([period, set, rep], where, start, dur));
+          if (t.files.length > MAX_FILES) t.tries = TRIES;
+        } catch (e) {
+          t.tries = TRIES;
+        }
+      }
+    }
+    return { tracks: [...tracks.values()], inside: [], total: all };
+  }
+
+  function filesOf(els, base, start, dur) {
+    const some = (tag) => els.flatMap((el) => kidsOf(el, tag));
+    const cuts = [...some("SegmentTemplate"), ...some("SegmentList")], files = [];
+    if (!cuts.length) {
+      if (!some("BaseURL").length) throw over("no file");
+      return [{ url: base, at: start, from: start, len: Infinity }];
+    }
+    const at = Object.assign({}, ...cuts.map((c) => c.at)), scale = Number(at.timescale) || 1, zero = Number(at.presentationTimeOffset) || 0;
+    const urls = cuts.flatMap((c) => kidsOf(c, "SegmentURL")).map((u) => u.at.media);
+    let n = Number(at.startNumber ?? 1);
+    const add = (time, len) => {
+      const values = { RepresentationID: els[2].at.id, Bandwidth: els[2].at.bandwidth, Number: n++, Time: time, "": "$" };
+      const name = urls.length ? urls[files.length] : at.media.replace(/\$(RepresentationID|Bandwidth|Number|Time|)(?:%0(\d\d?)d)?\$/g,
+        (_, what, width) => String(values[what]).padStart(Number(width) || 0, "0"));
+      if (!name || !(len > 0) || files.length >= MAX_FILES) throw over("odd");
+      files.push({ url: new URL(name, base).href, at: start + (time - zero) / scale, from: start, len: len / scale });
+    };
+    const turns = cuts.flatMap((c) => kidsOf(c, "SegmentTimeline")).flatMap((t) => kidsOf(t, "S"));
+    const last = zero + dur * scale;
+    let time = zero;
+    for (const { at: s } of turns) {
+      const len = Number(s.d), times = Number(s.r) || 0;
+      time = Number(s.t ?? time);
+      for (let i = 0; times < 0 ? time < last - 1e-6 : i <= times; i++, time += len) add(time, len);
+    }
+    if (!turns.length) for (const len = Number(at.duration); urls.length ? files.length < urls.length : time < last - scale / 100; time += len) add(time, len);
+    return files;
   }
 
   // ---------- the tracks of a film ----------
@@ -387,9 +541,10 @@
     const label = String(said.label || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 100);
     const lang = code(said.lang) || named(label);
     return Object.assign(t, said, { label, lang: lang || t.lang || inAddress(said.url || ""), guess: !lang,
-      forced: FORCED.test(label) || /forced/i.test(said.kind), cc: /captions/i.test(said.kind) || DEAF.test(label),
+      forced: said.forced || FORCED.test(label) || /forced/i.test(said.kind), cc: said.cc || /caption/i.test(said.kind) || DEAF.test(label),
       auto: AUTO.test(label), data: /metadata|chapters|thumb/i.test(`${said.kind} ${label}`) });
   }
+  const choose = (all, lang) => all.filter((t) => (!lang || t.lang === lang) && usable(t)).sort((a, b) => score(b) - score(a))[0];
   const score = (t) => (t.guess ? 0 : 100) + (t.auto ? 0 : 50) + (t.data ? 0 : 20) + (t.cc ? 0 : 10) + t.rank;
   const usable = (t) => !t.not && !t.forced && !t.part && !t.pictures && !gaveUp(t) && !(t.other > now());
 
@@ -399,19 +554,57 @@
       .map((el) => track(film, el.src, { url: el.src, lang: el.srclang, label: el.label, kind: el.kind, el, rank: 3 }));
   }
 
+  // 2. the lists of the film, in the order they were asked for: the main one comes first
+  function lists(film) {
+    const urls = [...asked.values()].filter((f) => f.list && f.at >= film.from).map((f) => f.url);
+    if (LISTS.test(film.src)) urls.unshift(film.src);
+    for (const url of urls) if (!film.lists.has(url)) film.lists.set(url, { url, tries: 0, tracks: [] });
+    return [...film.lists.values()].filter((l) => !film.inside.has(l.url));
+  }
+  async function readList(film, l, lang) {
+    const { text, url } = await get(l.url, film, l.tries);
+    if (!isList(text)) return;
+    const { tracks, inside, total } = /^\s*#EXTM3U/.test(text) ? hls(text, url) : dash(text, url);
+    for (const u of inside) film.inside.add(u);
+    l.tracks = tracks.map((x) => { const t = track(film, x.id || x.url, { ...x, rank: 2, from: l }); if (SITE.name) SITE.name(t); return t; });
+    // Is it this film's? Nothing says so, but it lasts the same. With HLS that is in
+    // the list of one of its tracks.
+    const fits = (n) => n > film.dur * 0.8 && n < film.dur * 1.1 + 30;
+    let ours = !total || fits(total);
+    const t = choose(l.tracks, lang) || choose(l.tracks);
+    if (t && t.list) {
+      let files;
+      try {
+        const r = await get(t.url, film, l.tries);
+        files = piecesIn(r.text, r.url);
+      } catch (e) {
+        if (e.over) t.tries = TRIES;
+        return;
+      }
+      const sum = files.reduce((n, f) => n + f.len, 0), [, part] = longest(files);
+      ours = fits(sum) || fits(part);
+      if (!ours && files.length === 1) ours = l.doubt = true;       // some say anything there: its lines will tell
+      l.alone = Math.abs(part - film.dur) < Math.abs(sum - film.dur);
+      t.files = ofFilm(l, files);
+    }
+    if (!ours) l.tracks = [];
+  }
+
   // 3. loose files. Only what may be subtitles, by its address or by what the server
   // says: the rest of what the page asks for is not looked at.
   const SUBS = /\.(?:vtt|webvtt|srt|ass|ssa|sbv|ttml2?|dfxp)(?![a-z\d])|sub(?:title|s(?![a-z]))|caption|timed-?text|text-?track|transcript/i;
   const SAYS = /vtt|subrip|ttml|x-(?:ass|ssa)/i;
   const OTHER = /\.(?:m?js|css|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp4|m4[sav]|cmf[tva]|ts|aac|mp3|webm|wasm)$|comment|danmaku|chat/i;
-  const asked = new Map();        // address → {url, at}, the last one asked for at the end
+  const LISTS = /^https?:.*(?:\.(?:m3u8|mpd)(?![a-z\d])|\/(?:manifest|playlist|master)(?:[/?(]|$))/i;
+  const asked = new Map();        // address → {url, at, list}, the last one asked for at the end
   function keep(e) {
     const { name, startTime, initiatorType, contentType, responseStatus } = e;
     if (!/^https?:/.test(name) || name.length > 4000 || responseStatus >= 400 || (mine.has(name) && !asked.has(name))) return;
     const { pathname, search } = new URL(name);
-    if (OTHER.test(pathname) || !(SAYS.test(contentType) || (SUBS.test(pathname + search) && /^(?:fetch|xmlhttprequest|track|other)$/.test(initiatorType)))) return;
+    const isIt = LISTS.test(name) || /mpegurl|dash\+xml/i.test(contentType);
+    if (OTHER.test(pathname) || !(isIt || SAYS.test(contentType) || (SUBS.test(pathname + search) && /^(?:fetch|xmlhttprequest|track|other)$/.test(initiatorType)))) return;
     asked.delete(name);
-    asked.set(name, { url: name, at: startTime });
+    asked.set(name, { url: name, at: startTime, list: isIt });
     if (asked.size > 500) asked.delete(asked.keys().next().value);
   }
   const mine = new Set();         // what is asked for from here isn't the page's
@@ -422,7 +615,7 @@
     // without it, only what the player declares
   }
   function loose(film) {
-    const files = [...asked.values()].filter((f) => f.at >= film.from).reverse(), alike = {};
+    const files = [...asked.values()].filter((f) => !f.list && f.at >= film.from).reverse(), alike = {};
     return files.map(({ url }) => {
       const same = url.split("?")[0].replace(/\d+/g, "#");
       const t = track(film, url, { url, rank: 1, label: decodeURIComponent(new URL(url).pathname.split("/").pop()), lang: "", loose: alike[same] = alike[same] || [] });
@@ -460,6 +653,18 @@
     setTimeout(() => { t.lent = "done"; back(); }, 8000);
   }
 
+  // ---------- pages with their own way ----------
+  const SITES = [{
+    // Its tracks with the signs alone aren't always marked: by their names, the whole
+    // ones are «VO» and the ones for the deaf, «MAL» (from yt-dlp's extractor)
+    host: /(?:^|\.)arte\.tv$/,
+    name: (t) => {
+      if (/[_-]MAL[._-]/.test(t.url)) t.cc = true;
+      else if (/_V(?!O)[A-Z]{0,9}[._-]/.test(t.url)) t.forced = true;
+    },
+  }];
+  const SITE = SITES.find((s) => s.host.test(location.hostname)) || {};
+
   // ---------- what is playing ----------
   function videosIn(place) {
     return [...place.querySelectorAll("video"),
@@ -482,7 +687,7 @@
     const src = v.currentSrc || `object ${Math.round(v.duration)}`;
     let film = films.find((f) => f.v === v && f.src === src);
     if (!film) {
-      films.push(film = { id: `w${++count}`, v, src, tracks: new Map(), given: {}, left: MAX_BYTES,
+      films.push(film = { id: `w${++count}`, v, src, tracks: new Map(), lists: new Map(), inside: new Set(), given: {}, left: MAX_BYTES,
         from: films.length ? now() - BEFORE : 0 });
       if (films.length > 6) films.shift();
     }
@@ -496,7 +701,7 @@
   function ofAnother(film, t, all) {
     if (!films.some((f) => f !== film && Math.abs(f.dur - film.dur) >= 1
       && Object.values(f.given).some((x) => x.text === t.text))) return false;
-    for (const x of all) if (x.rank === t.rank) x.other = now() + 5000;
+    for (const x of all) if (x.rank === t.rank) x.other = t.from && x.from === t.from ? Infinity : now() + 5000;
     t.other = Infinity;
     return true;
   }
@@ -504,11 +709,17 @@
   // the track in that language, null while it is still looking, or {state}
   function find(film, lang) {
     const all = declared(film);
-    const best = () => all.filter((t) => t.lang === lang && usable(t)).sort((a, b) => score(b) - score(a))[0];
+    const best = () => choose(all, lang);
     let t = best();
     if (!t || t.guess) {
-      if (!(film.dur > 0)) return null;
-      all.push(...loose(film).filter((x) => !all.includes(x)));
+      if (!(film.dur > 0)) return null;                 // nothing is loaded yet
+      const known = lists(film), left = known.filter((l) => !l.done && !gaveUp(l) && (l.tries || known.filter((x) => x.tries).length < MAX_LISTS));
+      const next = left.find((l) => !(now() < l.again));
+      if (next && !left.some((l) => l.busy)) attempt(next, (l) => readList(film, l, lang));
+      if (left.length) return null;
+      const listed = known.flatMap((l) => l.tracks);
+      // what a player asks for one by one are the pieces of its list
+      all.push(...listed, ...loose(film).filter((x) => !all.includes(x) && !(listed.length && (x.loose.length > 2 || !x.lang))));
       if (!best()) {
         const mine = inMemory(film);
         for (const x of mine) if (x.lang === lang || !x.lang) remember(film, x);
@@ -532,9 +743,14 @@
   }
 
   // content.js asks twice a second. `have`: the last answer it got
+  let question = null;
   document.addEventListener("linguaminer:want-subs", (e) => {
+    try { question = parse(e.detail); } catch (err) { return; }
+    look();
+  });
+  function look() {
     try {
-      const { lang, have } = parse(e.detail) || {};
+      const { lang, have } = question || {};
       const v = typeof lang === "string" && lang ? theVideo() : null;
       if (!v) return;
       const film = filmOf(v);
@@ -543,11 +759,12 @@
       if (t.text) film.given[lang] = t;
       const key = [film.id, lang, t.state || "ok", t.n || (t.langs || []).join("+")].join("/");
       if (key === have) return;
+      question.have = key;
       const label = t.text && `${t.label || t.lang}${t.guess ? ` (${t.lang}?)` : ""}`;
       document.dispatchEvent(new CustomEvent("linguaminer:subs", { detail: JSON.stringify({ key, film: film.id, lang,
         ...(t.text ? { state: "ok", label, format: "vtt", text: t.text } : t) }) }));
     } catch (err) {
       // whatever happens here, the page doesn't notice
     }
-  });
+  }
 })();
