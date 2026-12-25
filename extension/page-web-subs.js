@@ -150,11 +150,11 @@
       if (from < 0) break;
       const skip = [["<!--", "-->"], ["<![CDATA[", "]]>"], ["<?", "?>"]].find(([a]) => text.startsWith(a, from));
       const to = skip ? text.indexOf(skip[1], from) : closing(text, from);
-      // a file of subtitles declares nothing: neither does the app take one that does
-      if (to < 0 || (!skip && text[from + 1] === "!")) throw over("broken");
+      if (to < 0) throw over("broken");
       i = to + (skip ? skip[1].length : 1);
       if (skip) { if (skip[1] === "]]>") el.kids.push(text.slice(from + 9, to)); continue; }
       const tag = text.slice(from + 1, to);
+      if (tag[0] === "!") continue;
       if (tag[0] === "/") { if (inside.length > 1) inside.pop(); continue; }
       const at = {};
       for (const m of tag.matchAll(/([^\s=\/"']{1,60})\s{0,9}=\s{0,9}(?:"([^"]*)"|'([^']*)')/g)) at[local(m[1])] = entities(m[2] ?? m[3]);
@@ -204,7 +204,7 @@
     for (const p of every(tt, "p")) {
       const start = time(p.at.begin), end = p.at.end ? time(p.at.end) : start + time(p.at.dur);
       const said = words(p).trim();
-      if (!said || !(end >= start)) continue;
+      if (!said) continue;
       const cue = lines.get(`${start}/${end}`);
       if (cue) cue.text += `\n${said}`; else lines.set(`${start}/${end}`, { start, end, text: said });
     }
@@ -242,7 +242,7 @@
     dur: "dur duration durationms durationseconds ddurationms length d",
     text: "text content caption subtitle line sentence value utf8 body transcript segs",
   }).map(([what, all]) => [what, new Set(all.split(" "))]);
-  function json(text, dur, sure) {
+  function json(text, dur) {
     const value = (v) => {
       const m = typeof v === "string" && clock.exec(v.trim());
       return m ? secs(m[1], m[2], m[3]) : typeof v === "number" || (typeof v === "string" && v.trim()) ? Number(v) : NaN;
@@ -260,8 +260,6 @@
       rows.push({ start, end: row.end !== undefined ? value(row.end) : start + value(row.dur), text: said });
       return true;
     });
-    // Without an end it could be a list of comments, unless the address says what it is
-    if (rows.filter((r) => r.end >= r.start).length * 2 < rows.length && !sure) return [];
     // several languages in one file: there is no telling which is which
     if (rows.some((r, i) => i && r.start < rows[i - 1].start - 60)) return [];
     const scale = ms || (rows.length && rows[rows.length - 1].start > dur * 1.1 + 60) ? 0.001 : 1;
@@ -270,10 +268,10 @@
   }
 
   // by what is inside: neither the name nor what the server says can be trusted
-  function linesIn(text, dur, sure) {
+  function linesIn(text, dur) {
     const head = text.slice(0, 5000).trimStart();
     if (/^\[(?:script info|v4|events)|^dialogue:/im.test(head)) return ass(text);
-    if (/^[[{]/.test(head)) return json(text, dur, sure);
+    if (/^[[{]/.test(head)) return json(text, dur);
     return head[0] === "<" ? ttml(text) : plain(text);
   }
 
@@ -404,8 +402,7 @@
     if (t.files.length === 1) t.files[0].len = Infinity;           // whatever its list says, it is all there
     let cues = [];
     try {
-      const sure = /transcript|sub|caption/i.test(t.url);
-      cues = onTime(t.files.map((f) => ({ ...f, map: mapOf(f.text), cues: linesIn(f.text, film.dur, sure) })));
+      cues = onTime(t.files.map((f) => ({ ...f, map: mapOf(f.text), cues: linesIn(f.text, film.dur) })));
     } catch (e) {
       t.pictures = !!e.pictures;
       if (!t.loose || t.pictures) throw over(e.message);

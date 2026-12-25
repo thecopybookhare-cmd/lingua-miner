@@ -137,7 +137,7 @@ doc.addEventListener("linguaminer:subs", (e) => { const d = JSON.parse(e.detail)
     try { doc.dispatchEvent({ type: "linguaminer:want-subs", composedPath: () => [page.asker || doc], detail: plan.detail || JSON.stringify({ lang: plan.lang = (plan.langs || {})[i] || plan.lang || "en", have }) });
     } catch (e) { errors.push(String(e && e.stack)); }
     await until(time + 500); }
-  console.log(JSON.stringify({ answers, fetched, most, early, modes, errors, took: Date.now() - t0 }));
+  console.log(JSON.stringify({ answers, fetched, most, early, modes, errors, watching: sights.some((s) => s.on.length), took: Date.now() - t0 }));
   process.exit(0);
 })();
 """
@@ -209,12 +209,13 @@ def test_the_ways_of_writing_a_language(srclang, label):
     ("label: 'English (auto-generated)'", "label: 'English SDH'"),
     ("label: 'English SDH'", "label: 'English'"),
     ("label: 'English for the hard of hearing'", "label: 'English'"),
-    ("label: 'English', kind: 'metadata'", "label: 'English', kind: 'captions'")])
+    ("label: 'English', kind: 'metadata'", "label: 'English', kind: 'captions'"),
+    ("srclang: ''", "kind: 'captions'")])
 def test_which_of_two_in_the_same_language(first, second):
-    files = {HOST + "1.vtt": vtt(*lines_of(text="worse {}")), HOST + "2.vtt": WHOLE}
+    files = {HOST + "en/1.vtt": vtt(*lines_of(text="worse {}")), HOST + "en/2.vtt": WHOLE}
     for a, b in [(1, 2), (2, 1)]:
         one, two = (first, second) if a == 1 else (second, first)
-        r = ask(files, f"const v = video(); track(v, '{a}.vtt', {{srclang: 'en', {one}}}); track(v, '{b}.vtt', {{srclang: 'en', {two}}})")
+        r = ask(files, f"const v = video(); track(v, 'en/{a}.vtt', {{srclang: 'en', {one}}}); track(v, 'en/{b}.vtt', {{srclang: 'en', {two}}})")
         assert lines(r["answers"][0])[0] == FIRST[0]
 
 
@@ -308,6 +309,13 @@ def test_the_one_that_is_being_watched():
     assert [lines(a)[0][1] for a in r["answers"]] == ["video 1 0"]
 
 
+def test_the_one_that_plays():
+    files = {HOST + f"{i}.vtt": vtt(*lines_of(text=f"video {i} {{}}")) for i in range(2)}
+    r = ask(files, """track(video({paused: true, currentSrc: 'a'}), '0.vtt', {srclang: 'en'});
+                      track(video({currentSrc: 'b', w: 800, h: 450}), '1.vtt', {srclang: 'en'})""")
+    assert [lines(a)[0][1] for a in r["answers"]] == ["video 1 0"]
+
+
 def test_inside_shadow_roots():
     """archive.org has it at one level; here, at two."""
     r = ask({HOST + "en.vtt": WHOLE}, """const a = new El("my-page"), b = new El("my-player"); body.add(a); a.shadow().add(b);
@@ -335,6 +343,13 @@ def test_another_video_is_another_film():
         "15": "page.v.kids[0].drop(); track(page.v, 'b.vtt', {srclang: 'en'})"})
     assert [lines(a)[0][1] for a in r["answers"]] == ["line 0", "next 0"]
     assert len({a["film"] for a in r["answers"]}) == 2
+
+
+def test_what_was_read_here_is_not_the_next_ones():
+    """The files read for a film are among what the page asked for: they aren't of the next."""
+    r = ask({HOST + "en.vtt": WHOLE}, "page.v = video(); track(page.v, 'en.vtt', {srclang: 'en'})", asks=40, then={
+        "12": "page.v.kids[0].drop(); page.v.textTracks = []; page.v.currentSrc = 'blob:2'"})
+    assert states(r) == ["ok", ("none", [])]
 
 
 def test_the_same_film_in_another_quality():
@@ -481,6 +496,32 @@ def test_comments_with_a_time_are_not_lines():
     assert states(r) == [("none", [])]
 
 
+def test_two_languages_in_one_list_are_not_mixed():
+    body = {lang: [{"start": a, "end": b, "text": f"{lang} {t}"} for a, b, t in L] for lang in ("en", "es")}
+    r = ask({HOST + "api/captions?id=1&lang=en": json.dumps(body)}, "video(); seen('api/captions?id=1&lang=en')", asks=40)
+    assert "ok" not in states(r)
+
+
+def test_the_text_of_an_xml():
+    """With an address of its kind at the top, and with the text left as it is."""
+    text = ttml(lines_of(text="<![CDATA[you & me <3]]> {}")).replace("<tt", '<!DOCTYPE tt PUBLIC "-//W3C//DTD" "http://www.w3.org/a.dtd"><!-- <p> --><tt', 1)
+    (a,) = ask({HOST + "en.ttml": text}, "video(); seen('en.ttml')")["answers"]
+    assert lines(a)[:2] == [(1.0, "you & me <3 0"), (11.0, "you & me <3 1")]
+
+
+def test_a_film_with_the_address_of_its_subtitles_is_not_read():
+    r = ask({HOST + "play?subs=1&lang=en": {"body": WHOLE, "type": "video/mp4"}}, "video(); seen('play?subs=1&lang=en')", asks=40)
+    assert "ok" not in states(r) and len(r["fetched"]) == 1
+
+
+def test_several_files_that_do_not_say_their_language():
+    files = {HOST + f"api/captions/{name}": vtt(*lines_of(text=text + " {}")) for name, text in
+             zip("fedcba", ["No lo sé, pero esto es para ti", "Je ne sais pas, c'est pour vous", "Ich weiß nicht, es ist für dich und mich",
+                            "Não é para você, mas eu também", "Non lo so, ma questo è per te", "I don't know what it is for"], strict=True)}
+    r = ask(files, "video(); " + "".join(f"seen('{u}');" for u in sorted(files)), asks=40)
+    assert states(r) == ["ok"] and lines(r["answers"][0])[0][1] == "I don't know what it is for 0" and r["most"] == 4
+
+
 def test_the_ass_keeps_what_is_said():
     more = ("Dialogue: 1,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\\blur3}line, 0\n"                       # a second layer
             "Dialogue: 0,0:00:05.00,0:00:06.00,Default,,0,0,0,,{\\an8\\i1}What{\\i0}\\Nnow?\n"
@@ -575,7 +616,7 @@ def test_what_the_first_film_left_unused_is_not_the_second_ones():
 
 
 BAD = {
-    "not xml": "<tt" * 200000, "deep": "<tt>" + "<div>" * 200000, "quotes": '<tt a="' + "x" * 500000, "doctype": '<!DOCTYPE a [<!ENTITY b "c">]>' + ttml(L),
+    "not xml": "<tt" * 200000, "deep": "<tt>" + "<div>" * 200000, "quotes": '<tt a="' + "x" * 500000, "bangs": "<!" * 500000,
     "one long line": "1" * 1500000, "spaces": " " * 1500000, "arrows": "-->" * 400000, "braces": ass([(1, 2, "{" * 1000000)]),
     "json": "[" * 200000, "json null": "null", "json odd": '[{"start":{},"end":[],"text":1},null,3]', "times": vtt((1, 2, "a")).replace("00:00:01", "999:99:99") * 30,
     "html": "<!doctype html><html><body><p>you and the</p><br></body></html>", "nothing": "", "attrs": "<tt " + "a" * 1000000 + "></tt>",
@@ -677,18 +718,20 @@ def test_arte():
                    [("Deutsch", "de", {}), ("Deutsch SDH", "de", {}), ("Deutsch--forced--", "de", {})]):
         r = ask(hls(tracks=tracks), "video(); " + MASTER, lang="de", at="https://www.arte.tv/de/videos/1-000-A/x/")
         assert [a["label"] for a in r["answers"]] == ["Deutsch"]
-    assert states(ask(hls(tracks=tracks[2:]), "video(); " + MASTER, lang="de")) == [("none", [])]
+    for alone in ("Deutsch--forced--", {}), ("Deutsch", {"FORCED": "YES"}):
+        assert states(ask(hls(tracks=[(alone[0], "de", alone[1])]), "video(); " + MASTER, lang="de")) == [("none", [])]
 
 
 def test_arte_by_the_names_of_its_files():
     """What isn't «VO» there is only the signs, whatever its name says."""
     names = {"VF-FRA": "signs", "VO-FRA": "whole", "VF-MAL": "deaf"}
-    files = {CDN + "f/master.m3u8": master(*[media("Français", "fr", f"1_st_{n}.m3u8") for n in names])}
-    for n, text in names.items():
-        files[CDN + f"f/1_st_{n}.m3u8"] = f"#EXTM3U\n#EXTINF:600,\n1_st_{n}.vtt\n#EXT-X-ENDLIST"
-        files[CDN + f"f/1_st_{n}.vtt"] = vtt(*lines_of(text=text + " {}"))
-    r = ask(files, "video(); " + MASTER, lang="fr", at="https://www.arte.tv/fr/videos/1-000-A/x/")
-    assert [lines(a)[0][1] for a in r["answers"]] == ["whole 0"]
+    for there, best in (list(names), "whole 0"), (["VF-FRA", "VF-MAL"], "deaf 0"):
+        files = {CDN + "f/master.m3u8": master(*[media("Français", "fr", f"1_st_{n}.m3u8") for n in there])}
+        for n in there:
+            files[CDN + f"f/1_st_{n}.m3u8"] = f"#EXTM3U\n#EXTINF:600,\n1_st_{n}.vtt\n#EXT-X-ENDLIST"
+            files[CDN + f"f/1_st_{n}.vtt"] = vtt(*lines_of(text=names[n] + " {}"))
+        r = ask(files, "video(); " + MASTER, lang="fr", at="https://www.arte.tv/fr/videos/1-000-A/x/")
+        assert [lines(a)[0][1] for a in r["answers"]] == [best]
 
 
 @pytest.mark.parametrize("text", [
@@ -814,7 +857,7 @@ def test_the_video_that_is_a_list_itself():
 
 
 def test_a_live_programme():
-    r = ask(hls(end=""), "video({duration: Infinity}); " + MASTER, asks=40)
+    r = ask(hls(end=""), "texts(video({duration: Infinity}), {language: 'en', held: talk(40), m: 'hidden'}); " + MASTER, asks=40)
     assert states(r) == ["failed"]
 
 
@@ -894,7 +937,7 @@ def test_hostile_lists_do_not_hang_the_page(bad):
 
 
 def test_pictures_in_a_file():
-    body = '<tt xmlns="http://www.w3.org/ns/ttml"><body><div begin="1s" end="2s" smpte:backgroundImage="#a"/></body></tt>'
+    body = '<tt xmlns="http://www.w3.org/ns/ttml"><body><div begin="1s" end="2s" smpte:backgroundImage="#a"><p begin="1s" end="2s"/></div></body></tt>'
     r = ask({HOST + "en.ttml": body}, "track(video(), 'en.ttml', {srclang: 'en'})", asks=40)
     assert states(r) == ["pictures"]
 
@@ -1023,6 +1066,15 @@ def test_the_lines_a_player_draws(attrs, most):
 def test_a_file_is_better_than_the_lines_on_the_screen():
     r = ask({HOST + "en.vtt": WHOLE}, screen(), each=EACH, asks=80, then={"60": "track(page.v, 'en.vtt', {srclang: 'en'})"})
     assert r["answers"][-1].get("partial") is None and len(lines(r["answers"][-1])) == 60
+    assert r["watching"] is False
+
+
+def test_a_line_that_is_hidden_and_not_taken_away():
+    """With a style on it or on what it is in, that the page doesn't tell."""
+    each = EACH.replace("say(page.el, '')", "page.el.rect = [0, 0, 0, 0]").replace("say(page.el, page", "page.el.rect = [440, 620, 400, 60], say(page.el, page")
+    r = ask({}, screen(), each=each, asks=80)
+    got = subs.parse_subtitles(r["answers"][-1]["text"])
+    assert len(got) >= 5 and {round(x["end"] - x["start"], 1) for x in got} == {3.0}
 
 
 def test_the_lines_on_the_screen_in_another_language():
