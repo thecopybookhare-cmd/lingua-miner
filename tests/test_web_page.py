@@ -338,6 +338,13 @@ def test_the_same_film_by_another_way_in(page):
     assert a != b and not {a, b} & ids
 
 
+def test_what_an_address_adds_to_its_path_is_not_another_film(page):
+    """PeerTube adds the comment that is open; others, the number of the visit."""
+    plain, comment, visit, other = (page(f"go('https://films.example/w/{x}'); body.add(video()); return ticks();")
+                                    for x in ("7", "7;threadId=44531", "7;jsessionid=0A1B?t=30s", "8;threadId=44531"))
+    assert plain == comment == visit != other
+
+
 def test_the_address_of_an_app_page_after_the_hash_counts(page):
     got = page("""body.add(video()); go("https://films.example/#/film/1"); const a = ticks();
       body.kids[0].currentSrc = "b"; go("https://films.example/#/film/2"); return a !== ticks();""")

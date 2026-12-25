@@ -31,7 +31,7 @@ var LMSite = LMSite || (() => {
     const kept = [...u.searchParams].filter(([k, v]) => !NOISE.test(k)
       && !(/^(t|start)$/.test(k) && /^(\d+h)?(\d+m)?(\d+s)?$/.test(v) && v));
     const route = /^#[!/]/.test(u.hash) ? u.hash : "";
-    return u.origin + u.pathname.replace(/\/$/, "") + "?" + kept.map((p) => p.join("=")).sort().join("&") + route;
+    return u.origin + u.pathname.replace(/;(?:threadId|jsessionid)=[^/]*$/i, "").replace(/\/$/, "") + "?" + kept.map((p) => p.join("=")).sort().join("&") + route;
   }
   function hash(text) {
     let a = 0x811c9dc5, b = 0x1000193;
