@@ -99,7 +99,6 @@ async function refreshAnki() {
   sub.textContent = sub.hidden ? "" : t("anki.queued", s.pending);
   b.title = t(state === "up" ? "tip.anki_up" : state === "new" ? "tip.anki_new" : "tip.anki_badge");
   b.dataset.reason = s.reason || "";
-  if (s.model) $("asb-model").textContent = s.model;   // this is the one to pick in asbplayer
   refreshDegraded();
 }
 
@@ -2358,10 +2357,6 @@ function applySettings() {
   renderUpdateNotice();
   $("set-audio-trim").checked = SETTINGS.audio_trim;
   $("set-port").value = SETTINGS.anki_port ?? "";
-  // bridge with asbplayer: always 127.0.0.1 (/ankiconnect only serves the host machine)
-  $("asb-url").textContent = `http://127.0.0.1:${location.port || 80}/ankiconnect`;
-  $("asb-ws").textContent = `ws://127.0.0.1:${location.port || 80}/ws`;
-  nfState(NF_CONNECTED);
   // language: the selector only appears when more than one profile can be activated
   const langs = (SETTINGS.languages || []).filter((l) => l.available);
   $("set-lang-section").hidden = langs.length <= 1;
@@ -2708,14 +2703,6 @@ $("set-update-notice").onchange = async () => {
 $("set-deck").onchange = async () => {
   await api("/api/anki/deck", { method: "POST", body: JSON.stringify({ deck: $("set-deck").value }) });
   toast(t("ts.deck", $("set-deck").value), "ok");
-};
-$("asb-ws-copy").onclick = () => {
-  navigator.clipboard?.writeText($("asb-ws").textContent)
-    .then(() => toast(t("ts.link_copied"), "ok"));
-};
-$("asb-copy").onclick = () => {
-  navigator.clipboard?.writeText($("asb-url").textContent)
-    .then(() => toast(t("ts.link_copied"), "ok"));
 };
 $("set-port").onchange = async () => {
   const v = $("set-port").value.trim();
@@ -3473,14 +3460,6 @@ async function nfSeek(i) {
   if (r?.error) toast(errMsg(r), "err");
 }
 
-function nfState(on) {
-  NF_CONNECTED = on;
-  const el = $("asb-ws-state");
-  if (!el) return;
-  el.textContent = on ? t("set.asb_ws_on") : t("set.asb_ws_off");
-  el.classList.toggle("on", on);
-}
-
 function nfCardToast(r) {
   const k = { requested: "ts.nf_recording", offline: "ts.nf_offline",
               pending: "ts.nf_pending", gone: "ts.nf_gone" }[r?.netflix];
@@ -3524,25 +3503,25 @@ function nfMark(li, state) {      // "done" tick · "warn" warning · "" pending
       : state === null ? "·" : "";
 }
 
+// where the subtitles come out: on Disney+ they are asbplayer's
+const nfWorks = (st, site) => !!st.sites?.includes(site) && (site === "netflix" || !!st.asb);
+
 // The top of the page. The extension is only seen when it opens an episode: if
 // there are some already, it's there; if not, it has to be loaded.
 function renderNfReady(st) {
-  const ready = st.ext && st.asb;
-  $("nfp-title").textContent = t(ready ? "nfp.ready_h" : "nfp.h");
-  $("nfp-lead").textContent = t(ready ? "nfp.ready_p" : "nfp.p");
-  for (const site of ["netflix", "disney"]) {
-    const works = !!st.sites?.includes(site);
-    nfMark($(`nfp-row-${site}`), works ? "done" : "");
-    $(`nfp-${site}`).textContent = t(works ? "nfp.site_on" : site === "netflix" ? "nfp.site_wait"
-      : st.ext_store_url ? "nfp.disney_store" : "nfp.disney_wait");
-  }
+  const netflix = nfWorks(st, "netflix"), disney = nfWorks(st, "disney");
+  $("nfp-title").textContent = t(!st.ext ? "nfp.h" : disney ? "nfp.ready_both" : "nfp.ready_h");
+  $("nfp-lead").textContent = t(st.ext ? "nfp.ready_p" : "nfp.p");
+  nfMark($("nfp-row-netflix"), netflix ? "done" : "");
+  nfMark($("nfp-row-disney"), disney ? "done" : "");
+  $("nfp-netflix").textContent = t(netflix ? "nfp.site_on" : "nfp.site_wait");
+  $("nfp-disney").textContent = t(disney ? "nfp.site_on" : st.asb ? "nfp.site_wait" : "nfp.disney_needs");
+  $("nfp-asb-how").hidden = disney;
   nfMark($("nfp-row-ext"), st.ext ? "done" : "");
-  nfMark($("nfp-row-asb"), st.asb ? "done" : "");
   nfMark($("nfp-row-lang"), "done");
   $("nfp-ext").textContent = t(st.ext ? "nfp.ext_on" : st.episodes ? "nfp.ext_wait" : "nfp.ext_off");
-  $("nfp-asb").textContent = t(st.asb ? "nfp.asb_on" : "nfp.asb_off");
   $("nfp-lang").textContent = st.language.name;
-  if (!NFG_SEEN) $("nf-guide").open = !st.episodes && !ready;    // later, as you leave it
+  if (!NFG_SEEN) $("nf-guide").open = !st.episodes && !st.ext;    // later, as you leave it
   NFG_SEEN = true;
 }
 
@@ -3582,32 +3561,36 @@ $("nfp-guide").onclick = () => {
   $("nf-guide").open = true;
   $("nf-guide").scrollIntoView({ block: "start" });
 };
+$("nfp-asb-how").onclick = (e) => {
+  e.preventDefault();
+  $("nf-asb").open = true;
+  $("asb-section").scrollIntoView({ block: "start" });
+};
 
 // The structure is in index.html (data-i18n); every 2 s only the ticks and data
 // change, so "Set it up by hand" doesn't close while you're reading.
 function renderNfGuide(st) {
   renderNfReady(st);
-  if (!!st.asb !== NF_CONNECTED) nfState(!!st.asb);        // the button doesn't wait for the other poll
+  NF_CONNECTED = !!st.asb;                             // the button doesn't wait for the other poll
   renderNfOffer(st.offer || null);
+  nfMark($("nfg-st-ext"), st.ext ? "done" : "");
+  nfMark($("nfg-st-subs"), nfWorks(st, "netflix") ? "done" : "");
+  nfMark($("nfg-st-mine"), null);
+  nfMark($("nfg-st-swap"), null);
   nfMark($("nfg-st-asb"), st.asb ? "done" : "");
   nfMark($("nfg-st-settings"), st.big_image ? "warn" : st.asb && st.notes ? "done" : "");
-  nfMark($("nfg-st-ext"), st.ext ? "done" : "");
-  nfMark($("nfg-st-lang"), null);
-  nfMark($("nfg-st-subs"), st.subs ? "done" : "");
-  nfMark($("nfg-st-mine"), null);
+  nfMark($("nfg-st-track"), nfWorks(st, "disney") ? "done" : "");
   $("nfg-ext-store").hidden = !st.ext_store_url;       // from the store, without developer mode
-  $("nfg-ext-folder").hidden = !!st.ext_store_url;
+  $("nfg-ext-folder").hidden = $("nfg-ext-update").hidden = !!st.ext_store_url;
   $("nfg-ext-link").href = st.ext_store_url || "";
-  // the store one asks permission for Netflix only (STORE_SITES)
-  $("nfg-s3-disney").textContent = t(st.ext_store_url ? "nfg.s3_disney_store" : "nfg.s3_disney");
-  $("nfg-disney-btns").hidden = !st.ext_store_url;
+  $("nfg-st-swap").hidden = !st.ext_store_url;         // that one asks for Netflix only (STORE_SITES)
   $("nfg-big").hidden = !st.big_image;
   if (st.big_image) $("nfg-big").textContent = t("nfg.big_image", st.image.width);
   $("nfg-ws").textContent = st.ws_url;
   $("nfg-anki").textContent = st.anki_url;
   $("nfg-model").textContent = st.note_type;
-  $("nfg-lang").textContent = t("nfg.s4", st.language.name);
-  $("nfg-subs").textContent = t("nfg.s5", ASB_PICK);
+  $("nfg-subs").textContent = t("nfg.s5", st.language.name);
+  $("nfg-track").textContent = t("nfg.track", st.language.name, ASB_PICK);
   const lines = t("nfg.manual_list").split("\n");
   if ($("nfg-manual-list").dataset.lang !== UILANG) {
     $("nfg-manual-list").innerHTML = lines.map((l) => `<li>${esc(l)}</li>`).join("");
@@ -3658,7 +3641,6 @@ function closeNfGuide() {
   NFG_TIMER = null;
 }
 
-$("asb-settings-file").onclick = downloadAsbSettings;
 $("reader-nf").onclick = () => {
   const mp = SESSION?.media_path || "";
   openNetflix(mp.includes(":") ? mp.slice(mp.indexOf(":") + 1) : null);
@@ -3693,7 +3675,7 @@ async function nfJump(e) {
 async function pollNetflix() {
   const r = await api("/api/asbplayer/events?after=" + NF_AFTER).catch(() => null);
   if (!r) return;
-  if (r.connected !== NF_CONNECTED) nfState(!!r.connected);
+  NF_CONNECTED = !!r.connected;
   // a huge image from asbplayer (dialog, Ctrl+Shift+Z): the card will run at low
   // fps. The server reports it once per run. After the captured line's notice
   // ("pick the word"), which would otherwise cover it at once.

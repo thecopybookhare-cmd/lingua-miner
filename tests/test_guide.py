@@ -45,11 +45,11 @@ def test_a_new_person_starts_with_what_each_piece_is_for(tmp_path):
 
 
 @needs_node
-def test_netflix_adds_its_two_extensions_and_nothing_else_does(tmp_path):
+def test_netflix_adds_its_extension_and_nothing_else_does(tmp_path):
     own, nf = page(tmp_path, 'return [guideSteps("own"), guideSteps("netflix")];')
     # Anki, at the end: it's twenty steps, and the first card can wait in the queue
     assert own == ["how", "lang", "where", "first", "anki"]
-    assert nf == ["how", "lang", "where", "asb", "ext", "first", "anki"]
+    assert nf == ["how", "lang", "where", "ext", "first", "anki"]
 
 
 @needs_node
@@ -57,7 +57,7 @@ def test_steps_tick_themselves(tmp_path):
     done = page(tmp_path, """
         GUIDE.where = "netflix"; GUIDE.nf = { asb: true, ext: false };
         return Object.fromEntries(guideSteps("netflix").map((s) => [s, guideDone(s)]));""", READY)
-    assert done == {"how": True, "lang": True, "anki": True, "where": True, "asb": True,
+    assert done == {"how": True, "lang": True, "anki": True, "where": True,
                     "ext": False, "first": False}
 
 
@@ -156,7 +156,7 @@ def test_only_the_guide_is_on_screen():
     assert re.search(r'#app\[data-guide="on"\] #home > :not\(#onboarding\) \{ display: none; \}', CSS)
 
 
-@pytest.mark.parametrize("step", ["how", "lang", "anki", "where", "asb", "ext", "first"])
+@pytest.mark.parametrize("step", ["how", "lang", "anki", "where", "ext", "first"])
 def test_every_step_says_what_and_why_in_three_languages(step):
     for part in ("n", "t", "p"):          # short name, title and what it's for
         assert len(re.findall(rf'"gd\.{step}_{part}": "', I18N)) == 3, (step, part)
@@ -222,19 +222,34 @@ def test_a_download_in_progress_is_picked_up_after_reloading(tmp_path):
     assert out["errors"] == [] and out["results"][0] == ["j1", True]
 
 
-# ---------- asbplayer ----------
+# ---------- the extension ----------
 
 @needs_node
-def test_asbplayer_step_says_where_it_is_and_does_not_look_unfinished(tmp_path):
-    """Behind Chrome's puzzle piece, and it doesn't connect until an episode is
-    opened: it told someone who had done it right to keep waiting."""
+def test_the_extension_step_does_not_look_unfinished(tmp_path):
+    """It isn't seen until an episode is opened: it told someone who had done it right
+    to keep waiting."""
     body, pic, state, label = page(tmp_path, """
-        GUIDE.where = "netflix"; guideGo("asb"); await refreshOnboarding();
+        GUIDE.where = "netflix"; guideGo("ext"); await refreshOnboarding();
         return [$("gd-body").innerHTML, $("gd-pic").innerHTML, $("gd-state").textContent, $("gd-next").textContent];""")
-    assert "pieza de puzle" in body and 'data-chrome="asbplayer"' in body
-    assert "i-puzzle" in pic
+    # its icon is behind the puzzle piece, and the first card needs it
+    assert "pieza de puzle" in body and "i-puzzle" in pic
     assert "al abrir un episodio" in state and "sigue" in state
     assert label == "Siguiente"
+
+
+@needs_node
+@pytest.mark.parametrize("store", ["", STORE])
+def test_disney_is_sent_to_its_own_steps(tmp_path, store):
+    body = page(tmp_path, 'GUIDE.where = "netflix"; guideGo("ext"); await refreshOnboarding(); return $("gd-body").innerHTML;',
+                **{"/api/netflix/guide": {**NF, "ext_store_url": store}})
+    assert body.count("asbplayer") == 1 and 'href="#netflix"' in body
+
+
+@needs_node
+def test_the_first_netflix_card_asks_for_a_click_on_the_icon(tmp_path):
+    code = 'GUIDE.where = "%s"; guideGo("first"); await refreshOnboarding(); return $("gd-body").innerHTML;'
+    assert "pulsa el icono de LinguaMiner" in page(tmp_path, code % "netflix", READY)
+    assert "icono" not in page(tmp_path, code % "own", READY)
 
 
 # ---------- the first card ----------
@@ -316,7 +331,7 @@ def test_the_netflix_choice_survives_a_restart(tmp_path):
     out = run_page(tmp_path, [{"eval": """setUILang("es"); SETTINGS = { ...SETTINGS, guide_where: "netflix" };
         await refreshOnboarding(); return guideSteps();"""}],
                    responses={"/api/setup-status": status(READY), "/api/netflix/guide": NF})
-    assert "asb" in out["results"][0] and out["errors"] == []
+    assert "ext" in out["results"][0] and out["errors"] == []
 
 
 @needs_node
