@@ -365,6 +365,18 @@ def test_another_language_of_the_same_film():
     assert [(a["lang"], lines(a)[0][1]) for a in r["answers"]] == [("en", "line 0"), ("es", "línea 0")]
 
 
+def test_the_ad_before_the_film_does_not_take_its_subtitles():
+    """In the same <video>, with the film's tracks already there (Fluid Player)."""
+    files = {HOST + "en.vtt": vtt(*lines_of(50))}
+    r = ask(files, "page.v = video({ duration: 8 }); page.v.currentSrc = 'ad.mp4'; track(page.v, 'en.vtt', {srclang: 'en', kind: 'metadata'})",
+            asks=40, then={"16": "page.v.currentSrc = 'film.mp4'; page.v.duration = 53"})
+    assert states(r)[-1] == "ok" and states(r).count("ok") == 1
+    ok = r["answers"][-1]
+    assert ok["film"] == "w2" and len(lines(ok)) == 5
+    # the last line a little after the end is normal
+    assert states(ask(files, "track(video({ duration: 42 }), 'en.vtt', {srclang: 'en'})")) == ["ok"]
+
+
 def test_two_copies_read_once():
     r = ask({HOST + "en.vtt": WHOLE}, "track(video(), 'en.vtt', {srclang: 'en'})", copies=2)
     assert len(r["answers"]) == len(r["fetched"]) == 1

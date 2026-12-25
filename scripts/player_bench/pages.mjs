@@ -105,6 +105,7 @@ export const PAGES = {
   // here the <video> only has a beep: the voice is in the pieces that the page also asked for
   "hear-dash": { html: box(film("controls")) + get("/spoken/dash.mpd"), expect: { lines: 0, note: true, hear: true } },
   "hear-odd": { html: box(`<video id="v" controls></video>`) + `<script src="/hls.min.js"></script><script>const h=new Hls({enableWorker:false});h.loadSource("${FILES}/odd/film.m3u8");h.attachMedia(document.getElementById("v"));</script>`, expect: { lines: 0, note: true, hear: true } },
+  "hear-refused": { html: box(`<video id="v" src="${FILES}/only/film.mp4" controls></video>`), expect: { lines: 0, note: true, refused: true } },
   "hear-iframe": { html: `<script>document.write('${frame(`${PLAYER}/f/hear-iframe'+location.search+'`)}')</script>`, frame: box(`<video id="v" src="${FILES}/spoken/film.mp4" controls></video>`), expect: { lines: 0, note: true, hear: true } },
   "none": { html: box(film("controls")), expect: { lines: 0, note: true } },
   "only-spanish": { html: box(film("controls crossorigin", track(`${FILES}/es.vtt`, ES))), expect: { lines: 0, note: true } },
@@ -134,7 +135,11 @@ export const PAGES = {
   "scaled": { html: `<div style="transform:scale(.8);transform-origin:0 0">${box(TRACKED)}</div>`, expect: { lines: "all" } },
   "in-a-dialog": { html: `<dialog id="d" style="padding:0;border:0">${box(TRACKED)}</dialog><script>d.showModal()</script>`, expect: { lines: "all", hard: true } },
   "audio-only": { html: `<h1>Podcast</h1><audio id="v" src="${FILES}/film.mp4" controls crossorigin></audio>`, expect: { lines: 0, note: true } },
-  "live": { html: box(`<video id="v" autoplay muted></video>`) + `<script>{const c=document.createElement("canvas");c.width=320;c.height=180;const x=c.getContext("2d");setInterval(()=>{x.fillStyle="hsl("+(Date.now()/20%360)+" 50% 40%)";x.fillRect(0,0,320,180)},100);v.srcObject=c.captureStream(10);}</script>`, expect: { lines: 0, session: false } },
+  "live": { html: box(`<video id="v" autoplay muted></video>`) + `<script>{const c=document.createElement("canvas");c.width=320;c.height=180;const x=c.getContext("2d");setInterval(()=>{x.fillStyle="hsl("+(Date.now()/20%360)+" 50% 40%)";x.fillRect(0,0,320,180)},100);v.srcObject=c.captureStream(10);}</script>`, expect: { says: /live broadcast|en direct[oe]/ } },
+  // it says it is playing, and nothing ever comes
+  "never-loads": { html: box(`<video id="v" autoplay muted></video>`) + `<script>v.src=URL.createObjectURL(new MediaSource())</script>`, expect: { says: /hasn't loaded|no ha cargado|no s'ha carregat/ } },
+  // the film's subtitles are already there during the ad
+  "ad-with-tracks": { html: box(`<video id="v" autoplay muted controls crossorigin src="${FILES}/ad.mp4">${track(`${FILES}/en.vtt`, EN)}</video>`) + `<script>v.onended=()=>{v.onended=null;v.src="${FILES}/film.mp4";v.play()}</script>`, expect: { lines: "all", dur: 122, wait: 20000 } },
 
   // ---------- what the page does ----------
   "strict-csp": { html: box(TRACKED), headers: { "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; media-src *; script-src 'self'; connect-src *; frame-src 'none'; require-trusted-types-for 'script'` }, expect: { lines: "all" } },

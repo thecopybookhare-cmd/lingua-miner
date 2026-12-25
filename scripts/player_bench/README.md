@@ -25,6 +25,14 @@ copy of the extension that points at its port:
 node scripts/player_bench/run.mjs --chrome "<Chrome for Testing>" --ext <copy of extension/> --app 8979 --shots /tmp/bench/shots
 ```
 
+The `hear-…` pages ask the app to transcribe the film, so they need more: the same film
+with a voice that says its 30 lines ("The one house is on the hill.", one every 4 seconds
+from second 2) in `/tmp/bench/spoken`, as `film.mp4`, `film.m3u8` with `s000.m4s…`, and
+`dash.mpd`; the Whisper model already downloaded in the app's folder; and an app that takes
+the bench's addresses for the internet's. It refuses the ones of your own computer
+(`stream.is_public`), so start it with a script of yours that lets `*.localhost:8971`
+through.
+
 Add the names of some pages at the end to run only those. `hard` marks the cases
 that may not be possible; they don't count as failures.
 

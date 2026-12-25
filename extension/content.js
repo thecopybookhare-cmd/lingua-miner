@@ -99,6 +99,7 @@
           click: "Para guardar la voz y la imagen de esta frase, pulsa el icono de LinguaMiner en la barra de Chrome, o {key} (en pantalla completa). Solo hace falta una vez cada vez que entras.",
           again: "Permiso dado. Pulsa el icono de LinguaMiner una vez más para empezar.",
           wait: "Dale al play: LinguaMiner aparecerá sobre el vídeo.",
+          slow: "El vídeo aún no ha cargado. LinguaMiner aparecerá en cuanto empiece.",
           asking: "El vídeo es de {host}. Chrome te pregunta si LinguaMiner puede leer esa web: hace falta para ponerse encima.",
           denied: "Sin permiso para {host}, LinguaMiner no puede ponerse sobre su vídeo. Pulsa el icono si cambias de idea.",
           more: "El vídeo es de {host}. Pulsa el icono de LinguaMiner otra vez.",
@@ -109,6 +110,7 @@
           click: "Per desar la veu i la imatge d'aquesta frase, prem la icona de LinguaMiner a la barra del Chrome, o {key} (a pantalla completa). Només cal una vegada cada cop que hi entres.",
           again: "Permís donat. Prem la icona de LinguaMiner una vegada més per començar.",
           wait: "Prem play: LinguaMiner apareixerà sobre el vídeo.",
+          slow: "El vídeo encara no s'ha carregat. LinguaMiner apareixerà quan comenci.",
           asking: "El vídeo és de {host}. El Chrome et pregunta si LinguaMiner pot llegir aquest web: cal per posar-s'hi a sobre.",
           denied: "Sense permís per a {host}, LinguaMiner no es pot posar sobre el seu vídeo. Prem la icona si canvies d'idea.",
           more: "El vídeo és de {host}. Prem la icona de LinguaMiner una altra vegada.",
@@ -119,6 +121,7 @@
           click: "To save this line's voice and picture, click the LinguaMiner icon in Chrome's toolbar, or press {key} (in full screen). You only need to do it once per visit.",
           again: "Allowed. Click the LinguaMiner icon once more to start.",
           wait: "Press play: LinguaMiner will appear over the video.",
+          slow: "The video hasn't loaded yet. LinguaMiner will appear as soon as it starts.",
           asking: "The video is from {host}. Chrome is asking whether LinguaMiner can read that site: it needs to, to go over the video.",
           denied: "Without permission for {host}, LinguaMiner can't go over its video. Click the icon if you change your mind.",
           more: "The video is from {host}. Click the LinguaMiner icon again.",
@@ -633,6 +636,7 @@
   function fromBackground(m) {
     if (m.type === "start") {
       say(""); waiting = 0; enabled = true; retryAt = 0;
+      setTimeout(() => { if (enabled && !frame && !WEB.live() && !WEB.video()) say("slow"); }, 5000);
     } else if (m.type === "rest") {               // the video is in another frame
       say(""); waiting = 0; enabled = wasOn = false; unmount();
     } else if (m.type === "say") {

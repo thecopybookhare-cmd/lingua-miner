@@ -913,6 +913,16 @@
     return true;
   }
 
+  // The ad that goes before in the same <video>, with the film's tracks already there:
+  // most of their lines come after its end.
+  function longer(film, t) {
+    if (!(film.dur > 0 && film.dur < 180)) return false;
+    const starts = [...t.text.matchAll(/^(?:(\d+):)?(\d+):([\d.]+) -->/gm)].map((m) => (m[1] || 0) * 3600 + m[2] * 60 + +m[3]);
+    if (starts.filter((s) => s > film.dur).length * 2 <= starts.length) return false;
+    t.other = now() + 5000;
+    return true;
+  }
+
   // the track in that language, null while it is still looking, or {state}
   function find(film, lang) {
     const all = declared(film);
@@ -934,7 +944,7 @@
       }
       t = best();
     }
-    if (t && t.text) return ofAnother(film, t, all) ? null : t;
+    if (t && t.text) return longer(film, t) || ofAnother(film, t, all) ? null : t;
     if (t) { attempt(t, (x) => readTrack(film, x)); return null; }
     const unknown = all.filter((x) => x.guess && x.url && !x.text && usable(x)).slice(0, MAX_GUESS);
     for (const x of unknown) attempt(x, (y) => readTrack(film, y));

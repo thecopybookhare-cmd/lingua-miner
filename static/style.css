@@ -797,7 +797,7 @@ button.small { font-size: 12px; padding: 6px 10px; }
 /* over a web page, where the notices go and not on the line; with lines to read, only
    while the mouse moves, like the controls */
 body.embed #progress-pill { left: 16px; top: 16px; bottom: auto; transform: none; animation: none; transition: opacity .2s; }
-body.embed:has(#video-wrap.hide-ctl):has(#transcript .seg) #progress-pill:not(.err) { opacity: 0; pointer-events: none; }
+body.embed:has(#video-wrap.hide-ctl):has(#subs .seg) #progress-pill:not(.err) { opacity: 0; pointer-events: none; }
 #gp-bar[hidden] { display: none; }
 #gp-bar { width: 180px; accent-color: var(--acc); }
 #gp-msg { font-size: 13px; font-weight: 600; max-width: 460px; }

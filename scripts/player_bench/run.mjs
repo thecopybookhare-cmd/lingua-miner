@@ -98,6 +98,13 @@ async function visit(id) {
     if (page.late) for (const [s] of frames) await ev(`document.querySelector(${JSON.stringify(page.late)})?.click()`, s).catch(() => 0);
     const F = await filmFrame();
     if (F) await ev(FILM + "big.muted=true;await big.play().catch(()=>0)", F);
+    if (want.says) {
+      // there is nothing to go over: it has to say why
+      const said = () => ev("return [...document.querySelectorAll('div')].filter(d=>d.style.zIndex==='2147483001').map(d=>d.textContent).join(' ')", main);
+      if (!(await until(async () => want.says.test(await said()), 12000))) out.bad.push(`it doesn't say ${want.says}`);
+      await where(); if (app()) out.bad.push("there is an overlay");
+      await shot(); return out;
+    }
     const over = await until(async () => { await where(); return app(); }, 9000);
     if (!over) { out.bad.push("no overlay"); return out; }
     const A = over[0];
@@ -115,6 +122,13 @@ async function visit(id) {
       await shot();
     }
 
+    if (want.refused) {
+      // it says so and offers what is left
+      await ev("document.querySelector('#ea-options button').click()", A);
+      const left = await until(() => ev("const n=document.getElementById('embed-ask'),b=document.querySelectorAll('#ea-options button');return !n.hidden&&b.length===2?n.innerText:''", A), 40000);
+      if (!left) out.bad.push(`it doesn't say it can't hear it: ${await ev("return document.getElementById('embed-ask').innerText+'|'+document.getElementById('progress-pill').innerText", A)}`);
+      out.hear = [(left || "").split("\n")[0]]; await shot("-asked");
+    }
     if (want.hear && F) {
       // from second 41: the lines from there on come first, with the film playing
       await ev(FILM + "big.currentTime=41", F); await sleep(1500);
@@ -123,7 +137,8 @@ async function visit(id) {
       out.hear = [option.slice(0, 24), first && `first lines in ${((Date.now() - began) / 1000).toFixed(1)} s, from ${first[0]} with the film at ${first[1].toFixed(0)}`];
       if (!first) out.bad.push(`heard nothing: ${await ev("return document.getElementById('embed-ask').innerText+'|'+document.getElementById('progress-pill').innerText", A)}`);
       else {
-        await sleep(1500); await shot("-heard");
+        await sleep(3500); await shot("-heard");
+        if (await ev("const p=document.getElementById('progress-pill');return !p.hidden&&getComputedStyle(p).opacity!=='0'", A)) out.bad.push("its notice stays over the film");
         if (await ev(FILM + "return big.paused", F)) out.bad.push("it stopped the film");
         await until(() => ev("return !LIVE", A), 90000);
         out.hear.push(`all in ${((Date.now() - began) / 1000).toFixed(1)} s`);
