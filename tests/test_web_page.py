@@ -361,6 +361,15 @@ def test_the_next_episode_without_loading_the_page(page):
     assert got == [True, True, True, True, False]
 
 
+@pytest.mark.parametrize("secs,first,later", [(20, True, True), (74, True, False), (400, False, False)], ids=["an ad", "a short report", "a film"])
+def test_how_long_the_answer_waits_in_case_it_is_an_ad(page, secs, first, later):
+    """The app gives up at 20 seconds and says that it doesn't know: the answer that is
+    known has to come before. And reports of a minute are what many study with."""
+    got = page(f"""const v = video({{ duration: {secs}, paused: false }}); body.add(v); ticks(); const now = !!S.hold();
+      w.wait(9000); ticks(); const later = !!S.hold(); w.wait(9500); ticks(); return [now, later, !!S.hold()];""")
+    assert got == [first, later, False]
+
+
 def test_the_ad_before_the_film_is_not_the_film(page):
     got = page("""
       const v = video({ duration: 20, currentSrc: "ad", paused: false }); body.add(v); const ad = ticks(), hold = !!S.hold();

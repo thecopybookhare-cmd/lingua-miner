@@ -278,8 +278,10 @@ var LMSite = LMSite || (() => {
     seek: (v, t) => { v.currentTime = t; },
     ad: () => ad,
     live: () => !!live && Date.now() - live > AWAY_MS,
-    // a short video without subtitles may be the ad: say so only if it stops, or goes on
-    hold: () => film.secs < AD_SECS && film.v && !film.v.paused && !film.v.ended && Date.now() - film.since < 45000,
+    // A short video without subtitles may be the ad: say so only if it stops, or goes on.
+    // Most ads last less than 45 seconds, and the app waits 20 for an answer.
+    hold: () => film.secs < AD_SECS && film.v && !film.v.paused && !film.v.ended
+      && Date.now() - film.since < (film.secs < 45 ? 17000 : 8000),
     subsCss: CSS,
     fullscreen: "",
     set outer(t) { outer = t; },
