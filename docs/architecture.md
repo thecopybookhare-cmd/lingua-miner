@@ -48,7 +48,7 @@ is long. Searching for the path of the route is the quickest way in.
 | Expressions of several words | `expressions.py`, `idioms.py` |
 | The translation of the line | `translate.py`, `colloquial.py`, `apple_translate.py`, `deepl.py` |
 | Opening links and playing them | `stream.py`, `ytdlp.py`, `youtube.py`, `media.py` |
-| Listening to a video and writing its subtitles | `transcribe.py`, `progressive.py` |
+| Listening to a video and writing its subtitles | `transcribe.py`, `progressive.py`, `webaudio.py` (the film of a web page) |
 | Cards and Anki | `anki.py`, `apkg.py` |
 | Netflix and Disney+ | `asbws.py`, `ankiproxy.py`, `asbsettings.py` |
 | Pronunciation | `piper_tts.py`, `tts.py`, `ipa.py` |
@@ -185,6 +185,14 @@ each time the overlay opens, it asks the app for a ticket (`/api/streaming/ticke
 for 30 seconds, and only the pages it names go in the header. The page itself can also open
 `overlay.html`, so the overlay first needs a pass that `background.js` only gives to
 `content.js`.
+
+**A film without subtitles.** `webFilm()` in `embed-web.js` makes its session, still without
+lines, and gives the app the addresses its player had asked for. `webaudio.py` takes from
+them the lightest thing that sounds, and only then is yt-dlp asked, once. Those addresses are
+never saved nor logged, and one that isn't of the open internet isn't followed.
+
+[scripts/player_bench](https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/scripts/player_bench/README.md) has a page for each way of making
+a player, and opens them all in a real Chrome.
 
 [extension/README.md](https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/extension/README.md) goes file by file. You don't need an
 account to work on it:

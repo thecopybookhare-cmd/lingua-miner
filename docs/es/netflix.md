@@ -110,12 +110,18 @@ mismo clic las tarjetas ya pueden llevar voz e imagen.
 
 ### Si la página no trae subtítulos
 
-Un aviso sobre el vídeo te ofrece dos cosas:
+Un aviso sobre el vídeo te ofrece tres cosas:
 
-- **Abrirlo en LinguaMiner.** Lleva el enlace a la app, que intenta abrir ahí el vídeo y puede
-  escribir los subtítulos escuchándolo. No sale si el vídeo está cifrado.
+- **Transcribirlo aquí.** LinguaMiner escucha el vídeo y escribe sus frases encima. Las
+  primeras salen en 10 a 20 segundos en un ordenador reciente, desde donde vas, y puedes
+  seguir mirando. Si saltas, sigue desde ahí. Si cierras la página a medias, continúa cuando
+  vuelvas. La primera vez descarga su modelo (unos 0,5 GB).
+- **Abrirlo en LinguaMiner.** Lleva el enlace a la app, que intenta abrir ahí el vídeo.
 - **Usar un archivo de subtítulos.** Elige un .srt o un .vtt, o suéltalo sobre el vídeo.
   LinguaMiner lo recuerda para ese vídeo.
+
+Las dos primeras no salen si el vídeo está cifrado. Algunas webs solo dan su vídeo a su
+propio reproductor: entonces LinguaMiner dice que no ha podido escucharlo, y queda el archivo.
 
 Si te pide **recargar la página**, hazlo antes de darlo por perdido: puede que los subtítulos
 estén entre lo que Chrome ha olvidado, y LinguaMiner vuelve solo.
@@ -124,7 +130,7 @@ estén entre lo que Chrome ha olvidado, y LinguaMiner vuelve solo.
 
 - **Las emisiones en directo**: LinguaMiner necesita un vídeo con principio y final.
 - **Los vídeos protegidos** (DRM): la línea sale si la página tiene subtítulos, pero la imagen
-  de las tarjetas puede quedar en negro, y el vídeo no se puede abrir en LinguaMiner.
+  de las tarjetas puede quedar en negro, y LinguaMiner no puede transcribir el vídeo ni abrirlo.
 - **Algunos reproductores no dejan entrar a nadie**, y LinguaMiner lo dice. Prueba a pegar el
   enlace de la página en LinguaMiner.
 - **En un reproductor muy pequeño** dentro de una página no cabe el significado de la palabra.

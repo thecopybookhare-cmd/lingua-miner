@@ -115,14 +115,19 @@ your cards have voice and picture.
 
 ### If the page has no subtitles
 
-A note on the video offers two things:
+A note on the video offers three things:
 
+- **Transcribe it here.** LinguaMiner listens to the video and writes its lines over it. The
+  first ones come in 10 to 20 seconds on a recent computer, from where the video is, and you
+  can keep watching. If you jump, it goes on from there. If you close the page halfway, it
+  goes on when you come back. The first time, it downloads its model (about 0.5 GB).
 - **Open it in LinguaMiner.** It takes the link to the app, which tries to open the video
-  there and can write its subtitles by listening to it. It isn't offered if the video is
-  encrypted.
+  there.
 - **Use a subtitle file.** Choose a .srt or .vtt, or drop it on the video. LinguaMiner
   remembers it for that video.
 
+The first two aren't offered if the video is encrypted. Some sites only give their video to
+their own player: then LinguaMiner says it couldn't listen to it, and the file is what is left.
 If it asks you to **reload the page**, do it before giving up: the subtitles may be among the
 things Chrome forgot, and LinguaMiner comes back by itself.
 
@@ -130,7 +135,7 @@ things Chrome forgot, and LinguaMiner comes back by itself.
 
 - **Live broadcasts**: LinguaMiner needs a video with a start and an end.
 - **Protected videos** (DRM): the line works if the page has subtitles, but cards may come
-  with a black picture, and the video can't be opened in LinguaMiner.
+  with a black picture, and LinguaMiner can't transcribe the video or open it.
 - **Some players don't let anything in**, and LinguaMiner says so. Try pasting the page's
   link in LinguaMiner.
 - **A very small player** inside a page has no room for a word's meaning. Make it larger, or

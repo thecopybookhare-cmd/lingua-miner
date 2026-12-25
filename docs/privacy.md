@@ -51,13 +51,18 @@ tab, it reads:
 - the same keys and clicks as on Netflix, and only while you use the video;
 - a subtitle file, if you drop or choose one;
 - the addresses of the video files the page has loaded. They go to the app only if you
-  choose something in the note that says there are no subtitles, and the app doesn't save
-  them.
+  choose **Transcribe it here** in the note that says there are no subtitles, and the app
+  doesn't save them.
 
 It goes on if you open another page of the same site in that tab, and stops when you go to
 another site or close it. The app saves the title, the address and the subtitles with the
 rest of your sessions. If you choose **Open it in LinguaMiner**, the app connects to that
 site to open the video, as when you paste a link.
+
+If you choose **Transcribe it here**, the app asks the site for the sound of the video, a
+stretch at a time, saying it comes from that page and with your browser's name, but without
+your cookies. It turns it into text on your computer and deletes each stretch as soon as it
+is done. If you left it halfway, it goes on when you open that video again with LinguaMiner.
 
 The permission you give for a player's site stays in Chrome until you take it away, in the
 extension's details in `chrome://extensions`.
@@ -77,7 +82,8 @@ One setting, the app's port, in Chrome's storage on your computer.
 - It has no accounts, analytics, ads, cookies or tracking.
 - It doesn't sell or share data.
 - It doesn't download or decrypt the video or the sound of Netflix, Disney+ or any other
-  page, and it records nothing but the sentence of a card, when you make it.
+  protected video. The sound of other pages is only asked for if you choose to transcribe it.
+- It records nothing but the sentence of a card, when you make it.
 
 ### The clipboard
 
