@@ -236,3 +236,87 @@ def test_the_first_lines_come_soon(env, found, ytdlp, monkeypatch):
     fake = _Fake(monkeypatch)
     _run(env, film(env, duration=3000), start=1000.0)
     assert [(a, n) for _, a, n in fake.cuts][:4] == [(998.0, 45.0), (1028.0, 75.0), (1088.0, 135.0), (1208.0, 255.0)]
+
+
+# ---------- what the bar says meanwhile ----------
+
+@pytest.fixture
+def slow(monkeypatch):
+    """A site that takes a while to answer and then gives the sound little by little, and a
+    Whisper that says how far it has listened. Everything the bar said is kept."""
+    monkeypatch.setattr(main.feed, "PATIENCE", 0.1)
+    monkeypatch.setattr(main.feed, "_LOOK", 0.01)
+    s = {"said": [], "asked": [], "heard": [], "think": 0.1, "step": 0.01}
+    told = main.jobs.set_progress
+
+    def keep(jid, p, message="", key="", args=()):
+        told(jid, p, message, key, args)
+        if not s["said"] or s["said"][-1] != (key, p, list(args)):
+            s["said"].append((key, p, list(args)))
+    monkeypatch.setattr(main.jobs, "set_progress", keep)
+
+    def extract(src, out, duration=0, progress=None, timeout=0, start=0.0, length=0.0, stop=None):
+        s["asked"].append((start, length))
+        stop.wait(s["think"])
+        with open(out, "wb", buffering=0) as f:
+            f.write(b"RIFF    WAVEdata    ")
+            for n in range(round(length)):
+                f.write(b"\0" * 32000)
+                progress((n + 1) / length)
+                if stop.wait(s["step"]):
+                    return
+
+    def window(model, wav, a, language=None, on_seg=None):
+        secs = (main.Path(wav).stat().st_size - 20) // 32000
+        s["heard"].append((a, secs))
+        for n in range(5, secs, 5):
+            on_seg(a + n)
+        return [{"start": a + n, "end": a + n + 3.0, "text": "x", "words": [], "tokens": []} for n in range(0, secs - 4, 5)]
+    monkeypatch.setattr(main.media, "extract_audio", extract)
+    from app import transcribe
+    monkeypatch.setattr(transcribe, "transcribe_window", window)
+    monkeypatch.setattr(transcribe, "_model", lambda *a, **k: None)
+    return s
+
+
+def test_the_bar_says_what_it_does_and_never_stands_still(env, found, slow):
+    j = _run(env, film(env, duration=160.0), start=50.0)
+    assert j["status"] == "done", j
+    keys = list(dict.fromkeys(k for k, _, _ in slow["said"]))
+    assert keys == ["job.model", "job.asking", "job.first_sound", "job.first_listen", "job.live"]
+    first = [p for k, p, _ in slow["said"] if k.startswith("job.first")]
+    assert first == sorted(first) and len(first) > 10 and first[-1] > 0.75
+    live = [p for k, p, _ in slow["said"] if k == "job.live"]
+    assert live == sorted(live) and live[-1] == 1.0
+    assert max(b - a for a, b in zip(live, live[1:], strict=False)) < 0.15, "no leaps"
+    assert all(a == [round(p * 100)] for k, p, a in slow["said"] if k in ("job.live", "job.first_sound", "job.first_listen"))
+
+
+def test_before_the_first_sound_there_is_no_figure(env, found, slow):
+    """An invented 0 % looks like something hung."""
+    _run(env, film(env, duration=60.0))
+    assert ("job.asking", -1, ["films.example"]) in slow["said"]
+
+
+def test_a_slow_site_gives_its_first_lines_with_what_has_come(env, found, slow):
+    _run(env, film(env, duration=160.0), start=50.0)
+    a, secs = slow["heard"][0]
+    assert a == 48.0 and 15 <= secs < 45, "without waiting for the 45 s"
+    assert len(slow["asked"]) < len(slow["heard"]), "one download feeds many windows"
+
+
+def test_a_jump_is_attended_to_while_the_sound_comes(env, found, slow):
+    slow["think"] = 5
+    sid = film(env, duration=160.0)
+    jid = env.post(f"/api/sessions/{sid}/transcribe", json={"model": "small", "start": 0.0}).json()["job_id"]
+    while not slow["asked"]:
+        main.time.sleep(0.01)
+    slow["think"] = 0
+    env.post(f"/api/sessions/{sid}/transcribe/focus", json={"t": 120.0})
+    assert _wait(jid)["status"] == "done"
+    assert slow["heard"][0][0] == 118.0
+
+
+def test_no_sound_is_left_on_disk(env, found, slow, tmp_path):
+    _run(env, film(env, duration=60.0))
+    assert not list(tmp_path.glob("whisper-*"))

@@ -148,8 +148,10 @@ async function visit(id) {
       if (!first) out.bad.push(`heard nothing: ${await ev("return document.getElementById('embed-ask').innerText+'|'+document.getElementById('progress-pill').innerText", A)}`);
       else {
         await sleep(3500); await shot("-heard");
-        if (await ev("const p=document.getElementById('progress-pill');return !p.hidden&&getComputedStyle(p).opacity!=='0'", A)) out.bad.push("its notice stays over the film");
-        if (await ev(FILM + "return big.paused", F)) out.bad.push("it stopped the film");
+        // on a slow site the film is past its lines, and that has to be said
+        const seen = await ev("const p=document.getElementById('progress-pill');return p.hidden||getComputedStyle(p).opacity==='0'?'':p.innerText", A);
+        if (want.behind ? !/0:\d\d/.test(seen) : seen) out.bad.push(want.behind ? "it doesn't say up to where there are lines" : "its notice stays over the film");
+        if (await ev(FILM + "return big.paused&&!big.ended", F)) out.bad.push("it stopped the film");
         // a jump with the page's own controls: it goes on from there
         await ev("window.__told=0;const f=fetch;window.fetch=(u,o)=>{if(/transcribe.focus/.test(String(u)))window.__told++;return f(u,o)}", A);
         await ev(FILM + "big.currentTime=4", F); await sleep(1500);
@@ -158,7 +160,8 @@ async function visit(id) {
         out.hear.push(`all in ${((Date.now() - began) / 1000).toFixed(1)} s`);
         const got = await ev("return SEGS.map(s=>[s.start,s.text])", A); out.lines = got.length;
         const good = LINES.filter((l) => got.some(([s, x]) => Math.abs(s - l.start) < 1 && /hous.* on the hill/i.test(x))).length;
-        if (good < 27) out.bad.push(`only ${good} of 30 lines right: ${JSON.stringify(got.slice(0, 6))}`);
+        if (want.hear > 1 && got.length < want.hear) out.bad.push(`only ${got.length} lines`);
+        if (want.hear === true && good < 27) out.bad.push(`only ${good} of 30 lines right: ${JSON.stringify(got.slice(0, 6))}`);
       }
     }
 

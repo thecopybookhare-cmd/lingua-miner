@@ -481,13 +481,14 @@ function showProgress(v, msg, isError = false) {
   pill.hidden = false;
   pill.classList.toggle("err", isError);
   $("gp-bar").hidden = isError;
-  $("gp-bar").value = v || 0;
+  // with nothing to measure yet it moves without a figure: a 0 that lasts looks hung
+  if (v < 0) $("gp-bar").removeAttribute("value"); else $("gp-bar").value = v || 0;
   $("gp-msg").textContent = msg || "";
   $("gp-close").hidden = !isError;   // can only be closed in the error state
 }
 function hideProgress() {
   $("progress-pill").hidden = true;
-  $("progress-pill").classList.remove("err");
+  $("progress-pill").classList.remove("err", "stays");
 }
 $("gp-close").onclick = hideProgress;
 
@@ -519,7 +520,7 @@ function etaText(start, p) {
   return " · " + (min < 1 ? t("job.eta_short") : t("job.eta", min));
 }
 
-async function pollJob(jid, label, { eta = false, onTick = null } = {}) {
+async function pollJob(jid, label, { eta = false, onTick = null, say = jobMsg } = {}) {
   showProgress(0, label);
   let start = null;
   while (true) {
@@ -529,9 +530,13 @@ async function pollJob(jid, label, { eta = false, onTick = null } = {}) {
       return null;
     }
     const p = j.progress || 0;
-    // the pace is measured once there is real progress (after loading the model)
-    if (eta && !start && p >= 0.03) start = { p, t: Date.now() };
-    showProgress(p, jobMsg(j, label) + (eta ? etaText(start, p) : ""));
+    // the pace is measured once there is real progress (after loading the model), and
+    // again when what is counted is another thing: the first lines, then the whole film
+    const film = j.key === "job.live";
+    if (start && start.film !== film) start = null;
+    if (eta && !start && (film || p >= 0.03)) start = { p, film, t: Date.now() };
+    const left = eta ? etaText(start, p) : "", what = say(j, label);
+    showProgress(p, left ? what.replace(/\.$/, "") + left : what);
     // onTick can return false to stop following (another session is open)
     if (onTick && onTick(j) === false) return null;
     if (j.status === "done") { hideProgress(); return j.result; }
@@ -653,13 +658,29 @@ function keepCardPainted() {
 let MINING = 0;
 const popupsOpen = () => MINING > 0 || !$("word-pop").hidden || !$("card-panel").hidden;
 
+// Up to where there are lines, when the video is already past them; if not, "".
+function linesBehind() {
+  if (CUR >= 0 || !SEGS.length) return "";
+  let done = [];
+  try { done = JSON.parse(SESSION.whisper_done || "[]"); } catch (e) { /* without it, nothing to say */ }
+  const now = V.currentTime - OFFSET, before = done.filter((c) => c[1] <= now).pop();
+  return !before || done.some((c) => c[0] <= now && now < c[1]) ? "" : fmtTime(before[1] + OFFSET);
+}
+const backKey = () => ((SETTINGS?.keymap || DEFAULT_KEYMAP).prev || "←").toUpperCase();
+
 // Follows the open session's transcription job and, every time a chunk is
 // saved (rev), repositions the lines without touching the video.
 async function followLive(sid, jid, label) {
   if (LIVE && LIVE.jid === jid && LIVE.sid === sid) return;   // already followed
   const me = LIVE = { sid, jid, rev: 0, dirty: false, busy: false };
   if (!SEGS.length) renderSegs();                // "the first lines are coming…"
-  const res = await pollJob(jid, label, { eta: true, onTick: (j) => {
+  // lines for what has already gone by don't show: unsaid, it looks as if nothing worked
+  const say = (j, l) => {
+    const upTo = j.key === "job.live" && LIVE === me && SESSION?.id === sid ? linesBehind() : "";
+    $("progress-pill").classList.toggle("stays", !!upTo);
+    return upTo ? t("job.behind", j.args[0], upTo, backKey()) : jobMsg(j, l);
+  };
+  const res = await pollJob(jid, label, { eta: true, say, onTick: (j) => {
     if (LIVE !== me || SESSION?.id !== sid) return false;
     if (j.rev !== undefined && j.rev !== me.rev) { me.rev = j.rev; me.dirty = true; }
     // with the popup or the editor open, wait for the next round
@@ -677,7 +698,12 @@ async function followLive(sid, jid, label) {
     if (LIVE !== me || SESSION?.id !== sid) break;
     if (await refreshTranscript()) break;       // false: a popup opened in between
   }
-  if (LIVE === me) { LIVE = null; if (!SEGS.length) renderSegs(); }
+  if (LIVE === me) {
+    LIVE = null;
+    if (!SEGS.length) renderSegs();
+    const now = V.currentTime - OFFSET;
+    if (res && CUR < 0 && SEGS.length && SEGS.every((g) => g.end < now)) toast(t("job.live_done", backKey()));
+  }
   return res;
 }
 

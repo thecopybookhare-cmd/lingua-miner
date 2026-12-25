@@ -121,6 +121,10 @@ A note on the video offers three things:
   first ones come in 10 to 20 seconds on a recent computer, from where the video is, and you
   can keep watching. If you jump, it goes on from there. If you close the page halfway, it
   goes on when you come back. The first time, it downloads its model (about 0.5 GB).
+  The bar says what it's doing, how much there is and how long is left. Some sites give the
+  sound slowly, and then it's more like a minute: if the video is already past the first
+  lines when they come, the bar says up to where there are. Pause for a while, or go back
+  with **A**.
 - **Open it in LinguaMiner.** It takes the link to the app, which tries to open the video
   there.
 - **Use a subtitle file.** Choose a .srt or .vtt, or drop it on the video. LinguaMiner

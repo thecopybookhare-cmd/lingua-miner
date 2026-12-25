@@ -1,6 +1,7 @@
 """The overlay over any other page (?embed=web, static/embed-web.js): the page's
 subtitles, a file of one's own, or the video opened in LinguaMiner."""
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -168,14 +169,14 @@ JOB = """const rounds = ROUNDS; const f3 = fetch; let polled = 0, line = false; 
     if (String(u) === '/api/sessions/A' && line) return say({ ...SES, srt_source: 'whisper' }); return f3(u, o); };
   for (const id of ['card-panel', 'side-panel', 'help-view', 'conj-view', 'word-pop']) $(id).hidden = true;
 """
-GOOD = [{"status": "running", "progress": .1, "rev": 0, "key": "job.live_first"}, {"status": "running", "progress": .5, "rev": 1, "key": "job.live", "args": [50]},
+GOOD = [{"status": "running", "progress": .1, "rev": 0, "key": "job.first_sound", "args": [10]}, {"status": "running", "progress": .5, "rev": 1, "key": "job.live", "args": [50]},
         {"status": "done", "progress": 1, "rev": 1, "result": {"segments": 1}}]
 BAD = [{"status": "error", "progress": 0, "rev": 0, "message": "x", "key": "err.web_audio", "args": ["ok.example"]}]
 
 
-def heard(tmp_path, code, rounds=GOOD, **more):
+def heard(tmp_path, code, rounds=GOOD, ses=None, **more):
     import json
-    return page(tmp_path, JOB.replace("ROUNDS", json.dumps(rounds)).replace("SES", json.dumps(SESSION)) + code, **{**HEARD, **more})
+    return page(tmp_path, JOB.replace("ROUNDS", json.dumps(rounds)).replace("SES", json.dumps(ses or SESSION)) + code, **{**HEARD, **more})
 
 
 def test_transcribe_it_here(tmp_path):
@@ -222,6 +223,47 @@ def test_the_next_film_leaves_the_one_being_transcribed(tmp_path):
       embedEpisode({ id: 'e2', title: 'Another', page: 'https://ok.example/2', duration: 60 }); await p; await wait();
       return [WEB_OWN === true, SEGS.length];""")
     assert got == [False, 0]
+
+
+SAID = """const told = []; let bare = false; $('gp-bar').removeAttribute = (k) => { bare = k === 'value'; };
+  const show = showProgress; showProgress = (v, m, e) => { bare = false; show(v, m, e); told.push([bare ? null : $('gp-bar').value, m]); };
+  let now = 0; Date.now = () => now += 10000;
+"""
+
+
+def test_the_bar_moves_without_a_figure_until_there_is_one(tmp_path):
+    rounds = [{"status": "running", "progress": -1, "rev": 0, "key": "job.asking", "args": ["ok.example"]},
+              {"status": "running", "progress": .4, "rev": 0, "key": "job.first_sound", "args": [40]}, *GOOD[1:]]
+    got = heard(tmp_path, SAID + "await start(); await subs('none'); await run('transcribe'); return told;", rounds=rounds)
+    assert got[1][0] is None and "ok.example" in got[1][1]
+    assert got[2][0] == .4 and "40" in got[2][1]
+
+
+def test_the_time_left_is_of_what_is_being_counted(tmp_path):
+    """From the first lines at 90 % to the film at 2 % and 4 %, ten seconds apart."""
+    say = [("job.first_sound", .1), ("job.first_listen", .9), ("job.live", .02), ("job.live", .04)]
+    rounds = [{"status": "running", "progress": p, "rev": 0, "key": k, "args": [round(p * 100)]} for k, p in say]
+    got = heard(tmp_path, SAID + "await start(); await subs('none'); await run('transcribe'); return told.map((x) => x[1]);", rounds=[*rounds, GOOD[-1]])
+    assert "under a minute" in got[2] and "left" not in got[3] and "minute" not in got[3]
+    minutes = int(got[4].split("~")[1].split()[0])
+    assert 6 <= minutes <= 30 and ". ·" not in got[4], got[4]
+
+
+def test_lines_for_what_has_gone_by_are_announced(tmp_path):
+    """In full screen all that was seen was a film without subtitles."""
+    code = SAID + """await start(); await subs('none'); V._t = %s; V._from = V._t; const stays = [], put = $('progress-pill').classList.toggle; $('progress-pill').classList.toggle = (k, on) => { if (k === 'stays') stays.push(!!on); return put(k, on); }; $('toast').textContent = '';
+      const p = run('transcribe'); await p; return [told.map((x) => x[1]), $('toast').textContent, stays];"""
+    more = {**SESSION, "srt_source": "whisper", "whisper_done": "[[0, 60]]"}
+    rounds = [GOOD[0], GOOD[1], GOOD[1], GOOD[1], GOOD[2]]
+    behind, last, stays = heard(tmp_path, code % 90, rounds=rounds, ses=more)
+    assert "1:00" in behind[-2] and " A " in behind[-2]
+    assert stays == [False, False, True, True, False], "also with the mouse still"
+    assert " A " in last, "when it ends, how to see them"
+    fine, last, stays = heard(tmp_path, code % 2, rounds=rounds, ses=more)
+    assert not [x for x in fine if "1:00" in x] and last == "" and not any(stays)
+    css = (Path(__file__).parents[1] / "static/style.css").read_text(encoding="utf-8")
+    [rule] = [x for x in css.split("}") if "#progress-pill" in x and "hide-ctl" in x]
+    assert ":not(.stays)" in rule
 
 
 # ---------- the app's own window ----------

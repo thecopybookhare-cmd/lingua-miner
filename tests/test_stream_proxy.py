@@ -448,7 +448,7 @@ def _extract_fake(fetched, fail=lambda src: False):
     from pathlib import Path
 
     def extract(src, out, duration=0, progress=None, timeout=3600,
-                start=0.0, length=0.0):
+                start=0.0, length=0.0, stop=None):
         fetched.append((src, start, length))
         Path(out).write_bytes(b"RIFF")
         if fail(src):
@@ -468,7 +468,7 @@ def test_whisper_hears_a_stream_through_a_local_copy_of_its_audio(tmp_path, monk
     sid = _session(c, monkeypatch, proxy=True, formats=_THREE)
     fetched, heard = [], []
 
-    def whisper(model, path, offset, language=None):
+    def whisper(model, path, offset, language=None, on_seg=None):
         heard.append((path, Path(path).is_file()))
         return [{"start": offset + 1.0, "end": offset + 2.0, "text": "Bonjour",
                  "words": [], "tokens": []}]
@@ -531,7 +531,7 @@ def test_whisper_cuts_windows_from_a_local_file_itself(tmp_path, monkeypatch):
                         lambda u: pytest.fail("un archivo local no se resuelve"))
     heard = []
     monkeypatch.setattr(T, "transcribe_window",
-                        lambda model, path, offset, language=None: heard.append(offset) or [])
+                        lambda model, path, offset, language=None, on_seg=None: heard.append(offset) or [])
     monkeypatch.setattr(T, "_model", lambda *a, **k: None)
     assert _transcribe(c, sid)["status"] == "done"
     assert fetched == [("/videos/a.mp4", 0.0, 10.0)] and heard == [0.0]
@@ -547,7 +547,7 @@ def test_whisper_says_when_the_audio_could_not_be_fetched(tmp_path, monkeypatch)
     outs = []
 
     def extract(src, out, duration=0, progress=None, timeout=3600,
-                start=0.0, length=0.0):
+                start=0.0, length=0.0, stop=None):
         import subprocess
         outs.append(out)
         open(out, "wb").write(b"medio")

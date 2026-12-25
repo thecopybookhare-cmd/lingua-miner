@@ -82,7 +82,7 @@ class _Fake:
         monkeypatch.setattr(T, "_model", lambda *a, **k: None)
 
     def extract(self, src, out, duration=0, progress=None, timeout=3600,
-                start=0.0, length=0.0):
+                start=0.0, length=0.0, stop=None):
         self.cuts.append((str(src), start, length))
         self.timeouts.append(timeout)
         if self.fail(src, start):
@@ -90,7 +90,7 @@ class _Fake:
             raise subprocess.CalledProcessError(1, "ffmpeg")
         Path(out).write_bytes(b"RIFF")
 
-    def window(self, model_key, wav_path, offset, language=None):
+    def window(self, model_key, wav_path, offset, language=None, on_seg=None):
         assert Path(wav_path).is_file()
         self.windows.append((model_key, offset))
         self.langs.append(language)
@@ -142,9 +142,9 @@ def test_progress_messages(tmp_path, monkeypatch):
         [(j["key"], j["args"], j["progress"]) for j in main.jobs.JOBS.values()
          if j["status"] == "running"][0]))
     assert _run(c, sid)["status"] == "done"
-    assert msgs[0][0] == "job.live_first"
-    assert msgs[1][0] == "job.live" and msgs[1][1] == [43]
-    assert msgs[1][2] == pytest.approx(300 / 700, abs=0.01)
+    assert msgs[0][0] == "job.first_listen"
+    assert msgs[1][0] == "job.live" and msgs[1][1] == [round(100 * msgs[1][2])]
+    assert 300 / 700 - 0.01 <= msgs[1][2] <= 1
 
 
 def test_starts_where_the_video_is(tmp_path, monkeypatch):
@@ -374,6 +374,9 @@ def test_transcribe_window_adds_the_offset(monkeypatch):
     monkeypatch.setattr(main.languages, "active_code", lambda: "ca")
     out = T.transcribe_window("small", "x.wav", 100.0, language="fr")
     assert seen["language"] == "fr", "el de la sesión, no el activo"
+    heard = []
+    T.transcribe_window("small", "x.wav", 100.0, on_seg=heard.append)
+    assert heard == [102.0], "how far it has listened"
     assert out == [{"start": 101.0, "end": 102.0, "text": "hola", "logprob": -0.1,
                     "words": [{"w": "hola", "start": 101.0, "end": 102.0}],
                     "tokens": ["hola"]}]
@@ -470,7 +473,7 @@ def test_the_model_is_loaded_before_the_first_window(tmp_path, monkeypatch):
                    if j["status"] == "running"][0])))
     assert _run(c, sid)["status"] == "done"
     assert order[0] == ("model", "job.model")
-    assert order[1] == ("window", "job.live_first")
+    assert order[1] == ("window", "job.first_listen")
     assert set(fake.timeouts) == {600}, "una ventana colgada no congela el trabajo"
 
 

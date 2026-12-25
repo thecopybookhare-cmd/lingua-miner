@@ -68,9 +68,10 @@ def transcribe(jid: str, media_path: str, model_key: str,
 
 
 def transcribe_window(model_key: str, wav_path: str, offset: float,
-                      language: str | None = None) -> list[dict]:
+                      language: str | None = None, on_seg=lambda end: None) -> list[dict]:
     """The same lines as `transcribe`, from a stretch cut to a wav, with `offset`
     (seconds) added to all the times so that they are those of the video.
+    on_seg(end): the second of the video it has listened up to.
     `language`: the session's; if the user changes study language halfway
     through a job, the remaining windows mustn't change with it."""
     from . import languages
@@ -78,7 +79,7 @@ def transcribe_window(model_key: str, wav_path: str, offset: float,
     segments, _info = _model(model_key, code).transcribe(
         wav_path, language=code, beam_size=beam_size(model_key),
         word_timestamps=True, vad_filter=True)
-    return _build(segments, offset)
+    return _build(segments, offset, on_seg)
 
 
 _SENTENCE_END = (".", "?", "!", "…", "。", "？", "！")

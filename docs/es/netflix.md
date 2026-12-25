@@ -116,6 +116,9 @@ Un aviso sobre el vídeo te ofrece tres cosas:
   primeras salen en 10 a 20 segundos en un ordenador reciente, desde donde vas, y puedes
   seguir mirando. Si saltas, sigue desde ahí. Si cierras la página a medias, continúa cuando
   vuelvas. La primera vez descarga su modelo (unos 0,5 GB).
+  La barra dice qué está haciendo, cuánto lleva y cuánto falta. Algunas webs dan el sonido
+  despacio, y entonces tarda más bien un minuto: si el vídeo ya ha pasado de las primeras
+  frases cuando llegan, la barra dice hasta dónde hay. Pausa un rato, o vuelve con la **A**.
 - **Abrirlo en LinguaMiner.** Lleva el enlace a la app, que intenta abrir ahí el vídeo.
 - **Usar un archivo de subtítulos.** Elige un .srt o un .vtt, o suéltalo sobre el vídeo.
   LinguaMiner lo recuerda para ese vídeo.

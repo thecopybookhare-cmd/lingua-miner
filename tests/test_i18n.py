@@ -246,5 +246,6 @@ def test_live_texts():
     """The texts of transcription while watching, in all three languages."""
     d = _dicts()
     for lang in ("es", "ca", "en"):
-        for key in ("job.live_first", "job.live", "pl.live_wait"):
+        for key in ("job.asking", "job.asking_slow", "job.first_sound", "job.first_listen", "job.live",
+                    "job.behind", "job.live_done", "pl.live_wait"):
             assert key in d[lang], f"{lang} no tiene {key}"

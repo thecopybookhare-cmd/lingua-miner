@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 from . import jobs
@@ -206,7 +207,8 @@ def download_window(src: str, start: float, dur: float, out: str,
 
 def listen_cmd(src, out: str, start: float = 0.0, length: float = 0.0) -> list[str]:
     """Only the audio, as Whisper hears it (16 kHz, mono), reporting progress on
-    standard output. With start/length, only that stretch."""
+    standard output. With start/length, only that stretch. What comes is written at once:
+    it gets listened to meanwhile (feed.py)."""
     seek = ["-ss", f"{start:.3f}"] if start > 0 else []
     cut = ["-t", f"{length:.3f}"] if length > 0 else []
     # a piece that doesn't arrive is only a warning for ffmpeg, which joins what goes
@@ -214,12 +216,13 @@ def listen_cmd(src, out: str, start: float = 0.0, length: float = 0.0) -> list[s
     far = _remote(src)
     return [_exe("ffmpeg"), "-y", "-nostdin", "-v", "warning" if far else "error", *seek, *_input(src), *cut,
             "-vn", *(["-af", "aresample=async=1:first_pts=0"] if far else []), "-ac", "1", "-ar", "16000",
-            "-progress", "pipe:1", "-nostats", out]
+            "-progress", "pipe:1", "-nostats", "-flush_packets", "1", out]
 
 
 def extract_audio(src, out: str, duration: float = 0, progress=None,
-                  timeout: float = 3600, start: float = 0.0, length: float = 0.0) -> None:
-    """Downloads a stream's audio to a local wav for Whisper.
+                  timeout: float = 3600, start: float = 0.0, length: float = 0.0, stop=None) -> None:
+    """Downloads a stream's audio to a local wav for Whisper. stop: an Event that leaves
+    it halfway (then it raises, like any other failure).
 
     progress(p) receives progress from 0 to 1. A film from ok.ru in its 240p
     version is 205 MB: a couple of minutes without notice would look hung."""
@@ -228,8 +231,8 @@ def extract_audio(src, out: str, duration: float = 0, progress=None,
     if hasattr(src, "save"):              # in pieces: only those of the stretch (webaudio.Pieces)
         part = Path(out).with_suffix(".part")
         try:
-            begins = src.save(part, start, length, timeout)
-            return extract_audio(str(part), out, duration, progress, timeout, max(0.0, start - begins), length)
+            begins = src.save(part, start, length, timeout, told=progress or (lambda p: None), stop=stop)
+            return extract_audio(str(part), out, start=max(0.0, start - begins), length=length, timeout=timeout, stop=stop)
         finally:
             part.unlink(missing_ok=True)
     # by the environment and not with -http_proxy: this way it also reaches the pieces
@@ -240,13 +243,18 @@ def extract_audio(src, out: str, duration: float = 0, progress=None,
     with said:                            # not a pipe: with much to say, it would fill up
         proc = subprocess.Popen(listen_cmd(src, out, start, length), stdout=subprocess.PIPE,
                                 stderr=said, text=True, env=env)
-        timer = threading.Timer(timeout, proc.kill)
-        timer.start()
+        until, over = time.monotonic() + timeout, threading.Event()
+
+        def watch():                      # ffmpeg waiting for a site says nothing and hears nothing
+            while not over.wait(0.1):
+                if time.monotonic() > until or (stop and stop.is_set()):
+                    return proc.kill()
+        threading.Thread(target=watch, daemon=True).start()
         try:
             last = _follow(proc.stdout, duration, progress)
             rc = proc.wait()
         finally:
-            timer.cancel()
+            over.set()
         said.seek(0)
         err = said.read(200_000)
     if rc != 0:

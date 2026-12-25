@@ -33,6 +33,12 @@ the bench's addresses for the internet's. It refuses the ones of your own comput
 (`stream.is_public`), so start it with a script of yours that lets `*.localhost:8971`
 through.
 
+`hear-varied` and `hear-slow` need another film, in `/tmp/bench/varied/film.mp4`: a minute
+and a half of a voice telling something with no repeated sentences, and the index at the
+front (`-movflags +faststart`). Repeated ones make Whisper several times slower. The slow
+page gives it out little by little, as some archives do. Run the `hear-…` pages one at a
+time: with several listening at once, their times say nothing.
+
 Add the names of some pages at the end to run only those. `hard` marks the cases
 that may not be possible; they don't count as failures.
 

@@ -7,7 +7,7 @@ def _film(dur, period=10, length=4):
     """A line of `length` s every `period` s, and the `listen` the cut audio would
     do."""
     lines = [{"start": float(s), "end": float(s + length), "text": f"l{s}", "words": []}
-             for s in range(0, int(dur) - length, period)]
+             for s in range(0, int(dur - length), period)]
     heard = []
 
     def listen(a, w):
@@ -173,3 +173,147 @@ def test_short_windows_first_and_again_after_a_jump():
           focus=lambda: jumps.pop(0) if jumps else None, first=45.0)
     assert heard[:5] == [(0.0, 60.0), (45.0, 105.0), (1998.0, 60.0), (2043.0, 105.0), (2133.0, 195.0)]
     assert max(n for _, n in heard) == P.CHUNK + P.PAD
+
+
+# ---------- when the sound comes slowly ----------
+
+def test_with_slow_sound_it_hears_what_has_come():
+    """Short windows one after another, and not a line lost or twice where they meet."""
+    for film in ((10, 4), (7, 5), (13, 6), (9, 8.5)):
+        lines, saved, cov, heard, _ = _run(600.0, 200.0, film=film, first=30.0, reach=lambda a, w: min(w, a + 20.0))
+        assert max(w - a for a, w in heard) == 20.0 and cov == [[0.0, 600.0]]
+        saved.sort(key=lambda s: s["start"])
+        assert all(x["end"] <= y["start"] + 0.01 for x, y in zip(saved, saved[1:], strict=False))
+        assert all(_union_covers(saved, ln) for ln in lines), film
+
+
+def test_a_line_that_fills_a_window_is_cut_and_not_lost():
+    assert P.keep([_seg(0, 20)], 0.0, 20.0, False, 18.0) == ([_seg(0, 20)], 20.0)
+
+
+def test_the_film_does_not_overtake_the_lines():
+    """Windows grow only as far as the lines stay ahead of whoever has been watching
+    since the start, also with a computer that transcribes at three times the speed."""
+    longest = {}
+    for speed in (3, 4, 6, 15):
+        now, sizes = [0.0], []
+
+        def listen(a, w, now=now, sizes=sizes, speed=speed):
+            if a:
+                assert a >= now[0], f"at {speed}x, at second {now[0]:.0f} there are lines only up to {a:.0f}"
+            now[0] += (w - a) / speed
+            assert not a or a >= now[0], f"at {speed}x, the lines of {a:.0f} come at second {now[0]:.0f}"
+            sizes.append(w - a)
+            return []
+        P.run(dur=4000.0, start=0.0, cov=[], listen=listen, save=lambda kept, cov: None, first=30.0, clock=lambda now=now: now[0])
+        longest[speed] = max(sizes)
+    assert set(longest.values()) == {P.CHUNK + P.PAD}, "and in time they are the long ones"
+
+
+def test_a_jump_does_not_wait_for_the_sound():
+    jumps, asked = [None, 1000.0], []
+
+    def reach(a, w):
+        asked.append(a)
+        if len(asked) == 1:
+            raise P.Moved
+        return w
+    P.run(dur=2000.0, start=0.0, cov=[], listen=lambda a, w: [], save=lambda kept, cov: None,
+          focus=lambda: jumps.pop(0) if jumps else None, first=30.0, reach=reach)
+    assert asked[:2] == [0.0, 998.0]
+
+
+# ---------- what the bar says ----------
+
+def _bar(dur=1000.0, done=0.0, site="films.example"):
+    said = []
+    return P.Bar(lambda *what: said.append(what), dur, done, site), said
+
+
+def test_the_bar_counts_first_what_is_left_for_the_first_lines():
+    bar, said = _bar()
+    bar.sound(100.0, 145.0, 100.0, 1.0)
+    bar.sound(100.0, 145.0, 100.0, 9.0)
+    assert said == [("job.asking", -1, ["films.example"]), ("job.asking_slow", -1, ["films.example"])]
+    said.clear()
+    for have in (104.0, 110.0, 115.0):
+        bar.sound(100.0, 145.0, have, 12.0)
+    bar.heard(100.0, 115.0, 107.5)
+    bar.heard(100.0, 115.0, 115.0)
+    assert [k for k, _, _ in said] == ["job.first_sound"] * 3 + ["job.first_listen"] * 2
+    ps = [p for _, p, _ in said]
+    assert ps == sorted(ps) and 0 < ps[0] < 0.2 and ps[-1] == 1.0
+
+
+def test_then_it_counts_the_whole_film_and_never_goes_back():
+    bar, said = _bar()
+    bar.heard(0.0, 45.0, 45.0)
+    bar.saved(0.03)
+    assert said[-1] == ("job.live", 0.03, [3])
+    said.clear()
+    for have in (40.0, 60.0, 90.0):
+        bar.sound(30.0, 135.0, have, 1.0)
+    bar.heard(30.0, 135.0, 80.0)
+    bar.saved(0.12)
+    ps = [p for _, p, _ in said]
+    assert ps == sorted(ps) and ps[0] < 0.05 and 0.12 <= ps[-1] < 0.14
+    assert {k for k, _, _ in said} == {"job.live"}
+
+
+def test_the_bar_goes_on_from_where_it_was():
+    bar, said = _bar(done=600.0)
+    bar.sound(600.0, 645.0, 600.0, 9.0)
+    assert said == [("job.live", 0.6, [60])]
+
+
+def test_a_file_of_ones_own_is_not_asked_for_to_anyone():
+    bar, said = _bar(site="")
+    bar.sound(0.0, 315.0, 0.0, 9.0)
+    assert said == [("job.first_sound", 0.0, [0])]
+
+
+def test_the_bar_learns_what_takes_longer():
+    """On a slow site nearly all the time goes in the sound: with half and half, it would
+    crawl up to the middle and leap at the end of each stretch."""
+    now, said = [0.0], []
+    bar = P.Bar(lambda *what: said.append(what), 1000.0, 0.0, "films.example", clock=lambda: now[0])
+
+    def window(a):
+        bar.sound(a, a + 45.0, a, 0.0)
+        now[0] += 18
+        bar.sound(a, a + 45.0, a + 40.0, 18.0)
+        bar.heard(a, a + 40.0, a)
+        now[0] += 2
+        bar.heard(a, a + 40.0, a + 40.0)
+        bar.saved((a + 40) / 1000)
+    window(0.0)
+    said.clear()
+    window(40.0)
+    ps = [p for _, p, _ in said]
+    assert ps[1] - ps[0] > 0.03 and ps[3] - ps[2] < 0.01, ps
+
+
+def test_the_bar_moves_while_whisper_says_nothing():
+    """It hands over the text of half a minute at once: until then, by its own pace."""
+    import time
+    bar, said = _bar(dur=100.0)
+    bar.pace, bar.tick = 100.0, 0.02
+    with bar.listening(0.0, 30.0) as heard:
+        time.sleep(0.25)
+        heard(29.0)
+        time.sleep(0.05)
+    ps = [p for _, p, _ in said]
+    assert len(set(ps)) > 5 and ps == sorted(ps) and ps[-1] <= 1.0
+    assert 60 < bar.pace < 110, "and it learns it for the next one"
+    n = len(said)
+    time.sleep(0.06)
+    assert len(said) == n, "it stops with it"
+
+
+def test_the_bar_does_not_promise_what_has_not_been_heard():
+    import time
+    bar, said = _bar(dur=100.0)
+    bar.pace, bar.tick = 10000.0, 0.01
+    with bar.listening(0.0, 30.0):
+        time.sleep(0.05)
+    assert said[-1][1] < 0.97

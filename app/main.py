@@ -39,6 +39,7 @@ from . import (
     examples,
     expressions,
     failures,
+    feed,
     forms,
     imgsize,
     instance,
@@ -2055,6 +2056,15 @@ def _transcribe_work(jid: str, s: dict, req: TranscribeReq, sid: str):
     return _transcribe_windows(jid, s, req, dur)
 
 
+_TR_SAYS = {
+    "job.asking": "Pidiendo el sonido a {0}…",
+    "job.asking_slow": "{0} tarda en dar el sonido. Puedes pausar el vídeo mientras.",
+    "job.first_sound": "Primeras líneas: bajando el sonido, {0} %",
+    "job.first_listen": "Primeras líneas: pasándolo a texto, {0} %",
+    "job.live": "Transcrito el {0} % del vídeo. Puedes ir mirando.",
+}
+
+
 def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> dict:
     """Whisper in windows from where the video is, saving each one."""
     from . import transcribe as T
@@ -2072,27 +2082,30 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
     remote = _heard_remotely(s)
     lang = s.get("language") or None     # the session's, not the active one
     # the first time the model gets downloaded: let the message say so
-    # on resuming, the bar starts where it left off, not at 0 %
-    p0 = min(1.0, progressive.done(cov, dur) / dur) if cov and dur else 0.0
-    jobs.set_progress(jid, p0, "Cargando modelo… (la primera vez se descarga)",
+    # on resuming, the bar starts where it left off
+    had = progressive.done(cov, dur) if cov else 0.0
+    jobs.set_progress(jid, min(1.0, had / dur) if had else -1, "Cargando modelo… (la primera vez se descarga)",
                       key="job.model")
     T._model(req.model, lang)
-    jobs.set_progress(jid, p0, "Preparando las primeras líneas…",
-                      key="job.live_first")
 
-    def cut(src, a: float, w: float, out: Path):
+    def tell(key: str, p: float, args: list):
+        jobs.set_progress(jid, p, _TR_SAYS[key].format(*args), key=key, args=args)
+    bar = progressive.Bar(tell, dur, had, stream.web_host(s["page_url"]).removeprefix("www.") if remote else "")
+
+    def cut(src, a: float, w: float, out: Path, told, stop):
         for again in (True, False):
             try:
                 # short timeout: a hung window doesn't freeze the job
-                return media.extract_audio(src, str(out), w - a, timeout=600,
-                                           start=a, length=w - a)
+                return media.extract_audio(src, str(out), w - a, told, timeout=1200 if sound.slow else 600,
+                                           start=a, length=w - a, stop=stop)
             except media.Gap:
                 # a piece didn't come: once more, and if it doesn't come either, without
-                # it. The rest of the film is worth more than a few seconds.
-                if not again:
+                # it. The rest of the film is worth more than a few seconds. Nor again if it
+                # comes slowly: it has been listened to already.
+                if not again or sound.slow:
                     return None
 
-    def fetch(a: float, w: float, out: Path):
+    def fetch(a: float, w: float, out: Path, told, stop):
         """Downloads [a, w] to the wav `out` from the first source that responds."""
         failure = None
         while True:
@@ -2105,11 +2118,13 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
             order = list(range(stat["good"], len(srcs))) + list(range(stat["good"]))
             for i in order:
                 try:
-                    cut(srcs[i], a, w, out)
+                    cut(srcs[i], a, w, out, told, stop)
                     stat["good"] = i
                     return
                 except (subprocess.CalledProcessError, OSError) as e:
                     out.unlink(missing_ok=True)
+                    if stop.is_set():
+                        return
                     failure = e
                     _log_unheard(s, srcs[i], e)
             # ok.ru stops answering if extracted often: once more per job, for
@@ -2120,14 +2135,24 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
             stream.forget(s["page_url"])
             stat["sources"] = None
 
-    def listen(a: float, w: float):
+    sound = feed.Feed(fetch, config.DL_DIR / f"whisper-{sid}")
+
+    def reach(a: float, w: float) -> float:
+        def waiting(have, waited):
+            _stop_if_replaced(sid)
+            if sid in _TR_FOCUS and not sound.near(_TR_FOCUS[sid]):
+                raise progressive.Moved
+            bar.sound(a, w, have, waited)
         _stop_if_replaced(sid)
-        out = config.DL_DIR / f"whisper-{sid}-{a:.0f}.wav"
-        try:
-            fetch(a, w, out)
-            return T.transcribe_window(req.model, str(out), a, language=lang)
-        finally:
-            out.unlink(missing_ok=True)
+        return sound.reach(a, w, min(dur, a + progressive.CHUNK + progressive.PAD), waiting)
+
+    def listen(a: float, w: float):
+        with bar.listening(a, w) as heard:
+            return T.transcribe_window(req.model, str(sound.file), a, language=lang, on_seg=heard)
+
+    def focus() -> float | None:
+        t = _TR_FOCUS.pop(sid, None)
+        return None if t is None or sound.near(t) else t
 
     def save(kept, cov_now):
         with db.LOCK:                       # re-read: a translation may have slipped in
@@ -2144,16 +2169,14 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
                             json.dumps(cov_now), nlp.TOK_VERSION)
         jobs.bump(jid)
 
-    def progress(p):
-        pct = round(p * 100)
-        jobs.set_progress(jid, p, f"Transcrito el {pct} %. Puedes ir mirando.",
-                          key="job.live", args=(pct,))
-
-    final = progressive.run(
-        dur=dur, start=max(0.0, min(req.start or 0.0, dur)), cov=cov, listen=listen,
-        save=save, focus=lambda: _TR_FOCUS.pop(sid, None), progress=progress,
-        # over a web page they are watching it already: the first lines, as soon as possible
-        first=30.0 if _streaming_site(s) == "web" else progressive.CHUNK)
+    try:
+        final = progressive.run(
+            dur=dur, start=max(0.0, min(req.start or 0.0, dur)), cov=cov, listen=listen,
+            save=save, focus=focus, progress=bar.saved, reach=reach,
+            # over a web page they are watching it already: the first lines, as soon as possible
+            first=30.0 if _streaming_site(s) == "web" else progressive.CHUNK)
+    finally:
+        sound.close()
     _TR_FOCUS.pop(sid, None)
     last = db.get_session(CON, sid)
     return {"segments": len(json.loads(last["transcript_json"])) if last else 0,

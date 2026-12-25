@@ -198,7 +198,7 @@ is lost.
 | The Windows installer says the download didn't finish | Check your connection and press *Retry*, or open the installer again later: it continues where it left off |
 | The app says *Anki is not responding* | Open Anki, check AnkiConnect is installed, then click that message to check again |
 | Translations are empty | Open **Tutorials → Open the setup guide**, go to *Language* and press *Download* |
-| Transcription seems stuck | It isn't — analysing a 50-minute episode takes a minute or two before the bar moves; then it shows how long is left. Press *Transcribe* **once** and let it work |
+| Transcription seems stuck | The bar says what it's doing: asking for the sound, turning it into text. While there is nothing to measure yet it moves without a figure; then it shows how long is left. Press *Transcribe* **once** and let it work |
 | A video won't play | `.mkv` files get converted automatically when you import them; give it a moment |
 
 Still stuck? [Open an issue](https://github.com/thecopybookhare-cmd/lingua-miner/issues),

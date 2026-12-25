@@ -109,6 +109,8 @@ export const PAGES = {
   // here the <video> only has a beep: the voice is in the pieces that the page also asked for
   "hear-dash": { html: box(film("controls")) + get("/spoken/dash.mpd"), expect: { lines: 0, note: true, hear: true } },
   "hear-odd": { html: box(`<video id="v" controls></video>`) + `<script src="/hls.min.js"></script><script>const h=new Hls({enableWorker:false});h.loadSource("${FILES}/odd/film.m3u8");h.attachMedia(document.getElementById("v"));</script>`, expect: { lines: 0, note: true, hear: true } },
+  "hear-varied": { html: box(`<video id="v" src="${FILES}/varied/film.mp4" controls></video>`), expect: { lines: 0, note: true, hear: 18 } },
+  "hear-slow": { html: box(`<video id="v" src="${FILES}/slow/film.mp4" controls></video>`), expect: { lines: 0, note: true, hear: 18, behind: true } },
   "hear-refused": { html: box(`<video id="v" src="${FILES}/only/film.mp4" controls></video>`), expect: { lines: 0, note: true, refused: true } },
   "hear-iframe": { html: `<script>document.write('${frame(`${PLAYER}/f/hear-iframe'+location.search+'`)}')</script>`, frame: box(`<video id="v" src="${FILES}/spoken/film.mp4" controls></video>`), expect: { lines: 0, note: true, hear: true } },
   "none": { html: box(film("controls")), expect: { lines: 0, note: true } },

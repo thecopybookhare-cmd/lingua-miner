@@ -47,16 +47,21 @@ class Pieces(media.Remote):
         self.first, self.pieces, self.public = first, pieces, public
         return self
 
-    def save(self, out: Path, start: float, length: float, timeout: float = 600) -> float:
+    def save(self, out: Path, start: float, length: float, timeout: float = 600,
+             told=lambda p: None, stop=None) -> float:
         """Writes to `out` the pieces of that stretch (length 0: up to the end), one
-        after another, as the player does. Returns the second the file starts at."""
+        after another, as the player does. Returns the second the file starts at.
+        told(p): how many have come, from 0 to 1; stop: an Event, to leave it halfway."""
         wanted = [p for p in self.pieces if p[2] + p[3] > start and (not length or p[2] < start + length)]
         if not wanted:
             raise OSError("no pieces there")
         whole, until = 0, time.monotonic() + timeout
         with _session(self.via) as session, open(out, "wb") as f:
-            for url, part in [self.first] * bool(self.first) + [p[:2] for p in wanted]:
+            every = [self.first] * bool(self.first) + [p[:2] for p in wanted]
+            for n, (url, part) in enumerate(every, 1):
                 size = 0
+                if stop and stop.is_set():
+                    raise OSError("nobody is waiting for it any more")
                 for data in _bytes(url, self.headers | ({"Range": f"bytes={part}"} if part else {}), self.public, session):
                     size += len(data)
                     whole += len(data)
@@ -65,6 +70,7 @@ class Pieces(media.Remote):
                     if time.monotonic() > until:
                         raise OSError("too slow")
                     f.write(data)
+                told(n / len(every))
         return wanted[0][2]
 
 

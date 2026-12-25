@@ -154,7 +154,7 @@ y entran la próxima vez que lo vea abierto. No se pierde nada.
 | Windows dice que el instalador es un troyano, o lo borra | Deja el antivirus activado y [dinos](https://github.com/thecopybookhare-cmd/lingua-miner/issues) el nombre que le da, en *Seguridad de Windows → Historial de protección* |
 | La app dice que Anki no responde | Abre Anki, comprueba que tiene AnkiConnect y pulsa el aviso para volver a mirar |
 | Las traducciones salen vacías | Ve a **Tutoriales → Abrir la guía de instalación**, al paso *Idioma*, y pulsa *Descargar* |
-| La transcripción parece parada | No lo está: con un episodio de 50 minutos, la barra tarda uno o dos en moverse. Después dice cuánto falta. Pulsa *Transcribir* **una vez** y déjala |
+| La transcripción parece parada | La barra dice qué está haciendo: pedir el sonido, pasarlo a texto. Mientras no hay nada que medir se mueve sin número; después dice cuánto falta. Pulsa *Transcribir* **una vez** y déjala |
 | Un vídeo no se reproduce | Los `.mkv` se convierten solos al importarlos: dale un momento |
 
 ¿Sigue sin ir? [Cuéntanoslo](https://github.com/thecopybookhare-cmd/lingua-miner/issues),

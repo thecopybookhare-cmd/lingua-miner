@@ -347,12 +347,25 @@ def test_a_stretch_does_not_fill_the_disk_nor_last_for_ever(monkeypatch, tmp_pat
     one.save(tmp_path / "part", 0.0, 0.0)
 
 
+def test_the_pieces_say_how_many_have_come_and_can_be_left(monkeypatch, tmp_path):
+    import threading
+    site = Site(monkeypatch)
+    [one] = _pieces(NUMBERED)
+    said, stop = [], threading.Event()
+    one.save(tmp_path / "part", 0.0, 0.0, told=said.append, stop=stop)
+    assert said == sorted(said) and len(said) == 7 and said[-1] == 1.0
+    site.asked.clear()
+    with pytest.raises(OSError):
+        one.save(tmp_path / "part", 0.0, 0.0, told=lambda p: stop.set(), stop=stop)
+    assert len(site.asked) == 1
+
+
 def test_the_stretch_is_cut_from_the_pieces(monkeypatch, tmp_path):
     from app import media
     seen = {}
 
     class Part(str):
-        def save(self, out, start, length, timeout):
+        def save(self, out, start, length, timeout, **k):
             out.write_bytes(b"x")
             seen["part"] = out
             return 20.0
