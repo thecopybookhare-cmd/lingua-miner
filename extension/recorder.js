@@ -28,7 +28,7 @@ async function open({ streamId, crop }) {
   r.audio.ondataavailable = (e) => { if (e.data.size) r.chunks.push(e.data); };
   await new Promise((ok, no) => { r.audio.onstart = ok; r.audio.onerror = no; r.audio.start(); });
   r.at = Date.now();
-  pictures(r).catch(() => {});     // without image, the card still has its sound
+  if (crop) pictures(r).catch(() => {});     // without image, the card still has its sound
   return { at: r.at };
 }
 

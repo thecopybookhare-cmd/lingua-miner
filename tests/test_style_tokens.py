@@ -359,11 +359,11 @@ def test_word_states_have_no_border_and_rec_wins():
 
 # ---------- floating things and things over the video (task 3) ----------
 
-OVER_VIDEO = ["#video-col", "#word-pop", "#toast", "#line-toast", "#nf-bar", "#embed-note"]
+OVER_VIDEO = ["#video-col", "#word-pop", "#toast", "#line-toast", "#nf-bar", "#embed-note", "#embed-ask"]
 FLOATING = [
     "dialog", ".modal-box", "#word-pop", "#toast", "#line-toast", "#progress-pill",
     "#more-menu", "#reader > #card-panel", "#video-col > #card-panel",
-    "#embed-note", "#nf-bar", ".tip",
+    "#embed-note", "#embed-ask", "#nf-bar", ".tip",
 ]
 
 

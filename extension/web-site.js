@@ -1,0 +1,259 @@
+// The LinguaMiner extension on any page that isn't Netflix or Disney+: what content.js
+// needs to know of it (the same as NETFLIX and DISNEY there, and a few things more).
+//
+// It arrives with content.js, after the click on the icon, only where the video is.
+// There is no player to talk to: everything is done on the <video> itself.
+var LMSite = LMSite || (() => {
+  const { AD_SECS } = LMVideo;
+  const AWAY_MS = 3000;            // without a video, between one and the next
+  const BAR = 360;                 // over a page with only sound: the height of the overlay
+
+  // ---------- which film ----------
+  // a frame the page itself wrote has no address: it is the one of whoever wrote it
+  function address() {
+    let w = window;
+    try {
+      while (!/^https?:/.test(w.location.href) && w !== w.parent) w = w.parent;
+      return w.location.href;
+    } catch (e) { return document.referrer; }
+  }
+  // The link to give for this video: the page's or, if the player is another site's,
+  // the player's, which is the one that knows the film.
+  function link() {
+    try { return window.top.location.href; } catch (e) { return address(); }
+  }
+
+  // the same video with another way of getting to it is still the same
+  const NOISE = /^(utm_\w+|fbclid|gclid|dclid|msclkid|yclid|igshid|mc_[ce]id|_ga|_gl|autoplay|expires|signature|nonce|cb|_)$/i;
+  function clean(href) {
+    let u;
+    try { u = new URL(href); } catch (e) { return href; }
+    const kept = [...u.searchParams].filter(([k, v]) => !NOISE.test(k)
+      && !(/^(t|start)$/.test(k) && /^(\d+h)?(\d+m)?(\d+s)?$/.test(v) && v));
+    const route = /^#[!/]/.test(u.hash) ? u.hash : "";
+    return u.origin + u.pathname.replace(/\/$/, "") + "?" + kept.map((p) => p.join("=")).sort().join("&") + route;
+  }
+  function hash(text) {
+    let a = 0x811c9dc5, b = 0x1000193;
+    for (let i = 0; i < text.length; i++) {
+      a = Math.imul(a ^ text.charCodeAt(i), 0x01000193);
+      b = Math.imul(b ^ text.charCodeAt(i), 0x5bd1e995);
+    }
+    return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+  }
+
+  const near = (a, b) => Math.abs(a - b) <= Math.max(3, a * 0.02);
+  const film = { v: null, src: "", secs: 0, url: "", id: "", since: 0 };
+  let ids = [];                    // the ones of this visit: {base, secs, id}
+  let away = 0, live = 0, candidate = "";
+  let ad = false;                  // an ad, or something that isn't known yet what it is
+
+  function name(url, v, secs) {
+    const at = LMVideo.place(v);
+    const base = hash(clean(url)) + (at ? `-${at + 1}` : "");
+    const old = ids.find((x) => x.base === base && near(x.secs, secs));
+    if (old) return old.id;
+    // a short one may be the ad before the film, which is the one the address is for
+    const id = secs < AD_SECS ? `${base}-s${Math.round(secs)}`
+      : ids.some((x) => x.base === base && x.secs >= AD_SECS) ? `${base}-d${Math.round(secs)}` : base;
+    ids = [...ids.slice(-50), { base, secs, id }];
+    return id;
+  }
+
+  // Every half second. The name stays while the same video goes on, even if the address
+  // changes (a page that goes on to another with the video in a corner), and a new one
+  // has to hold for two turns.
+  function episode() {
+    const v = LMVideo.best(film.v), at = Date.now();
+    if (!v) {
+      away = away || at;
+      if (at - away > AWAY_MS) Object.assign(film, { v: null, src: "", secs: 0, id: "" });
+      return film.id;
+    }
+    away = 0;
+    live = LMVideo.live(v) ? live || at : 0;
+    if (live) return at - live > AWAY_MS ? "" : film.id;
+    const secs = LMVideo.secs(v), url = address();
+    if (film.id && v === film.v && v.currentSrc === film.src && near(secs, film.secs)
+        && !(url !== film.url && at - film.since < 5000)) {
+      film.secs = secs;
+      ad = LMVideo.covered(v);
+      return film.id;
+    }
+    const now = `${LMVideo.place(v)} ${v.currentSrc} ${Math.round(secs)} ${url}`;
+    if (!secs || now !== candidate) {
+      candidate = secs ? now : "";
+      ad = !!film.id;
+      return film.id;
+    }
+    // an ad in the middle: in the film's own <video>, over it, or in its place
+    const instead = v === film.v || !film.v || LMVideo.above(v, film.v) || !LMVideo.big(film.v);
+    if (film.id && url === film.url && instead && LMVideo.isAd(secs, film.secs)) { ad = true; return film.id; }
+    Object.assign(film, { id: name(url, v, secs), v, src: v.currentSrc, secs, url, since: at });
+    ad = false;
+    return film.id;
+  }
+
+  // ---------- its title ----------
+  const host = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return ""; } };
+  const NAME = host(link()) || location.hostname;
+  const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
+  function tidy(text) {
+    const s = (text || "").replace(/\s+/g, " ").replace(/^\s*(\(\d+\+?\)|[▶►⏵])\s*/, "").trim();
+    // «The film - Its site»: the site is already said
+    return s.replace(/\s+[|–—·-]\s+([^|–—·]+)$/, (all, end) => (plain(end) && plain(NAME).includes(plain(end)) ? "" : all));
+  }
+  let outer = "";                  // the title of the tab, for a player in a frame
+  function title() {
+    const own = tidy(document.title);
+    const says = own && !/^(video|v[ií]deo|media)?\s*(player|embed(ded)?|reproductor|iframe)?$/i.test(own) && plain(own) !== plain(NAME);
+    return (window === window.top || says ? own : tidy(outer)) || NAME;
+  }
+
+  // ---------- what the page already asked for ----------
+  // The addresses that look like the film itself: lists before files, and no pieces.
+  function media() {
+    const paths = performance.getEntriesByType("resource").map((e) => e.name);
+    const kind = (u) => { try { return (/\.(m3u8|mpd|mp4|webm|m4a|mp3)$/i.exec(new URL(u).pathname) || [])[1] || ""; } catch (e) { return ""; } };
+    const shape = (u) => u.split("?")[0].replace(/\d+/g, "#");
+    const times = {};
+    for (const u of new Set(paths)) times[shape(u)] = (times[shape(u)] || 0) + 1;
+    const list = (u) => /m3u8|mpd/i.test(kind(u));
+    const good = paths.filter((u) => /^https?:/.test(u) && kind(u) && (list(u) || times[shape(u)] < 3));
+    const own = film.v && /^https?:/.test(film.v.currentSrc) ? [film.v.currentSrc] : [];
+    return [...new Set([...own, ...good.filter(list), ...good.filter((u) => !list(u))])].slice(0, 6);
+  }
+  let locked = null;               // the <video> that asked for a key
+  window.addEventListener("encrypted", (e) => { locked = e.target; }, true);
+  const more = () => ({ page: link(), duration: film.secs, media: media(), locked: !!film.v && locked === film.v });
+
+  // ---------- the site's own subtitles ----------
+  // out of sight and still there: page-web-subs.js may be reading them from the screen
+  const CSS = `.vjs-text-track-display, .jw-captions, .jw-text-track-container, .plyr__captions, .shaka-text-container,
+    .mejs__captions-layer, .mejs-captions-layer, .bmpui-ui-subtitle-overlay, .vp-captions, .ytp-caption-window-container,
+    .fp-captions, .fp-subtitle, .art-subtitle, .dplayer-subtitle, .vds-captions, .clappr-subtitle, .oo-tts-layer, .ttml-rendering-div,
+    .flowplayer .fp-cue, .html5-captions, .player-timedtext { opacity: 0 !important; }`;
+  const shown = new Set();         // the tracks that were showing
+  function hideTracks(v, on) {
+    if (on) {
+      for (const t of v.textTracks || []) if (t.mode === "showing") { t.mode = "hidden"; shown.add(t); }
+      return;
+    }
+    for (const t of shown) if (t.mode === "hidden") t.mode = "showing";
+    shown.clear();
+  }
+
+  // ---------- where the overlay goes ----------
+  const style = (el, css) => { for (const k in css) if (el.style.getPropertyValue(k) !== css[k]) el.style.setProperty(k, css[k], "important"); };
+  let last = null;                 // while the player hides it, for an ad, it stays where it was
+  function area(v) {
+    if (LMVideo.sound(v)) {
+      const h = Math.min(BAR, innerHeight);
+      return { x: 0, y: innerHeight - h, w: innerWidth, h };
+    }
+    const r = LMVideo.box(v);
+    if (!r.width && last) return last;
+    // larger than the window, it is cut by it
+    const w = Math.min(r.width, innerWidth), h = Math.min(r.height, innerHeight);
+    return last = { x: w < r.width ? 0 : r.left, y: h < r.height ? 0 : r.top, w, h };
+  }
+  const fills = (a) => a.w >= innerWidth - 2 && a.h >= innerHeight - 2;
+
+  // a dialog leaves out everything that isn't inside it
+  function home(v) {
+    for (let el = v; el; el = LMVideo.up(el)) if (el.localName === "dialog" && el.matches(":modal")) return el;
+    return document.documentElement;
+  }
+  // A word's notes and the card editor don't fit over a small video: the overlay goes on
+  // above it and to its sides (what it doesn't draw there is still the page's), and the
+  // app is told how high the line goes, to leave it on the video.
+  const WIDTH = 560, HEIGHT = 460, LINE = 0.13;
+  function room(v = film.v) {
+    const a = area(v), w = Math.max(a.w, Math.min(WIDTH, innerWidth)), h = Math.max(a.h, Math.min(HEIGHT, innerHeight));
+    if (LMVideo.sound(v) || (w === a.w && h === a.h)) return { ...a, line: 0 };
+    const x = Math.max(Math.min(0, a.x), Math.min(a.x + (a.w - w) / 2, innerWidth - w));
+    const y = Math.max(a.y + a.h - h, -scrollY);         // there is nothing above the page
+    return { x, y, w, h, line: Math.round(y + h - (a.y + a.h) + a.h * LINE) };
+  }
+  // Over the video and nothing else: the page goes on around it. In fullscreen, in the
+  // layer Chrome has for what goes above everything, which also covers a <video>.
+  const at = { x: 0, y: 0 };
+  function place(frame, v) {
+    const full = !!document.fullscreenElement;
+    if (full !== frame.hasAttribute("popover")) {
+      if (full) { frame.setAttribute("popover", "manual"); frame.showPopover(); }
+      else { frame.hidePopover(); frame.removeAttribute("popover"); }
+    }
+    const a = room(v), bar = full || fills(a) || LMVideo.sound(v);
+    style(frame, { position: bar ? "fixed" : "absolute", inset: "auto", width: `${a.w}px`, height: `${a.h}px`,
+      "max-width": "none", "max-height": "none", "min-width": "0", "min-height": "0", display: "block",
+      margin: "0", padding: "0", border: "0", background: "transparent", transform: "none", overflow: "hidden" });
+    for (let i = 0; i < 2; i++) {      // wherever the page's own styles count from
+      style(frame, { left: `${at.x}px`, top: `${at.y}px` });
+      const r = frame.getBoundingClientRect();
+      if (Math.abs(r.left - a.x) < 0.6 && Math.abs(r.top - a.y) < 0.6) break;
+      at.x += a.x - r.left;
+      at.y += a.y - r.top;
+    }
+  }
+
+  // ---------- is it the video they are using? ----------
+  // The keys are the page's until then: in a long article with a video, the arrows
+  // move the article.
+  let hands = true, over = false;
+  function on(e) {
+    if (!film.v) return false;
+    const a = area(film.v), target = e.composedPath ? e.composedPath()[0] : e.target;
+    if (e.clientX >= a.x && e.clientX <= a.x + a.w && e.clientY >= a.y && e.clientY <= a.y + a.h) return true;
+    // or its controls, in a bar under it: something that holds both and is hardly larger
+    for (let el = LMVideo.up(film.v); el; el = LMVideo.up(el)) {
+      const r = LMVideo.box(el);
+      if (r.width > a.w + 60 || r.height > a.h + 90) return false;
+      if (el.contains(target)) return true;
+    }
+    return false;
+  }
+  window.addEventListener("pointermove", (e) => { over = on(e); }, true);
+  window.addEventListener("pointerdown", (e) => { hands = over = on(e); }, true);
+  window.addEventListener("play", (e) => { if (e.target === film.v) hands = true; }, true);
+  function using() {
+    if (!film.v) return false;
+    const a = area(film.v);
+    return fills(a) || ((hands || over) && a.y < innerHeight && a.y + a.h > 0);
+  }
+
+  // Its own button if it has one: the player gets its controls along. If nothing
+  // happens, the video alone.
+  function full(v) {
+    const says = /full.?screen/i;
+    for (let el = LMVideo.up(v), n = 0; el && el !== document.documentElement && n < 12; el = LMVideo.up(el), n++) {
+      const b = [...el.querySelectorAll("button, [role=button]")].find((x) =>
+        says.test(`${x.getAttribute("class") || ""} ${x.getAttribute("aria-label") || ""} ${x.title || ""} ${x.id || ""}`));
+      if (!b) continue;
+      b.click();
+      setTimeout(() => { if (!document.fullscreenElement) alone(v); }, 400);
+      return;
+    }
+    alone(v);
+  }
+  const alone = (v) => { if (v.requestFullscreen) v.requestFullscreen().catch(() => {}); };
+
+  return {
+    id: "web",
+    name: NAME,
+    asked: true,                   // it starts with a click, not by itself
+    episode, title, media, more, place, area, room, home, using, full, hideTracks,
+    video: () => film.v,
+    clock: (v) => ({ t: v.currentTime, dur: LMVideo.secs(v) }),
+    play: (v) => { v.play().catch(() => {}); },
+    pause: (v) => v.pause(),
+    seek: (v, t) => { v.currentTime = t; },
+    ad: () => ad,
+    live: () => !!live && Date.now() - live > AWAY_MS,
+    // a short video without subtitles may be the ad: say so only if it stops, or goes on
+    hold: () => film.secs < AD_SECS && film.v && !film.v.paused && !film.v.ended && Date.now() - film.since < 45000,
+    subsCss: CSS,
+    fullscreen: "",
+    set outer(t) { outer = t; },
+  };
+})();

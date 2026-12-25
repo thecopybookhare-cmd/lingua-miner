@@ -229,7 +229,7 @@ setInterval(syncStatuses, 600000);
 window.addEventListener("focus", () => syncStatuses());
 
 // ---------- library ----------
-const SRC_LABEL = () => ({ whisper: "Whisper", srt: "SRT", youtube_subs: t("src.yt"), youtube_auto: t("src.yt_auto"), none: t("src.none"), sample: t("src.sample"), "asbplayer-disney": "asbplayer", netflix: "Netflix", disney: "Disney+", "-": "—" });
+const SRC_LABEL = () => ({ whisper: "Whisper", srt: "SRT", youtube_subs: t("src.yt"), youtube_auto: t("src.yt_auto"), none: t("src.none"), sample: t("src.sample"), "asbplayer-disney": "asbplayer", netflix: "Netflix", disney: "Disney+", web: t("src.web"), "-": "—" });
 
 // source badge (top left of the thumbnail)
 function sourceBadge(s) {
@@ -240,6 +240,8 @@ function sourceBadge(s) {
   if (s.source_type === "youtube") return { t: "YouTube", c: "yt" };
   if (s.source_type === "url") return { t: t("lib.link"), c: "st" };
   if (s.source_type === "text") return { t: t("lib.book"), c: "txt" };
+  // the video of any other page: its site
+  if (s.source_type === "asbplayer" && p) return { t: p.replace(/^https?:\/\/(www\.)?/, "").replace(/[/:?#].*$/, ""), c: "st" };
   if (s.source_type === "asbplayer")
     return { t: ["asbplayer-disney", "disney"].includes(s.srt_source) ? "Disney+" : "Netflix", c: "tv" };
   return { t: t("lib.local"), c: "loc" };
@@ -462,6 +464,16 @@ $("url-btn").onclick = async () => {
   const res = await pollJob(r.job_id, t("job.resolving"));
   if (res) openSession(res.session_id);
 };
+
+// From the overlay over a page, "Open it in LinguaMiner": the link waits in the app,
+// and whoever takes it is the only one. From there on, like one pasted by hand.
+async function openLink(id) {
+  const r = await api("/api/streaming/link/take", { method: "POST", body: JSON.stringify({ id }) }).catch(() => null);
+  if (!r || !r.url) return;
+  showPage("biblioteca", { push: true });
+  $("yt-url").value = r.url;
+  $("url-btn").onclick();
+}
 
 // ---------- jobs (global progress, visible on the home page too) ----------
 function showProgress(v, msg, isError = false) {
@@ -3691,6 +3703,7 @@ async function pollNetflix() {
     const w = r.image_warning;
     setTimeout(() => toast(t("ts.big_image", w), "err", null, 10000), 3000);
   }
+  if (r.link && !document.hidden) openLink(r.link);
   const first = NF_AFTER < 0;
   NF_AFTER = r.last;
   // lines recorded by the overlay over Netflix don't make this window jump
@@ -3704,4 +3717,6 @@ if (!EMBED) {                           // embedded, overlay already follows the
 
 // navigation, last of all: a page opened on load (#netflix, #ajustes…) already
 // finds everything it uses defined
+const LINK = /^#link=(\w+)$/.exec(location.hash || "")?.[1];   // before the menu changes it
 if (!EMBED) initNav();
+if (!EMBED && LINK) openLink(LINK);

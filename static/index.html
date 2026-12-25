@@ -17,7 +17,7 @@
 <script>
   // Embedded on top of the video (LinguaMiner's extension): the class goes in
   // before painting, so that the library doesn't appear over the video.
-  if (/[?&]embed=(netflix|disney)(&|$)/.test(location.search)) document.documentElement.classList.add("embed");
+  if (/[?&]embed=(netflix|disney|web)(&|$)/.test(location.search)) document.documentElement.classList.add("embed");
 </script>
 </head>
 <body>
@@ -748,6 +748,13 @@
 <div id="toast" hidden></div>
 <!-- only embedded over Netflix: "waiting for subtitles", "connect asbplayer"… -->
 <div id="embed-note" hidden></div>
+<!-- only over the video of any other page, when it has no subtitles (embed-web.js) -->
+<div id="embed-ask" hidden>
+  <button id="ea-close" type="button" class="close-btn" aria-label="Cerrar" data-i18n-aria="tip.close"><svg class="ic"><use href="#i-x"/></svg></button>
+  <p id="ea-text"></p>
+  <div id="ea-options"></div>
+  <input id="ea-file" type="file" accept=".srt,.vtt" hidden>
+</div>
 <!-- only embedded over Netflix: episode comprehension, drops when the mouse goes up -->
 <div id="nf-bar" class="comp" hidden title="Palabras de este episodio que ya conoces (morado), que estás aprendiendo (amarillo) y nuevas (rojo). Las ignoradas no cuentan." data-i18n-title="tip.nf_bar">
   <div class="comp-track"><span class="comp-k"></span><span class="comp-l"></span><span class="comp-n"></span><i class="comp-mark" style="left:60%"></i><i class="comp-mark" style="left:75%"></i><i class="comp-mark" style="left:90%"></i></div>
@@ -820,6 +827,7 @@
 </script>
 <script src="/i18n.js?v=1.46.0"></script>
 <script src="/embed.js?v=1.46.0"></script>
+<script src="/embed-web.js?v=1.46.0"></script>
 <script src="/nav.js?v=1.46.0"></script>
 <script src="/segmap.js?v=1.46.0"></script>
 <script src="/charts.js?v=1.46.0"></script>

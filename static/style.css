@@ -1603,6 +1603,20 @@ body.embed #nf-bar[hidden] { display: none; }
   padding: 8px 14px; border-radius: 10px; box-shadow: var(--shadow-pop);
 }
 
+/* any other page, without subtitles: what can be done (embed-web.js). Same look as the notice */
+#embed-ask {
+  position: fixed; top: 16px; left: 16px; z-index: 24;
+  width: 340px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto;
+  background: var(--pop); border: 1px solid var(--pop-line); color: var(--ink); color-scheme: dark;
+  font-size: 13px; line-height: 1.4; padding: 12px 14px; border-radius: 10px; box-shadow: var(--shadow-pop);
+}
+#embed-ask[hidden] { display: none; }
+#ea-close { float: right; margin: -4px -6px 4px 8px; }
+#ea-text { margin: 0 0 10px; font-weight: 600; }
+#ea-options { display: flex; flex-direction: column; gap: 6px; }
+#ea-options button { display: block; text-align: left; font-weight: 600; white-space: normal; height: auto; padding: 8px 12px; }
+#ea-options small { display: block; margin-top: 2px; font-weight: 400; color: var(--dim); }
+
 /* digits that don't jitter when they change */
 .seg .time, #controls .tlabel, .scard .dur, .rd-ts, .search-ts, .fig-v, #nf-bar {
   font-variant-numeric: tabular-nums;

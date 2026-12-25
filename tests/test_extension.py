@@ -30,12 +30,15 @@ def test_manifest_version_matches_app():
 
 def test_permissions_are_minimal():
     m = _manifest()
-    # neither of these two shows a warning on install
-    assert m["permissions"] == ["storage", "offscreen"]
+    # none of these shows a warning on install: activeTab only opens the tab where the
+    # icon is clicked, and scripting is what goes into it
+    assert m["permissions"] == ["storage", "offscreen", "activeTab", "scripting"]
     # this one says "read and change all your data on all websites": it is asked for
     # with the first card, not on install
     assert m["optional_permissions"] == ["tabCapture"]
-    assert "host_permissions" not in m and "optional_host_permissions" not in m
+    # and this one, one site at a time: when the player is a frame of another site
+    assert m["optional_host_permissions"] == ["http://*/*", "https://*/*"]
+    assert "host_permissions" not in m
 
 
 def test_scripts_only_where_the_series_plays():
@@ -50,8 +53,11 @@ def test_scripts_only_where_the_series_plays():
 
 
 def test_only_the_overlay_page_is_web_accessible():
-    (war,) = _manifest()["web_accessible_resources"]
-    assert war == {"resources": ["overlay.html"], "matches": NETFLIX + DISNEY}
+    own, others = _manifest()["web_accessible_resources"]
+    assert own == {"resources": ["overlay.html"], "matches": NETFLIX + DISNEY}
+    # apart, so that the store package drops it whole (build_extension.py). A page can
+    # put it in a frame, and without a pass it does nothing: test_web_page.py
+    assert others == {"resources": ["overlay.html"], "matches": ["http://*/*", "https://*/*"]}
 
 
 def test_every_file_the_manifest_names_exists():
@@ -73,20 +79,24 @@ def test_never_grabs_netflix_media():
     """Only the tab as it looks and sounds is recorded, one line at a time, and only
     in recorder.js: never the site's files or its <video>. And never
     `video.currentTime =`: Netflix hangs (M7375) and Disney+ ignores it; seeking is
-    done with their own player (page.js and page-disney.js)."""
+    done with their own player (page.js and page-disney.js). On any other page there is
+    nothing else to do it with (web-site.js, which never goes to those two)."""
     code = _code()
+    web = (EXT / "web-site.js").read_text(encoding="utf-8")
+    assert len(re.findall(r"currentTime\s*=(?!=)", web)) == 1
     for banned in ("captureStream", "getDisplayMedia", "chrome.downloads",
                    "requestMediaKeySystemAccess", "new MediaSource"):
         assert banned not in code, banned
-    assert not re.search(r"currentTime\s*=(?!=)", code)
-    in_the_page = _code(*(js for cs in _manifest()["content_scripts"] for js in cs["js"]))
+    assert not re.search(r"currentTime\s*=(?!=)", code.replace(web, ""))
+    in_the_page = _code("web-video.js", "web-site.js", *(js for cs in _manifest()["content_scripts"] for js in cs["js"]))
     for banned in ("MediaRecorder", "getUserMedia", "drawImage", "tabCapture"):
         assert banned not in in_the_page, banned
 
 
 def test_what_it_records_goes_nowhere_but_the_app():
     """The only request it makes is for the subtitle file, to Netflix itself."""
-    assert "fetch(" not in _code("background.js", "recorder.js", "record.js", "webp.js", "content.js")
+    assert "fetch(" not in _code("background.js", "recorder.js", "record.js", "webp.js", "content.js",
+                                    "web-video.js", "web-site.js")
     for banned in ("XMLHttpRequest", "WebSocket", "sendBeacon", "eval(", "new Function"):
         assert banned not in _code(), banned
 

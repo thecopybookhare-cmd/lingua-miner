@@ -4,8 +4,11 @@ yt-dlp extracts the URLs of the progressive formats (video+audio in a single
 file, http proto) that a <video> can play directly and ffmpeg can read for the
 cards. The URLs expire and are tied to the IP, so they are resolved again when
 the session is opened and when mining."""
+import ipaddress
 import re
+import socket
 import time
+from urllib.parse import urlparse
 
 from . import failures, net, subs, ytdlp
 
@@ -35,6 +38,33 @@ def _cache_get(key: str) -> dict | None:
     if hit and now - hit[0] < _TTL:
         return hit[1]
     return None
+
+
+def web_host(url: str) -> str:
+    """The site of an http(s) address, or "" if it isn't one."""
+    try:
+        u = urlparse(url)
+        return (u.hostname or "") if u.scheme in ("http", "https") else ""
+    except ValueError:
+        return ""
+
+
+def is_public(url: str) -> bool:
+    """Whether a link that a web page brought may be opened: nothing on this computer
+    nor on the home network (the router, a NAS). A link pasted by the person may be
+    of anywhere."""
+    host = web_host(url).rstrip(".")
+    try:
+        found = [host] if ipaddress.ip_address(host) else []
+    except ValueError:
+        if "." not in host or host.endswith((".local", ".localhost", ".internal", ".lan", ".home.arpa", ".ts.net")):
+            return False
+        try:
+            found = [a[4][0] for a in socket.getaddrinfo(host, None)]
+        except OSError:
+            return True                   # opening it will fail, and say why
+    ips = [ipaddress.ip_address(x.split("%")[0]) for x in found]
+    return all((getattr(ip, "ipv4_mapped", None) or ip).is_global for ip in ips)
 
 
 def is_direct(url: str) -> bool:

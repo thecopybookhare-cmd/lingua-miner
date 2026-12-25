@@ -1,5 +1,6 @@
-// LinguaMiner embedded over Netflix (?embed=netflix) or Disney+ (?embed=disney).
-// What follows says Netflix, which was the first; it holds for both.
+// LinguaMiner embedded over Netflix (?embed=netflix), Disney+ (?embed=disney) or the
+// video of any other page (?embed=web; the rest of it, in embed-web.js).
+// What follows says Netflix, which was the first; it holds for all.
 //
 // The LinguaMiner extension mounts this same page in a transparent iframe on top
 // of the Netflix player. Here `V` is not a <video>: it is a RemoteVideo that
@@ -15,7 +16,8 @@
 // subsMs: how long the extension may take to read the subtitles (Disney+'s come in
 // many files)
 const EMBED_SITES = { netflix: { name: "Netflix", seekMs: 2500, subsMs: 12000 },
-                      disney: { name: "Disney+", seekMs: 10000, subsMs: 30000, slow: true } };
+                      disney: { name: "Disney+", seekMs: 10000, subsMs: 30000, slow: true },
+                      web: { name: "", seekMs: 6000, subsMs: 20000 } };      // name: the page's
 const EMBED_ID = new URLSearchParams(location.search).get("embed");
 const EMBED = Object.hasOwn(EMBED_SITES, EMBED_ID || "");
 const EMBED_SITE = EMBED_SITES[EMBED ? EMBED_ID : "netflix"];
@@ -200,8 +202,9 @@ function nfOwn(seg, wait) {
 async function nfRecord(i) {
   if (!EMBED_CAN.has("record")) return nfAsb(i);
   const seg = SEGS[i], sid = SESSION.id;
-  let got = await nfOwn(seg, false);
-  if (got.error === "not-allowed") {
+  const alone = EMBED_ID === "web";            // asbplayer isn't on other pages
+  let got = await nfOwn(seg, alone);
+  if (got.error === "not-allowed" && !alone) {
     const r = await nfAsb(i);
     if (r && !r.error) return r;
     got = await nfOwn(seg, true);
@@ -287,7 +290,7 @@ function embedTitle(d) {
   if (String(d.id || "") !== EMBED_EP) return;
   EMBED_TITLE = String(d.title || "");
   // with asbplayer, the name is the one of its subtitles
-  if (!SESSION || SESSION.srt_source !== EMBED_ID || SESSION.title === EMBED_TITLE) return;
+  if (!SESSION || (SESSION.srt_source !== EMBED_ID && EMBED_ID !== "web") || SESSION.title === EMBED_TITLE) return;
   SESSION.title = EMBED_TITLE;
   embedPost({ type: "session", title: EMBED_TITLE });
   api("/api/streaming/title", {
@@ -312,6 +315,7 @@ function embedWhy() {
 }
 
 async function embedOpen() {
+  if (EMBED_ID === "web") { await webOpen(); return; }
   clearTimeout(EMBED_RETRY);
   const again = (ms) => { EMBED_RETRY = setTimeout(embedOpen, ms); };
   const ep = EMBED_EP;
@@ -382,6 +386,7 @@ function embedEpisode(d) {
   EMBED_TITLE = String(d.title || "");
   EMBED_SUBS = null;
   EMBED_SUBS_UNTIL = Date.now() + EMBED_SITE.subsMs;
+  if (EMBED_ID === "web") webEpisode(d);
   if (!first && SESSION) {
     EMBED_OLD = SESSION.id;
     // On Disney+ the track is chosen by hand, at leisure, and its file carries the
@@ -400,7 +405,7 @@ function embedEpisode(d) {
 }
 
 const EMBED_ZONES = ["overlay-ca", "overlay-es", "word-pop", "card-panel", "side-panel",
-  "help-view", "conj-view", "toast", "embed-note", "nf-bar"];
+  "help-view", "conj-view", "toast", "embed-note", "embed-ask", "nf-bar"];
 
 // ---------- the comprehension bar: comes down when the mouse goes to the top ----------
 // content.js reports ("top") when the pointer enters or leaves the strip at the
@@ -472,6 +477,7 @@ function embedKeys() {
 
 function embedReport() {
   if (!EMBED_ORIGIN) return;
+  if (EMBED_ID === "web") webShowing();
   const z = embedZones();
   EMBED_RECTS = z.rects;
   const zs = JSON.stringify(z);
@@ -571,6 +577,15 @@ function embedOnMessage(e) {
       break;
     case "subs":
       embedSubs(d);
+      break;
+    case "line":                    // over a small video, how high the line goes
+      document.documentElement.style.setProperty("--embed-sub-bottom", d.bottom > 0 ? `${Number(d.bottom)}px` : "13%");
+      break;
+    case "more":                    // the page asked for something else meanwhile
+      if (String(d.id || "") === EMBED_EP) webMore(d);
+      break;
+    case "file":                    // dropped on the video
+      if (d.bytes instanceof ArrayBuffer) webFile(String(d.name || ""), d.bytes);
       break;
     case "recorded":
       if (NF_RECORDING && d.id === NF_RECORDING.id) NF_RECORDING.done(d);

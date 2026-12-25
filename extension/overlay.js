@@ -4,9 +4,14 @@
 // passes messages between the app and content.js. It exists for two reasons:
 // Netflix's CSP doesn't allow a 127.0.0.1 iframe in its page, and this way the
 // show's site never talks to LinguaMiner directly.
+//
+// On a page that isn't Netflix or Disney+ (site=web) it does nothing without a pass:
+// any page can put this one in a frame, and only content.js, which is there after a
+// click on the icon, brings one. Then it asks the app for a ticket for that page.
 (() => {
   const port = (/[#&]port=(\d+)/.exec(location.hash) || [])[1] || "8977";
-  const SITE = (/[#&]site=(netflix|disney)(?:&|$)/.exec(location.hash) || [])[1] || "netflix";
+  const SITE = (/[#&]site=(netflix|disney|web)(?:&|$)/.exec(location.hash) || [])[1] || "netflix";
+  const PASS = (/[#&]pass=([\w-]+)/.exec(location.hash) || [])[1] || "";
   const LM = `http://127.0.0.1:${port}`;
   // what this extension does on its own; for the rest, asbplayer
   const CAN = ["subs", "record"];
@@ -26,8 +31,10 @@
   // invisible until the app says "I'm alive": if LinguaMiner is closed, Chrome's
   // error page doesn't cover the video
   frame.style.visibility = "hidden";
-  frame.src = `${LM}/?embed=${SITE}`;
-  document.body.appendChild(frame);
+  function open(more) {
+    frame.src = `${LM}/?embed=${SITE}${more}`;
+    document.body.appendChild(frame);
+  }
 
   let cs = null;           // MessagePort to content.js
   let alive = false;
@@ -62,5 +69,23 @@
     sendCs(d);
   });
 
-  const timer = setTimeout(() => { if (!alive) sendCs({ type: "offline" }); }, 8000);
+  let shut = "offline";    // what is wrong if the app never says it is alive
+  const timer = setTimeout(() => { if (!alive) sendCs({ type: shut }); }, 8000);
+
+  async function ticket() {
+    const own = PASS && await chrome.runtime.sendMessage({ dest: "background", type: "use-pass", pass: PASS }).catch(() => null);
+    if (!own || !own.good) { if (PASS) sendCs({ type: "again" }); return; }
+    // the page and every frame around, as Chrome tells them
+    const r = await fetch(`${LM}/api/streaming/ticket`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ origins: [...location.ancestorOrigins] }) }).catch(() => null);
+    if (!r) { clearTimeout(timer); sendCs({ type: "offline" }); return; }
+    shut = "blocked";      // the app is open
+    if (!r.ok) { clearTimeout(timer); sendCs({ type: "blocked" }); return; }
+    open(`&ticket=${(await r.json()).ticket}`);
+  }
+  if (SITE === "web") {
+    ticket();
+    // the keyboard, for the app
+    window.addEventListener("focus", () => setTimeout(() => frame.contentWindow && frame.contentWindow.focus(), 0));
+  } else open("");
 })();

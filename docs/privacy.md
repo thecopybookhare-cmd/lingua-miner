@@ -33,8 +33,34 @@ When you make a card, it also records that sentence: the sound of the tab and a 
 moving picture of the video, only while the sentence plays (45 seconds at most). Chrome
 asks you the first time, and you have to click the extension's icon once per visit.
 
-It reads nothing else on the page, and nothing on other websites. It also adds its
-own version and how it was installed, so the app can tell you when it is out of date.
+It reads nothing else on the page. It also adds its own version and how it was installed,
+so the app can tell you when it is out of date.
+
+### On any other page
+
+The copy that comes with the app also works on the videos of other pages; the one in the
+Chrome Web Store doesn't. It reads nothing on them until you click its icon. Then, in that
+tab, it reads:
+
+- which videos there are, their time, length and speed, and whether they are playing;
+- the address and the title of the page. If the player belongs to another site, also that
+  site's name, and its address once Chrome asks you and you say yes;
+- the text of the subtitles the page has for its video. To find them it looks at the list of
+  files the page has loaded, and downloads the subtitle ones again from where the page got
+  them. If that isn't possible, it reads the lines as the page shows them;
+- the same keys and clicks as on Netflix, and only while you use the video;
+- a subtitle file, if you drop or choose one;
+- the addresses of the video files the page has loaded. They go to the app only if you
+  choose something in the note that says there are no subtitles, and the app doesn't save
+  them.
+
+It goes on if you open another page of the same site in that tab, and stops when you go to
+another site or close it. The app saves the title, the address and the subtitles with the
+rest of your sessions. If you choose **Open it in LinguaMiner**, the app connects to that
+site to open the video, as when you paste a link.
+
+The permission you give for a player's site stays in Chrome until you take it away, in the
+extension's details in `chrome://extensions`.
 
 ### Where it goes
 
@@ -50,8 +76,8 @@ One setting, the app's port, in Chrome's storage on your computer.
 
 - It has no accounts, analytics, ads, cookies or tracking.
 - It doesn't sell or share data.
-- It doesn't download or decrypt the video or the sound of Netflix or Disney+, and it
-  records nothing but the sentence of a card, when you make it.
+- It doesn't download or decrypt the video or the sound of Netflix, Disney+ or any other
+  page, and it records nothing but the sentence of a card, when you make it.
 
 ### The clipboard
 
@@ -121,8 +147,33 @@ pequeña del vídeo en movimiento, solo mientras suena la frase (45 segundos com
 Chrome te pregunta la primera vez, y hay que pulsar el icono de la extensión una vez en
 cada visita.
 
-No lee nada más de la página, ni nada de otras webs. Añade también su propia versión y
-cómo se instaló, para que la app te avise si se ha quedado vieja.
+No lee nada más de la página. Añade también su propia versión y cómo se instaló, para que
+la app te avise si se ha quedado vieja.
+
+### En cualquier otra página
+
+La copia que viene con la app funciona también con los vídeos de otras páginas; la de la
+Chrome Web Store, no. No lee nada en ellas hasta que pulsas su icono. Entonces, en esa
+pestaña, lee:
+
+- qué vídeos hay, su tiempo, su duración, su velocidad y si se están reproduciendo;
+- la dirección y el título de la página. Si el reproductor es de otra web, también el nombre
+  de esa web, y su dirección cuando Chrome te pregunta y dices que sí;
+- el texto de los subtítulos que la página tiene para su vídeo. Para encontrarlos mira la lista
+  de archivos que la página ha cargado, y descarga otra vez los de subtítulos de donde los sacó
+  la página. Si no se puede, lee las líneas según las enseña la página;
+- las mismas teclas y clics que en Netflix, y solo mientras usas el vídeo;
+- un archivo de subtítulos, si lo sueltas o lo eliges;
+- las direcciones de los archivos de vídeo que la página ha cargado. Solo llegan a la app si
+  eliges algo en el aviso de que no hay subtítulos, y la app no las guarda.
+
+Sigue si abres otra página de la misma web en esa pestaña, y se para cuando vas a otra web o
+la cierras. La app guarda el título, la dirección y los subtítulos con el resto de tus
+sesiones. Si eliges **Abrirlo en LinguaMiner**, la app se conecta a esa web para abrir el
+vídeo, igual que cuando pegas un enlace.
+
+El permiso que das para la web de un reproductor se queda en Chrome hasta que lo quites, en
+los detalles de la extensión, en `chrome://extensions`.
 
 ### Adónde va
 
@@ -138,8 +189,8 @@ Un solo ajuste, el puerto de la app, en el almacenamiento de Chrome de tu ordena
 
 - No tiene cuentas, analítica, anuncios, cookies ni rastreo.
 - No vende ni comparte datos.
-- No descarga ni descifra el vídeo ni el sonido de Netflix ni de Disney+, y no graba nada
-  más que la frase de una tarjeta, cuando la haces.
+- No descarga ni descifra el vídeo ni el sonido de Netflix, de Disney+ ni de ninguna otra
+  página, y no graba nada más que la frase de una tarjeta, cuando la haces.
 
 ### El portapapeles
 

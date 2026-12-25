@@ -86,6 +86,55 @@ Son las del reproductor de LinguaMiner, con los cambios que hayas hecho en Ajust
 
 Con la línea encendida, estas teclas son de LinguaMiner. Las de la web vuelven al apagarla.
 
+## Cualquier otra página
+
+Con la extensión de la carpeta, LinguaMiner también se pone sobre el vídeo de otras páginas.
+Ahí solo aparece cuando tú lo pides: abre el vídeo y **pulsa el icono de LinguaMiner**, o
+**Alt+Mayús+L** (**Opción+Mayús+L** en un Mac). Púlsalo otra vez para esconderlo. Con ese
+mismo clic las tarjetas ya pueden llevar voz e imagen.
+
+- **Puede que Chrome te pregunte por otra web.** Muchas páginas enseñan un reproductor que
+  es de otra. Chrome dice cuál y pregunta si LinguaMiner puede leerla: hace falta para
+  ponerse sobre el vídeo. Lo pregunta una vez por cada web.
+- **«Dale al play»** quiere decir que todavía no hay vídeo. LinguaMiner espera y sale cuando
+  empieza.
+- **Las teclas son de LinguaMiner mientras usas el vídeo.** Haz clic en otro sitio de la
+  página y vuelven a ser de la página.
+- **Sigue encendido** si pasas a otro vídeo de la misma web en esa pestaña. En otra web, hay
+  que pulsar otra vez.
+- **Si solo hay sonido**, como en un pódcast, la línea va abajo en la ventana.
+
+- **Algunas páginas solo dejan leer sus subtítulos según van saliendo.** LinguaMiner lo dice, y
+  sus líneas llegan cuando cada una ya ha pasado: vuelve atrás con **A** para usarlas. Cuanto
+  más ves, más hay, y se quedan para la próxima vez.
+
+### Si la página no trae subtítulos
+
+Un aviso sobre el vídeo te ofrece dos cosas:
+
+- **Abrirlo en LinguaMiner.** Lleva el enlace a la app, que intenta abrir ahí el vídeo y puede
+  escribir los subtítulos escuchándolo. No sale si el vídeo está cifrado.
+- **Usar un archivo de subtítulos.** Elige un .srt o un .vtt, o suéltalo sobre el vídeo.
+  LinguaMiner lo recuerda para ese vídeo.
+
+Si te pide **recargar la página**, hazlo antes de darlo por perdido: puede que los subtítulos
+estén entre lo que Chrome ha olvidado, y LinguaMiner vuelve solo.
+
+### Lo que no funciona
+
+- **Las emisiones en directo**: LinguaMiner necesita un vídeo con principio y final.
+- **Los vídeos protegidos** (DRM): la línea sale si la página tiene subtítulos, pero la imagen
+  de las tarjetas puede quedar en negro, y el vídeo no se puede abrir en LinguaMiner.
+- **Algunos reproductores no dejan entrar a nadie**, y LinguaMiner lo dice. Prueba a pegar el
+  enlace de la página en LinguaMiner.
+- **En un reproductor muy pequeño** dentro de una página no cabe el significado de la palabra.
+  Hazlo más grande o pulsa **F**.
+- **La ventana flotante** (imagen en imagen) enseña el vídeo sin LinguaMiner.
+- **Algunas listas de episodios** usan la misma dirección para todos. LinguaMiner los distingue
+  por su duración, así que dos que duren igual pueden pasar por el mismo.
+
+La copia de la Chrome Web Store no hace nada de esto: solo funciona en Netflix.
+
 ## Si algo falla
 
 | Qué ves | Qué hacer |
@@ -95,6 +144,7 @@ Con la línea encendida, estas teclas son de LinguaMiner. Las de la web vuelven 
 | **Netflix solo los tiene como imágenes** | No se pueden leer. Prueba con otro título. |
 | **No se pudieron leer los subtítulos** | Enciéndelos en el menú del reproductor, en el idioma que estudias, y recarga la página. Si sigue igual, puede que [asbplayer](#con-asbplayer) los consiga. |
 | **Una tarjeta sin voz ni imagen** | Faltó pulsar el icono: el aviso espera unos 25 segundos. Púlsalo cuando te lo pida la siguiente tarjeta. |
+| **En otra página, el icono no hace nada** | Las páginas del propio Chrome y la Chrome Web Store no dejan entrar a las extensiones. Con la copia de la tienda, solo funciona Netflix. |
 | **«Recarga la extensión de LinguaMiner»** o **«Conecta asbplayer»** | La app se actualizó y la extensión de la carpeta no. Pulsa la flecha circular de su tarjeta en `chrome://extensions` y recarga la página. La de la tienda la actualiza Chrome. |
 
 Netflix y Disney+ cambian su página de vez en cuando, y la línea puede dejar de salir hasta

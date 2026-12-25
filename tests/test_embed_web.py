@@ -1,0 +1,258 @@
+"""The overlay over any other page (?embed=web, static/embed-web.js): the page's
+subtitles, a file of one's own, or the video opened in LinguaMiner."""
+import shutil
+
+import pytest
+
+from tests.fakebrowser import run_page
+
+pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+
+LINE = {"start": 10, "end": 12, "text": "Avui plou.", "tokens": [], "para": 0}
+SESSION = {"id": "A", "title": "Uno", "source_type": "asbplayer", "srt_source": "web",
+           "transcript": [LINE], "word_statuses": {}, "duration_secs": 60, "resume_pos": 0}
+SETTINGS = {"language": "ca", "languages": [{"code": "ca", "name": "Catalan"}], "ui_lang": "en"}
+PAGE = "https://ok.example/videoembed/1"
+
+START = """
+  const sent = [], posts = [], tabs = []; EMBED_ORIGIN = 'x'; window.parent = { postMessage: (m) => sent.push(m) };
+  const f = fetch; fetch = (u, o) => { if (o && o.method === 'POST') posts.push([String(u), typeof o.body === 'string' ? JSON.parse(o.body) : '']); return f(u, o); };
+  window.open = (u) => { tabs.push(u); return {}; };
+  getComputedStyle = () => ({ display: 'none', visibility: 'hidden' });
+  EMBED_CAN = new Set(['subs', 'record']);
+  const wait = async () => { for (let i = 0; i < 300; i++) await null; await new Promise((r) => setImmediate(r)); };
+  setImmediate = (r) => Promise.resolve().then(r);
+  const asked = () => ($('embed-ask').hidden ? '' : $('ea-text').textContent);
+  const offers = () => ($('embed-ask').hidden ? [] : webOptions().map((o) => o.id));
+  const run = async (id) => { await webOptions().find((o) => o.id === id).run(); await wait(); };
+  const subs = async (state, more) => { embedSubs({ type: 'subs', id: 'e1', lang: 'ca', state, ...more }); await wait(); };
+  const at = (url, last) => posts.filter((p) => p[0] === url).map((p) => p[1]);
+  const start = async (more) => { embedEpisode({ id: 'e1', title: 'Film', page: 'PAGE', duration: 5400,
+    media: ['https://cdn.example/a.m3u8?k=secret'], locked: false, ...more }); await wait(); };
+""".replace("PAGE", PAGE)
+
+
+def page(tmp_path, code, **responses):
+    answers = {"/api/settings": SETTINGS, "/api/sessions/A": SESSION,
+               "/api/streaming/session": {"session_id": None, "own": False},
+               "POST /api/streaming/open": {"session_id": "A"}, "POST /api/streaming/film": {"session_id": "A"},
+               "POST /api/streaming/title": {"ok": True},
+               "POST /api/streaming/link": {"id": "L1", "window": "shown"}}
+    answers.update({k.replace("__", " ").replace("_S_", "/"): v for k, v in responses.items()})
+    r = run_page(tmp_path, [{"eval": START + code}], search="?embed=web&ticket=t", responses=answers)
+    assert not r["errors"], r["errors"]
+    return r["results"][0]
+
+
+def test_the_subtitles_of_the_page_open_the_video(tmp_path):
+    got = page(tmp_path, """await start(); const reading = $('embed-note').textContent;
+      await subs('ok', { format: 'vtt', text: 'x' });
+      return [reading, SEGS.map((s) => s.text), asked(), at('/api/streaming/open')[0], at('/api/asbplayer/open').length];""")
+    reading, lines, asked, body, asb = got
+    assert "ok.example" in reading
+    assert (lines, asked, asb) == (["Avui plou."], "", 0)
+    assert body == {"site": "web", "episode": "e1", "title": "Film", "page": PAGE, "lang": "ca", "format": "vtt",
+                    "text": "x", "own": False, "partial": False, "duration": 5400}
+
+
+def test_without_subtitles_it_says_what_can_be_done(tmp_path):
+    got = page(tmp_path, "await start(); await subs('none'); return [asked(), offers(), posts.map((p) => p[0])];")
+    assert "ok.example" in got[0] and "Catalan" in got[0]
+    assert got[1] == ["open", "file"]
+    assert not [p for p in got[2] if p.startswith("/api/streaming")], "looking at it creates nothing"
+
+
+def test_it_says_which_other_languages_there_are(tmp_path):
+    got = page(tmp_path, "await start(); await subs('none', { langs: ['en', 'es', '<b>'] }); return asked();")
+    assert "English" in got and "Spanish" in got
+
+
+def test_an_encrypted_video_is_not_opened_elsewhere(tmp_path):
+    assert page(tmp_path, "await start({ locked: true }); await subs('none'); return offers();") == ["file"]
+    # it can be known later, with the note already on screen
+    got = page(tmp_path, """await start(); await subs('none');
+      embedOnMessage({ source: window.parent, origin: 'x', data: { type: 'more', id: 'e1', page: 'PAGE', locked: true } });
+      return offers();""".replace('PAGE', PAGE))
+    assert got == ["file"]
+
+
+def test_open_it_in_linguaminer(tmp_path):
+    got = page(tmp_path, """await start(); await subs('none'); V._confirmed = false;
+      await run('open'); return [at('/api/streaming/link'), tabs, sent.filter((m) => m.op === 'pause').length, asked()];""")
+    assert got[:3] == [[{"url": PAGE}], [], 1]
+    got = page(tmp_path, "await start(); await subs('none'); await run('open'); return [at('/api/streaming/link').length, tabs];",
+               **{"POST__/api/streaming/link": {"id": "L1", "window": "none"}})
+    assert got == [1, ["/#link=L1"]]
+
+
+def test_it_is_asked_only_once_even_with_two_clicks(tmp_path):
+    got = page(tmp_path, """await start(); await subs('none');
+      const o = webOptions().find((x) => x.id === 'open'); o.run(); o.run(); await wait();
+      return at('/api/streaming/link').length;""")
+    assert got == 1
+
+
+def test_ones_own_file(tmp_path):
+    got = page(tmp_path, """await start(); await subs('none');
+      await webFile('Film.ca.srt', new TextEncoder().encode('1\\n00:00:10,000 --> 00:00:12,000\\nAvui plou.').buffer); await wait();
+      return [at('/api/streaming/open')[0], SEGS.length, asked()];""")
+    assert got[0]["own"] is True and "Avui plou." in got[0]["text"] and got[0]["format"] == "vtt"
+    assert got[1:] == [1, ""]
+
+
+def test_the_page_does_not_take_over_ones_own_file(tmp_path):
+    got = page(tmp_path, """await start(); await subs('none');
+      await webFile('a.srt', new TextEncoder().encode('x').buffer); await wait();
+      await subs('ok', { format: 'vtt', text: 'of the page' }); return at('/api/streaming/open').length;""")
+    assert got == 1
+    got = page(tmp_path, """await start(); await subs('ok', { format: 'vtt', text: 'of the page' });
+      return [at('/api/streaming/open').length, SEGS.length];""",
+               **{"/api/streaming/session": {"session_id": "A", "own": True}})
+    assert got == [0, 1], "of another day"
+
+
+def test_a_file_that_is_not_subtitles_says_so(tmp_path):
+    got = page(tmp_path, """await start(); await subs('none');
+      await webFile('photo.jpg', new Uint8Array([1, 2]).buffer); await wait();
+      return [at('/api/streaming/open').length, $('toast').textContent, offers()];""")
+    assert got[0] == 0 and got[1] and got[2] == ["open", "file"]
+
+
+@pytest.mark.parametrize("enc, raw", [("utf-8", "Això"), ("utf-8-sig", "Això"), ("utf-16", "Això"), ("cp1252", "Això")])
+def test_a_file_in_any_of_the_usual_encodings(tmp_path, enc, raw):
+    got = page(tmp_path, f"return webText(new Uint8Array({list(raw.encode(enc))}).buffer);")
+    assert got == raw
+
+
+def test_more_lines_of_the_same_page_replace_the_ones_there(tmp_path):
+    """A page can give its subtitles in pieces."""
+    got = page(tmp_path, """await start(); await subs('ok', { format: 'vtt', text: 'x' });
+      let opened = 0; const f2 = fetch; fetch = (u, o) => { if (String(u) === '/api/sessions/A') opened++; return f2(u, o); };
+      await subs('ok', { format: 'vtt', text: 'x y' }); return opened;""")
+    assert got == 1
+
+
+def test_asbplayer_is_left_out_of_other_pages(tmp_path):
+    got = page(tmp_path, """await start(); await subs('ok', { format: 'vtt', text: 'x' });
+      const p = nfCapture(0); await wait();
+      NF_RECORDING.done({ error: 'not-allowed' }); await wait();
+      const again = sent.filter((m) => m.op === 'record').map((m) => m.wait);
+      if (NF_RECORDING) NF_RECORDING.done({ error: 'not-allowed' }); await p;
+      return [again, at('/api/asbplayer/capture').length];""")
+    assert got == [[True], 0]
+
+
+def test_what_was_asked_for_only_goes_with_the_choice(tmp_path):
+    """webFilm(): the session of a film without lines, for whoever transcribes it."""
+    got = page(tmp_path, "await start(); await subs('none'); const id = await webFilm(); return [id, at('/api/streaming/film')];")
+    assert got == ["A", [{"episode": "e1", "title": "Film", "page": PAGE, "duration": 5400,
+                          "media": ["https://cdn.example/a.m3u8?k=secret"]}]]
+
+
+# ---------- the app's own window ----------
+
+def window(tmp_path, code, **responses):
+    r = run_page(tmp_path, [{"eval": code}], search="", responses={
+        "/api/settings": SETTINGS, "POST /api/streaming/link/take": {"url": PAGE},
+        "POST /api/sessions/stream": {"job_id": "j"}, **responses})
+    assert not r["errors"], r["errors"]
+    return r["results"][0]
+
+
+CALLS = """const posts = []; const f = fetch;
+  fetch = (u, o) => { if (o && o.method === 'POST') posts.push([String(u), JSON.parse(o.body)]); return f(u, o); };
+  pollJob = async () => null; const wait = async () => { for (let i = 0; i < 300; i++) await null; };
+"""
+
+
+def test_the_window_opens_the_link_like_a_pasted_one(tmp_path):
+    got = window(tmp_path, CALLS + "document.hidden = false; await pollNetflix(); await wait(); return [posts, $('yt-url').value];",
+                 **{"/api/asbplayer/events": {"last": 0, "events": [], "connected": False, "link": "L1"}})
+    assert got == [[["/api/streaming/link/take", {"id": "L1"}], ["/api/sessions/stream", {"url": PAGE}]], PAGE]
+
+
+def test_a_tab_in_the_background_leaves_it(tmp_path):
+    got = window(tmp_path, CALLS + "document.hidden = true; await pollNetflix(); await wait(); return posts;",
+                 **{"/api/asbplayer/events": {"last": 0, "events": [], "connected": False, "link": "L1"}})
+    assert got == []
+
+
+def test_a_link_already_taken_is_not_opened_again(tmp_path):
+    got = window(tmp_path, CALLS + "await openLink('L1'); await wait(); return posts.map((p) => p[0]);",
+                 **{"POST /api/streaming/link/take": {"error": "not found"}})
+    assert got == ["/api/streaming/link/take"]
+
+
+def test_the_badge_is_the_site(tmp_path):
+    got = window(tmp_path, """return [
+      sourceBadge({ source_type: 'asbplayer', srt_source: 'web', page_url: 'https://www.films.example/x?a=1' }).t,
+      sourceBadge({ source_type: 'asbplayer', srt_source: 'whisper', page_url: 'https://films.example/x' }).t,
+      sourceBadge({ source_type: 'asbplayer', srt_source: 'netflix', page_url: '' }).t];""")
+    assert got == ["films.example", "films.example", "Netflix"]
+
+
+def test_keys_of_the_page_go_back_to_it(tmp_path):
+    """After a click on the overlay the keyboard is in it: M still mutes."""
+    got = page(tmp_path, """await start(); await subs('ok', { format: 'vtt', text: 'x' });
+      const press = (key, more) => webKeyBack({ key, code: key, keyCode: 1, isTrusted: true, target: { tagName: 'BODY' }, ...more });
+      for (const id of ['card-panel', 'side-panel', 'help-view', 'conj-view', 'word-pop']) $(id).hidden = true;
+      sent.length = 0; press('m'); press('d'); press('f'); press('m', { ctrlKey: true }); press('m', { isTrusted: false });
+      press('m', { target: { tagName: 'INPUT' } });
+      return sent.filter((m) => m.type === 'key-back').map((m) => m.key);""")
+    assert got == ["m"]
+
+
+def test_the_line_of_a_small_video(tmp_path):
+    got = page(tmp_path, """await start(); const put = []; document.documentElement.style.setProperty = (k, v) => put.push([k, v]);
+      for (const bottom of [29, 0, "9px; color: red"]) embedOnMessage({ source: window.parent, origin: 'x', data: { type: 'line', bottom } });
+      return put.filter(([k]) => k === '--embed-sub-bottom').map(([, v]) => v);""")
+    assert got == ["29px", "13%", "13%"]
+
+
+def test_a_page_that_does_not_let_tabs_open(tmp_path):
+    got = page(tmp_path, """window.open = () => null; const said = () => [$('toast').textContent, $('toast').className];
+      await start(); await subs('none'); await run('open'); return said();""", **{"POST___S_api_S_streaming_S_link": {"id": "L1", "window": ""}})
+    assert "doesn't let tabs open" in got[0] and "err" in got[1]
+
+
+MORE = {**SESSION, "transcript": [{**LINE, "start": 5, "end": 7, "text": "Bon dia."}, LINE, {**LINE, "start": 20, "end": 22, "text": "Adéu."}]}
+
+
+def test_more_lines_come_without_opening_it_again(tmp_path):
+    """With a part of the subtitles, a new answer every few seconds: the same line stays,
+    and so do the offset and the video."""
+    got = page(tmp_path, """await start(); await subs('ok', { format: 'vtt', text: 'x', partial: true });
+      for (const id of ['card-panel', 'side-panel', 'help-view', 'conj-view', 'word-pop']) $(id).hidden = true;
+      CUR = 0; setOffset(0.3); sent.length = 0; const before = fetch;
+      fetch = (u, o) => (String(u).endsWith('/api/sessions/A') ? Promise.resolve({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => (MORE) }) : before(u, o));
+      await subs('ok', { format: 'vtt', text: 'xy', partial: true });
+      return [SEGS.map((s) => s.text), CUR, OFFSET, sent.filter((m) => m.type === 'cmd'), at('/api/streaming/open').map((b) => [b.text, b.partial, b.duration])];"""
+               .replace("MORE", __import__("json").dumps(MORE)))
+    assert got == [["Bon dia.", "Avui plou.", "Adéu."], 1, 0.3, [], [["x", True, 5400], ["xy", True, 5400]]]
+
+
+def test_more_lines_wait_for_the_card(tmp_path):
+    got = page(tmp_path, """await start(); await subs('ok', { format: 'vtt', text: 'x', partial: true });
+      MINING = 1; await subs('ok', { format: 'vtt', text: 'xy', partial: true }); return at('/api/streaming/open').length;""")
+    assert got == 1
+
+
+def test_it_says_once_that_there_is_only_a_part(tmp_path):
+    got = page(tmp_path, """const said = []; const box = $('toast'); await start();
+      for (const text of ['x', 'xy']) { box.textContent = ''; await subs('ok', { format: 'vtt', text, partial: true }); said.push(box.textContent); }
+      return said;""")
+    assert "as they appear" in got[0]
+    assert got[1] == ""
+
+
+def test_the_page_asked_for_too_many_things(tmp_path):
+    got = page(tmp_path, "await start(); await subs('none', { missed: true }); const a = asked(); await subs('failed', { missed: true }); return [a, asked()];")
+    assert all("Reload the page" in x for x in got)
+    assert "Reload the page" not in page(tmp_path, "await start(); await subs('none'); return asked();")
+
+
+def test_it_says_when_there_is_a_line_on_screen(tmp_path):
+    """content.js needs it to bring back the page's own line when there is none here."""
+    got = page(tmp_path, """await start(); await subs('ok', { format: 'vtt', text: 'x', partial: true }); sent.length = 0;
+      for (const n of [-1, -1, 0, 0, -1]) { CUR = n; embedReport(); } return sent.filter((m) => m.type === 'showing').map((m) => m.on);""")
+    assert got == [True, False] or got == [False, True, False]
