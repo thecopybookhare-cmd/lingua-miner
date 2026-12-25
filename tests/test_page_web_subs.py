@@ -877,6 +877,20 @@ def test_a_long_film_in_many_pieces_shows_what_it_has_read():
     assert counts == sorted(set(counts)) and len(counts) < 10
 
 
+@pytest.mark.parametrize("said,found", [(["What are you doing here?", "I don't know, I thought you would come.", "Then tell her that I won't go."], True),
+                                        (["¿Qué estás haciendo aquí?", "No lo sé, pero todo esto es muy raro.", "Dile que ahora mi madre no está con los niños."], False)], ids=["ours", "another"])
+def test_a_long_film_that_does_not_say_its_language_well(said, found):
+    """French television calls its subtitles «qsm», which isn't a language. What is
+    read of them says it, long before the end."""
+    files = hls(chunks=60, length=10, tracks=[("2", "qsm", {})], text=lambda i, at: vtt(*[(at + k * 3, at + k * 3 + 2, said[k]) for k in range(3)]))
+    r = ask(files, "video({currentTime: 300}); " + MASTER, asks=100, slow=2000)
+    one, last = r["answers"][0], r["answers"][-1]
+    if found:
+        assert one["partial"] == "reading" and len(lines(one)) < 60 and not last.get("partial") and len(lines(last)) == 180
+    else:
+        assert states(r) == [("none", ["es"])]
+
+
 def test_a_long_film_whose_last_piece_never_comes_keeps_the_rest():
     files = hls(chunks=60, length=10, text=lambda i, at: vtt((at + 1, at + 3, f"line {i}"))) | {CDN + "f/0/seg50.vtt?t=1": {"body": "x", "status": 500}}
     r = ask(files, "video(); " + MASTER, asks=160, slow=2000)

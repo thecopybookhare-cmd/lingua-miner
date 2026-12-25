@@ -516,7 +516,7 @@
   // Two hours in pieces are hundreds of files: meanwhile, the lines there are so far
   function soFar(film, t, lang) {
     const last = film.part[lang];
-    if (t.guess || t.loose || !t.files || (t.from && t.from.doubt) || !(now() - (last ? last.at : t.began) > 5000)) return null;
+    if (t.loose || !t.files || (t.from && t.from.doubt) || !(now() - (last ? last.at : t.began) > 5000)) return null;
     let cues = [];
     try {
       const read = t.files.filter((f) => f.text !== undefined);
@@ -525,7 +525,7 @@
     } catch (e) {
       return null;                                                 // at the end it will be known what is wrong
     }
-    if (!isTalk(cues) || (last && cues.length <= last.many)) return null;
+    if (!isTalk(cues) || (last && cues.length <= last.many) || (t.guess && heard(cues) !== lang)) return null;
     return film.part[lang] = { n: `part${cues.length}`, many: cues.length, at: now(), label: t.label || t.lang, text: vtt(cues), partial: "reading" };
   }
 
@@ -1105,7 +1105,7 @@
     if (t) { attempt(t, (x) => readTrack(film, x)); return soFar(film, t, lang); }
     const unknown = all.filter((x) => x.guess && x.url && !x.text && usable(x)).slice(0, MAX_GUESS);
     for (const x of unknown) attempt(x, (y) => readTrack(film, y));
-    if (unknown.length) return null;
+    if (unknown.length) return unknown.map((x) => soFar(film, x, lang)).find(Boolean) || null;
     watchScreen(film);
     if (now() - film.since < (SITE.wait || WAIT)) return null;
     const some = parts(film, all), last = film.part[lang], many = some[lang] && some[lang].cues.length;
