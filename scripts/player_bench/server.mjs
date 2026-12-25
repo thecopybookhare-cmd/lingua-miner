@@ -13,7 +13,10 @@ http.createServer((q, r) => {
   if (own && PAGES[own]?.html) return send(200, "text/html; charset=utf-8", document_(own, false), PAGES[own].headers);
   const inner = (/^\/f\/([\w-]+)$/.exec(p) || [])[1];
   if (inner && PAGES[inner]?.frame) return send(200, "text/html; charset=utf-8", document_(inner, true));
-  const file = p === "/hls.min.js" ? HLS : path.join(MEDIA, path.normalize(p));
+  // the spoken film with pieces whose name says nothing
+  if (p === "/odd/film.m3u8") return send(200, TYPE[".m3u8"], fs.readFileSync(path.join(MEDIA, "spoken/film.m3u8"), "utf8").replace(/s(\d+)\.m4s/g, "piece-$1").replace("init.mp4", "start"));
+  const odd = (/^\/odd\/(?:piece-(\d+)|start)$/.exec(p));
+  const file = odd ? path.join(MEDIA, "spoken", odd[1] ? `s${odd[1]}.m4s` : "init.mp4") : p === "/hls.min.js" ? HLS : path.join(MEDIA, path.normalize(p));
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(404, "text/plain", "no");
   const size = fs.statSync(file).size, m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ""), type = TYPE[path.extname(file)] || "application/octet-stream";
   if (!m) return send(200, type, fs.readFileSync(file), { "accept-ranges": "bytes" });

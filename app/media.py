@@ -206,6 +206,13 @@ def extract_audio(src, out: str, duration: float = 0, progress=None,
     progress(p) receives progress from 0 to 1. A film from ok.ru in its 240p
     version is 205 MB: a couple of minutes without notice would look hung."""
     import threading
+    if hasattr(src, "save"):              # in pieces: only those of the stretch (webaudio.Pieces)
+        part = Path(out).with_suffix(".part")
+        try:
+            begins = src.save(part, start, length)
+            return extract_audio(str(part), out, duration, progress, timeout, max(0.0, start - begins), length)
+        finally:
+            part.unlink(missing_ok=True)
     proc = subprocess.Popen(listen_cmd(src, out, start, length), stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True)
     timer = threading.Timer(timeout, proc.kill)
