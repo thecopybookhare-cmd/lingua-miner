@@ -21,8 +21,8 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   keys, and records each line's audio and image for the cards.
   [How to set it up](netflix.md).
 - 🌐 **And the video of any other page**: click the extension's icon and LinguaMiner goes
-  over it, with the page's own subtitles. If it has none, use a .srt or .vtt of your own, or
-  open the video in LinguaMiner, which can write them by listening.
+  over it, with the page's own subtitles. If it has none, it can write them there while you
+  watch, by listening, or use a .srt or .vtt of your own.
   [What works and what doesn't](netflix.md#any-other-page).
 - 👂 **Listening cards**: under **Settings → Anki → Card front** you can put only the
   image and the audio on the front, so you answer by ear instead of by
