@@ -368,3 +368,164 @@ def test_a_track_someone_turns_on_meanwhile_stays_on():
 @pytest.mark.parametrize("detail", ["null", "{", "[]", '{"lang":5}', '{"lang":"en","have":{}}'])
 def test_odd_messages(detail):
     ask({HOST + "en.vtt": WHOLE}, "track(video(), 'en.vtt', {srclang: 'en'})", detail=detail, asks=5)
+
+
+# ---------- 3. loose files the page asked for ----------
+def srt(cues):
+    return "".join(f"{i}\n{ts(a).replace('.', ',')} --> {ts(b).replace('.', ',')}\n{t}\n\n" for i, (a, b, t) in enumerate(cues, 1))
+
+
+def ass(cues, more=""):
+    at = [(f"{int(x) // 3600}:{int(x) % 3600 // 60:02d}:{x % 60:05.2f}", f"{int(y) // 3600}:{int(y) % 3600 // 60:02d}:{y % 60:05.2f}", t) for x, y, t in cues]
+    return ("[Script Info]\nTitle: x\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,20\n\n[Events]\n"
+            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+            + "".join(f"Dialogue: 0,{a},{b},Default,,0,0,0,,{t}\n" for a, b, t in at) + more)
+
+
+def sbv(cues):
+    return "".join(f"{int(a) // 3600}:{ts(a)[3:]},{int(b) // 3600}:{ts(b)[3:]}\n{t}\n\n" for a, b, t in cues)
+
+
+def ttml(cues, attrs="", time=ts):
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttp="http://www.w3.org/ns/ttml#parameter" '
+            f'{attrs} xml:lang="en"><!-- > --><head><styling><style xml:id="s" /></styling></head><body><div>'
+            + "".join(f'<p begin="{time(a)}" end="{time(b)}" style="s"><span>{t}</span></p>' for a, b, t in cues) + "</div></body></tt>")
+
+
+L = lines_of(text="line, {}")
+SHAPES = {
+    "vtt": vtt(*L), "srt": srt(L), "srt-crlf": srt(L).replace("\n", "\r\n"), "ass": ass(L), "sbv": sbv(L), "ttml": ttml(L),
+    "ttml-ticks": ttml(L, 'ttp:tickRate="10000000"', lambda s: f"{int(s * 1e7)}t"),
+    "ttml-frames": ttml(L, 'ttp:frameRate="25"', lambda s: ts(s)[:8] + ":00"),
+    "ttml-prefix": ttml(L).replace("<", "<tt:").replace("<tt:/", "</tt:").replace("<tt:?", "<?").replace("<tt:!", "<!").replace("xmlns=", "xmlns:tt="),
+    "json": json.dumps([{"start": a, "end": b, "text": t} for a, b, t in L]),
+    "json-ms": json.dumps({"captions": [{"startTime": int(a * 1000), "duration": int((b - a) * 1000), "content": t} for a, b, t in L]}),
+    "json-clock": json.dumps({"data": {"lines": [{"from": ts(a), "to": ts(b), "line": t} for a, b, t in L]}}),
+    "json-youtube": json.dumps({"events": [{"tStartMs": int(a * 1000), "dDurationMs": 2000, "segs": [{"utf8": t[:3]}, {"utf8": t[3:]}]} for a, b, t in L]}),
+    "json-words": json.dumps({"segments": [{"start": a, "end": b, "text": t, "words": [{"start": a, "end": b, "text": "no"}]} for a, b, t in L]}),
+}
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_every_shape_by_what_it_says_and_not_by_its_name(shape):
+    r = ask({HOST + "api/subtitles?id=7&lang=en": SHAPES[shape]}, "video(); seen('api/subtitles?id=7&lang=en')")
+    (a,) = r["answers"]
+    assert a["state"] == "ok"
+    assert lines(a) == [(round(x, 3), t) for x, _, t in L]
+
+
+def test_the_ends_a_list_leaves_out():
+    """TED's transcript only says when each line starts, in paragraphs."""
+    body = {"paragraphs": [{"cues": [{"time": (i * 10 + j) * 1000, "text": f"{i} {j}"} for j in range(1, 9, 2)]} for i in range(60)]}
+    r = ask({HOST + "talks/1/transcript.json?language=en": json.dumps(body)}, "video(); seen('talks/1/transcript.json?language=en')")
+    assert lines(r["answers"][0])[:3] == [(1, "0 1"), (3, "0 3"), (5, "0 5")]
+    assert "00:00:01.000 --> 00:00:03.000" in r["answers"][0]["text"]
+
+
+def test_comments_with_a_time_are_not_lines():
+    """The ones that fly over the picture come as a list too, without an end."""
+    body = [{"time": i, "text": "you and the"} for i in range(600)]
+    r = ask({HOST + "api/captions-on/comments?lang=en": json.dumps(body)}, "video(); seen('api/captions-on/comments?lang=en')", asks=40)
+    assert states(r) == [("none", [])]
+
+
+def test_the_ass_keeps_what_is_said():
+    more = ("Dialogue: 1,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\\blur3}line, 0\n"                       # a second layer
+            "Dialogue: 0,0:00:05.00,0:00:06.00,Default,,0,0,0,,{\\an8\\i1}What{\\i0}\\Nnow?\n"
+            "Dialogue: 0,0:00:07.00,0:00:08.00,Default,,0,0,0,,{\\p1}m 0 0 l 100 0 100 100{\\p0}\n"       # a drawing
+            "Dialogue: 0,0:00:07.00,0:00:08.00,Default,,0,0,0,fx,{\\k20}ka\n"
+            "Comment: 0,0:00:07.00,0:00:08.00,Default,,0,0,0,,not this\n")
+    r = ask({HOST + "a.en.ass": ass(L, more)}, "video(); seen('a.en.ass')")
+    assert lines(r["answers"][0])[:3] == [(1.0, "line, 0"), (5.0, "What now?"), (11.0, "line, 1")]
+
+
+@pytest.mark.parametrize("encoding,type", [("utf-8", ""), ("utf-8-sig", ""), ("windows-1252", ""), ("utf-16", ""),
+                                           ("iso-8859-2", "text/plain; charset=ISO-8859-2"), ("utf-8", "text/plain; charset=iso-8859-1")])
+def test_the_accents(encoding, type):
+    word = "żółty" if encoding == "iso-8859-2" else "¿Qué? Això"
+    body = list(srt(lines_of(text=word + " {}")).encode(encoding))
+    r = ask({HOST + "a.es.srt": {"bytes": body, "type": type}}, "video(); seen('a.es.srt')", lang="es")
+    assert lines(r["answers"][0])[0] == (1.0, word + " 0")
+
+
+@pytest.mark.parametrize("url,lang", [
+    ("film.en.srt", "en"), ("film_en-US.vtt", "en"), ("film-pt-br.vtt", "pt"), ("en.vtt", "en"), ("subs/es/1.vtt", "es"),
+    ("film.eng.forced-no.srt", ""), ("film.en.hi.srt", "en"), ("film.en.sdh.vtt", "en"), ("captions_ENGLISH.vtt", "en"),
+    ("c.vtt?lang=fr", "fr"), ("c.vtt?v=1&hl=de-DE", "de"), ("lesson-is-it.vtt", "it"), ("film.hd.vtt", ""), ("my-ca-es.vtt", "ca"),
+    ("de-fr.vtt", "fr"), ("subtitles/1234.vtt", "")])
+def test_the_language_an_address_says(url, lang):
+    """It is a guess: the label says so."""
+    r = ask({}, f"video(); seen('{url}')", lang="xx")
+    assert states(r) in ([("none", [lang] if lang else [])],)
+
+
+def test_what_it_says_weighs_more_than_its_address():
+    es = ["¿Qué estás haciendo con eso?", "No lo sé, no es para mí.", "Tienes que estar allí y él no va a esperar."]
+    r = ask({HOST + "en/1.vtt": vtt(*[(k * 5, k * 5 + 3, es[k % 3]) for k in range(120)])}, "video(); seen('en/1.vtt')", asks=40)
+    assert states(r) == [("none", ["es"])]
+    r = ask({HOST + "en/1.vtt": vtt(*[(k * 5, k * 5 + 3, es[k % 3]) for k in range(120)])}, "video(); seen('en/1.vtt')", asks=40, lang="es")
+    assert [a["label"] for a in r["answers"]] == ["1.vtt (es?)"]
+
+
+def test_only_what_may_be_subtitles_is_asked_for_again():
+    others = ["v.mp4", "seg1.m4s", "app.js", "style.css", "subtitles.js", "captions.css", "caption-icon.svg", "api/user", "recaptcha/api2",
+              "subscribe?lang=en", "data.json", "subtitles.png?x=.vtt"]
+    r = ask({}, "video(); " + "".join(f"seen('{u}');" for u in others) + "seen('x/subtitles', {initiatorType: 'img'}); seen('bad.vtt', {responseStatus: 403})")
+    assert r["fetched"] == [] and states(r) == [("none", [])]
+
+
+def test_what_the_server_says_it_is():
+    r = ask({HOST + "get?id=1": WHOLE}, "video(); seen('get?id=1', {contentType: 'text/vtt'})", lang="xx")
+    assert r["fetched"] == [HOST + "get?id=1"]
+
+
+def test_the_pieces_of_a_film_do_not_pass_for_it():
+    """The first ones a player asks for, when its list isn't known."""
+    files = {HOST + f"en/seg{i}.vtt": vtt(*[(i * 10 + 1, i * 10 + 3, f"line {i}")]) for i in range(4)}
+    r = ask(files, "video(); " + "".join(f"seen('en/seg{i}.vtt');" for i in range(4)), asks=40)
+    assert states(r) == ["failed"] and len(r["fetched"]) <= 4
+
+
+def test_a_film_that_goes_quiet_at_the_end():
+    r = ask({HOST + "film.en.srt": srt(lines_of(400))}, "video(); seen('film.en.srt')")
+    assert states(r) == ["ok"]
+
+
+def test_the_file_of_a_longer_film_is_not_this_ones():
+    r = ask({HOST + "film.en.srt": srt(lines_of(900))}, "video(); seen('film.en.srt')", asks=40)
+    assert states(r) == [("none", [])]
+
+
+def test_after_going_to_another_page_without_loading_it():
+    """Both files are there: the last one asked for is the one of what plays."""
+    files = {HOST + "1.en.vtt": vtt(*lines_of(text="old {}")), HOST + "2.en.vtt": WHOLE}
+    assert lines(ask(files, "video(); seen('1.en.vtt'); seen('2.en.vtt')")["answers"][0])[:2] == FIRST
+    r = ask(files, "page.v = video(); seen('1.en.vtt')", asks=40, then={
+        "15": "page.v.currentSrc = 'blob:2'; page.v.duration = 620", "19": "seen('2.en.vtt')"})
+    assert [lines(a)[0][1] for a in r["answers"]] == ["old 0", "line 0"]
+
+
+def test_what_the_first_film_left_unused_is_not_the_second_ones():
+    files = {HOST + "1.es.vtt": WHOLE}
+    r = ask(files, "page.v = video(); seen('1.es.vtt')", langs={"0": "en", "300": "es"}, asks=330, then={"280": "page.v.currentSrc = 'blob:2'; page.v.duration = 610"})
+    assert states(r) == [("none", ["es"]), ("none", []), ("none", [])]
+
+
+BAD = {
+    "not xml": "<tt" * 200000, "deep": "<tt>" + "<div>" * 200000, "quotes": '<tt a="' + "x" * 500000, "doctype": '<!DOCTYPE a [<!ENTITY b "c">]>' + ttml(L),
+    "one long line": "1" * 1500000, "spaces": " " * 1500000, "arrows": "-->" * 400000, "braces": ass([(1, 2, "{" * 1000000)]),
+    "json": "[" * 200000, "json null": "null", "json odd": '[{"start":{},"end":[],"text":1},null,3]', "times": vtt((1, 2, "a")).replace("00:00:01", "999:99:99") * 30,
+    "html": "<!doctype html><html><body><p>you and the</p><br></body></html>", "nothing": "", "attrs": "<tt " + "a" * 1000000 + "></tt>",
+}
+
+
+@pytest.mark.parametrize("what", BAD)
+def test_hostile_files_do_not_hang_the_page(what):
+    r = ask({HOST + "en.vtt": BAD[what]}, "video(); seen('en.vtt')", asks=40)
+    assert states(r) in ([("none", [])], ["failed"])
+    assert r["took"] < 60 * 5000
+
+
+def test_too_much_is_not_read():
+    r = ask({HOST + "en.vtt": "WEBVTT\n\n" + "x" * 6_000_000}, "video(); seen('en.vtt')", asks=40)
+    assert states(r) == ["failed"] and len(r["fetched"]) == 1

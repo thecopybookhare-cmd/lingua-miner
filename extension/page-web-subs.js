@@ -21,6 +21,7 @@
   const TRIES = 3;
   const MAX_BYTES = 5e6;          // for a film, all in all
   const MAX_GUESS = 8;            // files that don't say their language
+  const BEFORE = 120000;          // what is asked for this long before a film starts may be its own
   const WAIT = 6000;              // before saying there are none: some players add them late
   const parse = JSON.parse;
   const now = () => performance.now();
@@ -51,6 +52,21 @@
     return label.toLowerCase().split(/[^\p{L}]+/u).map((w) => names.get(w)).find(Boolean) || "";
   }
 
+  // "film.en.srt", "/es/1.vtt", "?lang=fr". Only a guess
+  function inAddress(address) {
+    const url = new URL(address, location.href);
+    for (const [k, v] of url.searchParams) if (/^(?:lang|language|locale|hl|srclang|tlang)$/i.test(k) && code(v)) return code(v);
+    const known = (w) => names.get(w.toLowerCase()) || (NAMED.includes(code(w)) ? code(w) : "");
+    named("");
+    const [file, ...folders] = url.pathname.split("/").reverse();
+    const words = file.replace(/\.\w+$/, "").split(/[^a-z]+/i).filter((w) => w && !/^(?:cc|sdh|hi|forced|default|auto|captions?|subs?|subtitles?)$/i.test(w));
+    const [last = "", before = ""] = words.reverse();
+    // «pt-br»: the last one is the country
+    if (last.length === 2 && NAMED.includes(before.toLowerCase()) && nameOf("en", "region").of(last.toUpperCase())
+      && (!known(last) || new Intl.Locale(before).maximize().region === last.toUpperCase())) return known(before);
+    return known(last) || folders.map((f) => (/^[a-z]{2,3}(?:[-_][a-z]{2})?$|^[a-z]{5,}$/i.test(f) ? known(f) : "")).find(Boolean) || "";
+  }
+
   // The commonest words of each one that the others don't have: a file that doesn't
   // say its language says it with them.
   const WORDS = Object.fromEntries(Object.entries({
@@ -76,16 +92,157 @@
   const ARROW = new RegExp(`^\\s{0,9}${TIME}\\s{0,9}-->\\s{0,9}${TIME}`);
   const secs = (h, m, s) => (h || 0) * 3600 + m * 60 + Number(s.replace(",", "."));
 
-  function linesIn(text) {
+  const clock = new RegExp(`^${TIME}$`);
+  const SBV = new RegExp(`^${TIME},${TIME}$`);
+  // without what is between two marks: «{\an8}Come in» → «Come in»
+  const without = (text, from, to) => text.split(from)
+    .map((p, i) => (i && p.includes(to) ? p.slice(p.indexOf(to) + to.length) : (i ? from : "") + p)).join("");
+
+  // WebVTT, SubRip and SBV
+  function plain(text) {
     const cues = [];
     let cue = null;
     for (const line of text.split(/\r\n?|\n/)) {
-      const m = line.includes("-->") && ARROW.exec(line.slice(0, 200));
+      const m = line.includes("-->") ? ARROW.exec(line.slice(0, 200)) : line.length < 60 && SBV.exec(line.trim());
       if (m) cues.push(cue = { start: secs(m[1], m[2], m[3]), end: secs(m[4], m[5], m[6]), text: "" });
       else if (!line.trim()) cue = null;
-      else if (cue) cue.text += (cue.text && "\n") + line;
+      else if (cue) cue.text += (cue.text && "\n") + without(line, "{\\", "}");
     }
-    return { cues };
+    return cues;
+  }
+
+  // SubStation Alpha: what is said, without the drawings and the karaoke
+  function ass(text) {
+    let fields = "layer,start,end,style,name,marginl,marginr,marginv,effect,text".split(",");
+    const cues = [];
+    for (const line of text.split(/\r\n?|\n/)) {
+      if (/^format:.{0,300},\s{0,9}text\s{0,9}$/i.test(line)) fields = line.slice(7).toLowerCase().split(",").map((f) => f.trim());
+      if (!/^dialogue:/i.test(line)) continue;
+      const values = line.slice(9).split(",");
+      const get = (name) => (values[fields.indexOf(name)] || "").trim();
+      const said = values.slice(fields.length - 1).join(",");
+      const [a, b] = [clock.exec(get("start")), clock.exec(get("end"))];
+      if (!a || !b || /\\p[1-9]/.test(said) || /^(?:fx|karaoke)/i.test(get("effect"))) continue;
+      cues.push({ start: secs(a[1], a[2], a[3]), end: secs(b[1], b[2], b[3]),
+                  text: without(said, "{", "}").replace(/\\n/gi, "\n").replace(/\\h/g, " ") });
+    }
+    return cues;
+  }
+
+  // An XML as a tree. By hand: where a page asks for Trusted Types, a script can't use
+  // DOMParser. A name goes without its prefix: «tt:p» is «p».
+  const local = (name) => name.slice(name.lastIndexOf(":") + 1);
+  function xml(text) {
+    const top = { tag: "", at: {}, kids: [] }, inside = [top];
+    for (let i = 0; i < text.length;) {
+      const el = inside[inside.length - 1], from = text.indexOf("<", i);
+      el.kids.push(text.slice(i, from < 0 ? undefined : from));
+      if (from < 0) break;
+      const skip = [["<!--", "-->"], ["<![CDATA[", "]]>"], ["<?", "?>"]].find(([a]) => text.startsWith(a, from));
+      const to = skip ? text.indexOf(skip[1], from) : closing(text, from);
+      // a file of subtitles declares nothing: neither does the app take one that does
+      if (to < 0 || (!skip && text[from + 1] === "!")) throw over("broken");
+      i = to + (skip ? skip[1].length : 1);
+      if (skip) { if (skip[1] === "]]>") el.kids.push(text.slice(from + 9, to)); continue; }
+      const tag = text.slice(from + 1, to);
+      if (tag[0] === "/") { if (inside.length > 1) inside.pop(); continue; }
+      const at = {};
+      for (const m of tag.matchAll(/([^\s=\/"']{1,60})\s{0,9}=\s{0,9}(?:"([^"]*)"|'([^']*)')/g)) at[local(m[1])] = entities(m[2] ?? m[3]);
+      const kid = { tag: local(tag.split(/[\s\/]/, 1)[0]), at, kids: [] };
+      el.kids.push(kid);
+      if (!tag.endsWith("/")) inside.push(kid);
+    }
+    return top;
+  }
+  function closing(text, i) {                // the «>» of a tag, not one inside a value
+    let quote = "";
+    for (; i < text.length; i++) {
+      const c = text[i];
+      if (quote) { if (c === quote) quote = ""; }
+      else if (c === '"' || c === "'") quote = c;
+      else if (c === ">") return i;
+    }
+    return -1;
+  }
+  const entities = (text) => text.replace(/&(amp|lt|gt|quot|apos);/g, (_, n) => ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" })[n]);
+  function every(el, tag) {                  // the ones inside, in order
+    const found = [], left = [el];
+    for (let x; (x = left.pop());) {
+      if (x.tag === tag) found.push(x);
+      left.push(...x.kids.filter((k) => k.kids).reverse());
+    }
+    return found;
+  }
+
+  // TTML (dfxp, imsc). The times as parse_ttml in app/subs.py reads them
+  function ttml(text) {
+    const tt = xml(text).kids.find((k) => k.tag === "tt");
+    if (!tt) return [];
+    const fps = Number(tt.at.frameRate) || 30, tick = Number(tt.at.tickRate) || fps;
+    const unit = { h: 3600, m: 60, s: 1, ms: 0.001, f: 1 / fps, t: 1 / tick };
+    const time = (value) => {
+      let m = /^(\d{1,3}):(\d\d?):(\d\d?)(?:([.:])(\d{1,9}))?$/.exec(value);
+      if (m) return m[1] * 3600 + m[2] * 60 + Number(m[3]) + (m[4] === ":" ? m[5] / fps : Number(`0.${m[5] || 0}`));
+      m = /^(\d{1,15}(?:\.\d{1,9})?)(h|ms|m|s|f|t)$/.exec(value);
+      return m ? m[1] * unit[m[2]] : NaN;
+    };
+    // the reading over the Japanese characters would say each word twice
+    const small = new Set(every(tt, "style").filter((x) => /^text/.test(x.at.ruby)).map((x) => x.at.id));
+    const words = (el) => (typeof el === "string" ? el.replace(/\s+/g, " ") : el.tag === "br" ? "\n"
+      : /^text/.test(el.at.ruby) || (el.at.style || "").split(" ").some((x) => small.has(x)) ? "" : el.kids.map(words).join(""));
+    const lines = new Map();                 // two that speak at once are one line
+    for (const p of every(tt, "p")) {
+      const start = time(p.at.begin), end = p.at.end ? time(p.at.end) : start + time(p.at.dur);
+      const said = words(p).trim();
+      if (!said || !(end >= start)) continue;
+      const cue = lines.get(`${start}/${end}`);
+      if (cue) cue.text += `\n${said}`; else lines.set(`${start}/${end}`, { start, end, text: said });
+    }
+    if (!lines.size && every(tt, "image").length + every(tt, "div").filter((x) => x.at.backgroundImage).length) throw Object.assign(over("pictures"), { pictures: true });
+    return [...lines.values()];
+  }
+
+  // A list of lines in a JSON, wherever it is and whatever its names are
+  const KEYS = Object.entries({
+    start: "start starttime startms startseconds startoffset tstartms from begin begintime offset offsetms time timems timestamp t",
+    end: "end endtime endms endseconds endoffset to until stop",
+    dur: "dur duration durationms durationseconds ddurationms length d",
+    text: "text content caption subtitle line sentence value utf8 body transcript segs",
+  }).map(([what, all]) => [what, new Set(all.split(" "))]);
+  function json(text, dur, sure) {
+    const value = (v) => {
+      const m = typeof v === "string" && clock.exec(v.trim());
+      return m ? secs(m[1], m[2], m[3]) : typeof v === "number" || (typeof v === "string" && v.trim()) ? Number(v) : NaN;
+    };
+    const rows = [], left = [parse(text)];
+    let ms = false;
+    for (let n = 0; left.length && n < 500000; n++) {
+      const x = left.pop();
+      if (!x || typeof x !== "object") continue;
+      const row = {};
+      if (!Array.isArray(x))
+        for (const k of Object.keys(x).slice(0, 40))
+          for (const [what, all] of KEYS) if (row[what] === undefined && all.has(k.toLowerCase().replace(/[^a-z\d]/g, ""))) { row[what] = x[k]; if (/ms$/i.test(k)) ms = true; }
+      const said = Array.isArray(row.text) ? row.text.map((p) => (p && p.utf8) || "").join("") : row.text;
+      const start = value(row.start);
+      if (typeof said === "string" && start >= 0) rows.push({ start, end: row.end !== undefined ? value(row.end) : start + value(row.dur), text: said });
+      else { const kids = Object.values(x); for (let i = kids.length - 1; i >= 0; i--) left.push(kids[i]); }
+    }
+    // Without an end it could be a list of comments, unless the address says what it is
+    if (rows.filter((r) => r.end >= r.start).length * 2 < rows.length && !sure) return [];
+    // several languages in one file: there is no telling which is which
+    if (rows.some((r, i) => i && r.start < rows[i - 1].start - 60)) return [];
+    const scale = ms || (rows.length && rows[rows.length - 1].start > dur * 1.1 + 60) ? 0.001 : 1;
+    return rows.map((r, i) => ({ text: r.text, start: r.start * scale,
+      end: (r.end >= r.start ? r.end : Math.min(rows[i + 1] ? rows[i + 1].start : Infinity, r.start + 6 / scale)) * scale }));
+  }
+
+  // by what is inside: neither the name nor what the server says can be trusted
+  function linesIn(text, dur, sure) {
+    const head = text.slice(0, 5000).trimStart();
+    if (/^\[(?:script info|v4|events)|^dialogue:/im.test(head)) return ass(text);
+    if (/^[[{]/.test(head)) return json(text, dur, sure);
+    return head[0] === "<" ? ttml(text) : plain(text);
   }
 
   // In order, and once: a line on both sides of a cut comes in the two pieces, and an
@@ -109,7 +266,7 @@
   function isTalk(cues) {
     const data = /#xywh=|^\s{0,9}\[?\{\s{0,9}"|\.(?:jpe?g|png|webp|gif|avif)\s{0,9}(?:[?#]|$)/i;
     const odd = cues.filter((c) => c.end - c.start > 25 || data.test(c.text.slice(0, 500)));
-    return odd.length * 2 < cues.length;
+    return cues.length > 0 && odd.length * 2 < cues.length;
   }
 
   // Players that load as they go hold the next minutes and what was seen before. The
@@ -129,6 +286,7 @@
   const queue = [];
   // like the page asks: the second time with its session, for a file on another host
   async function get(url, film, tries) {
+    mine.add(new URL(url, location.href).href);
     if (open >= AT_ONCE) await new Promise((ok) => queue.push(ok)); else open++;
     try {
       const r = await fetch(url, { credentials: tries === 2 ? "include" : "same-origin", signal: AbortSignal.timeout(20000) });
@@ -168,13 +326,16 @@
   }
 
   async function readTrack(film, t) {
-    let cues;
+    let text;
     try {
-      cues = linesIn((await get(t.url, film, t.tries)).text).cues;
+      ({ text } = await get(t.url, film, t.tries));
     } catch (e) {
       if (!t.el) throw e;
-      cues = await byBrowser(t.el);
+      return settle(film, t, await byBrowser(t.el));
     }
+    let cues = [];
+    try { cues = linesIn(text, film.dur, /transcript|sub|caption/i.test(t.url)); } catch (e) { t.pictures = !!e.pictures; }
+    if (t.pictures) throw over("pictures");
     settle(film, t, cues);
   }
 
@@ -201,9 +362,15 @@
   // what was read, if it really is the subtitles of this film
   function settle(film, t, cues) {
     cues = tidy(cues);
-    if (!cues.length) throw over("empty");
-    if (!isTalk(cues)) { t.not = true; return; }
+    if (!cues.length && !t.loose) throw over("empty");
+    // a loose file may be of another film
+    if (!isTalk(cues) || (t.loose && cues[cues.length - 1].start > film.dur + 10)) { t.not = true; return; }
     if (t.guess) t.lang = heard(cues) || t.lang;
+    // or one of the pieces of this one
+    if (t.loose && !whole(cues, film.dur) && (t.loose.length > 2 || cues[cues.length - 1].end < film.dur / 2)) {
+      for (const x of t.loose) x.part = true;
+      return;
+    }
     t.text = vtt(cues);
   }
 
@@ -219,17 +386,49 @@
     if (said.rank <= t.rank) return t;
     const label = String(said.label || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 100);
     const lang = code(said.lang) || named(label);
-    return Object.assign(t, said, { label, lang: lang || t.lang, guess: !lang,
+    return Object.assign(t, said, { label, lang: lang || t.lang || inAddress(said.url || ""), guess: !lang,
       forced: FORCED.test(label) || /forced/i.test(said.kind), cc: /captions/i.test(said.kind) || DEAF.test(label),
       auto: AUTO.test(label), data: /metadata|chapters|thumb/i.test(`${said.kind} ${label}`) });
   }
   const score = (t) => (t.guess ? 0 : 100) + (t.auto ? 0 : 50) + (t.data ? 0 : 20) + (t.cc ? 0 : 10) + t.rank;
-  const usable = (t) => !t.not && !t.forced && !t.part && !gaveUp(t) && !(t.other > now());
+  const usable = (t) => !t.not && !t.forced && !t.part && !t.pictures && !gaveUp(t) && !(t.other > now());
 
   // 1. what the player declares
   function declared(film) {
     return list(film.v.querySelectorAll("track")).filter((el) => el.src)
       .map((el) => track(film, el.src, { url: el.src, lang: el.srclang, label: el.label, kind: el.kind, el, rank: 3 }));
+  }
+
+  // 3. loose files. Only what may be subtitles, by its address or by what the server
+  // says: the rest of what the page asks for is not looked at.
+  const SUBS = /\.(?:vtt|webvtt|srt|ass|ssa|sbv|ttml2?|dfxp)(?![a-z\d])|sub(?:title|s(?![a-z]))|caption|timed-?text|text-?track|transcript/i;
+  const SAYS = /vtt|subrip|ttml|x-(?:ass|ssa)/i;
+  const OTHER = /\.(?:m?js|css|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp4|m4[sav]|cmf[tva]|ts|aac|mp3|webm|wasm)$|comment|danmaku|chat/i;
+  const asked = new Map();        // address → {url, at}, the last one asked for at the end
+  function keep(e) {
+    const { name, startTime, initiatorType, contentType, responseStatus } = e;
+    if (!/^https?:/.test(name) || name.length > 4000 || responseStatus >= 400 || (mine.has(name) && !asked.has(name))) return;
+    const { pathname, search } = new URL(name);
+    if (OTHER.test(pathname) || !(SAYS.test(contentType) || (SUBS.test(pathname + search) && /^(?:fetch|xmlhttprequest|track|other)$/.test(initiatorType)))) return;
+    asked.delete(name);
+    asked.set(name, { url: name, at: startTime });
+    if (asked.size > 500) asked.delete(asked.keys().next().value);
+  }
+  const mine = new Set();         // what is asked for from here isn't the page's
+  try {
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) try { keep(e); } catch (err) { /* the next one */ } })
+      .observe({ type: "resource", buffered: true });
+  } catch (e) {
+    // without it, only what the player declares
+  }
+  function loose(film) {
+    const files = [...asked.values()].filter((f) => f.at >= film.from).reverse(), alike = {};
+    return files.map(({ url }) => {
+      const same = url.split("?")[0].replace(/\d+/g, "#");
+      const t = track(film, url, { url, rank: 1, label: decodeURIComponent(new URL(url).pathname.split("/").pop()), lang: "", loose: alike[same] = alike[same] || [] });
+      if (t.loose) { t.loose = alike[same]; t.loose.push(t); }
+      return t;
+    });
   }
 
   // 4. the lines the browser holds of the tracks without a file. A track that is off
@@ -283,7 +482,8 @@
     const src = v.currentSrc || `object ${Math.round(v.duration)}`;
     let film = films.find((f) => f.v === v && f.src === src);
     if (!film) {
-      films.push(film = { id: `w${++count}`, v, src, tracks: new Map(), given: {}, left: MAX_BYTES });
+      films.push(film = { id: `w${++count}`, v, src, tracks: new Map(), given: {}, left: MAX_BYTES,
+        from: films.length ? now() - BEFORE : 0 });
       if (films.length > 6) films.shift();
     }
     film.dur = v.duration;
@@ -308,6 +508,7 @@
     let t = best();
     if (!t || t.guess) {
       if (!(film.dur > 0)) return null;
+      all.push(...loose(film).filter((x) => !all.includes(x)));
       if (!best()) {
         const mine = inMemory(film);
         for (const x of mine) if (x.lang === lang || !x.lang) remember(film, x);
@@ -317,7 +518,7 @@
     }
     if (t && t.text) return ofAnother(film, t, all) ? null : t;
     if (t) { attempt(t, (x) => readTrack(film, x)); return null; }
-    const unknown = all.filter((x) => !x.lang && x.url && !x.text && usable(x)).slice(0, MAX_GUESS);
+    const unknown = all.filter((x) => x.guess && x.url && !x.text && usable(x)).slice(0, MAX_GUESS);
     for (const x of unknown) attempt(x, (y) => readTrack(film, y));
     if (unknown.length) return null;
     if (now() - film.since < WAIT) return null;
@@ -325,7 +526,7 @@
     const left = all.filter((x) => x.lang === lang && !x.not && !x.forced && !(x.other > now()));
     for (const x of left) if (x.held) turnOn(x);
     if (left.some((x) => x.lent === true)) return null;
-    if (left.length) return { state: "failed" };
+    if (left.length) return { state: left.every((x) => x.pictures) ? "pictures" : "failed" };
     return { state: "none", langs: [...new Set(all.filter((x) => x.lang && !x.not && !x.forced).map((x) => x.lang))]
       .filter((l) => l !== lang).sort() };
   }
