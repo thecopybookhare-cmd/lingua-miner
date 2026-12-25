@@ -408,7 +408,17 @@
 
   // every 500 ms: are we watching something?, did the episode change?, is there
   // a video?
-  setInterval(() => {
+  const watching = setInterval(() => {
+    // The extension was reloaded or turned off: this script stays in the tab, but its
+    // page is dead, and Chrome paints it grey over the film. Reloading the tab brings
+    // LinguaMiner back.
+    if (!chrome.runtime || !chrome.runtime.id) {
+      clearInterval(watching);
+      unmount();
+      video = null;
+      ROOT.removeAttribute("data-linguaminer");
+      return;
+    }
     const id = SITE.episode();
     if (!enabled || !id) { if (frame) unmount(); return; }
     if (frame && !frame.isConnected) unmount();   // the site rebuilt the player

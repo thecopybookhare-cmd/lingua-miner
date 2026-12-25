@@ -137,6 +137,19 @@ def test_the_title_that_arrives_late_is_sent_too(tmp_path):
 
 
 @needs_node
+def test_nothing_is_left_when_the_extension_goes(tmp_path):
+    """Reloaded or turned off in chrome://extensions with the film open, Chrome kills
+    its page and paints it grey, over the whole film (25 Dec 2026)."""
+    got = netflix(tmp_path, [
+        "w.tick(1000); w.load(); w.app({ type: 'session' }); return [!!w.frame(), !!w.css()];",
+        "w.win.chrome.runtime.id = undefined; w.tick(1000); return [!!w.frame(), !!w.css()];",
+        # another episode, without reloading the page
+        """w.location.pathname = '/browse'; w.tick(1000); w.location.pathname = '/watch/5';
+           w.tick(30000); return [!!w.frame(), w.doc.documentElement.hasAttribute('data-linguaminer')];"""])
+    assert got == [[True, True], [False, False], [False, False]]
+
+
+@needs_node
 def test_disney_mounts_with_its_episode(tmp_path):
     up, src, where, css = disney(tmp_path, [
         UP + "return w.sent('episode')[0];", "return w.frame().src;",
