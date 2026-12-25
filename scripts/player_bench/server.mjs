@@ -1,0 +1,23 @@
+// node server.mjs <folder with film.mp4, ad.mp4 and hls/> : serves the bench
+import http from "http"; import fs from "fs"; import path from "path"; import { fileURLToPath } from "url";
+import { PAGES, PORT, TEXTS, document_ } from "./pages.mjs";
+const HERE = path.dirname(fileURLToPath(import.meta.url)), MEDIA = process.argv[2];
+const HLS = path.join(HERE, "../../static/vendor/hls.min.js");
+const TYPE = { ".mp4": "video/mp4", ".m4s": "video/mp4", ".m3u8": "application/vnd.apple.mpegurl", ".js": "text/javascript" };
+http.createServer((q, r) => {
+  const u = new URL(q.url, "http://x"), host = q.headers.host.split(":")[0], p = u.pathname;
+  const cors = host === "nocors.localhost" ? {} : { "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" };
+  const send = (code, type, body, more = {}) => { r.writeHead(code, { "content-type": type, ...cors, ...more }); r.end(body); };
+  if (TEXTS[p]) return send(200, TEXTS[p][0], TEXTS[p][1], TEXTS[p][2]);
+  const own = Object.keys(PAGES).find((k) => PAGES[k].path === p) || (/^\/p\/([\w-]+)$/.exec(p) || [])[1];
+  if (own && PAGES[own]?.html) return send(200, "text/html; charset=utf-8", document_(own, false), PAGES[own].headers);
+  const inner = (/^\/f\/([\w-]+)$/.exec(p) || [])[1];
+  if (inner && PAGES[inner]?.frame) return send(200, "text/html; charset=utf-8", document_(inner, true));
+  const file = p === "/hls.min.js" ? HLS : path.join(MEDIA, path.normalize(p));
+  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(404, "text/plain", "no");
+  const size = fs.statSync(file).size, m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ""), type = TYPE[path.extname(file)] || "application/octet-stream";
+  if (!m) return send(200, type, fs.readFileSync(file), { "accept-ranges": "bytes" });
+  const from = +m[1], to = m[2] ? Math.min(+m[2], size - 1) : size - 1;
+  r.writeHead(206, { "content-type": type, ...cors, "accept-ranges": "bytes", "content-range": `bytes ${from}-${to}/${size}`, "content-length": to - from + 1 });
+  fs.createReadStream(file, { start: from, end: to }).pipe(r);
+}).listen(PORT, "127.0.0.1", () => console.log(`${Object.keys(PAGES).length} pages on ${PORT}`));
