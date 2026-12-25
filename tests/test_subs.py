@@ -145,3 +145,20 @@ def test_the_entities_of_a_webvtt_are_what_they_stand_for():
            "00:05.000 --> 00:06.000\n&nbsp;\n")
     assert [s["text"] for s in parse_subtitles(vtt)] == [
         "Dance? Yeah, like...", "Q&A sofa <live>, AT&T &copy that; it's"]
+
+
+def test_a_film_that_is_sung_keeps_its_words():
+    """A music video, or a musical short: the songs are not something in the background."""
+    from app.subs import parse_ttml
+    sung = [f"♪ word{i} of the song ♪" for i in range(8)]
+    lines = ["(piano music)", "- Like this."] + sung
+    vtt = "WEBVTT\n\n" + "\n\n".join(f"00:00:{i + 1:02}.000 --> 00:00:{i + 1:02}.900\n{t}" for i, t in enumerate(lines))
+    want = ["Like this."] + [f"word{i} of the song" for i in range(8)]
+    assert [s["text"] for s in parse_subtitles(vtt)] == want
+    ttml = "<tt xmlns='http://www.w3.org/ns/ttml'><body><div>" + "".join(
+        f"<p begin='00:00:{i + 1:02}.000' end='00:00:{i + 1:02}.900'>{t}</p>" for i, t in enumerate(lines)) + "</div></body></tt>"
+    assert [s["text"] for s in parse_ttml(ttml)] == want
+    # the same songs in a film where people talk are still left out
+    talk = [f"Line {i}." for i in range(9)]
+    vtt = "WEBVTT\n\n" + "\n\n".join(f"00:00:{i + 1:02}.000 --> 00:00:{i + 1:02}.900\n{t}" for i, t in enumerate(talk + sung))
+    assert [s["text"] for s in parse_subtitles(vtt)] == talk

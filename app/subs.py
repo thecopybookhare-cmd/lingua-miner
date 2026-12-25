@@ -25,6 +25,21 @@ def strip_annotations(text: str) -> str:
     return _DASHES.sub("", t).strip()
 
 
+_NOTES = re.compile("[♪♫♩♬]")
+_SUNG = 8        # fewer songs than this say nothing about the film
+
+
+def _dialogue(segs: list[dict]) -> list[dict]:
+    """The lines without annotations, and without the ones left empty. Songs are
+    among what is left out, unless most of the lines are songs (a music video, a
+    sung film): without them there would be nothing to read."""
+    clean = [{**s, "text": strip_annotations(s["text"])} for s in segs]
+    sung = sum(1 for s, c in zip(segs, clean, strict=True) if not c["text"] and _NOTES.search(s["text"]))
+    if sung >= _SUNG and sung > sum(1 for c in clean if c["text"]):
+        clean = [{**s, "text": strip_annotations(_NOTES.sub(" ", s["text"]))} for s in segs]
+    return [c for c in clean if c["text"]]
+
+
 def _plain(line: str) -> str:
     """A line of a subtitle file as it is read: without tags, and with the entities
     turned into what they stand for."""
@@ -79,11 +94,7 @@ def parse_subtitles(text: str) -> list[dict]:
         after_blank = False
     if cur and cur["text"]:
         segs.append(cur)
-    out = []
-    for x in segs:
-        x["text"] = strip_annotations(x["text"])
-        if x["text"]:
-            out.append(x)
+    out = _dialogue(segs)
     # some files have the on-screen captions first and the dialogue after: "next"
     # and "previous" go by list order, so the list is in time order
     out.sort(key=lambda x: x["start"])
@@ -167,9 +178,7 @@ def parse_ttml(text: str) -> list[dict]:
         if start is None or end is None:
             continue
         lines.setdefault((round(start, 3), round(end, 3)), []).append(" ".join(words(p).split()))
-    out = [{"start": a, "end": b, "text": strip_annotations(" ".join(t))}
-           for (a, b), t in sorted(lines.items())]
-    return [x for x in out if x["text"]]
+    return _dialogue([{"start": a, "end": b, "text": " ".join(t)} for (a, b), t in sorted(lines.items())])
 
 
 def merge_split_cues(segs: list[dict]) -> list[dict]:
