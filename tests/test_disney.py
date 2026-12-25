@@ -108,6 +108,19 @@ def test_netflix_stays_the_same(tmp_path):
 
 
 @needs_node
+def test_the_parts_of_the_title_do_not_run_together(tmp_path):
+    """Netflix writes the show, «E9» and the episode each in its own element, with
+    no space between them: the session was called «¿…sucio?E9La gran final»."""
+    sent = netflix(tmp_path, [UP + """
+        const el = w.nodes['[data-uia="video-title"]'];
+        for (const s of ['¿Juego limpio o sucio?', 'E9', 'La gran final']) {
+          const c = new w.El('span'); c.textContent = s; el.appendChild(c); }
+        el.textContent = el.children.map((c) => c.textContent).join('');
+        w.tick(500); return w.sent('title').map((m) => m.title);"""])[0]
+    assert sent == ["¿Juego limpio o sucio? E9 La gran final"]
+
+
+@needs_node
 def test_the_title_that_arrives_late_is_sent_too(tmp_path):
     """Netflix only writes the title while its controls show, and on changing episode
     the previous one stays a moment: the second one was saved under the first's name."""

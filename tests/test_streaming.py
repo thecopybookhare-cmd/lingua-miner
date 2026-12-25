@@ -233,3 +233,30 @@ def test_asbplayer_records_in_the_tab_of_that_site(env, monkeypatch, site, other
     monkeypatch.setattr(main.asbws.HUB, "call", lambda *a, **k: media_of(other))
     with pytest.raises(main.asbws.AsbError):
         main._asb_tab(dict(s))
+
+
+def test_what_asbplayer_records_reaches_the_card_that_asked(env, monkeypatch):
+    """With both extensions on, asbplayer sends the recording under the name of its
+    own subtitles: it was kept in another session of the same episode, and the card
+    waited 14 s and came out without voice or picture."""
+    from tests.test_netflix import FakeHub
+    hub = FakeHub(cues=[{"text": t, "start": a, "end": b, "track": 0} for t, a, b in (
+        ("Bon dia, Maria.", 1000, 3000), ("Avui plou molt.", 4000, 6000))])
+    monkeypatch.setattr(main.asbws, "HUB", hub)
+    monkeypatch.setattr(main, "_asb_capture_timeout", lambda seg: 0.2)
+    sid = _open(env).json()["session_id"]
+    r = env.post("/api/asbplayer/capture", json={"session_id": sid, "segment_index": 1})
+    assert r.status_code == 200, r.text
+    assert r.json()["audio_file"] and r.json()["image_file"]
+    assert _segs(sid)[1]["audio_file"] == r.json()["audio_file"]
+    assert "audio_file" not in _segs(sid)[0]
+    assert len(env.get("/api/sessions").json()) == 1, "one episode, one session"
+
+
+def test_a_card_made_from_asbplayer_itself_goes_where_it_always_did(env, monkeypatch):
+    from tests.test_netflix import FakeHub
+    hub = FakeHub()
+    monkeypatch.setattr(main.asbws, "HUB", hub)
+    sid = _open(env).json()["session_id"]
+    hub.call("mine-subtitle", {"postMineAction": 3, "fields": {"Frase": "Avui plou molt."}})
+    assert not any(x.get("audio_file") for x in _segs(sid))

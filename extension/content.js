@@ -19,6 +19,9 @@
 
   // ---------- what is specific to each site ----------
   const inPath = (re) => (re.exec(location.pathname) || [])[1] || "";
+  // the text of each part on its own: Netflix leaves no space between the show, «E9»
+  // and the episode's name
+  const words = (n) => (n.childNodes.length ? [...n.childNodes].map(words).join(" ") : n.textContent);
   const oneLine = (txt) => (txt || "").replace(/\s+/g, " ").trim();
   const ask = (name, detail) => document.dispatchEvent(new CustomEvent(`linguaminer:${name}`, { detail }));
 
@@ -39,7 +42,7 @@
     episode: () => inPath(/^\/watch\/(\d+)/),
     title() {
       const el = document.querySelector('[data-uia="video-title"]');
-      return oneLine((el && (el.innerText || el.textContent)) || document.title);
+      return oneLine((el && words(el)) || document.title);
     },
     video: () => document.querySelector("video"),
     clock: (v) => ({ t: v.currentTime, dur: v.duration }),

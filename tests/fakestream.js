@@ -31,6 +31,7 @@ class El extends EventTarget {
   moveBefore(c) { w.moved.push(this.className || this.tagName); this.appendChild(c); }
   blur() { w.focus.push("blur"); }
   get parentNode() { return this.parentElement; }
+  get childNodes() { return this.children; }
   get isConnected() {
     for (let n = this; n; n = n.parentElement || n.host) if (n === doc.documentElement) return true;
     return false;
