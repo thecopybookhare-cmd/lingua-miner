@@ -483,6 +483,23 @@ def test_over_a_small_video_there_is_room_for_a_word(page):
     assert whole == {"x": 0, "y": 0, "w": 1000, "h": 700, "line": 0}
 
 
+def test_in_fullscreen_the_overlay_goes_inside(page):
+    """Outside what is in fullscreen it is seen, but the clicks go to what is under it."""
+    got = page("""
+      const did = [], v = video(), wrap = new El("div").add(v); body.add(wrap); ticks();
+      doc.createElement = (tag) => new El(tag, { open: false, style: { getPropertyValue: () => "", setProperty() {} }, setAttribute() {}, addEventListener() {}, appendChild() {},
+        hidePopover() { did.push("hide"); }, showPopover() { did.push("show"); }, showModal() { this.open = true; did.push("modal"); }, close() { this.open = false; did.push("close"); },
+        remove() { this.isConnected = false; did.push("remove"); } });
+      doc.documentElement.appendChild = (e) => did.push(e.localName);
+      const full = (el) => { for (const e of [v, wrap]) e.matches = (s) => e === el && s === ":fullscreen"; return S.home(v); };
+      S.above(true);
+      const out = [full(null) === doc.documentElement, full(wrap) === wrap, [...did]];
+      // a <video> by itself holds nothing: a dialog above it, modal only in LinguaMiner's turn
+      const sheet = full(v); out.push(sheet.localName, S.home(v) === sheet, did.splice(0));
+      S.above(true); S.above(true); S.above(false); S.above(false); S.putAway(); S.above(true); return [...out, did];""")
+    assert got == [True, True, [], "dialog", True, ["dialog"], ["hide", "modal", "close", "show", "remove"]]
+
+
 def test_which_frames_are_players(page):
     got = page("""
       const f = (o) => new El("iframe", { src: "https://p.example/1", allow: "", getAttribute: (k) => o.sandbox ?? null, hasAttribute: () => "sandbox" in o, ...o });
@@ -498,7 +515,7 @@ def over(tmp_path, *steps):
     """The real content.js on the fake page, with the click already given and the film found."""
     setup = """
       const v = w.v = w.video({ currentTime: 12.5, paused: false, box: { left: 100, top: 50, width: 640, height: 360, right: 740, bottom: 410 } });
-      w.doc.body.appendChild(v); w.asked = []; w.using = true;
+      w.doc.body.appendChild(v); w.asked = []; w.turns = []; w.using = true;
       w.id = "film1"; w.more = { page: "https://films.example/x", duration: 5400, locked: false };
       const later = [], g = w.win;
       g.setTimeout = (fn, ms) => later.push({ fn, at: g.Date.now() + (ms || 0) });
@@ -509,7 +526,7 @@ def over(tmp_path, *steps):
       g.LMSite = { id: "web", name: "films.example", asked: true, subsCss: "", fullscreen: "", episode: () => w.id, video: () => v,
         title: () => "Film", ad: () => false, live: () => false, hold: () => false, using: () => w.using, more: () => w.more, media: () => ["https://cdn.example/a.m3u8"],
         clock: () => ({ t: v.currentTime, dur: 5400 }), play: () => v.play(), pause: () => v.pause(), seek: (x, t) => { v.currentTime = t; },
-        home: () => w.doc.documentElement, place: (f) => { f.box = v.box; }, hideTracks() {},
+        home: () => w.doc.documentElement, above: (on) => w.turns.push(on), putAway: () => w.turns.push("away"), place: (f) => { f.box = v.box; }, hideTracks() {},
         area: () => ({ x: 100, y: 50, w: 640, h: 360 }), room: () => ({ line: w.line || 0 }), full: () => w.asked.push("full") };
       w.focused = 0;
       w.press = (k, taken) => { const e = new Event("keydown", { cancelable: true }); Object.assign(e, { key: k, code: k, composedPath: () => [v, g] });
@@ -554,6 +571,23 @@ def test_the_pass_goes_where_the_page_can_not_read_it(tmp_path):
       await w.on(); for (let i = 0; i < 9; i++) await null; w.load(); for (let i = 0; i < 9; i++) await null; return w.hellos;""")
     # ("null" is what node says of an address of Chrome's; what matters is that it isn't "*")
     assert got == [[[{"type": "lm-hello", "pass": p}, "null"] for p in ("P1", "P2")]]
+
+
+@node
+def test_whose_turn_it_is_over_a_video_in_fullscreen(tmp_path):
+    """The mouse is LinguaMiner's on its line, and while the editor is open: the keyboard is there."""
+    got = over(tmp_path, """await w.on(); w.turns.length = 0; const zones = (modal) => w.app({ type: "zones", rects: [{ x: 0, y: 300, w: 640, h: 60 }], modal });
+      const to = (y) => w.win.dispatchEvent(Object.assign(new Event("pointermove"), { clientX: 300, clientY: y, composedPath: () => [w.v, w.win] })), at = () => w.turns.at(-1);
+      zones(false); const out = [at()]; to(380); out.push(at()); w.app({ type: "release" }); out.push(at());
+      zones(true); out.push(at()); w.app({ type: "release" }); out.push(at()); zones(false); w.app({ type: "release" }); to(100); out.push(at());
+      w.win.chrome.runtime.sendMessage = async () => null; w.store.onMessage({ type: "toggle" }, {}, () => {}); w.tick(600); return [...out, at()];""")
+    assert got == [[False, True, False, True, True, False, "away"]]
+
+
+def test_a_notice_shows_where_the_overlay_does():
+    """Inside a <video> in fullscreen nothing is seen, and the overlay is never in one."""
+    note = (EXT / "content.js").read_text(encoding="utf-8").split("function note(text", 1)[1].split("return el;", 1)[0]
+    assert "(WEB && frame && frame.parentNode) || document.fullscreenElement" in note
 
 
 @node

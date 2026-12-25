@@ -203,6 +203,24 @@ async function visit(id) {
       const seen = o && await ev("const e=document.fullscreenElement;return [e&&e.tagName,innerWidth,innerHeight]", F);
       if (!q) out.bad.push("no overlay in fullscreen"); else if (Math.abs(q[2] - q[0] - seen[1]) > 6) out.bad.push(`in fullscreen it covers ${Math.round(q[2] - q[0])} of ${seen[1]}`);
       await ev(FILM + "big.pause();big.currentTime=47", F); await sleep(900); await shot();
+      // and a word answers to the mouse
+      const word = q && await ev("const e=[...document.querySelectorAll('span.t')].find(e=>e.offsetWidth>20);if(!e)return null;const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]", A);
+      if (word) {
+        const x = q[0] + word[0], y = q[1] + word[1];
+        for (const [type, dx] of [["mouseMoved", -40], ["mouseMoved", 0], ["mousePressed", 0], ["mouseReleased", 0]]) { await cdp("Input.dispatchMouseEvent", { type, x: x + dx, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 }, main); await sleep(200); }
+        await sleep(900); await shot("-word");
+        if (await ev("return document.getElementById('word-pop').hidden", A)) out.bad.push("in fullscreen a word can't be clicked");
+        // the first click outside closes the word; from there on they are the film's again
+        await ev(FILM + "window.__film=0;for(const t of ['pointerdown'])window.addEventListener(t,e=>{if(e.composedPath()[0]===big||big.parentElement?.contains(e.composedPath()[0]))window.__film++})", F);
+        const at = [q[0] + (q[2] - q[0]) * 0.85, q[1] + 120];
+        for (let i = 0; i < 2; i++) { for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) { await cdp("Input.dispatchMouseEvent", { type, x: at[0] + i, y: at[1], button: type === "mouseMoved" ? "none" : "left", clickCount: 1 }, main); await sleep(150); } await sleep(500); }
+        if (!(await ev("return document.getElementById('word-pop').hidden", A))) out.bad.push("in fullscreen the word doesn't close");
+        if (!(await ev("return window.__film", F))) out.bad.push("in fullscreen the film can't be clicked any more");
+        await ev("await document.exitFullscreen()", F); await sleep(1200);
+        const left = await ev(FILM + "const f=[...document.querySelectorAll('iframe')].find(f=>/^chrome-extension/.test(f.src));const a=f&&f.getBoundingClientRect(),b=big.getBoundingClientRect();return [!!f,f&&Math.round(Math.abs(a.left+a.width/2-b.left-b.width/2)),!!document.querySelector('[data-linguaminer-sheet]')]", F);
+        if (!left[0] || left[1] > 60 || left[2]) out.bad.push(`after fullscreen: ${JSON.stringify(left)}`);
+        if (!(await count())) out.bad.push("after fullscreen it has no lines");
+      } else if (q) out.bad.push("no line in fullscreen");
     } else if (!page.host && !page.full && !/dialog|csp/.test(id)) {      // (a strict page has no scripts of its own)
       // the rest of the page still works
       const r = await ev("const b=document.getElementById('other');if(!b)return null;b.scrollIntoView({block:'center'});await new Promise(r=>setTimeout(r,300));const q=b.getBoundingClientRect();return [q.left+q.width/2,q.top+q.height/2]", main);

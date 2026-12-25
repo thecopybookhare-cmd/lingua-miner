@@ -159,7 +159,7 @@ export const PAGES = {
   "pauses-without-focus": { html: box(TRACKED) + `<script>window.addEventListener("blur",()=>v.pause());document.addEventListener("visibilitychange",()=>v.pause())</script>`, expect: { lines: "all", keys: true } },
   "fast": { html: box(TRACKED) + `<script>v.defaultPlaybackRate=v.playbackRate=1.5</script>`, expect: { lines: "all" } },
   "fullscreen-box": { html: box(TRACKED), full: ".player", expect: { lines: "all", full: true } },
-  "fullscreen-video": { html: box(TRACKED), full: "video", expect: { lines: "all", full: true, hard: true } },
+  "fullscreen-video": { html: box(TRACKED), full: "video", expect: { lines: "all", full: true } },
   "fullscreen-iframe": { html: frame(player("fullscreen-iframe"), 'allow="fullscreen; autoplay" allowfullscreen'), frame: box(TRACKED, "width:100vw;height:100vh"), full: ".player", expect: { lines: "all", full: true } },
 };
 // (what is transcribed is remembered: in each run, those are another film)

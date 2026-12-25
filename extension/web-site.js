@@ -187,11 +187,39 @@ var LMSite = LMSite || (() => {
   }
   const fills = (a) => a.w >= innerWidth - 2 && a.h >= innerHeight - 2;
 
-  // a dialog leaves out everything that isn't inside it
+  // A dialog leaves out everything that isn't inside it, and so does what is in fullscreen:
+  // outside, the overlay is seen but the mouse goes through it.
   function home(v) {
-    for (let el = v; el; el = LMVideo.up(el)) if (el.localName === "dialog" && el.matches(":modal")) return el;
+    for (let el = v; el; el = LMVideo.up(el)) {
+      if (el.matches(":fullscreen")) return el === v ? sheet() : el;
+      if (el.localName === "dialog" && el.matches(":modal")) return el;
+    }
     return document.documentElement;
   }
+  // Nothing fits in a <video> that is in fullscreen by itself. Above it, only a modal dialog
+  // gets the mouse, and then the video doesn't: so the overlay goes in a dialog, which is
+  // modal while it is LinguaMiner's turn (above) and lets everything through the rest.
+  let layer = null;
+  function sheet() {
+    if (layer && layer.isConnected) return layer;
+    layer = document.createElement("dialog");
+    layer.setAttribute("popover", "manual");
+    layer.setAttribute("data-linguaminer-sheet", "");
+    layer.autofocus = true;                  // the keys, for the page: not for the frame
+    layer.addEventListener("cancel", (e) => e.preventDefault());
+    style(layer, { position: "fixed", inset: "0", width: "100%", height: "100%", "max-width": "none", "max-height": "none",
+      margin: "0", padding: "0", border: "0", outline: "0", background: "transparent", overflow: "hidden" });
+    const css = document.createElement("style");
+    css.textContent = "[data-linguaminer-sheet]::backdrop { background: none !important; }";
+    layer.appendChild(css);
+    document.documentElement.appendChild(layer);
+    return layer;
+  }
+  function above(on) {
+    if (!layer || !layer.isConnected || on === layer.open) return;
+    if (on) { layer.hidePopover(); layer.showModal(); } else { layer.close(); layer.showPopover(); }
+  }
+  function putAway() { if (layer) layer.remove(); layer = null; }
   // A word's notes and the card editor don't fit over a small video: the overlay goes on
   // above it and to its sides (what it doesn't draw there is still the page's), and the
   // app is told how high the line goes, to leave it on the video.
@@ -207,9 +235,11 @@ var LMSite = LMSite || (() => {
   // layer Chrome has for what goes above everything, which also covers a <video>.
   const at = { x: 0, y: 0 };
   function place(frame, v) {
-    const full = !!document.fullscreenElement;
-    if (full !== frame.hasAttribute("popover")) {
-      if (full) { frame.setAttribute("popover", "manual"); frame.showPopover(); }
+    const full = !!document.fullscreenElement, held = !!layer && frame.parentNode === layer;
+    if (!held) putAway();
+    else if (!layer.open && !layer.matches(":popover-open")) layer.showPopover();
+    if ((full && !held) !== frame.hasAttribute("popover")) {
+      if (full && !held) { frame.setAttribute("popover", "manual"); frame.showPopover(); }
       else { frame.hidePopover(); frame.removeAttribute("popover"); }
     }
     const a = room(v), bar = full || fills(a) || LMVideo.sound(v);
@@ -270,7 +300,7 @@ var LMSite = LMSite || (() => {
     id: "web",
     name: NAME,
     asked: true,                   // it starts with a click, not by itself
-    episode, title, media: () => media(), more, place, area, room, home, using, full, hideTracks,
+    episode, title, media: () => media(), more, place, area, room, home, above, putAway, using, full, hideTracks,
     video: () => film.v,
     clock: (v) => ({ t: v.currentTime, dur: LMVideo.secs(v) }),
     play: (v) => { v.play().catch(() => {}); },

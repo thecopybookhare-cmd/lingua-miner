@@ -176,7 +176,9 @@
       + "border-radius:10px;padding:8px 14px;"
       + "font:600 13px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;"
       + "box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:none";
-    (document.fullscreenElement || document.body || document.documentElement).appendChild(el);
+    // (on any page, the overlay is always where it can be seen; inside a <video>, nothing is)
+    const full = document.fullscreenElement && ((WEB && frame && frame.parentNode) || document.fullscreenElement);
+    (full || document.body || document.documentElement).appendChild(el);
     if (ms) setTimeout(() => el.remove(), ms);
     return el;
   }
@@ -242,7 +244,7 @@
     ad = on;
     if (frame) {
       frame.style.visibility = on ? "hidden" : "";
-      frame.style.pointerEvents = "none";
+      take(false);
       // after a click on the overlay the keyboard is inside it: keys would keep
       // reaching the app, which is no longer visible
       if (on) { frame.blur(); window.focus(); }
@@ -260,15 +262,14 @@
         zones = Array.isArray(d.rects) ? d.rects : [];
         modal = !!d.modal;
         // the new line appeared under the still pointer: it is already LinguaMiner's
-        if (frame && !ad && frame.style.pointerEvents === "none" && inside(lastX, lastY))
-          frame.style.pointerEvents = "auto";
+        if (frame && !ad) take(frame.style.pointerEvents === "auto" || inside(lastX, lastY));
         break;
       case "keys":
         keys = new Set((d.list || []).map((k) => (k.length === 1 ? k.toLowerCase() : k)));
         fsKey = String(d.fsKey || "f").toLowerCase();
         break;
       case "release":
-        if (frame) frame.style.pointerEvents = "none";
+        take(false);
         break;
       case "session":
         live = true;
@@ -526,6 +527,7 @@
     hideSiteSubs(false);
     if (port) { port.close(); port = null; }
     if (frame) { frame.remove(); frame = null; }
+    if (WEB) WEB.putAway();
     clocked = moved = false;
     zones = []; modal = false; keys = new Set(); live = false; watchId = "";
     film = oldFilm = subsKey = "";
@@ -584,7 +586,7 @@
   let liveSaid = false, lineSaid = 0;
   function stay(v) {
     showOurs();                                    // the player may show them again
-    if (frame.parentElement !== WEB.home(v)) moveFrame(WEB.home(v));
+    if (frame.parentNode !== WEB.home(v)) moveFrame(WEB.home(v));
     WEB.place(frame, v);
     const { line } = WEB.room(v);
     if (line !== lineSaid) { lineSaid = line; post({ type: "line", bottom: line }); }
@@ -593,7 +595,7 @@
     const again = () => { if (frame && video) WEB.place(frame, video); };
     window.addEventListener("scroll", again, true);
     window.addEventListener("resize", again);
-    document.addEventListener("fullscreenchange", again);
+    document.addEventListener("fullscreenchange", () => { if (frame && video) stay(video); });
     // Pages that stop the video when they lose the keyboard: if LinguaMiner has it, which
     // is on the video too, and didn't ask for a pause, it goes on.
     let left = 0;
@@ -669,8 +671,12 @@
 
   // ---------- mouse: the iframe only receives what belongs to LinguaMiner ----------
   let lastX = -1, lastY = -1, swallow = false;
-  const grab = () => { if (frame) frame.style.pointerEvents = "auto"; };
   const released = () => frame && !ad && frame.style.pointerEvents === "none";
+  function take(on) {
+    if (!frame) return;
+    frame.style.pointerEvents = on ? "auto" : "none";
+    if (WEB) WEB.above(on || modal);         // with the editor open, the keyboard is in it
+  }
   // the strip at the top: the app's comprehension bar drops down there
   const TOP_BAND = 90;
   let atTop = false;
@@ -678,7 +684,7 @@
   window.addEventListener("pointermove", (e) => {
     const p = spot(e);
     lastX = p.x; lastY = p.y;
-    if (released() && inside(lastX, lastY)) grab();
+    if (released() && inside(lastX, lastY)) take(true);
     setTop(p.in && lastY >= 0 && lastY < TOP_BAND);
   }, true);
   document.documentElement.addEventListener("mouseleave", () => setTop(false));
@@ -695,7 +701,7 @@
         // takes it, and applies it to the word that is there.
         if (released() && inside(lastX, lastY)) {
           swallow = true;
-          grab();
+          take(true);
           post({ type: "click-at", x: lastX, y: lastY });
         } else if (modal && !inside(lastX, lastY)) {
           // with a pinned popup, the editor or the list open, a click outside closes
