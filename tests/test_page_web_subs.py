@@ -19,7 +19,18 @@ pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="node is not in
 PAGE = r"""
 const fs = require("fs"), vm = require("vm");
 const plan = JSON.parse(fs.readFileSync(0, "utf8"));
-const FAST = 60, t0 = Date.now(), now = () => (Date.now() - t0) * FAST + 60000;
+// The time is pretend: it jumps from one thing to the next, so that a slow computer
+// gives the same result.
+const t0 = Date.now(), waiting = [];
+let time = 60000;
+const now = () => time, later = (f, ms) => { waiting.push({ at: time + (ms || 0), f }); };
+async function until(end) {
+  for (;;) {
+    await new Promise((r) => setImmediate(r));
+    const next = waiting.reduce((a, b) => (a && a.at <= b.at ? a : b), null);
+    if (!next || next.at > end) break;
+    waiting.splice(waiting.indexOf(next), 1); time = Math.max(time, next.at); next.f(); }
+  time = end; }
 const files = plan.files, fetched = [], answers = [], modes = [], errors = [];
 let open = 0, most = 0, early = 0;
 process.on("unhandledRejection", (e) => errors.push(String(e)));
@@ -32,6 +43,8 @@ class El {
   get id() { return this.attrs.id || ""; }
   get className() { return this.attrs.class || ""; }
   get parentNode() { return this.up; }
+  get tagName() { return this.tag.toUpperCase(); }
+  get children() { return this.kids; }
   get isConnected() { for (let n = this; n; n = n.up || n.host) if (n === body) return true; return false; }
   get innerText() { return [this.own, ...this.kids.map((k) => k.innerText)].filter(Boolean).join("\n"); }
   add(...kids) { for (const k of kids) { k.up = this; this.kids.push(k); } return this; }
@@ -50,11 +63,11 @@ class El {
 }
 const rect = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top });
 const body = new El("body"), listeners = {};
-const doc = { documentElement: new El("html"), body, querySelectorAll: (s) => body.querySelectorAll(s),
-  querySelector: (s) => body.querySelector(s), addEventListener: (n, f) => { (listeners[n] = listeners[n] || []).push(f); },
+const doc = { documentElement: new El("html"),
+  addEventListener: (n, f) => { (listeners[n] = listeners[n] || []).push(f); },
   dispatchEvent: (e) => { (listeners[e.type] || []).forEach((f) => f(e)); },
   // the text as it is drawn: the boxes of the elements that have some of their own
-  createRange: () => { let el; return { selectNodeContents: (x) => { el = x; }, getBoundingClientRect: () => {
+  querySelectorAll: (s) => body.querySelectorAll(s), createRange: () => { let el; return { selectNodeContents: (x) => { el = x; }, getBoundingClientRect: () => {
     const r = [el, ...el.all()].filter((k) => k.own).map((k) => k.getBoundingClientRect());
     return r.length ? rect(Math.min(...r.map((b) => b.left)), Math.min(...r.map((b) => b.top)),
       Math.max(...r.map((b) => b.right)), Math.max(...r.map((b) => b.bottom))) : rect(0, 0, 0, 0); } }; } };
@@ -78,7 +91,7 @@ function track(v, src, o = {}) {                         // <track>
   const el = new El("track"); el.src = src && new URL(src, HOST).href; el.readyState = 0;
   Object.assign(el, { srclang: "", label: "", kind: "subtitles" }, o);
   el.track = new Text({ kind: el.kind, label: el.label, language: el.srclang });
-  el.track.onmode = (m) => { if (m !== "disabled") setTimeout(() => { el.readyState = o.browser ? 2 : 3; el.track.held = o.browser || []; }, 5); };
+  el.track.onmode = (m) => { if (m !== "disabled") later(() => { el.readyState = o.browser ? 2 : 3; el.track.held = o.browser || []; }, 300); };
   v.add(el); v.textTracks.push(el.track); return el; }
 const texts = (v, o) => { const t = new Text(o); v.textTracks.push(t); return t; };
 const entries = [], watchers = [], sights = [];
@@ -89,39 +102,41 @@ function say(el, text) { el.own = text; sights.forEach((s) => { if (s.on.some((r
 
 const page = { currentSrc: "" };
 const location = new URL(plan.at || HOST + "watch");
-const box = vm.createContext({ console, Promise, URL, TextDecoder, Blob, AbortSignal, location, document: doc,
-  setTimeout: (f, ms) => setTimeout(f, ms / FAST), performance: { now },
+const box = vm.createContext({ console, Promise, URL, TextDecoder, AbortSignal, location, document: doc,
+  setTimeout: later, performance: { now },
   CustomEvent: class { constructor(type, o) { this.type = type; this.detail = o && o.detail; } },
   PerformanceObserver: class { constructor(f) { this.f = f; } observe(o) { watchers.push(this.f);
-    if (o.buffered) setTimeout(() => this.f({ getEntries: () => [...entries] }), 0); } },
+    if (o.buffered) later(() => this.f({ getEntries: () => [...entries] }), 0); } },
   MutationObserver: class { constructor(f) { this.s = { f, on: [] }; sights.push(this.s); } observe(r) { this.s.on.push(r); } disconnect() { this.s.on = []; } },
   fetch: async (url, o = {}) => {
     const u = new URL(url, location.href).href;
     fetched.push(u); most = Math.max(most, ++open); seen(u);
-    await new Promise((r) => setTimeout(r, 2)); open--;
+    await new Promise((r) => later(r, 120)); open--;
     let f = files[u];
     if (typeof f === "string") f = { body: f };
-    if (!f) return new Response("", { status: 404 });
+    if (!f) f = { body: "", status: 404 };
     if (f.fails > 0) { f.fails--; throw new TypeError("Failed to fetch"); }
     if (f.session && o.credentials !== "include") throw new TypeError("Failed to fetch");
-    const r = new Response(f.bytes ? new Uint8Array(f.bytes) : f.body, { status: f.status || 200, headers: { "content-type": f.type || "" } });
-    Object.defineProperty(r, "url", { value: f.final || u }); return r; } });
+    const bytes = f.bytes ? new Uint8Array(f.bytes) : new TextEncoder().encode(f.body), size = 65536;
+    let at = 0;
+    return { ok: !(f.status >= 400), status: f.status || 200, url: f.final || u, headers: { get: () => f.type || null }, body: { getReader: () => ({
+      cancel: async () => {}, read: async () => (at < bytes.length ? { done: false, value: bytes.slice(at, at += size) } : { done: true }) }) } }; } });
 box.window = box; box.top = {};
-const run = (code) => new Function("page", "body", "El", "Text", "video", "track", "texts", "talk", "cue", "seen", "say", "box", "files", "window", "location", "HOST", code)
-  (page, body, El, Text, video, track, texts, talk, cue, seen, say, box, files, box, location, HOST);
+const run = (code) => new Function("page", "body", "El", "Text", "video", "track", "texts", "talk", "cue", "seen", "say", "later", "files", "window", "location", "HOST", code)
+  (page, body, El, Text, video, track, texts, talk, cue, seen, say, later, files, box, location, HOST);
 run(plan.setup || "page.v = video()");
 for (let i = 0; i < (plan.copies || 1); i++) vm.runInContext(fs.readFileSync(plan.file, "utf8"), box);
 let have = "";
 doc.addEventListener("linguaminer:subs", (e) => { const d = JSON.parse(e.detail); have = d.key; answers.push(d); });
 (async () => {
-  await new Promise((r) => setTimeout(r, 10)); early = fetched.length;
+  await until(time + 1000); early = fetched.length;
   for (let i = 0; i < (plan.asks || 30); i++) {
     if ((plan.then || {})[i]) run(plan.then[i]);
     if (plan.each) run(`const i = ${i};` + plan.each);
     try { doc.dispatchEvent({ type: "linguaminer:want-subs", detail: plan.detail || JSON.stringify({ lang: plan.lang = (plan.langs || {})[i] || plan.lang || "en", have }) });
     } catch (e) { errors.push(String(e && e.stack)); }
-    await new Promise((r) => setTimeout(r, 500 / FAST)); }
-  console.log(JSON.stringify({ answers, fetched, most, early, modes, errors, took: now() - 60000 }));
+    await until(time + 500); }
+  console.log(JSON.stringify({ answers, fetched, most, early, modes, errors, took: Date.now() - t0 }));
   process.exit(0);
 })();
 """
@@ -355,7 +370,7 @@ def test_a_part_that_grows_is_not_the_whole_until_it_is():
 
 def test_lines_that_only_come_when_the_track_is_on():
     """The player loads them when the track is on: it is put on for a moment, and off again."""
-    setup = "const t = texts(video(), {language: 'en'}); t.onmode = (m) => { if (m === 'hidden') setTimeout(() => { if (t.m === 'hidden') t.held = talk(600); }, 20); }"
+    setup = "const t = texts(video(), {language: 'en'}); t.onmode = (m) => { if (m === 'hidden') later(() => { if (t.m === 'hidden') t.held = talk(600); }, 1200); }"
     r = ask({}, setup, asks=60)
     assert states(r) == ["ok"] and r["modes"][-1] == "disabled"
 
@@ -523,7 +538,7 @@ BAD = {
 def test_hostile_files_do_not_hang_the_page(what):
     r = ask({HOST + "en.vtt": BAD[what]}, "video(); seen('en.vtt')", asks=40)
     assert states(r) in ([("none", [])], ["failed"])
-    assert r["took"] < 60 * 5000
+    assert r["took"] < 5000
 
 
 def test_too_much_is_not_read():
@@ -914,3 +929,96 @@ def test_ok_ru_with_the_player_out_of_its_box():
 
 def test_the_data_of_ok_ru_is_only_read_there():
     assert states(ask({}, okru({"movie": {"duration": 600, "subtitleTracks": SUBS}}), at="https://notok.ru/video/123")) == [("none", [])]
+
+
+@pytest.mark.parametrize("lang,said", [("ru", "Что ты здесь делаешь?|Я не знаю, мы думали, ты придёшь."), ("uk", "Що ти тут робиш?|Я не знаю, її немає."),
+                                       ("ja", "ここで何をしているの？|わからない、来ると思った。"), ("zh", "你在这里做什么？|我不知道，我以为你会来。"),
+                                       ("ko", "여기서 뭐 하고 있어?|모르겠어, 네가 올 줄 알았어."), ("", "Τι κάνεις εδώ;|Δεν ξέρω.")])
+def test_the_language_by_its_letters(lang, said):
+    said = said.split("|")
+    r = ask({HOST + "1.vtt": vtt(*[(k * 5, k * 5 + 3, said[k % 2]) for k in range(120)])}, "video(); seen('1.vtt')", lang="xx")
+    assert states(r) == [("none", [lang] if lang else [])]
+
+
+# ---------- 5. the lines as they show on the page ----------
+SAID = ["What are you doing here?", "I don't know, I thought\nyou would come.", "My mother says it is not true.", "Then tell her that I won't go.",
+        "We have to leave before the others.", "Have you seen the keys?", "They are on the table.", "Thanks. See you in the morning.",
+        "This can't go on like this.", "It is what it is."]
+DICHO = ["¿Qué haces aquí?", "No lo sé, pensaba que vendrías.", "Mi madre dice que no es verdad.", "Pues dile que no quiero ir.",
+         "Tenemos que salir antes que los demás.", "¿Has visto las llaves?", "Están en la mesa, como siempre.", "Gracias. Nos vemos por la mañana.",
+         "Esto no puede seguir así.", "Es lo que hay."]
+# a player that draws its own lines: a new one every 4 s, for 3 s
+SCREEN = """const at = new El('div', {class: 'player'}, [0, 0, 1280, 760]); body.add(at); page.v = video({currentTime: 0}, at);
+            const over = new El('div', {class: 'layer'}, [0, 0, 1280, 720]); at.add(over); page.at = at; page.over = over;
+            page.el = new El('div', %s, %s); over.add(page.el); page.said = %s;"""
+EACH = "page.v.currentTime = i / 2; if (i % 8 === 0) say(page.el, page.said[i / 8 % page.said.length]); if (i % 8 === 6) say(page.el, '');"
+
+
+def screen(attrs="{class: 'x9-subtitles'}", said=SAID, rect=(440, 620, 400, 60)):
+    return SCREEN % (attrs, json.dumps(rect), json.dumps(said))
+
+
+@pytest.mark.parametrize("attrs,most", [("{class: 'x9-subtitles'}", 5), ("{}", 8)], ids=["called so", "without a name"])
+def test_the_lines_a_player_draws(attrs, most):
+    r = ask({}, screen(attrs), each=EACH, asks=80)
+    assert states(r)[0] == ("none", [])                  # until there are enough to know
+    parts = r["answers"][1:]
+    assert parts and all(a["state"] == "ok" and a["partial"] is True and "partial" in a["label"] for a in parts)
+    assert len({a["key"] for a in parts}) == len(parts) <= 5
+    counts = [len(lines(a)) for a in parts]
+    assert counts == sorted(set(counts)) and counts[0] <= most
+    first = SAID.index(lines(parts[0])[0][1].replace("thought you", "thought\nyou"))
+    assert first <= 1                                    # the first may show before anyone is looking
+    assert lines(parts[-1]) == [(4.0 * k, SAID[k].replace("\n", " ")) for k in range(first, first + counts[-1])]
+
+
+def test_a_file_is_better_than_the_lines_on_the_screen():
+    r = ask({HOST + "en.vtt": WHOLE}, screen(), each=EACH, asks=80, then={"60": "track(page.v, 'en.vtt', {srclang: 'en'})"})
+    assert r["answers"][-1].get("partial") is None and len(lines(r["answers"][-1])) == 60
+
+
+def test_the_lines_on_the_screen_in_another_language():
+    r = ask({}, screen(said=DICHO), each=EACH, asks=80)
+    assert states(r) == [("none", []), ("none", ["es"])]
+
+
+@pytest.mark.parametrize("attrs,rect,said", [
+    ("{class: 'time-display'}", (440, 620, 400, 60), SAID), ("{class: 'video-title'}", (440, 620, 400, 60), SAID),
+    ("{class: 'live-chat'}", (440, 620, 400, 60), SAID), ("{role: 'log'}", (440, 620, 400, 60), SAID), ("{role: 'button'}", (440, 620, 400, 60), SAID),
+    ("{class: 'ad-text'}", (440, 620, 400, 60), SAID), ("{id: 'linguaminer-note'}", (440, 620, 400, 60), SAID),
+    ("{}", (20, 620, 300, 60), SAID), ("{}", (440, 730, 400, 20), SAID), ("{}", (440, 60, 400, 60), SAID), ("{}", (440, 100, 400, 500), SAID),
+    ("{class: 'subtitles'}", (440, 620, 400, 60), [f"0:{i:02d} / 10:00" for i in range(10)]),
+    ("{class: 'subtitles'}", (440, 620, 400, 60), [f"The film is back in {i} seconds and you have to wait for it" for i in range(10)]),
+    ("{}", (440, 620, 400, 60), ["This is what you have to know"])],
+    ids=["clock", "title", "chat", "log", "button", "advert", "ours", "aside", "below", "above", "panel", "times", "countdown", "one"])
+def test_what_changes_on_the_page_and_is_not_a_line(attrs, rect, said):
+    r = ask({}, screen(attrs, said, rect), each=EACH, asks=90)
+    assert states(r) == [("none", [])]
+
+
+def test_what_changes_while_it_is_paused_is_not_a_line():
+    assert states(ask({}, screen() + "page.v.paused = true;", each=EACH, asks=80)) == [("none", [])]
+
+
+def test_the_lines_of_two_boxes_and_new_ones_each_time():
+    """One box per line of text, made again every time, inside a shadow root."""
+    setup = screen() + "page.el.drop(); page.host = new El('my-lines', {class: 'captions'}, [0, 0, 1280, 720]); page.over.add(page.host); page.root = page.host.shadow();"
+    each = """page.v.currentTime = i / 2; const r = page.root;
+              const change = () => say(r, '');
+              if (i % 8 === 0) { r.kids = []; page.said[i / 8 % 10].split("\\n").forEach((t, n) => { const el = new El('p', {}, [440, 600 + n * 40, 400, 40]); el.own = t; r.add(el); }); change(); }
+              if (i % 8 === 6) { r.kids = []; change(); }"""
+    r = ask({}, setup, each=each, asks=80)
+    got = lines(r["answers"][-1])
+    assert len(got) >= 5 and set(t for _, t in got) <= {s.replace("\n", " ") for s in SAID}
+
+
+def test_lines_that_roll_and_grow():
+    """Live captions: word by word, with the line before still there."""
+    words = " ".join(SAID).split()
+    each = """page.v.currentTime = i / 2; const w = %s; const n = i %% 80, row = Math.floor(n / 6);
+              const rows = Array.from({length: row + 1}, (_, k) => w.slice(k * 6, Math.min(k * 6 + 6, n + 1)).join(' ')).filter(Boolean);
+              if (n < w.length) say(page.el, rows.slice(-2).join("\\n"));""" % json.dumps(words)
+    r = ask({}, screen(), each=each, asks=60)
+    got = [t for _, t in lines(r["answers"][-1])]
+    rows = [" ".join(words[k:k + 6]) for k in range(0, len(words), 6)]
+    assert len(got) >= 4 and all(t in rows for t in got[1:]) and len(got) == len(set(got))

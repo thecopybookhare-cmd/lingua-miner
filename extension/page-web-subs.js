@@ -9,6 +9,7 @@
 //   2. the lists of the film (HLS, DASH), among what the page has asked for
 //   3. loose files the page has asked for, in any of the usual formats
 //   4. the lines the browser already holds, if they cover the film
+//   5. the lines a player draws on the page, as they show: only a part, and it says so
 // All of them come out as WebVTT. It only reads text, the same the page's player can
 // read, and changes nothing in the page.
 (() => {
@@ -81,9 +82,15 @@
     it: "con gli le e per questo una molto sono tutto io anche ma mio ora più di il ho che non è la un cosa sei qui",
     nl: "het een en van ik je niet dat is de wat we zijn voor met maar dit hij ze hier",
   }).map(([lang, words]) => [lang, new Set(words.split(" "))]));
+  // and the ones that have their own letters, with them
+  const LETTERS = [["ja", /[\p{Script=Hiragana}\p{Script=Katakana}]/gu, 0.1], ["ko", /\p{Script=Hangul}/gu, 0.5], ["zh", /\p{Script=Han}/gu, 0.5],
+                   ["uk", /[іїєґ]/g, 0.03], ["ru", /[ыэё]/g, 0.005]];
   function heard(cues) {
-    const words = cues.slice(0, 400).map((c) => c.text).join(" ").slice(0, 20000)
-      .toLowerCase().replace(/’/g, "'").match(/[\p{L}·']+/gu) || [];
+    const text = cues.slice(0, 400).map((c) => c.text).join(" ").slice(0, 20000).toLowerCase().replace(/’/g, "'");
+    const some = (re) => (text.match(re) || []).length, letters = some(/\p{L}/gu);
+    const own = LETTERS.find(([, re, share]) => some(re) > letters * share);
+    if (own) return own[0];
+    const words = text.match(/[\p{L}·']+/gu) || [];
     const [a, b] = Object.entries(WORDS).map(([lang, set]) => [words.filter((w) => set.has(w)).length, lang])
       .sort((x, y) => y[0] - x[0]);
     return a[0] >= 5 && a[0] > words.length * 0.15 && a[0] > b[0] * 1.2 ? a[1] : "";
@@ -322,7 +329,9 @@
         if (film.left < 0) { reader.cancel().catch(() => {}); throw over("too much"); }
         parts.push(p.value);
       }
-      return { text: decode(new Uint8Array(await new Blob(parts).arrayBuffer()), type), url: r.url || url };
+      const bytes = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      parts.reduce((at, p) => { bytes.set(p, at); return at + p.length; }, 0);
+      return { text: decode(bytes, type), url: r.url || url };
     } finally {
       const next = queue.shift();
       if (next) next(); else open--;
@@ -717,6 +726,107 @@
   }];
   const SITE = SITES.find((s) => s.host.test(location.hostname)) || {};
 
+  // ---------- 5. the lines as they show ----------
+  // The last thing, when nothing can be read: what changes over the picture while it
+  // plays. It counts only if it behaves like subtitles and is said in the language:
+  // a line that isn't one is worse than none.
+  const CONTROLS = "a,button,input,select,textarea,h1,h2,h3,h4,h5,h6,time,nav,form,ul,ol,table,[role=button],[role=slider],[role=menu],"
+    + "[role=log],[role=tooltip],[role=dialog],[role=alert],[role=progressbar],[role=heading]";
+  const CALLED = /sub(?:title|s(?![a-z]))|caption|\bcues?\b|text-?track|timed-?text/i;
+  const ODD = /(?<!sub)title|chat|comment|danmaku|tooltip|control|toast|notif|\bads?\b|advert|menu|clock|time(?!d)|volume|chapter|logo|linguaminer/i;
+  let watch = null;               // {film, eye, places, boxes: element → {called, text, cues}}
+
+  const drawn = (el) => (el.host ? list(el.children).filter((x) => !/^(?:style|script)$/i.test(x.tagName)).map((x) => x.innerText).join("\n") : el.innerText || "").trim();
+  // the text of an element, if it is where a line would be
+  function lineOf(el, v, called) {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const b = range.getBoundingClientRect(), p = v.getBoundingClientRect();
+    if (!b.width || b.left < p.left - 2 || b.right > p.right + 2 || b.top < p.top - 2 || b.bottom > p.bottom + 2 || b.height > p.height * 0.4
+      || Math.abs(b.left + b.right - p.left - p.right) > p.width * 0.3 || (!called && b.top + b.bottom < p.top + p.bottom)) return "";
+    const text = drawn(el);
+    return text.length < 300 && (text.match(/\p{L}/gu) || []).length > 1 ? text : "";
+  }
+
+  // the biggest element around what changed that has the line and nothing else
+  function boxOf(node, v) {
+    const at = around(v), chain = [];
+    if (!node || at.includes(node) || (node.closest && node.closest(CONTROLS))) return null;
+    for (let el = node; el && !at.includes(el) && !el.querySelector(CONTROLS); el = el.parentNode) chain.push(el);
+    const called = CALLED.test([...chain, chain.length && chain[chain.length - 1].host].map(nameOfBox).join(" "));
+    while (chain.length && !lineOf(chain[chain.length - 1], v, called)) chain.pop();
+    if (!chain.length || ODD.test(chain.map(nameOfBox).join(" "))) return null;
+    return { el: chain[chain.length - 1], called };
+  }
+  const nameOfBox = (el) => (el && el.getAttribute ? `${el.id} ${el.getAttribute("class") || ""}` : "");
+
+  function follow(v, el, box) {
+    const t = v.currentTime, text = el.isConnected ? lineOf(el, v, box.called) : "", before = box.text;
+    if (text === before) return;
+    box.text = text;
+    const last = box.cues[box.cues.length - 1];
+    if (last && last.end === null) {
+      if (before && text.startsWith(before)) { last.text += text.slice(before.length); return; }      // word by word
+      last.end = t > last.start && t - last.start < 15 ? t : last.start + 3;                            // or the film jumped
+    }
+    if (!text || v.paused || box.cues.length > 5000) return;
+    // live ones roll: the line before is still there, above the new one
+    const was = before.split("\n"), is = text.split("\n");
+    let same = Math.min(was.length, is.length);
+    while (same && was.slice(-same).join("\n") !== is.slice(0, same).join("\n")) same--;
+    if (same < is.length) box.cues.push({ start: t, end: null, text: is.slice(same).join("\n") });
+  }
+
+  function watchScreen(film) {
+    const { v } = film;
+    if (!watch) {
+      const boxes = new Map();
+      const eye = new MutationObserver((changes) => {
+        try {
+          for (const node of [...new Set(changes.map((c) => (c.target.nodeType === 3 ? c.target.parentNode : c.target)))].slice(0, 50)) {
+            let el = node;
+            while (el && !boxes.has(el)) el = el.parentNode;
+            const found = !el && boxes.size < 50 && boxOf(node, v);
+            if (found) boxes.set(el = found.el, { called: found.called, text: "", cues: [] });
+            if (el) follow(v, el, boxes.get(el));
+          }
+        } catch (e) {
+          // the page changed under it: the next one
+        }
+      });
+      watch = { film, eye, boxes, places: new Set() };
+    }
+    for (const [el, box] of watch.boxes) follow(v, el, box);          // one may be hidden without changing
+    // the player: what is about the size of the video, or two steps from it
+    const size = v.getBoundingClientRect(), near = around(v).slice(1);
+    const far = near.findIndex((el, i) => i > 1 && !el.host && el.getBoundingClientRect && el.getBoundingClientRect().height > size.height * 1.4);
+    const at = near.slice(0, far < 0 ? undefined : far), roots = (el) => list(el.querySelectorAll("*")).filter((x) => x.shadowRoot).map((x) => x.shadowRoot);
+    const places = [...at.filter((el) => el.host), at.filter((el) => el.querySelectorAll).pop()].filter(Boolean);
+    for (let i = 0; i < places.length && i < 200; i++) {
+      places.push(...roots(places[i]).filter((r) => !places.includes(r)));
+      if (watch.places.has(places[i])) continue;
+      watch.places.add(places[i]);
+      watch.eye.observe(places[i], { subtree: true, childList: true, characterData: true });
+    }
+  }
+  function stopWatching() {
+    if (watch) watch.eye.disconnect();
+    watch = null;
+  }
+
+  // enough of them to know what they are, in {lang: cues}
+  function shown() {
+    const found = {};
+    for (const box of watch ? watch.boxes.values() : []) {
+      const cues = tidy(box.cues.filter((c) => c.end !== null).map((c) => ({ ...c })));
+      const kinds = new Set(cues.map((c) => c.text.toLowerCase().replace(/[^\p{L}]+/gu, ""))).size;       // a countdown is one
+      if (kinds < (box.called ? 3 : 6) || kinds * 2 < cues.length || cues.filter((c) => c.end - c.start > 10).length * 4 > cues.length) continue;
+      const lang = heard(cues);
+      if (lang && !(found[lang] && found[lang].length >= cues.length)) found[lang] = cues;
+    }
+    return found;
+  }
+
   // ---------- what is playing ----------
   function videosIn(place) {
     return [...place.querySelectorAll("video"),
@@ -739,7 +849,7 @@
     const src = v.currentSrc || `object ${Math.round(v.duration)}`;
     let film = films.find((f) => f.v === v && f.src === src);
     if (!film) {
-      films.push(film = { id: `w${++count}`, v, src, tracks: new Map(), lists: new Map(), inside: new Set(), given: {}, left: MAX_BYTES,
+      films.push(film = { id: `w${++count}`, v, src, tracks: new Map(), lists: new Map(), inside: new Set(), given: {}, part: {}, left: MAX_BYTES,
         from: films.length ? now() - BEFORE : 0 });
       if (films.length > 6) films.shift();
     }
@@ -784,13 +894,18 @@
     const unknown = all.filter((x) => x.guess && x.url && !x.text && usable(x)).slice(0, MAX_GUESS);
     for (const x of unknown) attempt(x, (y) => readTrack(film, y));
     if (unknown.length) return null;
+    watchScreen(film);
     if (now() - film.since < (SITE.wait || WAIT)) return null;
+    const screen = shown(), part = film.part[lang];
+    if (screen[lang] && (!part || (screen[lang].length > part.many && now() - part.at > 5000)))
+      film.part[lang] = { n: `part${screen[lang].length}`, many: screen[lang].length, at: now(), label: "partial: the lines as they show", text: vtt(screen[lang]), partial: true };
+    if (film.part[lang]) return film.part[lang];
 
     const left = all.filter((x) => x.lang === lang && !x.not && !x.forced && !(x.other > now()));
     for (const x of left) if (x.held) turnOn(x);
     if (left.some((x) => x.lent === true)) return null;
     if (left.length) return { state: left.every((x) => x.pictures) ? "pictures" : "failed" };
-    return { state: "none", langs: [...new Set(all.filter((x) => x.lang && !x.not && !x.forced).map((x) => x.lang))]
+    return { state: "none", langs: [...new Set([...all.filter((x) => x.lang && !x.not && !x.forced).map((x) => x.lang), ...Object.keys(screen)])]
       .filter((l) => l !== lang).sort() };
   }
 
@@ -806,15 +921,16 @@
       const v = typeof lang === "string" && lang ? theVideo() : null;
       if (!v) return;
       const film = filmOf(v);
+      if (watch && (watch.film !== film || film.given[lang])) stopWatching();
       const t = film.given[lang] || find(film, lang);
       if (!t) return;
-      if (t.text) film.given[lang] = t;
+      if (t.text && !t.partial) film.given[lang] = t;
       const key = [film.id, lang, t.state || "ok", t.n || (t.langs || []).join("+")].join("/");
       if (key === have) return;
       question.have = key;
       const label = t.text && `${t.label || t.lang}${t.guess ? ` (${t.lang}?)` : ""}`;
       document.dispatchEvent(new CustomEvent("linguaminer:subs", { detail: JSON.stringify({ key, film: film.id, lang,
-        ...(t.text ? { state: "ok", label, format: "vtt", text: t.text } : t) }) }));
+        ...(t.text ? { state: "ok", label, format: "vtt", text: t.text, partial: t.partial } : t) }) }));
     } catch (err) {
       // whatever happens here, the page doesn't notice
     }
