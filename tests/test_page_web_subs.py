@@ -400,6 +400,38 @@ def test_a_part_does_not_pass_for_the_whole(held, n):
     assert set(r["modes"]) <= {"showing"}
 
 
+@pytest.mark.parametrize("held,n", [(600, 60), (40, 4)], ids=["whole", "a part"])
+def test_a_track_with_an_empty_file_that_the_player_fills(held, n):
+    """hls.js 1.7: <track src="data:,WEBVTT">, and the captions inside the picture go there."""
+    r = ask({}, "const t = track(video(), 'data:,WEBVTT', {srclang: 'en', label: 'English', kind: 'captions'}).track;"
+                f"t.m = 'hidden'; t.held = talk({held})", asks=50)
+    assert states(r) == ["ok"] and len(lines(r["answers"][0])) == n and r["fetched"] == []
+
+
+ISD = """({contents: [{kind: 'region', contents: [{kind: 'body', contents: [{kind: 'div', contents: [
+           {kind: 'p', contents: [{kind: 'span', text: `The door\n   of `}, {kind: 'span', contents: [{kind: 'span', text: `number ${i}`}]}]},
+           {kind: 'p', contents: [{kind: 'span', text: 'is'}, {kind: 'br'}, {kind: 'span', text: 'open'}]}]}]}]}]})"""
+DRAWING = """(() => { const n = (tag, ...kids) => ({nodeType: 1, localName: tag, childNodes: kids}), t = (data) => ({nodeType: 3, data});
+              return n('div', n('div', n('span', t('The door of ')), n('span', t(`number ${i}`))), n('div', n('span', t('is')), n('br'), t('open'))); })()"""
+
+
+@pytest.mark.parametrize("o", ["isd: " + ISD, "cueHTMLElement: " + DRAWING, "cueHTMLElement: null, isd: " + ISD], ids=["ttml", "captions", "both"])
+def test_the_lines_dash_js_leaves_in_a_drawing(o):
+    """A TTML inside mp4 files, or the captions inside the picture: the text of the cue is
+    empty, and what it says is in the drawing dash.js makes of it."""
+    r = ask({}, "const t = texts(video(), {language: 'en', label: 'CC1', kind: 'captions', m: 'hidden'});"
+                "t.held = talk(600).map((c, i) => ({...c, text: '', %s}))" % o)
+    assert states(r) == ["ok"] and lines(r["answers"][0])[0] == (1.0, "The door of number 0 is open") and len(lines(r["answers"][0])) == 60
+
+
+@pytest.mark.parametrize("o", ["isd: {contents: [{kind: 'region', contents: [{kind: 'div', styleAttrs: {}}]}]}", "isd: 5", "isd: page.ring", "cueHTMLElement: page.ring",
+                               "cueHTMLElement: {childNodes: 7}", "isd: {get contents() { throw 1; }}"], ids=["pictures", "odd", "a ring", "another", "no list", "fails"])
+def test_a_drawing_with_nothing_to_read(o):
+    r = ask({}, "page.ring = {kind: 'p', nodeType: 1}; page.ring.contents = page.ring.childNodes = [page.ring, page.ring];"
+                "const t = texts(video(), {language: 'en', m: 'hidden'}); t.held = talk(600).map((c) => ({...c, text: '', %s}))" % o, asks=50)
+    assert states(r) == ["failed"] and r["took"] < 8000
+
+
 @pytest.mark.parametrize("o", ["held: []", "held: [cue(1, 500, '{\"a\": 1}')]", "held: talk(40), label: 'English (forced)'"], ids=["none yet", "data", "signs"])
 def test_a_part_with_nothing_in_it(o):
     r = ask({}, f"texts(video(), {{language: 'en', {o}, m: 'showing'}})", asks=50)
@@ -998,6 +1030,40 @@ def test_video_js():
     assert states(r) == ["ok"] and r["fetched"] == [HOST + "en.vtt"]
 
 
+# In Chrome, Video.js doesn't use the browser's tracks but its own, and that is where it
+# leaves the captions that come inside the picture (NASA+ and many news sites). They show
+# their lines when they are off, and touching their mode makes the player load things.
+VJS = """const at = new El('div', {class: 'video-js'}); body.add(at); page.v = video({}, at);
+         const some = (...f) => () => Object.assign({length: f.length}, f);
+         const own = (o) => Object.defineProperty({kind: 'captions', language: 'CC1', label: 'CC1', src: '', cues: [], ...o}, 'mode',
+           {get: () => 'disabled', set: () => { page.touched = true; throw new Error('hands off'); }});
+         const data = own({kind: 'metadata', language: '', label: 'segment-metadata', cues: [cue(0, 600, '{\"uri\": 1}')]});
+         page.t = own({cues: talk(%s).map((c) => ({...c, text: `And this is what they said about it, ${c.text}`}))});
+         const player = { el: () => at, remoteTextTracks: some(), textTracks: some(data, page.t, own({language: 'CC3', label: 'CC3'})) };
+         %s"""
+
+
+@pytest.mark.parametrize("where", ["window.videojs = { getPlayers: () => ({ a: player }) };", "at.player = player;", "page.v.player = player; at.player = player;"],
+                         ids=["library", "its box", "twice"])
+def test_the_captions_video_js_keeps(where):
+    r = ask({}, VJS % (600, where), asks=60)
+    assert states(r) == ["ok"] and len(lines(r["answers"][0])) == 60 and not r["answers"][0].get("partial")
+    r = ask({}, VJS % (40, where), asks=60)
+    assert states(r) == ["ok"] and len(lines(r["answers"][0])) == 4 and r["answers"][0]["partial"] is True
+
+
+def test_the_captions_video_js_keeps_grow_with_the_film():
+    grow = "page.t.cues = talk(Math.min(600, 40 + i * 10)).map((c) => ({...c, text: `And this is what they said about it, ${c.text}`}))"
+    r = ask({}, VJS % (40, "at.player = player;"), asks=90, each=grow)
+    assert r["answers"][0]["partial"] is True and len(lines(r["answers"][-1])) == 60 and not r["answers"][-1].get("partial")
+
+
+def test_the_files_of_a_video_js_that_is_not_at_hand():
+    setup = VJS % (0, "player.remoteTextTracks = some({src: '/en.vtt', language: 'en', label: 'English', kind: 'captions'}); at.player = player;")
+    r = ask({HOST + "en.vtt": WHOLE}, setup)
+    assert states(r) == ["ok"] and r["fetched"] == [HOST + "en.vtt"]
+
+
 JW = """const host = new El('play-av'); body.add(host); const at = new El('div', {class: 'jwplayer jw-state', id: 'jw1'}); host.shadow().add(at);
         page.v = video({}, at);
         window.jwplayer = (id) => (id === undefined || id === 'jw1' ? { getPlaylistItem: () => (%s) } : {});"""
@@ -1018,7 +1084,8 @@ def test_the_list_jw_player_says():
 
 
 @pytest.mark.parametrize("odd", ["window.jwplayer = () => { throw 1; }", "window.jwplayer = () => null", "window.jwplayer = 5; window.videojs = 5",
-                                 "window.videojs = { getPlayers() { throw 1; } }", "window.videojs = { players: { a: {}, b: 5 } }"])
+                                 "window.videojs = { getPlayers() { throw 1; } }", "window.videojs = { players: { a: {}, b: 5 } }", "at.player = 5",
+                                 "at.player = { remoteTextTracks() { throw 1; }, textTracks() { throw 1; } }"])
 def test_a_player_that_fails_is_not_the_end(odd):
     setup = "const at = new El('div', {class: 'jwplayer', id: 'x'}); body.add(at); track(video({}, at), 'en.vtt', {srclang: 'en'}); " + odd
     assert states(ask({HOST + "en.vtt": WHOLE}, setup)) == ["ok"]

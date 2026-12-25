@@ -443,12 +443,29 @@
     }
   }
   function lend(text) {
-    if (text.mode !== "disabled") return () => {};
+    if (text.mode !== "disabled" || theirs.has(text)) return () => {};
     text.mode = "hidden";
     return () => { if (text.mode === "hidden") text.mode = "disabled"; };      // unless someone turned it on
   }
   const held = (text) => list(text.cues).slice(0, 20000).filter((c) => typeof c.text === "string")
-    .map((c) => ({ start: c.startTime, end: c.endTime, text: c.text }));
+    .map((c) => ({ start: c.startTime, end: c.endTime, text: c.text || inDrawing(c) }));
+  // dash.js leaves the text of a cue empty when it draws it itself (a TTML inside mp4
+  // files, captions inside the picture): what it says is in its elements, or in the tree
+  // they will be made of (an ISD, from imsc.js)
+  function inDrawing(c) {
+    let left = 500;
+    const words = (x) => {
+      if (!x || left-- <= 0) return "";
+      if (typeof x.data === "string" || typeof x.text === "string") return String(x.data || x.text).replace(/\s+/g, " ");
+      const kind = String(x.localName || x.kind || "");
+      return kind === "br" ? "\n" : list(x.childNodes || x.contents).map(words).join("") + (/^(?:p|div)$/.test(kind) ? "\n" : "");
+    };
+    try {
+      return words(c.cueHTMLElement || c.isd).replace(/ ?\n\s*/g, "\n").trim();
+    } catch (e) {
+      return "";
+    }
+  }
 
   // what was read, if it really is the subtitles of this film
   function settle(film, t, cues) {
@@ -599,9 +616,12 @@
   const usable = (t) => !t.not && !t.forced && !t.part && !t.soon && !t.pictures && !gaveUp(t) && !(t.other > now());
 
   // 1. what the player declares
+  // hls.js gives its tracks a file with nothing in it («data:,WEBVTT»), and puts the lines
+  // in them itself: those are in the browser's memory (4)
+  const hasFile = (el) => !!el.src && !(/^data:/i.test(el.src) && el.src.length < 200);
   function declared(film) {
     const v = film.v, said = [];
-    for (const el of v.querySelectorAll("track")) if (el.src) said.push({ url: el.src, lang: el.srclang, label: el.label, kind: el.kind, el });
+    for (const el of v.querySelectorAll("track")) if (hasFile(el)) said.push({ url: el.src, lang: el.srclang, label: el.label, kind: el.kind, el });
     for (const ask of [videoJs, jwPlayer, SITE.tracks]) try { if (ask) said.push(...ask(v)); } catch (e) { /* the next one */ }
     return [...new Set(said.filter((x) => x.url && typeof x.url === "string").map((x) => {
       const url = new URL(x.url, location.href).href;
@@ -616,12 +636,15 @@
   }
   // The two that keep the list of files for themselves, by what they offer to the
   // page: https://docs.videojs.com/player and https://docs.jwplayer.com
-  function videoJs(v) {
+  // Video.js isn't always at hand, but its player is in the element it is in.
+  function videoJsOf(v) {
     const lib = window.videojs, at = around(v);
-    const players = Object.values((lib && (lib.getPlayers ? lib.getPlayers() : lib.players)) || {});
-    return players.filter((p) => p && p.el && at.includes(p.el())).flatMap((p) => list(p.remoteTextTracks()))
-      .map((t) => ({ url: t.src, lang: t.language, label: t.label, kind: t.kind }));
+    const known = Object.values((lib && (lib.getPlayers ? lib.getPlayers() : lib.players)) || {});
+    return [...new Set([...known.filter((p) => p && p.el && at.includes(p.el())), ...at.map((el) => el.player)])]
+      .filter((p) => p && typeof p.remoteTextTracks === "function");
   }
+  const videoJs = (v) => videoJsOf(v).flatMap((p) => list(p.remoteTextTracks()))
+    .map((t) => ({ url: t.src, lang: t.language, label: t.label, kind: t.kind }));
   function jwItem(v) {
     const el = around(v).find((x) => /(?:^|\s)jwplayer(?:\s|$)/.test(x.className));
     return (el && window.jwplayer(el.id || undefined).getPlaylistItem()) || {};
@@ -714,18 +737,30 @@
 
   // 4. the lines the browser holds of the tracks without a file. A track that is off
   // doesn't show them: it is put on and off again before anyone notices.
+  // In Chrome, Video.js has tracks of its own instead, and leaves there the captions that
+  // come inside the picture. Those show their lines when they are off, and are not touched.
+  const theirs = new WeakSet();
+  function kept(v) {
+    try {
+      const own = videoJsOf(v).flatMap((p) => list(p.textTracks())).filter((text) => text && !text.src && !list(v.textTracks).includes(text));
+      for (const text of own) theirs.add(text);
+      return own;
+    } catch (e) {
+      return [];
+    }
+  }
   const ids = new WeakMap();
   let made = 0;
   function inMemory(film) {
-    const files = new Set(list(film.v.querySelectorAll("track")).filter((el) => el.src).map((el) => el.track));
-    return list(film.v.textTracks).filter((text) => !files.has(text)).map((text) => {
+    const files = new Set(list(film.v.querySelectorAll("track")).filter(hasFile).map((el) => el.track));
+    return [...list(film.v.textTracks), ...kept(film.v)].filter((text) => !files.has(text)).map((text) => {
       if (!ids.has(text)) ids.set(text, `memory ${++made}`);
       return track(film, ids.get(text), { lang: text.language, label: text.label, kind: text.kind, held: text, rank: 0, count: -1, at: 0, looks: 0, lines: new Map() });
     });
   }
   function remember(film, t) {
     // looking at one that is off tells the page that something changed: less and less
-    if (t.text || t.not || now() - t.at < (t.looks > 5 && t.held.mode === "disabled" ? 10000 : 1500)) return;
+    if (t.text || t.not || now() - t.at < (t.looks > 5 && t.held.mode === "disabled" && !theirs.has(t.held) ? 10000 : 1500)) return;
     const back = lend(t.held);
     const cues = held(t.held);
     back();
@@ -743,7 +778,7 @@
   }
   // some players load the lines of a track when it is on
   function turnOn(t) {
-    if (t.lent || t.count || t.held.mode !== "disabled") return;
+    if (t.lent || t.count || t.held.mode !== "disabled" || theirs.has(t.held)) return;
     const back = lend(t.held);
     t.lent = true;
     setTimeout(() => { t.lent = "done"; back(); }, 8000);
