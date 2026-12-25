@@ -47,10 +47,15 @@ const run = (who, files, extra) => {
 // ---------- background ----------
 const bg = { runtime: runtime("background"),
   tabs: { create() {}, onRemoved: { addListener() {} },
-          sendMessage: async (id, m) => send("background", m) },
+          sendMessage: async (id, m) => { if (m.type === "toggle") log.push("toggle"); return send("background", m); } },
   action: { setBadgeText: async ({ text }) => { log.push("badge " + text); },
             onClicked: { addListener: (f) => clicks.push(f) } },
-  permissions: { request: async () => { log.push("asked"); api = plan.answer !== false; return api; } },
+  permissions: { request: async () => {
+    if (api) return true;
+    log.push("asked");
+    await new Promise((ok) => later(ok, plan.thinks));
+    api = plan.answer !== false;
+    return api; } },
   offscreen: { createDocument: async () => { recorder = true; log.push("open"); },
                closeDocument: async () => { recorder = streaming = false; log.push("closed"); } } };
 Object.defineProperty(bg, "tabCapture", { get: () => (api ? {
@@ -87,11 +92,13 @@ page.io = io;
 (async () => {
   const out = [], took = [];
   for (const [start, end, wait] of plan.lines) {
-    (plan.clicks || []).forEach((ms) => later(click, ms));
+    const clicks = plan.clicks || [];
+    (Array.isArray(clicks[0]) ? clicks[out.length] : clicks).forEach((ms) => later(click, ms));
     const at = now();
     out.push(await vm.runInContext(`LMRecord.line(io, ${start}, ${end}, ${!!wait})`, page));
     took.push((now() - at) / 1000);
   }
+  await new Promise((ok) => later(ok, plan.after));
   tick();
   console.log(JSON.stringify({ out, log, took, film: { ...film, last: 0 } }));
   process.exit(0);
@@ -179,6 +186,38 @@ def test_an_ignored_notice_waits_less_the_next_time(tmp_path):
     """The film is paused meanwhile."""
     r = record(tmp_path, lines=[[10, 12, True], [20, 22, True]])
     assert 24 < r["took"][0] < 29 and 7 < r["took"][1] < 11
+
+
+@needs_node
+def test_whoever_has_never_allowed_it_always_gets_the_whole_wait(tmp_path):
+    """Finding the icon, answering Chrome and clicking again didn't fit in the
+    shorter one: from the second card on, it could no longer be allowed."""
+    r = record(tmp_path, api=False, lateGrant=True, lines=[[10, 12, True], [20, 22, True], [30, 32]],
+               clicks=[[], [20000, 40000], []])
+    assert [o.get("error") for o in r["out"]] == ["not-allowed", None, None]
+
+
+@needs_node
+def test_the_wait_starts_again_with_every_click(tmp_path):
+    """Also while Chrome's question is on screen, waiting for its answer."""
+    r = record(tmp_path, api=False, lateGrant=True, thinks=20000, lines=[[10, 12, True]],
+               clicks=[20000, 60000])
+    assert "error" not in r["out"][0], r
+
+
+@needs_node
+def test_a_late_click_allows_it_and_the_subtitles_stay(tmp_path):
+    """The notice had just gone: the click switched the subtitles off."""
+    r = record(tmp_path, lines=[[10, 12, True], [20, 22]], clicks=[[28000], []], after=5000)
+    assert "toggle" not in r["log"]
+    r = record(tmp_path, lines=[[10, 12, True]], clicks=[28000, 32000], after=9000)
+    assert r["log"].count("toggle") == 1, "the next one is for the subtitles, as always"
+
+
+@needs_node
+@pytest.mark.parametrize("plan", [{"clicks": [3000, 9000]}, {"clicks": [28000 + 40000]}])
+def test_with_nothing_pending_the_icon_is_for_the_subtitles(tmp_path, plan):
+    assert record(tmp_path, lines=[[10, 12, True]], after=45000, **plan)["log"].count("toggle") == 1
 
 
 @needs_node

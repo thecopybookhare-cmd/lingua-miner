@@ -14,19 +14,22 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 });
 
 const waiting = new Set();         // tabs where a card is waiting for the click
+const late = new Map();            // where one has just stopped, and until when the click is for it
+const LATE_MS = 15000;
 
 function badge(tabId, text) {
   chrome.action.setBadgeText({ tabId, text }).catch(() => {});
 }
 function wait(tabId, on) {
   if (on) waiting.add(tabId); else waiting.delete(tabId);
+  late.delete(tabId);
   badge(tabId, on ? "!" : "");
 }
-chrome.tabs.onRemoved.addListener((tabId) => waiting.delete(tabId));
+chrome.tabs.onRemoved.addListener((tabId) => { waiting.delete(tabId); late.delete(tabId); });
 
 chrome.action.onClicked.addListener((tab) => {
   if (!tab || tab.id === undefined) return;
-  if (waiting.has(tab.id)) allow(tab.id); else toggle(tab.id);
+  if (waiting.has(tab.id) || late.get(tab.id) > Date.now()) allow(tab.id); else toggle(tab.id);
 });
 
 async function toggle(tabId) {
@@ -42,12 +45,16 @@ async function toggle(tabId) {
 // optional permission so that installing doesn't ask for more than it needs.
 async function allow(tabId) {
   // nothing before this line: Chrome only takes it from the click itself
-  const yes = await chrome.permissions.request({ permissions: ["tabCapture"] }).catch(() => false);
+  const answer = chrome.permissions.request({ permissions: ["tabCapture"] }).catch(() => false);
+  if (!chrome.tabCapture) toPage(tabId, { type: "record-allowed", asking: true });
+  const yes = await answer;
   const ready = yes && !!(await streamId(tabId));
   // a click from before having the permission doesn't count for Chrome: one more
   if (ready || !yes) wait(tabId, false);
-  chrome.tabs.sendMessage(tabId, { type: "record-allowed", ready, again: yes && !ready }).catch(() => {});
+  else if (late.has(tabId)) late.set(tabId, Date.now() + LATE_MS);
+  toPage(tabId, { type: "record-allowed", ready, again: yes && !ready });
 }
+const toPage = (tabId, m) => chrome.tabs.sendMessage(tabId, m).catch(() => {});
 
 // "" if Chrome doesn't allow it yet. Each one is good for a single recording.
 function streamId(tabId) {
@@ -67,9 +74,13 @@ const ASKED = {
   async can(tabId, m) {
     const ready = !!(await streamId(tabId));
     if (!ready && m.wait) wait(tabId, true);
-    return { ready };
+    return { ready, known: !!chrome.tabCapture };
   },
-  async "stop-waiting"(tabId) { wait(tabId, false); return {}; },
+  async "stop-waiting"(tabId, m) {
+    wait(tabId, false);
+    if (m.late) late.set(tabId, Date.now() + LATE_MS);
+    return {};
+  },
   async open(tabId, m) {
     if (!(await recorderOpen())) {
       await chrome.offscreen.createDocument({ url: "recorder.html", reasons: ["USER_MEDIA"],

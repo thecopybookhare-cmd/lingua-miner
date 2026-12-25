@@ -177,8 +177,9 @@ const nfAsb = (i) => api("/api/asbplayer/capture", {
 function nfOwn(seg, wait) {
   const id = String(performance.now());
   return new Promise((done) => {
-    // the click (25 s), the seek (10 s) and the line: past that, it isn't coming
-    const late = setTimeout(() => done({ error: "slow" }), 60000 + (seg.end - seg.start) * 1000);
+    // two clicks and Chrome's question (25 s each), the seek (10 s) and the line:
+    // past that, it isn't coming
+    const late = setTimeout(() => done({ error: "slow" }), 95000 + (seg.end - seg.start) * 1000);
     NF_RECORDING = { id, done: (r) => { clearTimeout(late); done(r); } };
     embedPost({ type: "cmd", op: "record", id, wait, start: seg.start + OFFSET, end: seg.end + OFFSET });
   }).finally(() => { NF_RECORDING = null; });

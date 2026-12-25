@@ -10,8 +10,8 @@ const LMRecord = (() => {
   const tell = (type, more) => chrome.runtime.sendMessage({ ...more, dest: "background", type })
     .then((r) => r || { error: "no-answer" }, (e) => ({ error: String((e && e.message) || e) }));
 
-  const WAIT_MS = 25000;           // for the click on the icon
-  const WAIT_AGAIN_MS = 8000;      // if the first notice got no click, don't insist as much
+  const WAIT_MS = 25000;           // for each click on the icon
+  const WAIT_AGAIN_MS = 8000;      // whoever knows it and let the last notice go by: don't insist as much
   const SEEK_MS = 10000;           // Disney+ may load again
   const LEAD = 0.2, TAIL = 0.3;    // seconds of air around the line
   let busy = false;
@@ -28,22 +28,28 @@ const LMRecord = (() => {
     if (now.ready || !wait) return !!now.ready;
     io.pause();                      // so that the line doesn't go by meanwhile
     io.ask("click");
-    const limit = Date.now() + (ignored ? WAIT_AGAIN_MS : WAIT_MS);
+    let limit = Date.now() + (ignored && now.known ? WAIT_AGAIN_MS : WAIT_MS);
+    let answered = false;
     ignored = true;
     try {
       while (Date.now() < limit) {
         const m = await Promise.race([new Promise((ok) => { allowed = ok; }),
                                       sleep(limit - Date.now())]);
         if (!m) return false;                        // time ran out
-        if (m.ready) { ignored = false; return true; }
-        if (!m.again) return false;                  // Chrome asked, and the answer was no
+        limit = Date.now() + WAIT_MS;
+        if (m.asking) continue;                      // Chrome's question is on screen
+        if (!m.again) {                              // not ready: the answer was no
+          answered = true;
+          ignored = !m.ready;
+          return m.ready;
+        }
         io.ask("again");
       }
       return false;
     } finally {
       allowed = null;
       io.ask("");
-      tell("stop-waiting");
+      tell("stop-waiting", { late: !answered });
     }
   }
 

@@ -1,6 +1,8 @@
 """static/embed.js with the extension that needs no asbplayer: its subtitles
 become the session, and its recordings the card's audio and image."""
+import re
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -106,6 +108,17 @@ def test_when_asbplayer_fails_the_extension_records(tmp_path, key):
       if (NF_RECORDING) recorded({ error: 'not-allowed' });
       return [await p, $('toast').textContent, t('err.rec_allow')];""", **failed)
     assert got[0] is None and got[1] == got[2]
+
+
+def test_the_app_waits_as_long_as_the_extension(tmp_path):
+    """Two clicks with Chrome's question in between, the seek and the line: if the
+    app gave up before, the card was made while it was still recording."""
+    code = (Path(__file__).resolve().parent.parent / "extension/record.js").read_text(encoding="utf-8")
+    click, seek = (int(re.search(rf"\b{k} = (\d+)", code)[1]) for k in ("WAIT_MS", "SEEK_MS"))
+    got = page(tmp_path, OPEN + """
+      const waits = []; setTimeout = (f, ms) => { waits.push(ms); return 0; };
+      const p = nfOwn(SEGS[0], true); recorded({ error: 'slow' }); await p; return waits;""")
+    assert max(got) >= 3 * click + seek + 2 * 2000 + 8000
 
 
 def test_the_extension_is_told_the_language_once(tmp_path):
