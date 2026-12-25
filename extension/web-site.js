@@ -144,15 +144,17 @@ var LMSite = LMSite || (() => {
 
   // ---------- where the overlay goes ----------
   const style = (el, css) => { for (const k in css) if (el.style.getPropertyValue(k) !== css[k]) el.style.setProperty(k, css[k], "important"); };
+  let last = null;                 // while the player hides it, for an ad, it stays where it was
   function area(v) {
     if (LMVideo.sound(v)) {
       const h = Math.min(BAR, innerHeight);
       return { x: 0, y: innerHeight - h, w: innerWidth, h };
     }
     const r = LMVideo.box(v);
+    if (!r.width && last) return last;
     // larger than the window, it is cut by it
     const w = Math.min(r.width, innerWidth), h = Math.min(r.height, innerHeight);
-    return { x: w < r.width ? 0 : r.left, y: h < r.height ? 0 : r.top, w, h };
+    return last = { x: w < r.width ? 0 : r.left, y: h < r.height ? 0 : r.top, w, h };
   }
   const fills = (a) => a.w >= innerWidth - 2 && a.h >= innerHeight - 2;
 

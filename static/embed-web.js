@@ -151,6 +151,16 @@ async function webFilm() {
   return r && r.session_id ? r.session_id : null;
 }
 
+// The page's own keys (mute, volume…), pressed after a click on the overlay, which is
+// where the keyboard is then: they go back to the page.
+function webKeyBack(e) {
+  const k = e.key.toLowerCase(), own = embedKeys();
+  const typing = e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  if (!e.isTrusted || typing || e.ctrlKey || e.metaKey || e.altKey || embedZones().modal
+    || [own.fsKey, ...own.list].some((x) => x.toLowerCase() === k)) return;
+  embedPost({ type: "key-back", key: e.key, code: e.code, keyCode: e.keyCode, shiftKey: e.shiftKey });
+}
+
 function initWeb() {
   $("ea-close").onclick = () => { WEB_CLOSED = true; $("embed-ask").hidden = true; };
   $("ea-file").onchange = async (e) => {
@@ -158,6 +168,7 @@ function initWeb() {
     e.target.value = "";
     if (f) webFile(f.name, await f.arrayBuffer());
   };
+  document.addEventListener("keydown", webKeyBack);
   // dropped on the note itself; on the rest of the video, content.js brings it
   document.addEventListener("dragover", (e) => e.preventDefault());
   document.addEventListener("drop", async (e) => {

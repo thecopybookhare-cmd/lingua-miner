@@ -16,7 +16,8 @@ var LMVideo = LMVideo || (() => {
   const up = (el) => el.parentElement || (el.getRootNode && el.getRootNode().host) || null;
   const visible = (el) => !el.checkVisibility || el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const big = (el) => { const r = box(el); return r.width >= WIDE && r.height >= HIGH && visible(el); };
-  const sound = (v) => v.localName === "audio" || !big(v);      // nothing to see: a podcast, a radio
+  // nothing to see: a podcast, a radio (a film taken away for a moment does have a picture)
+  const sound = (v) => v.localName === "audio" || (!v.videoWidth && !big(v));
 
   // the inside of a component, which querySelectorAll doesn't enter
   function shadow(el) {

@@ -83,5 +83,9 @@
     if (!r.ok) { clearTimeout(timer); sendCs({ type: "blocked" }); return; }
     open(`&ticket=${(await r.json()).ticket}`);
   }
-  if (SITE === "web") ticket(); else open("");
+  if (SITE === "web") {
+    ticket();
+    // the keyboard, for the app
+    window.addEventListener("focus", () => setTimeout(() => frame.contentWindow && frame.contentWindow.focus(), 0));
+  } else open("");
 })();

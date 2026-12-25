@@ -189,3 +189,14 @@ def test_the_badge_is_the_site(tmp_path):
       sourceBadge({ source_type: 'asbplayer', srt_source: 'whisper', page_url: 'https://films.example/x' }).t,
       sourceBadge({ source_type: 'asbplayer', srt_source: 'netflix', page_url: '' }).t];""")
     assert got == ["films.example", "films.example", "Netflix"]
+
+
+def test_keys_of_the_page_go_back_to_it(tmp_path):
+    """After a click on the overlay the keyboard is in it: M still mutes."""
+    got = page(tmp_path, """await start(); await subs('ok', { format: 'vtt', text: 'x' });
+      const press = (key, more) => webKeyBack({ key, code: key, keyCode: 1, isTrusted: true, target: { tagName: 'BODY' }, ...more });
+      for (const id of ['card-panel', 'side-panel', 'help-view', 'conj-view', 'word-pop']) $(id).hidden = true;
+      sent.length = 0; press('m'); press('d'); press('f'); press('m', { ctrlKey: true }); press('m', { isTrusted: false });
+      press('m', { target: { tagName: 'INPUT' } });
+      return sent.filter((m) => m.type === 'key-back').map((m) => m.key);""")
+    assert got == ["m"]

@@ -290,6 +290,9 @@
       case "cmd":
         command(d);
         break;
+      case "key-back":                     // pressed over the overlay, and not LinguaMiner's
+        keyBack(d);
+        break;
     }
   }
 
@@ -402,6 +405,7 @@
     post({ type: "recorded", id: d.id, ...got });
   }
 
+  let stopped = 0;              // when the app last asked for a pause
   function command(d) {
     if (d.op === "record") { record(d); return; }
     if (d.op === "fullscreen") { toggleFullscreen(); return; }
@@ -412,7 +416,7 @@
       return;
     }
     if (d.op === "play") SITE.play(video);
-    else if (d.op === "pause") SITE.pause(video);
+    else if (d.op === "pause") { stopped = Date.now(); SITE.pause(video); }
     else if (d.op === "rate") video.playbackRate = Number(d.r) || 1;
     else if (d.op === "seek") SITE.seek(video, Number(d.t) || 0);
   }
@@ -556,9 +560,16 @@
     window.addEventListener("scroll", again, true);
     window.addEventListener("resize", again);
     document.addEventListener("fullscreenchange", again);
-    // Pages that stop the video when they lose the keyboard: LinguaMiner has it now,
-    // which is on the video too.
-    window.addEventListener("blur", (e) => { if (frame && document.activeElement === frame) e.stopImmediatePropagation(); }, true);
+    // Pages that stop the video when they lose the keyboard: if LinguaMiner has it, which
+    // is on the video too, and didn't ask for a pause, it goes on.
+    let left = 0;
+    window.addEventListener("blur", () => { left = Date.now(); });
+    window.addEventListener("pause", (e) => {
+      if (e.target !== video || Date.now() - left > 300) return;
+      setTimeout(() => {
+        if (frame && document.activeElement === frame && Date.now() - stopped > 1000 && !video.ended) WEB.play(video);
+      }, 150);
+    }, true);
     // a subtitle file dropped on the video: Chrome would open it instead of the page
     const brings = (e) => frame && e.dataTransfer && [...e.dataTransfer.types].includes("Files") && spot(e).in;
     window.addEventListener("dragover", (e) => { if (brings(e)) { stop(e); e.dataTransfer.dropEffect = "copy"; } }, true);
@@ -667,6 +678,10 @@
   window.addEventListener("keydown", (e) => {
     if (!ours(e)) return;
     const k = keyName(e);
+    if (WEB) {
+      pressed.add(k);
+      if (e.defaultPrevented && (k === fsKey || keys.has(k))) { takeKeys(); return; }
+    }
     if (k === fsKey) { stop(e); toggleFullscreen(); return; }   // here, with the user's gesture
     if (!keys.has(k)) return;
     stop(e);
@@ -676,8 +691,29 @@
   window.addEventListener("keyup", (e) => {
     if (!ours(e)) return;
     const k = keyName(e);
+    if (WEB && !pressed.delete(k) && (k === fsKey || keys.has(k))) takeKeys();
     if (k === fsKey || keys.has(k)) stop(e);
   }, true);
+
+  // LinguaMiner arrives late to other pages, and some take the keys before anybody else
+  // (window, in capture): they did their thing with this one, and it never got here, or
+  // already used. From then on, with the video in use, the keyboard is in the overlay,
+  // and what isn't LinguaMiner's comes back (embed-web.js).
+  const pressed = new Set();
+  let jealous = false;
+  function takeKeys() {
+    jealous = true;
+    if (!frame || ad || !active() || !WEB.using() || editable(document.activeElement)) return;
+    frame.focus();
+  }
+  if (WEB) window.addEventListener("pointerup", () => { if (jealous) setTimeout(takeKeys, 0); }, true);
+  function keyBack(d) {
+    const v = WEB && video;
+    if (!v) return;
+    for (const type of ["keydown", "keyup"])
+      v.dispatchEvent(new KeyboardEvent(type, { key: String(d.key || ""), code: String(d.code || ""), keyCode: Number(d.keyCode) || 0,
+        shiftKey: !!d.shiftKey, bubbles: true, cancelable: true, composed: true }));
+  }
 
   // the extension icon turns the LinguaMiner subtitles on and off
   chrome.runtime.onMessage.addListener((m, _sender, reply) => {

@@ -414,6 +414,111 @@ def test_the_keys_are_the_pages_until_the_video_is_used(page):
     assert got == [True, False, True, False, True, False, False, True]
 
 
+# ---------- content.js over that video ----------
+
+def over(tmp_path, *steps):
+    """The real content.js on the fake page, with the click already given and the film found."""
+    setup = """
+      const v = w.v = w.video({ currentTime: 12.5, paused: false, box: { left: 100, top: 50, width: 640, height: 360, right: 740, bottom: 410 } });
+      w.doc.body.appendChild(v); w.asked = []; w.using = true;
+      w.id = "film1"; w.more = { page: "https://films.example/x", duration: 5400, media: [], locked: false };
+      const later = [], g = w.win;
+      g.setTimeout = (fn, ms) => later.push({ fn, at: g.Date.now() + (ms || 0) });
+      g.setInterval(() => { for (const t of later.splice(0)) if (t.at <= g.Date.now()) t.fn(); else later.push(t); }, 50);
+      g.top = g; g.KeyboardEvent = class extends Event { constructor(t, o) { super(t, o); Object.assign(this, { key: o.key, code: o.code }); } };
+      g.chrome.runtime.sendMessage = async (m) => { w.asked.push(m.type); return m.type === "pass" ? { pass: "P1" } : null; };
+      g.LMVideo = {};
+      g.LMSite = { id: "web", name: "films.example", asked: true, subsCss: "", fullscreen: "", episode: () => w.id, video: () => v,
+        title: () => "Film", ad: () => false, live: () => false, hold: () => false, using: () => w.using, more: () => w.more,
+        clock: () => ({ t: v.currentTime, dur: 5400 }), play: () => v.play(), pause: () => v.pause(), seek: (x, t) => { v.currentTime = t; },
+        home: () => w.doc.documentElement, place: (f) => { f.box = v.box; }, hideTracks() {}, full: () => w.asked.push("full") };
+      w.focused = 0;
+      w.press = (k, taken) => { const e = new Event("keydown", { cancelable: true }); Object.assign(e, { key: k, code: k, composedPath: () => [v, g] });
+        if (taken) e.preventDefault(); g.dispatchEvent(e); };
+      w.lift = (k) => { const e = new Event("keyup", { cancelable: true }); Object.assign(e, { key: k, composedPath: () => [v, g] }); g.dispatchEvent(e); };
+      w.on = async () => {
+        w.store.onMessage({ type: "start" }, {}, () => {}); w.tick(600); for (let i = 0; i < 20; i++) await null;
+        w.frame().focus = () => { w.focused++; w.doc.activeElement = w.frame(); };
+        w.load(); w.app({ type: "session" }); w.app({ type: "keys", list: ["d", "ArrowRight"], fsKey: "f" }); w.tick(600); };
+    """
+    sc = tmp_path / "scene.json"
+    sc.write_text(json.dumps({"host": "films.example", "path": "/x", "title": "Film", "files": ["content.js"],
+                              "steps": [setup, *steps]}), encoding="utf-8")
+    r = subprocess.run(["node", str(ROOT / "tests" / "fakestream.js"), str(EXT), str(sc)], capture_output=True, text=True,
+                       encoding="utf-8", timeout=30)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)[1:]
+
+
+@node
+def test_nothing_until_the_click(tmp_path):
+    before, after = over(tmp_path, "w.tick(3000); return [!!w.frame(), [...w.asked]];",
+                         "await w.on(); return [w.frame().src.split('#')[1], w.sent('episode').at(-1)];")
+    assert before == [False, []]
+    assert after[0] == "port=8977&site=web&pass=P1"
+    assert after[1]["id"] == "film1" and after[1]["duration"] == 5400
+
+
+@node
+def test_our_keys_only_with_the_video_in_use(tmp_path):
+    got = over(tmp_path, """await w.on(); w.press("d"); w.using = false; w.press("d"); w.using = true; w.press("x");
+      return [w.sent("key").map((m) => m.key), w.focused];""")
+    assert got == [[["d"], 0]]
+
+
+@node
+def test_a_page_that_takes_the_keys_first(tmp_path):
+    """It did its thing with this one; the next ones go straight to the overlay."""
+    taken, never, theirs = over(
+        tmp_path, "await w.on(); w.press('ArrowRight', true); return [w.sent('key').length, w.focused];",
+        "w.focused = 0; w.lift('d'); return w.focused;",                   # it only heard it go up
+        "w.focused = 0; w.press('x', true); w.lift('x'); w.press('d'); w.lift('d'); return w.focused;")
+    assert taken == [0, 1], "not twice: neither LinguaMiner's action on top of theirs"
+    assert (never, theirs) == (1, 0)
+
+
+@node
+def test_a_key_of_the_page_pressed_over_the_overlay_goes_back(tmp_path):
+    got = over(tmp_path, """await w.on(); const heard = []; for (const t of ["keydown", "keyup"]) w.v.addEventListener(t, (e) => heard.push([t, e.key]));
+      w.app({ type: "key-back", key: "m", code: "KeyM", keyCode: 77 }); return heard;""")
+    assert got == [[["keydown", "m"], ["keyup", "m"]]]
+
+
+@node
+def test_a_page_that_stops_when_the_keyboard_goes_to_the_overlay(tmp_path):
+    lose = "w.v.paused = false; w.v.calls = []; w.doc.activeElement = {}; w.win.dispatchEvent(new Event('blur'));".replace("{}", "%s")
+    stop = "w.v.paused = true; const e = new Event('pause'); Object.defineProperty(e, 'target', { value: w.v }); w.win.dispatchEvent(e);"
+    ours, app, away = over(
+        tmp_path, "await w.on(); " + lose % "w.frame()" + stop + " w.tick(300); return w.v.calls;",
+        lose % "w.frame()" + stop + " w.app({ type: 'cmd', op: 'pause' }); w.tick(300); return w.v.calls;",   # a word was clicked
+        "w.tick(2000); " + lose % "w.doc.body" + stop + " w.tick(300); return w.v.calls;")                    # another window
+    assert ours == ["play"]
+    assert app == ["pause"]
+    assert away == []
+
+
+@node
+def test_a_subtitle_file_dropped_on_the_video(tmp_path):
+    got = over(tmp_path, """await w.on(); const kept = [];
+      const drag = async (type, x, y, types) => { const e = new Event(type, { cancelable: true });
+        Object.assign(e, { clientX: x, clientY: y, dataTransfer: { types, files: [{ name: "a.srt", arrayBuffer: async () => "BYTES" }] } });
+        w.win.dispatchEvent(e); for (let i = 0; i < 5; i++) await null; kept.push(e.defaultPrevented); };
+      await drag("dragover", 300, 200, ["Files"]); await drag("drop", 300, 200, ["Files"]);
+      await drag("drop", 900, 500, ["Files"]); await drag("drop", 300, 200, ["text/plain"]);
+      return [kept, w.sent("file")];""")
+    assert got == [[[True, True, False, False], [{"type": "file", "name": "a.srt", "bytes": "BYTES"}]]]
+
+
+@node
+def test_a_page_where_the_overlay_never_answers(tmp_path):
+    got = over(tmp_path, """w.store.onMessage({ type: "start" }, {}, () => {}); w.tick(600); for (let i = 0; i < 20; i++) await null;
+      w.load(); const before = !!w.frame(); w.tick(13000);
+      const texts = (n) => [n.textContent, ...n.children.flatMap(texts)].filter(Boolean);
+      return [before, texts(w.doc.documentElement).filter((t) => /LinguaMiner/.test(t))];""")
+    assert got[0][0] is True
+    assert len(got[0][1]) == 1, got
+
+
 # ---------- the store package ----------
 
 def test_the_store_package_stays_as_it_was():
