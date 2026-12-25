@@ -584,6 +584,9 @@ function embedOnMessage(e) {
     case "more":                    // the page asked for something else meanwhile
       if (String(d.id || "") === EMBED_EP) webMore(d);
       break;
+    case "media":
+      webMedia(d);
+      break;
     case "file":                    // dropped on the video
       if (d.bytes instanceof ArrayBuffer) webFile(String(d.name || ""), d.bytes);
       break;

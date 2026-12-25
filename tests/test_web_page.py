@@ -238,11 +238,12 @@ const shadow = (host, ...kids) => { const r = { root: null, host, querySelectorA
 const on = {};
 const box = { console, URL, Date: { now: () => now }, Math, Number, Set, WeakMap, Object, Promise, String, setTimeout, JSON,
   innerWidth: 1000, innerHeight: 700, scrollY: 0, document: doc, location: new URL("https://films.example/watch?id=7"), self: { origin: "https://films.example" },
-  chrome: { dom: { openOrClosedShadowRoot: (e) => e.shadow } }, resources: [],
-  performance: { getEntriesByType: () => box.resources.map((name) => ({ name })) },
+  chrome: { dom: { openOrClosedShadowRoot: (e) => e.shadow } },
+  performance: { now: () => now - 100000 }, PerformanceObserver: class { constructor(f) { box.heard = f; } observe() {} },
   addEventListener: (t, f) => (on[t] ||= []).push(f), removeEventListener() {} };
 box.window = box.top = box.parent = box;
-const w = { El, body, doc, video, shadow, box, on, go(url) { box.location = new URL(url); },
+const asks = (...names) => box.heard({ getEntries: () => names.map((name) => ({ name, startTime: now - 100000 })) });
+const w = { El, asks, body, doc, video, shadow, box, on, go(url) { box.location = new URL(url); },
   ticks(n = 3) { let r; for (let i = 0; i < n; i++) { now += 500; r = box.LMSite.episode(); } return r; }, wait(ms) { now += ms; } };
 vm.createContext(box);
 (async () => {
@@ -401,14 +402,37 @@ def test_a_player_in_a_frame_has_the_title_of_the_tab(page):
 def test_what_the_page_asked_for(page):
     got = page("""
       const v = video({ currentSrc: "blob:1" }); body.add(v); ticks();
-      box.resources = ["https://a.example/app.js", "https://a.example/intro.mp4", "https://a.example/seg-1.ts", "https://a.example/seg-1.m4s",
+      asks("https://a.example/app.js", "https://a.example/intro.mp4", "https://a.example/seg-1.ts", "https://a.example/seg-1.m4s",
         "https://a.example/part-1.mp4?x", "https://a.example/part-2.mp4?x", "https://a.example/part-3.mp4?x",
-        "https://a.example/film/master.m3u8?key=1", "https://a.example/film/master.m3u8?key=1", "https://a.example/manifest.mpd"];
-      const list = S.more().media; v.currentSrc = "https://cdn.example/a.mp4";
-      box.resources = Array.from({ length: 20 }, (_, i) => `https://a.example/${"abcdefghijklmnopqrst"[i]}.m3u8`);
-      const many = S.more().media; return [list, many.length, many[0]];""")
-    assert got[0] == ["https://a.example/film/master.m3u8?key=1", "https://a.example/manifest.mpd", "https://a.example/intro.mp4"]
-    assert got[1:] == [6, "https://cdn.example/a.mp4"]
+        "https://a.example/film/master.m3u8?key=1", "https://a.example/film/master.m3u8?key=1", "https://a.example/manifest.mpd");
+      const list = S.media(); v.currentSrc = "https://cdn.example/a.mp4";
+      asks(...Array.from({ length: 20 }, (_, i) => `https://a.example/${"abcdefghijklmnopqrst"[i]}.m3u8`));
+      const many = S.media(); return [list, many, "media" in S.more()];""")
+    assert got[0] == ["https://a.example/manifest.mpd", "https://a.example/film/master.m3u8?key=1", "https://a.example/intro.mp4"]
+    # what the video itself plays, the newest, and the first of all: the one with the versions
+    assert got[1] == ["https://cdn.example/a.mp4", *(f"https://a.example/{x}.m3u8" for x in "tsrqpo"), "https://a.example/film/master.m3u8?key=1"]
+    assert got[2] is False, "only when it is asked for"
+
+
+def test_the_next_episode_does_not_bring_the_list_of_the_one_before(page):
+    got = page("""
+      const v = video({ currentSrc: "blob:1", duration: 1500 }), seen = []; body.add(v);
+      const go = (n, secs, ...lists) => { box.location = new URL(`https://films.example/e${n}`); asks(...lists); wait(1000);
+        Object.assign(v, { currentSrc: `blob:${n}`, duration: secs }); ticks(); seen.push(S.media()); };
+      go(1, 1500, "https://a.example/1.m3u8"); wait(60000);
+      go(2, 1510, "https://a.example/2.m3u8"); wait(60000);
+      go(3, 1490);                                                      // its list can't be seen
+      go(1, 1500); return seen;""")
+    assert got == [["https://a.example/1.m3u8"], ["https://a.example/2.m3u8"], [], ["https://a.example/1.m3u8"]]
+
+
+def test_an_ad_or_another_video_of_the_page_does_not_take_its_list(page):
+    got = page("""
+      const v = video({ currentSrc: "blob:ad", duration: 30 }), other = video({ currentSrc: "blob:2", duration: 900, rect: [0, 400, 300, 200] });
+      body.add(v); asks("https://a.example/film.m3u8", "https://a.example/ad.m3u8", "https://a.example/other.m3u8"); ticks(); wait(30000);
+      Object.assign(v, { currentSrc: "blob:1", duration: 5400 }); ticks(); const film = S.media();
+      v.rect = [0, 0, 0, 0]; v.shown = false; body.add(other); wait(4000); ticks(); return [film.length, S.media().length];""")
+    assert got == [3, 3]
 
 
 def test_only_a_real_key_request_says_it_is_encrypted(page):
@@ -459,7 +483,7 @@ def over(tmp_path, *steps):
     setup = """
       const v = w.v = w.video({ currentTime: 12.5, paused: false, box: { left: 100, top: 50, width: 640, height: 360, right: 740, bottom: 410 } });
       w.doc.body.appendChild(v); w.asked = []; w.using = true;
-      w.id = "film1"; w.more = { page: "https://films.example/x", duration: 5400, media: [], locked: false };
+      w.id = "film1"; w.more = { page: "https://films.example/x", duration: 5400, locked: false };
       const later = [], g = w.win;
       g.setTimeout = (fn, ms) => later.push({ fn, at: g.Date.now() + (ms || 0) });
       g.setInterval(() => { for (const t of later.splice(0)) if (t.at <= g.Date.now()) t.fn(); else later.push(t); }, 50);
@@ -467,7 +491,7 @@ def over(tmp_path, *steps):
       g.chrome.runtime.sendMessage = async (m) => { w.asked.push(m.type); return m.type === "pass" ? { pass: "P1" } : null; };
       g.LMVideo = {};
       g.LMSite = { id: "web", name: "films.example", asked: true, subsCss: "", fullscreen: "", episode: () => w.id, video: () => v,
-        title: () => "Film", ad: () => false, live: () => false, hold: () => false, using: () => w.using, more: () => w.more,
+        title: () => "Film", ad: () => false, live: () => false, hold: () => false, using: () => w.using, more: () => w.more, media: () => ["https://cdn.example/a.m3u8"],
         clock: () => ({ t: v.currentTime, dur: 5400 }), play: () => v.play(), pause: () => v.pause(), seek: (x, t) => { v.currentTime = t; },
         home: () => w.doc.documentElement, place: (f) => { f.box = v.box; }, hideTracks() {},
         area: () => ({ x: 100, y: 50, w: 640, h: 360 }), room: () => ({ line: w.line || 0 }), full: () => w.asked.push("full") };
@@ -496,6 +520,13 @@ def test_nothing_until_the_click(tmp_path):
     assert before == [False, []]
     assert after[0] == "port=8977&site=web"
     assert after[1]["id"] == "film1" and after[1]["duration"] == 5400
+
+
+@node
+def test_what_the_page_asked_for_is_only_told_when_asked(tmp_path):
+    got = over(tmp_path, """await w.on(); const before = JSON.stringify([w.sent("episode"), w.sent("more")]).includes("a.m3u8");
+      w.app({ type: "want-media" }); return [before, w.sent("media")];""")
+    assert got == [[False, [{"type": "media", "id": "film1", "media": ["https://cdn.example/a.m3u8"]}]]]
 
 
 @node

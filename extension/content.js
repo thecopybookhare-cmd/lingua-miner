@@ -298,6 +298,9 @@
       case "cmd":
         command(d);
         break;
+      case "want-media":                   // what the page asked for, for the person's choice
+        if (WEB) post({ type: "media", id: watchId, media: WEB.media() });
+        break;
       case "key-back":                     // pressed over the overlay, and not LinguaMiner's
         keyBack(d);
         break;

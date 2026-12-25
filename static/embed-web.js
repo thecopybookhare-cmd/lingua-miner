@@ -4,7 +4,7 @@
 //
 // Loaded after embed.js; it uses app.js's functions only when run.
 
-let WEB = {};                     // what content.js says of the video: {page, duration, media, locked}
+let WEB = {};                     // what content.js says of the video: {page, duration, locked}
 let WEB_OWN = null;               // its lines are the person's (a file, transcribed). null: not known yet
 let WEB_CLOSED = false;           // the note, closed with its cross
 let WEB_BUSY = false;             // an option on its way: a second click does nothing
@@ -23,7 +23,7 @@ function webEpisode(d) {
 }
 
 function webMore(d) {
-  WEB = { page: String(d.page || ""), duration: Number(d.duration) || 0, media: d.media || [], locked: !!d.locked };
+  WEB = { page: String(d.page || ""), duration: Number(d.duration) || 0, locked: !!d.locked };
   EMBED_SITE.name = webHost();
   if (!$("embed-ask").hidden) webAsk();
 }
@@ -200,10 +200,25 @@ async function webTranscribe(model) {
 }
 
 // The film without lines, as a session: for what is going to write them. Its number, or
-// null. What the page had asked for goes with it, and only now.
+// null. What the page had asked for goes with it, and only now is it brought here.
+let WEB_ASKING = null;
+function webMedia(d) {
+  if (WEB_ASKING && String(d.id || "") === WEB_ASKING.ep) WEB_ASKING.done(Array.isArray(d.media) ? d.media.map(String) : []);
+}
+
+function webAskMedia() {
+  return new Promise((done) => {
+    WEB_ASKING = { ep: EMBED_EP, done };
+    embedPost({ type: "want-media" });
+    setTimeout(() => done([]), 1500);
+  });
+}
+
 async function webFilm() {
-  const r = await webPost("/api/streaming/film", { episode: EMBED_EP, title: EMBED_TITLE, page: WEB.page,
-    duration: WEB.duration, media: WEB.media });
+  const film = { episode: EMBED_EP, title: EMBED_TITLE, page: WEB.page, duration: WEB.duration };
+  film.media = await webAskMedia();
+  if (EMBED_EP !== film.episode) return null;
+  const r = await webPost("/api/streaming/film", film);
   return r && r.session_id ? r.session_id : null;
 }
 

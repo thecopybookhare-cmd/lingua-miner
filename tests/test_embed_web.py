@@ -15,7 +15,9 @@ SETTINGS = {"language": "ca", "languages": [{"code": "ca", "name": "Catalan"}], 
 PAGE = "https://ok.example/videoembed/1"
 
 START = """
-  const sent = [], posts = [], tabs = []; EMBED_ORIGIN = 'x'; window.parent = { postMessage: (m) => sent.push(m) };
+  let MUTE = false;
+  const sent = [], posts = [], tabs = []; EMBED_ORIGIN = 'x'; window.parent = { postMessage: (m) => { sent.push(m);
+    if (m.type === 'want-media' && !MUTE) webMedia({ id: EMBED_EP, media: ['https://cdn.example/a.m3u8?k=secret'] }); } };
   const f = fetch; fetch = (u, o) => { if (o && o.method === 'POST') posts.push([String(u), typeof o.body === 'string' ? JSON.parse(o.body) : '']); return f(u, o); };
   window.open = (u) => { tabs.push(u); return {}; };
   getComputedStyle = () => ({ display: 'none', visibility: 'hidden' });
@@ -27,8 +29,7 @@ START = """
   const run = async (id) => { await webOptions().find((o) => o.id === id).run(); await wait(); };
   const subs = async (state, more) => { embedSubs({ type: 'subs', id: 'e1', lang: 'ca', state, ...more }); await wait(); };
   const at = (url, last) => posts.filter((p) => p[0] === url).map((p) => p[1]);
-  const start = async (more) => { embedEpisode({ id: 'e1', title: 'Film', page: 'PAGE', duration: 5400,
-    media: ['https://cdn.example/a.m3u8?k=secret'], locked: false, ...more }); await wait(); };
+  const start = async (more) => { embedEpisode({ id: 'e1', title: 'Film', page: 'PAGE', duration: 5400, locked: false, ...more }); await wait(); };
 """.replace("PAGE", PAGE)
 
 
@@ -144,9 +145,16 @@ def test_asbplayer_is_left_out_of_other_pages(tmp_path):
 
 def test_what_was_asked_for_only_goes_with_the_choice(tmp_path):
     """webFilm(): the session of a film without lines, for whoever transcribes it."""
-    got = page(tmp_path, "await start(); await subs('none'); const id = await webFilm(); return [id, at('/api/streaming/film')];")
-    assert got == ["A", [{"episode": "e1", "title": "Film", "page": PAGE, "duration": 5400,
+    got = page(tmp_path, "await start(); await subs('none'); const before = sent.some((m) => m.type === 'want-media'), id = await webFilm(); return [before, id, at('/api/streaming/film')];")
+    assert got == [False, "A", [{"episode": "e1", "title": "Film", "page": PAGE, "duration": 5400,
                           "media": ["https://cdn.example/a.m3u8?k=secret"]}]]
+
+
+def test_an_extension_that_does_not_answer_does_not_stop_it(tmp_path):
+    got = page(tmp_path, """await start(); await subs('none'); MUTE = true; const p = webFilm(); await wait();
+      webMedia({ id: 'another', media: ['https://cdn.example/x.m3u8'] }); await wait(); const early = at('/api/streaming/film').length;
+      WEB_ASKING.done([]); await p; return [early, at('/api/streaming/film')[0].media];""")
+    assert got == [0, []]
 
 
 # ---------- transcribing it here ----------
@@ -211,7 +219,7 @@ def test_a_transcription_left_halfway_goes_on(tmp_path):
 def test_the_next_film_leaves_the_one_being_transcribed(tmp_path):
     """The answer about the first film arrives with the second on screen."""
     got = heard(tmp_path, """await start(); await subs('none'); const o = webOptions().find((x) => x.id === 'transcribe'); const p = o.run();
-      embedEpisode({ id: 'e2', title: 'Another', page: 'https://ok.example/2', duration: 60, media: [] }); await p; await wait();
+      embedEpisode({ id: 'e2', title: 'Another', page: 'https://ok.example/2', duration: 60 }); await p; await wait();
       return [WEB_OWN === true, SEGS.length];""")
     assert got == [False, 0]
 

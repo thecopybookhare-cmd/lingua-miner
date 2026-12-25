@@ -43,7 +43,8 @@ var LMSite = LMSite || (() => {
   }
 
   const near = (a, b) => Math.abs(a - b) <= Math.max(3, a * 0.02);
-  const film = { v: null, src: "", secs: 0, url: "", id: "", since: 0 };
+  const film = { v: null, src: "", secs: 0, url: "", id: "", since: 0, from: 0, seen: 0 };
+  let before = { v: null, secs: 0, at: 0 };       // the last one that got its name
   let ids = [];                    // the ones of this visit: {base, secs, id}
   let away = 0, live = 0, candidate = "";
   let ad = false;                  // an ad, or something that isn't known yet what it is
@@ -67,7 +68,7 @@ var LMSite = LMSite || (() => {
     const v = LMVideo.best(film.v), at = Date.now();
     if (!v) {
       away = away || at;
-      if (at - away > AWAY_MS) Object.assign(film, { v: null, src: "", secs: 0, id: "" });
+      if (at - away > AWAY_MS) { keep(); Object.assign(film, { v: null, src: "", secs: 0, id: "" }); }
       return film.id;
     }
     away = 0;
@@ -77,6 +78,7 @@ var LMSite = LMSite || (() => {
     if (film.id && v === film.v && v.currentSrc === film.src && near(secs, film.secs)
         && !(url !== film.url && at - film.since < 5000)) {
       film.secs = secs;
+      film.seen = performance.now();
       ad = LMVideo.covered(v);
       return film.id;
     }
@@ -89,7 +91,12 @@ var LMSite = LMSite || (() => {
     // an ad in the middle: in the film's own <video>, over it, or in its place
     const instead = v === film.v || !film.v || LMVideo.above(v, film.v) || !LMVideo.big(film.v);
     if (film.id && url === film.url && instead && LMVideo.isAd(secs, film.secs)) { ad = true; return film.id; }
-    Object.assign(film, { id: name(url, v, secs), v, src: v.currentSrc, secs, url, since: at });
+    // what was asked for when the one before began is of that one, unless it was an ad
+    // or it is still there: another video of the same page
+    keep();
+    const from = before.secs >= AD_SECS && (v === before.v || url !== film.url) ? before.at + 5000 : film.from;
+    before = { v, secs, at: performance.now() };
+    Object.assign(film, { id: name(url, v, secs), v, src: v.currentSrc, secs, url, since: at, from });
     ad = false;
     return film.id;
   }
@@ -111,21 +118,42 @@ var LMSite = LMSite || (() => {
   }
 
   // ---------- what the page already asked for ----------
-  // The addresses that look like the film itself: lists before files, and no pieces.
-  function media() {
-    const paths = performance.getEntriesByType("resource").map((e) => e.name);
-    const kind = (u) => { try { return (/\.(m3u8|mpd|mp4|webm|m4a|mp3)$/i.exec(new URL(u).pathname) || [])[1] || ""; } catch (e) { return ""; } };
-    const shape = (u) => u.split("?")[0].replace(/\d+/g, "#");
-    const times = {};
-    for (const u of new Set(paths)) times[shape(u)] = (times[shape(u)] || 0) + 1;
-    const list = (u) => /m3u8|mpd/i.test(kind(u));
-    const good = paths.filter((u) => /^https?:/.test(u) && kind(u) && (list(u) || times[shape(u)] < 3));
+  // The addresses that look like the film itself: the newest first, lists before files,
+  // and no pieces. They stay here until the person asks for something with them.
+  const seen = new Map(), alike = {}, kept = new Map();      // address → when; and by film
+  const kind = (u) => { try { return (/\.(m3u8|mpd|mp4|webm|m4a|mp3)$/i.exec(new URL(u).pathname) || [])[1] || ""; } catch (e) { return ""; } };
+  const isList = (u) => /m3u8|mpd/i.test(kind(u));
+  const shape = (u) => u.split("?")[0].replace(/\d+/g, "#");
+  function ask({ name: u, startTime }) {
+    if (!/^https?:/.test(u) || !kind(u)) return;
+    const s = shape(u);
+    if (!seen.has(u) && !isList(u)) alike[s] = (alike[s] || 0) + 1;
+    seen.delete(u);                // the last time it was asked for
+    if (alike[s] >= 3) { for (const x of seen.keys()) if (shape(x) === s) seen.delete(x); return; }
+    seen.set(u, startTime);
+    if (seen.size > 400) seen.delete(seen.keys().next().value);
+  }
+  try {
+    new PerformanceObserver((l) => l.getEntries().forEach(ask)).observe({ type: "resource", buffered: true });
+  } catch (e) { /* only what the video itself says */ }
+
+  const MOST = 8;
+  function keep() {                // for when it comes back to this film: it won't ask again
+    // the last thing asked for may be the next one's list, already
+    if (film.id) kept.set(film.id, media(film.seen - 2000));
+    if (kept.size > 50) kept.delete(kept.keys().next().value);
+  }
+  function media(until = Infinity) {
+    const now = [...seen].filter(([, at]) => at >= film.from && at <= until).map(([u]) => u).reverse();
     const own = film.v && /^https?:/.test(film.v.currentSrc) ? [film.v.currentSrc] : [];
-    return [...new Set([...own, ...good.filter(list), ...good.filter((u) => !list(u))])].slice(0, 6);
+    const all = [...new Set([...now, ...(kept.get(film.id) || [])])], lists = all.filter(isList), room = MOST - own.length;
+    // the first one is usually the one with all the versions
+    const some = lists.length > room ? [...lists.slice(0, room - 1), lists.at(-1)] : lists;
+    return [...new Set([...own, ...some, ...all.filter((u) => !isList(u))])].slice(0, MOST);
   }
   let locked = null;               // the <video> that asked for a key
   window.addEventListener("encrypted", (e) => { locked = e.target; }, true);
-  const more = () => ({ page: link(), duration: film.secs, media: media(), locked: !!film.v && locked === film.v });
+  const more = () => ({ page: link(), duration: film.secs, locked: !!film.v && locked === film.v });
 
   // ---------- the site's own subtitles ----------
   // out of sight and still there: page-web-subs.js may be reading them from the screen
@@ -242,7 +270,7 @@ var LMSite = LMSite || (() => {
     id: "web",
     name: NAME,
     asked: true,                   // it starts with a click, not by itself
-    episode, title, media, more, place, area, room, home, using, full, hideTracks,
+    episode, title, media: () => media(), more, place, area, room, home, using, full, hideTracks,
     video: () => film.v,
     clock: (v) => ({ t: v.currentTime, dur: LMVideo.secs(v) }),
     play: (v) => { v.play().catch(() => {}); },
