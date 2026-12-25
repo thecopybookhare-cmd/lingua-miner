@@ -119,7 +119,9 @@ from the Chrome Web Store, when Google approves it. So:
   the extension any app from 1.44.0. Each ignores the messages it doesn't know.
 - **`EXT_MIN` only goes up to a version the store has already published.** The
   release that changes the extension never raises it at the same time: people
-  would be waiting for an extension that doesn't exist yet.
+  would be waiting for an extension that doesn't exist yet. Until the store has its
+  first one, everybody loads the folder that comes with the app, so it can ask for
+  that same version.
 - **A published number always means the same files.** If you touch `extension/`
   after an upload, raise its version too. pytest reminds you.
 - To know whether the extension changed since the one in the store:

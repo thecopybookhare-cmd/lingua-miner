@@ -500,7 +500,8 @@ function embedRelease() {
 // Chrome keeps the old content.js until the extension is reloaded: without this,
 // the new part (the comprehension bar) wouldn't appear and nobody would know why.
 // It only goes up to a version the Chrome Web Store has already published
-// (app/config.py; tests/test_store.py checks it). Messages the app doesn't know
+// (app/config.py; tests/test_store.py checks it), or, until there is a first one, to
+// that of the folder that comes with the app. Messages the app doesn't know
 // are ignored, so a newer extension does no harm.
 const EXT_MIN = "1.46.0";
 let EMBED_EXT_WARNED = false;
