@@ -25,7 +25,6 @@ subtitles, at least another 500.
 | **LinguaMiner** | Plays the video, shows the words and makes the cards. It runs on your own computer, with no account. | Yes |
 | **Anki** | Keeps the cards and decides when you review them. | Yes, but it can wait until you have cards |
 | **The browser extension** | Puts LinguaMiner's subtitles on top of the video, and records the voice and the picture of each card. | Only for Netflix and Disney+ |
-| **asbplayer** | Gets the subtitles of Disney+. It is somebody else's extension, and free. | Only for Disney+ |
 
 ---
 

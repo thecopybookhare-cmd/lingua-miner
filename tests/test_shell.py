@@ -646,7 +646,7 @@ def test_settings_groups_css():
 
 NFG_IDS = ["nfg-anki", "nfg-anki-copy", "nfg-big", "nfg-copy-ext",
            "nfg-manual-list", "nfg-model", "nfg-model-copy", "nfg-reveal", "nfg-settings",
-           "nfg-st-asb", "nfg-st-ext", "nfg-st-mine", "nfg-st-settings", "nfg-st-swap",
+           "nfg-st-asb", "nfg-st-ext", "nfg-st-mine", "nfg-st-settings", "nfg-ext-disney",
            "nfg-st-subs", "nfg-st-track", "nfg-subs", "nfg-track", "nfg-ws", "nfg-ws-copy"]
 
 
@@ -668,7 +668,7 @@ def test_netflix_page():
     assert "closeNfGuide();" in body
     h = APP_JS.index('$("nf-offer-open").onclick')
     assert "closeNfGuide" not in APP_JS[h:APP_JS.index("\n};", h)]
-    assert len(re.findall(r'"set\.sec_asb": "Disney\+[^"]*asbplayer"', I18N_JS)) == 3
+    assert len(re.findall(r'"set\.sec_asb": "[^"]*asbplayer"', I18N_JS)) == 3
     # one place for its addresses, not two
     for gone in ("asb-url", "asb-ws", "asb-model", "asb-settings-file"):
         assert f'"{gone}"' not in HTML + APP_JS, gone

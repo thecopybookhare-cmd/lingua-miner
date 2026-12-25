@@ -339,7 +339,7 @@
     <ul id="nfp-sites" class="nfp-ready nfp-sites">
       <li id="nfp-row-netflix"><span class="nfg-mark" aria-hidden="true"></span><b>Netflix</b><span id="nfp-netflix" class="dim"></span>
         <button id="nfp-open" data-i18n="nfp.open">Abrir Netflix</button></li>
-      <li id="nfp-row-disney"><span class="nfg-mark" aria-hidden="true"></span><b>Disney+</b><span class="dim"><span id="nfp-disney"></span> <a href="#netflix" id="nfp-asb-how" data-i18n="nfp.disney_how">Ver los pasos</a></span>
+      <li id="nfp-row-disney"><span class="nfg-mark" aria-hidden="true"></span><b>Disney+</b><span class="dim"><span id="nfp-disney"></span> <a href="#netflix" id="nfp-disney-how" data-i18n="nfp.disney_how" hidden>Ver los pasos</a></span>
         <button id="nfp-open-disney" data-i18n="nfp.open_disney">Abrir Disney+</button></li>
     </ul>
     <p id="nfp-nochrome" class="nfp-nochrome" hidden><span data-i18n="nfp.nochrome">No encuentro Chrome. Abre esta dirección en él:</span> <code id="nfp-url"></code> <button class="small" id="nfp-url-copy" data-i18n="set.asb_copy">Copiar</button></p>
@@ -376,11 +376,16 @@
           <p data-i18n="nfg.s3">En Chrome, abre chrome://extensions, activa el «Modo de desarrollador» (arriba a la derecha), pulsa «Cargar descomprimida» y elige la carpeta extension de LinguaMiner.</p>
           <div class="nfg-btns"><button class="small" id="nfg-copy-ext" data-i18n="nfg.copy_ext">Copiar chrome://extensions</button><button class="small" id="nfg-reveal" data-i18n="nfg.reveal">Abrir la carpeta</button></div>
         </div>
+        <!-- the store's copy asks for Netflix only (STORE_SITES) -->
+        <div id="nfg-ext-disney" hidden>
+          <p data-i18n="nfg.s3_disney_store">Para Disney+, la de la tienda aún no sirve: solo funciona en Netflix. Quítala, activa el «Modo de desarrollador» en chrome://extensions, pulsa «Cargar descomprimida» y elige la carpeta extension de LinguaMiner. Esa funciona en las dos.</p>
+          <div class="nfg-btns"><button class="small" id="nfg-reveal-disney" data-i18n="nfg.reveal">Abrir la carpeta</button></div>
+        </div>
         <p data-i18n="nfg.s3_pin">Deja su icono a la vista: pulsa la pieza de puzle de Chrome (arriba a la derecha) y luego la chincheta de LinguaMiner.</p>
         <p class="dim" id="nfg-ext-update" data-i18n="nfg.s3_update">Cuando LinguaMiner se actualice, pulsa la flecha circular de su tarjeta en chrome://extensions.</p>
       </div></li>
       <li class="nfg-step" id="nfg-st-subs"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
-        <h4 data-i18n="nfg.s5_t">Abre un episodio en Netflix</h4>
+        <h4 data-i18n="nfg.s5_t">Abre un episodio</h4>
         <p id="nfg-subs"></p>
       </div></li>
       <li class="nfg-step" id="nfg-st-mine"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
@@ -392,17 +397,12 @@
       <a href="https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/es/netflix.md" target="_blank" rel="noopener" data-i18n="nfg.full_guide" data-i18n-href="nfg.full_guide_url">Guía completa</a>
     </div>
     </details>
-    <!-- only Disney+ needs asbplayer: for its subtitles -->
+    <!-- another way to get the subtitles, for whoever has it already -->
     <section id="asb-section">
     <details id="nf-asb">
-      <summary data-i18n="set.sec_asb">Disney+, con asbplayer</summary>
-      <p class="dim" data-i18n="set.asb_desc">En Disney+, los subtítulos llegan por asbplayer, una extensión gratis de otra persona. Va además de la de LinguaMiner, que es el primer paso de arriba. En Netflix no hace falta.</p>
+      <summary data-i18n="set.sec_asb">Otra forma: con asbplayer</summary>
+      <p class="dim" data-i18n="set.asb_desc">No hace falta. asbplayer es una extensión gratis de otra persona que también consigue los subtítulos: sirve si ya la usas, o si LinguaMiner no puede leer los de algún título.</p>
       <ol class="nfg-steps">
-        <li class="nfg-step" id="nfg-st-swap" hidden><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
-          <h4 data-i18n="nfg.swap_t">Pon la extensión de la carpeta</h4>
-          <p data-i18n="nfg.s3_disney_store">Para Disney+, la de la tienda aún no sirve: solo funciona en Netflix. Quítala, activa el «Modo de desarrollador» en chrome://extensions, pulsa «Cargar descomprimida» y elige la carpeta extension de LinguaMiner. Esa funciona en las dos.</p>
-          <div class="nfg-btns"><button class="small" id="nfg-reveal-disney" data-i18n="nfg.reveal">Abrir la carpeta</button></div>
-        </div></li>
         <li class="nfg-step" id="nfg-st-asb"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
           <h4 data-i18n="nfg.s1_t">Instala asbplayer</h4>
           <div class="nfg-btns"><a href="https://chromewebstore.google.com/detail/asbplayer-language-learni/hkledmpjpaehamkiehglnbelcpdflcab" target="_blank" rel="noopener" data-chrome="asbplayer" data-i18n="nfg.store">Abrir en la Chrome Web Store</a></div>
@@ -423,7 +423,7 @@
           </details>
         </div></li>
         <li class="nfg-step" id="nfg-st-track"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
-          <h4 data-i18n="nfg.track_t">Abre un episodio en Disney+</h4>
+          <h4 data-i18n="nfg.track_t">Abre un episodio</h4>
           <p id="nfg-track"></p>
         </div></li>
       </ol>

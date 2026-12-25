@@ -128,18 +128,18 @@ def _section(txt: str, title: str) -> str:
     return re.search(rf"^## {re.escape(title)}\n(.*?)(?=^## |\Z)", txt, re.M | re.S)[1]
 
 
-@pytest.mark.parametrize("doc, folder, click", [
-    ("docs/netflix.md", "Load unpacked", "Option+Shift+L"),
-    ("docs/es/netflix.md", "Cargar descomprimida", "Opción+Mayús+L")])
-def test_netflix_is_set_up_without_asbplayer(doc, folder, click):
-    """One extension for Netflix; asbplayer and its settings file, only for Disney+."""
+@pytest.mark.parametrize("doc, setup, other, folder, click", [
+    ("docs/netflix.md", "Set it up", "With asbplayer", "Load unpacked", "Option+Shift+L"),
+    ("docs/es/netflix.md", "Prepáralo", "Con asbplayer", "Cargar descomprimida", "Opción+Mayús+L")])
+def test_streaming_is_set_up_without_asbplayer(doc, setup, other, folder, click):
+    """One extension for both sites; asbplayer and its settings file, at the end."""
     txt = (ROOT / doc).read_text(encoding="utf-8")
-    netflix, disney = _section(txt, "Netflix"), _section(txt, "Disney+")
-    assert txt.index("\n## Netflix\n") < txt.index("\n## Disney+\n")
-    assert folder in netflix and click in netflix
-    assert not re.search(r"^\s*\d+\. .*asbplayer", netflix, re.M), "no step asks for it"
-    assert "linguaminer-asbplayer.json" not in netflix
-    assert "linguaminer-asbplayer.json" in disney and "chromewebstore.google.com" in disney
+    steps, asb = _section(txt, setup), _section(txt, other)
+    assert txt.index(f"\n## {setup}\n") < txt.index(f"\n## {other}\n")
+    assert folder in steps and click in steps and "Disney+" in steps
+    assert not re.search(r"^\s*\d+\. .*asbplayer", steps, re.M), "no step asks for it"
+    assert "linguaminer-asbplayer.json" not in steps
+    assert "linguaminer-asbplayer.json" in asb and "chromewebstore.google.com" in asb
 
 
 def test_no_page_says_netflix_needs_asbplayer():

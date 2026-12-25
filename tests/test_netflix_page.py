@@ -106,11 +106,13 @@ def _state(**kw):
 @pytest.mark.parametrize("state, title, ext, guide_open", [
     (_state(), "nfp.h", "nfp.ext_off", True),
     (_state(episodes=3), "nfp.h", "nfp.ext_wait", False),
-    (_state(ext=True), "nfp.ready_h", "nfp.ext_on", False),
-    (_state(ext=True, asb=True, sites=["disney"]), "nfp.ready_both", "nfp.ext_on", False),
+    (_state(ext=True), "nfp.ready_both", "nfp.ext_on", False),
+    # the store's copy asks for Netflix only (STORE_SITES)
+    (_state(ext=True, ext_store_url="https://x"), "nfp.ready_h", "nfp.ext_on", False),
+    (_state(ext=True, ext_store_url="https://x", sites=["disney"]), "nfp.ready_both", "nfp.ext_on", False),
 ])
 def test_what_is_ready(tmp_path, state, title, ext, guide_open):
-    """Netflix needs LinguaMiner's extension and nothing else."""
+    """They need LinguaMiner's extension and nothing else."""
     out = run_page(tmp_path, responses={"/api/netflix/guide": state, "/api/sessions": []}, steps=[{"eval": (
         'setUILang("es"); showPage("netflix"); await refreshNfGuide();'
         ' return [$("nfp-title").textContent, $("nfp-ext").textContent,'
@@ -124,15 +126,16 @@ def test_what_is_ready(tmp_path, state, title, ext, guide_open):
 
 @needs_node
 @pytest.mark.parametrize("state, says, how", [
-    (_state(ext=True, sites=["netflix"]), "nfp.disney_needs", True),
-    # the extension is there, but the subtitles are asbplayer's
-    (_state(ext=True, sites=["disney"]), "nfp.disney_needs", True),
-    (_state(ext=True, asb=True, sites=["netflix"]), "nfp.site_wait", True),
-    (_state(ext=True, asb=True, sites=["disney"]), "nfp.site_on", False),
+    (_state(ext=True, sites=["netflix"]), "nfp.site_wait", False),
+    (_state(ext=True, sites=["disney"]), "nfp.site_on", False),
+    (_state(ext=True, ext_store_url="https://x", sites=["netflix"]), "nfp.disney_folder", True),
+    (_state(ext=True, ext_store_url="https://x", sites=["disney"]), "nfp.site_on", False),
 ])
-def test_disney_still_needs_asbplayer_and_says_so(tmp_path, state, says, how):
+def test_disney_needs_the_same_extension(tmp_path, state, says, how):
+    """Since 25 Dec 2026 the extension reads its subtitles too. Only the store's copy
+    doesn't go in there yet."""
     out = run_page(tmp_path, [{"eval": f"""setUILang("es"); renderNfGuide({json.dumps(state)});
-        return [$("nfp-disney").textContent, t("{says}"), !$("nfp-asb-how").hidden];"""}])
+        return [$("nfp-disney").textContent, t("{says}"), !$("nfp-disney-how").hidden];"""}])
     assert out["errors"] == [], out["errors"]
     seen, want, link = out["results"][0]
     assert seen == want and link is how
@@ -140,9 +143,9 @@ def test_disney_still_needs_asbplayer_and_says_so(tmp_path, state, says, how):
 
 @needs_node
 def test_its_steps_open_from_the_disney_row(tmp_path):
-    out = run_page(tmp_path, [{"eval": """let went = 0; $("asb-section").scrollIntoView = () => { went++; };
-        $("nf-asb").open = false; $("nfp-asb-how").onclick({ preventDefault() {} });
-        return [$("nf-asb").open, went];"""}])
+    out = run_page(tmp_path, [{"eval": """let went = 0; $("nfg-ext-disney").scrollIntoView = () => { went++; };
+        $("nf-guide").open = false; $("nfp-disney-how").onclick({ preventDefault() {} });
+        return [$("nf-guide").open, went];"""}])
     assert out["errors"] == [] and out["results"][0] == [True, 1]
 
 
@@ -153,8 +156,8 @@ STEPS = ["nfg-st-ext", "nfg-st-subs", "nfg-st-mine", "nfg-st-asb", "nfg-st-setti
 @pytest.mark.parametrize("state, done", [
     (_state(), []),
     (_state(ext=True, sites=["netflix"]), ["nfg-st-ext", "nfg-st-subs"]),
-    (_state(ext=True, sites=["disney"]), ["nfg-st-ext"]),
-    (_state(ext=True, asb=True, sites=["disney"]), ["nfg-st-ext", "nfg-st-asb", "nfg-st-track"]),
+    (_state(ext=True, sites=["disney"]), ["nfg-st-ext", "nfg-st-subs"]),
+    (_state(asb=True, subs=True), ["nfg-st-asb", "nfg-st-track"]),
     (_state(asb=True, notes=True), ["nfg-st-asb", "nfg-st-settings"]),
 ])
 def test_each_step_ticks_with_what_it_asks_for(tmp_path, state, done):
@@ -165,17 +168,18 @@ def test_each_step_ticks_with_what_it_asks_for(tmp_path, state, done):
     assert out["results"][0] == done
 
 
-def test_asbplayer_only_comes_up_for_disney():
-    """Someone who only watches Netflix never has to read about a second extension."""
+def test_asbplayer_is_only_another_way():
+    """Nobody has to read about a second extension: it is folded away, at the end."""
     asb = _by_id("asb-section")
     steps = [_by_id(i) for i in STEPS]
     assert [asb.contains(s) for s in steps] == [False] * 3 + [True] * 3
     assert _by_id("nf-asb").tag == "details" and "open" not in _by_id("nf-asb").attrs
     for lang in _texts():
         for key, text in lang.items():
-            if key.startswith(("nfp.how", "nfp.ready", "nfp.ext", "nfg.intro", "nfg.s3", "nfg.s5", "nfg.s6")):
+            if key.startswith(("gd.", "tut.", "nfp.")) and key != "nfp.offer" or key.startswith(
+                    ("nfg.intro", "nfg.s3", "nfg.s5", "nfg.s6")):
                 assert "asbplayer" not in text, key
-        assert "Disney+" in lang["set.asb_desc"] and "Netflix" in lang["set.asb_desc"]
+        assert "asbplayer" in lang["set.sec_asb"] and "Disney" not in lang["set.sec_asb"] + lang["set.asb_desc"]
 
 
 def test_the_first_card_says_which_icon_to_click():
@@ -218,7 +222,7 @@ def test_with_the_extension_in_the_store_nobody_needs_developer_mode(tmp_path):
     g = {"asb": False, "subs": False, "ext": False, "notes": False, "image": None,
          "big_image": False, "episodes": 0, "language": {"code": "fr", "name": "Francés"},
          "ws_url": "", "anki_url": "", "note_type": "", "ext_store_url": ""}
-    seen = '[$("nfg-ext-store").hidden, $("nfg-ext-folder").hidden, $("nfg-st-swap").hidden]'
+    seen = '[$("nfg-ext-store").hidden, $("nfg-ext-folder").hidden, $("nfg-ext-disney").hidden]'
     code = f"""renderNfGuide({json.dumps(g)}); const a = {seen};
         renderNfGuide({{...{json.dumps(g)}, ext_store_url: "https://chromewebstore.google.com/detail/abc"}});
         return [a, [...{seen}, $("nfg-ext-link").href]];"""

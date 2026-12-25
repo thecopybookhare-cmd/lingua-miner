@@ -4,7 +4,7 @@ title: Privacy policy
 
 # Privacy policy
 
-Last updated: 2026-12-24. *En español, más abajo.*
+Last updated: 2026-12-25. *En español, más abajo.*
 
 This covers the browser extension **LinguaMiner: Interactive Subtitles** and the
 free, open source desktop app it belongs to, **LinguaMiner**.
@@ -25,8 +25,9 @@ it is turned on. The copy that comes with the app also works on Disney+
 - the episode's number in the page address, and its title;
 - the keys LinguaMiner uses, and clicks on LinguaMiner's line and windows;
 - whether the mouse is near the top of the video, to show a bar there;
-- on Netflix, the list of subtitle tracks and the text of the one in the language you
-  study. It downloads that text from Netflix, the same file its player uses.
+- the list of subtitle tracks and the text of the one in the language you study. It
+  downloads that text from Netflix or Disney+, the same files their players use;
+- on Disney+, the language of the sound, to pick between two tracks of the same language.
 
 When you make a card, it also records that sentence: the sound of the tab and a small
 moving picture of the video, only while the sentence plays (45 seconds at most). Chrome
@@ -111,8 +112,9 @@ encendida. La copia que viene con la app funciona también en Disney+
 - el número del episodio, que va en la dirección de la página, y su título;
 - las teclas que usa LinguaMiner y los clics en su línea y en sus ventanas;
 - si el ratón está cerca de la parte de arriba del vídeo, para enseñar ahí una barra;
-- en Netflix, la lista de pistas de subtítulos y el texto de la del idioma que estudias.
-  Descarga ese texto de Netflix, el mismo archivo que usa su reproductor.
+- la lista de pistas de subtítulos y el texto de la del idioma que estudias. Descarga ese
+  texto de Netflix o de Disney+, los mismos archivos que usan sus reproductores;
+- en Disney+, el idioma del sonido, para elegir entre dos pistas del mismo idioma.
 
 Cuando haces una tarjeta, además graba esa frase: el sonido de la pestaña y una imagen
 pequeña del vídeo en movimiento, solo mientras suena la frase (45 segundos como mucho).

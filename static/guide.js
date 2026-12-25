@@ -125,7 +125,8 @@ const GUIDE_BODY = {
       `${esc(t("gd.ext_3"))} ${gdBtn("reveal", t("nfg.reveal"))}`]),
     esc(t("nfg.s3_pin")),
     `${esc(t("gd.ext_open"))} ${siteButtons()}`)
-    + `<p class="dim">${esc(t("gd.ext_disney"))} <a class="gd-link" href="#netflix">${esc(t("nfp.disney_how"))}</a></p>`,
+    + (GUIDE.nf?.ext_store_url
+      ? `<p class="dim">${esc(t("gd.ext_disney"))} <a class="gd-link" href="#netflix">${esc(t("nfp.disney_how"))}</a></p>` : ""),
   first: () => gdList(...(GUIDE.where === "netflix" ? [esc(t("gd.first_nf", activeLangName()))] : []),
     esc(t("gd.first_1")), esc(t("gd.first_2")), esc(t("gd.first_3", guideKey())),
     ...(GUIDE.where === "netflix" ? [esc(t("gd.first_rec"))] : [])) + firstButtons(),

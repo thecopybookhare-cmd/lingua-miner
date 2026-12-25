@@ -239,10 +239,10 @@ def test_the_extension_step_does_not_look_unfinished(tmp_path):
 
 @needs_node
 @pytest.mark.parametrize("store", ["", STORE])
-def test_disney_is_sent_to_its_own_steps(tmp_path, store):
+def test_only_the_stores_copy_sends_disney_to_other_steps(tmp_path, store):
     body = page(tmp_path, 'GUIDE.where = "netflix"; guideGo("ext"); await refreshOnboarding(); return $("gd-body").innerHTML;',
                 **{"/api/netflix/guide": {**NF, "ext_store_url": store}})
-    assert body.count("asbplayer") == 1 and 'href="#netflix"' in body
+    assert "asbplayer" not in body and ("Disney+" in body.split("</ol>")[-1]) is bool(store)
 
 
 @needs_node

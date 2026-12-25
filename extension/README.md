@@ -4,14 +4,11 @@ LinguaMiner's subtitles on top of Netflix and Disney+, in Chrome. Hover or click
 for its meaning, and mine cards with the same keys as LinguaMiner's player.
 The cards get the actor's audio and the scene.
 
-On Netflix it works on its own. On Disney+ it still needs
-[asbplayer](https://github.com/asbplayer/asbplayer) for the subtitles.
-
 This folder works on both. The store's package asks for Netflix only for now (`STORE_SITES` in `scripts/build_extension.py`).
 
 Nothing here downloads or decrypts the video of Netflix or Disney+. The extension reads
 the `<video>` element's time, plays, pauses and seeks it, and shows LinguaMiner in a
-transparent layer over it. It reads the text of Netflix's subtitles, and when you make a
+transparent layer over it. It reads the text of the site's subtitles, and when you make a
 card it records the tab while that sentence plays.
 
 ## Install
@@ -24,8 +21,7 @@ copy up to date.
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and pick this `extension` folder.
-3. Keep LinguaMiner open and play something on Netflix. For Disney+, set up asbplayer
-   too: [docs/netflix.md](../docs/netflix.md#disney).
+3. Keep LinguaMiner open and play something on Netflix or Disney+.
 
 When LinguaMiner updates, click the reload arrow on the extension's card in
 `chrome://extensions` (or restart Chrome). Don't keep both copies: only one of

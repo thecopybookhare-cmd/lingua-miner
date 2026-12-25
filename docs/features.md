@@ -18,9 +18,8 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   (DRM), so LinguaMiner works on top of them, like Language Reactor. The
   *LinguaMiner: Interactive Subtitles* extension (in [`extension/`](https://github.com/thecopybookhare-cmd/lingua-miner/tree/main/extension)) shows
   LinguaMiner's line over the video, with the usual popup, colours and player
-  keys, and records each line's audio and image for the cards. Disney+ also
-  needs the free [asbplayer](https://github.com/asbplayer/asbplayer) extension,
-  for its subtitles. [How to set it up](netflix.md).
+  keys, and records each line's audio and image for the cards.
+  [How to set it up](netflix.md).
 - 👂 **Listening cards**: under **Settings → Anki → Card front** you can put only the
   image and the audio on the front, so you answer by ear instead of by
   reading; the text waits on the back.

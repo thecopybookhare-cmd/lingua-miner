@@ -3511,20 +3511,21 @@ function nfMark(li, state) {      // "done" tick · "warn" warning · "" pending
       : state === null ? "·" : "";
 }
 
-// where the subtitles come out: on Disney+ they are asbplayer's
-const nfWorks = (st, site) => !!st.sites?.includes(site) && (site === "netflix" || !!st.asb);
+// where LinguaMiner's line has come out
+const nfWorks = (st, site) => !!st.sites?.includes(site);
 
 // The top of the page. The extension is only seen when it opens an episode: if
 // there are some already, it's there; if not, it has to be loaded.
 function renderNfReady(st) {
   const netflix = nfWorks(st, "netflix"), disney = nfWorks(st, "disney");
-  $("nfp-title").textContent = t(!st.ext ? "nfp.h" : disney ? "nfp.ready_both" : "nfp.ready_h");
+  const folder = !!st.ext_store_url && !disney;        // the store's asks for Netflix only (STORE_SITES)
+  $("nfp-title").textContent = t(!st.ext ? "nfp.h" : folder ? "nfp.ready_h" : "nfp.ready_both");
   $("nfp-lead").textContent = t(st.ext ? "nfp.ready_p" : "nfp.p");
   nfMark($("nfp-row-netflix"), netflix ? "done" : "");
   nfMark($("nfp-row-disney"), disney ? "done" : "");
   $("nfp-netflix").textContent = t(netflix ? "nfp.site_on" : "nfp.site_wait");
-  $("nfp-disney").textContent = t(disney ? "nfp.site_on" : st.asb ? "nfp.site_wait" : "nfp.disney_needs");
-  $("nfp-asb-how").hidden = disney;
+  $("nfp-disney").textContent = t(disney ? "nfp.site_on" : folder ? "nfp.disney_folder" : "nfp.site_wait");
+  $("nfp-disney-how").hidden = !folder;
   nfMark($("nfp-row-ext"), st.ext ? "done" : "");
   nfMark($("nfp-row-lang"), "done");
   $("nfp-ext").textContent = t(st.ext ? "nfp.ext_on" : st.episodes ? "nfp.ext_wait" : "nfp.ext_off");
@@ -3569,10 +3570,10 @@ $("nfp-guide").onclick = () => {
   $("nf-guide").open = true;
   $("nf-guide").scrollIntoView({ block: "start" });
 };
-$("nfp-asb-how").onclick = (e) => {
+$("nfp-disney-how").onclick = (e) => {
   e.preventDefault();
-  $("nf-asb").open = true;
-  $("asb-section").scrollIntoView({ block: "start" });
+  $("nf-guide").open = true;
+  $("nfg-ext-disney").scrollIntoView({ block: "center" });
 };
 
 // The structure is in index.html (data-i18n); every 2 s only the ticks and data
@@ -3582,16 +3583,15 @@ function renderNfGuide(st) {
   NF_CONNECTED = !!st.asb;                             // the button doesn't wait for the other poll
   renderNfOffer(st.offer || null);
   nfMark($("nfg-st-ext"), st.ext ? "done" : "");
-  nfMark($("nfg-st-subs"), nfWorks(st, "netflix") ? "done" : "");
+  nfMark($("nfg-st-subs"), nfWorks(st, "netflix") || nfWorks(st, "disney") ? "done" : "");
   nfMark($("nfg-st-mine"), null);
-  nfMark($("nfg-st-swap"), null);
   nfMark($("nfg-st-asb"), st.asb ? "done" : "");
   nfMark($("nfg-st-settings"), st.big_image ? "warn" : st.asb && st.notes ? "done" : "");
-  nfMark($("nfg-st-track"), nfWorks(st, "disney") ? "done" : "");
+  nfMark($("nfg-st-track"), st.asb && st.subs ? "done" : "");
   $("nfg-ext-store").hidden = !st.ext_store_url;       // from the store, without developer mode
   $("nfg-ext-folder").hidden = $("nfg-ext-update").hidden = !!st.ext_store_url;
   $("nfg-ext-link").href = st.ext_store_url || "";
-  $("nfg-st-swap").hidden = !st.ext_store_url;         // that one asks for Netflix only (STORE_SITES)
+  $("nfg-ext-disney").hidden = !st.ext_store_url;
   $("nfg-big").hidden = !st.big_image;
   if (st.big_image) $("nfg-big").textContent = t("nfg.big_image", st.image.width);
   $("nfg-ws").textContent = st.ws_url;
