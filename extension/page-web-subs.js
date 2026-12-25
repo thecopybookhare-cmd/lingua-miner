@@ -211,6 +211,29 @@
     return [...lines.values()];
   }
 
+  // the objects of a JSON, in order; `visit` says true at the ones there is no need to look into
+  function walk(value, visit) {
+    const left = [value];
+    for (let n = 0; left.length && n < 500000; n++) {
+      const x = left.pop();
+      if (!x || typeof x !== "object" || (!Array.isArray(x) && visit(x))) continue;
+      const kids = Object.values(x);
+      for (let i = kids.length - 1; i >= 0; i--) left.push(kids[i]);
+    }
+  }
+  // It may be a list of files, each with its language (PeerTube, Brightcove)
+  function filesSaid(text, base) {
+    const found = [];
+    walk(parse(text), (x) => {
+      const url = Object.values(x).find((v) => typeof v === "string" && v.length < 4000 && /\.(?:vtt|srt|ass|ssa|ttml|dfxp)(?:[?#]|$)/i.test(v));
+      if (!url) return false;
+      const by = (...keys) => keys.map((k) => x[k]).find(Boolean), lang = by("srclang", "language", "lang", "languageCode", "locale", "code");
+      found.push({ url: new URL(url, base).href, lang: (lang && lang.id) || lang, label: by("label", "name", "title") || (lang && lang.label), kind: x.kind });
+      return true;
+    });
+    return found.slice(0, 200);
+  }
+
   // A list of lines in a JSON, wherever it is and whatever its names are
   const KEYS = Object.entries({
     start: "start starttime startms startseconds startoffset tstartms from begin begintime offset offsetms time timems timestamp t",
@@ -223,20 +246,18 @@
       const m = typeof v === "string" && clock.exec(v.trim());
       return m ? secs(m[1], m[2], m[3]) : typeof v === "number" || (typeof v === "string" && v.trim()) ? Number(v) : NaN;
     };
-    const rows = [], left = [parse(text)];
+    const rows = [];
     let ms = false;
-    for (let n = 0; left.length && n < 500000; n++) {
-      const x = left.pop();
-      if (!x || typeof x !== "object") continue;
+    walk(parse(text), (x) => {
       const row = {};
-      if (!Array.isArray(x))
-        for (const k of Object.keys(x).slice(0, 40))
-          for (const [what, all] of KEYS) if (row[what] === undefined && all.has(k.toLowerCase().replace(/[^a-z\d]/g, ""))) { row[what] = x[k]; if (/ms$/i.test(k)) ms = true; }
+      for (const k of Object.keys(x).slice(0, 40))
+        for (const [what, all] of KEYS) if (row[what] === undefined && all.has(k.toLowerCase().replace(/[^a-z\d]/g, ""))) { row[what] = x[k]; if (/ms$/i.test(k)) ms = true; }
       const said = Array.isArray(row.text) ? row.text.map((p) => (p && p.utf8) || "").join("") : row.text;
       const start = value(row.start);
-      if (typeof said === "string" && start >= 0) rows.push({ start, end: row.end !== undefined ? value(row.end) : start + value(row.dur), text: said });
-      else { const kids = Object.values(x); for (let i = kids.length - 1; i >= 0; i--) left.push(kids[i]); }
-    }
+      if (typeof said !== "string" || !(start >= 0)) return false;
+      rows.push({ start, end: row.end !== undefined ? value(row.end) : start + value(row.dur), text: said });
+      return true;
+    });
     // Without an end it could be a list of comments, unless the address says what it is
     if (rows.filter((r) => r.end >= r.start).length * 2 < rows.length && !sure) return [];
     // several languages in one file: there is no telling which is which
@@ -348,7 +369,7 @@
   }
 
   // up to three times, with no hurry to ask again
-  const gaveUp = (x) => !x.done && !x.busy && x.tries >= TRIES;
+  const gaveUp = (x) => !x.done && !x.busy && x.tries >= (x.loose ? 2 : TRIES);
   function attempt(x, job) {
     if (x.done || x.busy || gaveUp(x) || now() < x.again) return;
     x.busy = true;
@@ -375,7 +396,9 @@
     }));
     if (failed && t.el) return settle(film, t, await byBrowser(t.el));
     if (failed) throw failed;
-    if (t.loose && isList(t.files[0].text)) { asked.get(t.url).list = t.not = true; return; }
+    const first = t.files[0].text;
+    if (t.loose && isList(first)) { asked.get(t.url).list = t.not = true; return; }
+    if (t.loose && /^\s*[[{]/.test(first)) try { film.said.push(...filesSaid(first, t.url)); } catch (e) { /* it isn't a JSON */ }
     if (t.files.length === 1) t.files[0].len = Infinity;           // whatever its list says, it is all there
     let cues = [];
     try {
@@ -632,7 +655,7 @@
 
   // 3. loose files. Only what may be subtitles, by its address or by what the server
   // says: the rest of what the page asks for is not looked at.
-  const SUBS = /\.(?:vtt|webvtt|srt|ass|ssa|sbv|ttml2?|dfxp)(?![a-z\d])|sub(?:title|s(?![a-z]))|caption|timed-?text|text-?track|transcript/i;
+  const SUBS = /\.(?:vtt|webvtt|srt|ass|ssa|sbv|ttml2?|dfxp)(?![a-z\d])|sub(?:title|s(?![a-z]))|caption|timed[-_]?text|text[-_]?track|transcript/i;
   const SAYS = /vtt|subrip|ttml|x-(?:ass|ssa)/i;
   const OTHER = /\.(?:m?js|css|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp4|m4[sav]|cmf[tva]|ts|aac|mp3|webm|wasm)$|comment|danmaku|chat/i;
   const LISTS = /^https?:.*(?:\.(?:m3u8|mpd)(?![a-z\d])|\/(?:manifest|playlist|master)(?:[/?(]|$))/i;
@@ -666,7 +689,7 @@
       const t = track(film, url, { url, rank: 1, label: decodeURIComponent(new URL(url).pathname.split("/").pop()), lang: "", loose: alike[same] = alike[same] || [] });
       if (t.loose) { t.loose = alike[same]; t.loose.push(t); }
       return t;
-    });
+    }).concat(film.said.map((x) => track(film, x.url, { ...x, rank: 2 })));
   }
 
   // 4. the lines the browser holds of the tracks without a file. A track that is off
@@ -737,7 +760,7 @@
   // a line that isn't one is worse than none.
   const CONTROLS = "a,button,input,select,textarea,h1,h2,h3,h4,h5,h6,time,nav,form,ul,ol,table,[role=button],[role=slider],[role=menu],"
     + "[role=log],[role=tooltip],[role=dialog],[role=alert],[role=progressbar],[role=heading]";
-  const CALLED = /sub(?:title|s(?![a-z]))|caption|\bcues?\b|text-?track|timed-?text/i;
+  const CALLED = /sub(?:title|s(?![a-z]))|caption|\bcues?\b|text[-_]?track|timed[-_]?text/i;
   const ODD = /(?<!sub)title|chat|comment|danmaku|tooltip|control|toast|notif|\bads?\b|advert|menu|clock|time(?!d)|volume|chapter|logo|linguaminer/i;
   let watch = null;               // {film, eye, places, boxes: element → {called, text, cues}}
 
@@ -854,7 +877,7 @@
     const src = v.currentSrc || `object ${Math.round(v.duration)}`;
     let film = films.find((f) => f.v === v && f.src === src);
     if (!film) {
-      films.push(film = { id: `w${++count}`, v, src, tracks: new Map(), lists: new Map(), inside: new Set(), given: {}, part: {}, left: MAX_BYTES,
+      films.push(film = { id: `w${++count}`, v, src, tracks: new Map(), lists: new Map(), inside: new Set(), said: [], given: {}, part: {}, left: MAX_BYTES,
         from: films.length ? now() - BEFORE : 0 });
       if (films.length > 6) films.shift();
     }
@@ -886,7 +909,7 @@
       if (left.length) return null;
       const listed = known.flatMap((l) => l.tracks);
       // what a player asks for one by one are the pieces of its list
-      all.push(...listed, ...loose(film).filter((x) => !all.includes(x) && !(listed.length && (x.loose.length > 2 || !x.lang))));
+      all.push(...listed, ...loose(film).filter((x) => !all.includes(x) && !(listed.length && x.loose && (x.loose.length > 2 || !x.lang))));
       if (!best()) {
         const mine = inMemory(film);
         for (const x of mine) if (x.lang === lang || !x.lang) remember(film, x);
@@ -915,15 +938,22 @@
   }
 
   // content.js asks twice a second. `have`: the last answer it got
-  let question = null;
+  let question = null, asker = null;
   document.addEventListener("linguaminer:want-subs", (e) => {
-    try { question = parse(e.detail); } catch (err) { return; }
+    try {
+      question = parse(e.detail);
+      // content.js may ask from the video itself, and then there is nothing to choose
+      const from = e.composedPath()[0];
+      asker = /^(?:video|audio)$/.test(from.localName) ? from : null;
+    } catch (err) {
+      return;
+    }
     look();
   });
   function look() {
     try {
       const { lang, have } = question || {};
-      const v = typeof lang === "string" && lang ? theVideo() : null;
+      const v = typeof lang === "string" && lang ? asker || theVideo() : null;
       if (!v) return;
       const film = filmOf(v);
       if (watch && (watch.film !== film || film.given[lang])) stopWatching();

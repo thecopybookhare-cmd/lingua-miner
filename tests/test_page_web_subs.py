@@ -43,6 +43,7 @@ class El {
   get id() { return this.attrs.id || ""; }
   get className() { return this.attrs.class || ""; }
   get parentNode() { return this.up; }
+  get localName() { return this.tag; }
   get tagName() { return this.tag.toUpperCase(); }
   get children() { return this.kids; }
   get isConnected() { for (let n = this; n; n = n.up || n.host) if (n === body) return true; return false; }
@@ -133,7 +134,7 @@ doc.addEventListener("linguaminer:subs", (e) => { const d = JSON.parse(e.detail)
   for (let i = 0; i < (plan.asks || 30); i++) {
     if ((plan.then || {})[i]) run(plan.then[i]);
     if (plan.each) run(`const i = ${i};` + plan.each);
-    try { doc.dispatchEvent({ type: "linguaminer:want-subs", detail: plan.detail || JSON.stringify({ lang: plan.lang = (plan.langs || {})[i] || plan.lang || "en", have }) });
+    try { doc.dispatchEvent({ type: "linguaminer:want-subs", composedPath: () => [page.asker || doc], detail: plan.detail || JSON.stringify({ lang: plan.lang = (plan.langs || {})[i] || plan.lang || "en", have }) });
     } catch (e) { errors.push(String(e && e.stack)); }
     await until(time + 500); }
   console.log(JSON.stringify({ answers, fetched, most, early, modes, errors, took: Date.now() - t0 }));
@@ -1030,3 +1031,30 @@ def test_a_page_that_asked_for_too_much_says_that_something_was_missed(setup, an
     r = ask({}, setup, dropped=70, asks=40)
     assert states(r) == [answer] and r["answers"][0]["missed"] is True
     assert "missed" not in ask({}, setup, asks=40)["answers"][0]
+
+
+@pytest.mark.parametrize("url,body", [
+    ("api/v1/videos/x1/captions", {"total": 2, "data": [{"language": {"id": "fr", "label": "Français"}, "captionPath": "/static/fr.vtt", "updatedAt": "x"},
+                                                        {"language": {"id": "en", "label": "English"}, "captionPath": "/static/en.vtt"}]}),
+    ("ajax/subtitles?id=4", {"tracks": [{"file": HOST + "static/en.vtt", "label": "English", "kind": "captions"},
+                                        {"file": HOST + "static/fr.vtt", "label": "French"}, {"file": "/t.vtt", "kind": "thumbnails"}]}),
+    ("text_tracks.json", [{"src": "//x.example/static/en.vtt?a=1", "srclang": "en-US"}, {"src": "fr.srt", "srclang": "fr", "sources": []}])],
+    ids=["peertube", "anime", "brightcove"])
+def test_a_list_of_files_with_their_language(url, body):
+    files = {HOST + url: json.dumps(body), HOST + "static/en.vtt": WHOLE, HOST + "static/en.vtt?a=1": WHOLE}
+    r = ask(files, f"video(); seen('{url}')")
+    assert states(r) == ["ok"] and len(r["fetched"]) == 2 and "?)" not in r["answers"][0]["label"]
+    assert states(ask(files, f"video(); seen('{url}')", lang="ca", asks=40)) == [("none", ["en", "fr"])]
+
+
+def test_the_video_content_js_asks_from():
+    """If the question comes out of a <video>, that is the one, whatever this would choose."""
+    files = {HOST + "a.vtt": WHOLE, HOST + "b.vtt": vtt(*lines_of(text="small {}"))}
+    setup = """track(video({currentSrc: 'a'}), 'a.vtt', {srclang: 'en'});
+               page.asker = video({currentSrc: 'b', w: 300, h: 170, paused: true, muted: true}); track(page.asker, 'b.vtt', {srclang: 'en'})"""
+    assert [lines(a)[0][1] for a in ask(files, setup)["answers"]] == ["small 0"]
+
+
+def test_a_loose_file_that_fails_is_not_insisted_on():
+    r = ask({}, "video(); seen('api/captions?lang=en')", asks=60)
+    assert states(r) == ["failed"] and len(r["fetched"]) == 2
