@@ -4,6 +4,7 @@ are the ones seen on public pages in December 2026 (which page, next to each tes
 Everything comes out as WebVTT, and it is read here with what the app reads it with."""
 import json
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 
@@ -873,8 +874,8 @@ def test_a_missing_piece_is_not_kept_quiet():
 
 
 @pytest.mark.parametrize("files", [
-    hls(end=""), hls(head='#EXT-X-MAP:URI="init.mp4"\n'), hls(head='#EXT-X-KEY:METHOD=AES-128,URI="k"\n'), hls(chunks=3100, length=1)],
-    ids=["live", "mp4", "encrypted", "endless"])
+    hls(end=""), hls(head='#EXT-X-KEY:METHOD=AES-128,URI="k"\n'), hls(head='#EXT-X-MAP:URI="init.mp4"\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI="k"\n'),
+    hls(chunks=3100, length=1)], ids=["live", "encrypted", "encrypted mp4", "endless"])
 def test_the_lists_that_cannot_be_read(files):
     r = ask(files, f"video({{duration: {3100 if len(files) > 3000 else 600}}}); {MASTER}", asks=40)
     assert states(r) == ["failed"] and not [u for u in r["fetched"] if "seg" in u or "init" in u]
@@ -988,14 +989,127 @@ def test_dash_in_two_periods():
 
 
 @pytest.mark.parametrize("track,state", [
-    (dash_text("<BaseURL>t.mp4</BaseURL>", attrs='mimeType="application/mp4" codecs="wvtt"'), "failed"),
-    (dash_text("<BaseURL>t.mp4</BaseURL>", attrs='mimeType="application/mp4" codecs="stpp.ttml.im1t"'), "failed"),
+    (dash_text("<BaseURL>t.mp4</BaseURL>", attrs='mimeType="application/mp4" codecs="wvtt"', before='<ContentProtection schemeIdUri="x"/>'), "failed"),
     (dash_text("<BaseURL>t.mp4</BaseURL>", attrs='mimeType="application/mp4" codecs="stpp.ttml.im1i"'), "pictures"),
     (dash_text('<BaseURL>t.vtt</BaseURL></Representation><Representation>', before='<Role schemeIdUri="x" value="forced-subtitle"/>'), ("none", []))],
-    ids=["wvtt", "stpp", "pictures", "forced"])
+    ids=["encrypted", "pictures", "forced"])
 def test_the_dash_tracks_that_cannot_be_read(track, state):
     r = ask({CDN + "f/a.mpd": mpd(track)}, MPD, asks=40)
     assert states(r) == [state] and r["fetched"] == [CDN + "f/a.mpd"]
+
+
+# ---------- text inside mp4 files (ISO 14496-30) ----------
+def atom(name, *inside):
+    body = b"".join(x if isinstance(x, bytes) else x.encode() for x in inside)
+    return struct.pack(">I4s", len(body) + 8, name.encode()) + body
+
+
+def fragment(samples, start, *, wide=False, sizes=True):
+    """A moof with its mdat: samples is [(how long, bytes)], in units of its scale."""
+    data = b"".join(b for _, b in samples)
+    flags = 0x000001 | 0x000100 | (0x000200 if sizes else 0)
+
+    def moof(at):
+        rows = b"".join(struct.pack(">I", d) + (struct.pack(">I", len(b)) if sizes else b"") for d, b in samples)
+        tfhd = struct.pack(">II", 0x020000 | (0 if sizes else 0x10), 1) + (b"" if sizes else struct.pack(">I", len(samples[0][1])))
+        tfdt = struct.pack(">IQ", 1 << 24, start) if wide else struct.pack(">II", 0, start)
+        return atom("moof", atom("mfhd", bytes(8)), atom("traf", atom("tfhd", tfhd), atom("tfdt", tfdt),
+                    atom("trun", struct.pack(">IIi", flags, len(samples), at), rows)))
+    return moof(len(moof(0)) + 8) + atom("mdat", data)
+
+
+def moov(scale, wide=False):
+    mdhd = struct.pack(">IQQIQI", 1 << 24, 0, 0, scale, 0, 0) if wide else struct.pack(">IIIIII", 0, 0, 0, scale, 0, 0)
+    return atom("ftyp", "iso6", bytes(4)) + atom("moov", atom("mvhd", bytes(100)), atom("trak", atom("tkhd", bytes(84)), atom("mdia", atom("mdhd", mdhd))))
+
+
+def wvtt(cues, start, end, scale=1000, **o):
+    """The lines of a stretch: one box each, and an empty one for the silences."""
+    samples, at = [], start
+    for a, b, text in cues:
+        if a > at:
+            samples.append((round((a - at) * scale), atom("vtte")))
+        samples.append((round((b - a) * scale), atom("vttc", atom("iden", "7"), atom("sttg", "line:90%"), atom("payl", text))))
+        at = b
+    return fragment([*samples, *([(round((end - at) * scale), atom("vtte"))] if end > at else [])], round(start * scale), **o)
+
+
+def raw(b):
+    return {"bytes": list(b), "type": "video/mp4"}               # what most servers say of them
+
+
+def in_mp4(kind, **o):
+    def piece(i):
+        at = i * 100
+        cue = [(at + 58.85, at + 61, f"English: {i}")]
+        return atom("styp", "msdh", bytes(4)) + (wvtt(cue, at, at + 100, **o) if kind == "wvtt" else fragment([(100000, ttml(cue).encode())], at * 1000, **o))
+    return piece
+
+
+NUMBERS = '<SegmentTemplate media="$Number%03d$.m4s" initialization="init.mp4" duration="100" startNumber="0"/>'
+
+
+@pytest.mark.parametrize("kind,codecs", [("wvtt", "wvtt"), ("stpp", "stpp"), ("stpp", "stpp.ttml.im1t")])
+@pytest.mark.parametrize("o", [{}, {"wide": True}], ids=["short", "long"])
+def test_dash_with_the_text_inside_mp4_files(kind, codecs, o):
+    files = {CDN + "f/a.mpd": mpd(dash_text(NUMBERS, attrs=f'mimeType="application/mp4" codecs="{codecs}"'))}
+    files |= {CDN + f"f/{i:03d}.m4s": raw(in_mp4(kind, **o)(i)) for i in range(6)}
+    r = ask(files, MPD)
+    assert states(r) == ["ok"] and lines(r["answers"][0]) == PIECES and not r["answers"][0].get("partial")
+
+
+def test_the_text_inside_an_mp4_with_its_sizes_in_one_place():
+    """Every sample as long as the first: only the head of the piece says it."""
+    files = {CDN + "f/a.mpd": mpd(dash_text(NUMBERS, attrs='mimeType="application/mp4" codecs="stpp"'))}
+    files |= {CDN + f"f/{i:03d}.m4s": raw(in_mp4("stpp", sizes=False)(i)) for i in range(6)}
+    assert lines(ask(files, MPD)["answers"][0]) == PIECES
+
+
+@pytest.mark.parametrize("wide", [False, True])
+@pytest.mark.parametrize("kind", ["wvtt", "stpp"])
+def test_dash_with_one_mp4_for_the_whole_film(kind, wide):
+    whole = moov(1000, wide) + atom("sidx", bytes(40)) + b"".join(in_mp4(kind)(i) for i in range(6))
+    files = {CDN + "f/a.mpd": mpd(dash_text("<BaseURL>t.mp4</BaseURL><SegmentBase indexRange='1-2'/>", attrs=f'mimeType="application/mp4" codecs="{kind}"')),
+             CDN + "f/t.mp4": raw(whole)}
+    assert lines(ask(files, MPD)["answers"][0]) == PIECES
+
+
+@pytest.mark.parametrize("kind", ["wvtt", "stpp"])
+def test_hls_with_the_text_inside_mp4_files(kind):
+    files = hls(head='#EXT-X-MAP:URI="init.mp4"\n')
+    files |= {CDN + f"f/0/seg{i}.vtt?t=1": raw(in_mp4(kind)(i)) for i in range(6)}
+    r = ask(files, "video(); " + MASTER)
+    assert states(r) == ["ok"] and lines(r["answers"][0]) == PIECES
+
+
+def test_the_clock_of_a_recorded_programme():
+    """What was live keeps the hour it was on: the list says where it starts to count."""
+    late = 40000
+    cut = f'<SegmentTemplate media="$Number$.m4s" timescale="1000" presentationTimeOffset="{late * 1000}" duration="100000" startNumber="0"/>'
+    files = {CDN + "f/a.mpd": mpd(dash_text(cut, attrs='mimeType="application/mp4" codecs="stpp"'))}
+    files |= {CDN + f"f/{i}.m4s": raw(fragment([(100000, ttml([(late + i * 100 + 58.85, late + i * 100 + 61, f"English: {i}")]).encode())], (late + i * 100) * 1000)) for i in range(6)}
+    assert lines(ask(files, MPD)["answers"][0]) == PIECES
+
+
+GOOD = in_mp4("wvtt")(3)
+
+
+@pytest.mark.parametrize("bad", [GOOD[:-9], GOOD[:60], GOOD.replace(b"trun", b"trux"), GOOD.replace(b"tfhd", b"tfhx"), b"\0\0\0\1styp" + b"\xff" * 90,
+                                 atom("styp") + struct.pack(">I4s", 0xffffffff, b"moof"), atom("styp") + atom("moof", atom("traf", atom("tfhd", bytes(8)),
+                                 atom("trun", struct.pack(">II", 0, 0xffffffff)))), atom("styp") + b"\0\0\0\0"],
+                         ids=["cut", "cut in the head", "no table", "no head", "huge", "longer than it is", "endless table", "nothing"])
+def test_hostile_mp4_files(bad):
+    files = {CDN + "f/a.mpd": mpd(dash_text(NUMBERS, attrs='mimeType="application/mp4" codecs="wvtt"'))}
+    files |= {CDN + f"f/{i:03d}.m4s": raw(in_mp4("wvtt")(i) if i != 3 else bad) for i in range(6)}
+    r = ask(files, MPD, asks=40)
+    assert states(r) == ["failed"] and r["took"] < 8000
+
+
+def test_an_mp4_that_is_not_text_is_not_kept():
+    """Its list says it is text, and it is the picture."""
+    files = {CDN + "f/a.mpd": mpd(dash_text(NUMBERS, attrs='mimeType="application/mp4" codecs="wvtt"'))}
+    files |= {CDN + f"f/{i:03d}.m4s": raw(fragment([(100000, bytes(range(256)) * 20)], i * 100000)) for i in range(6)}
+    assert states(ask(files, MPD, asks=40)) == ["failed"]
 
 
 def test_dash_live():

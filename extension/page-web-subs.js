@@ -294,6 +294,82 @@
     return head[0] === "<" ? ttml(text) : plain(text);
   }
 
+  // ---------- text inside mp4 files ----------
+  // DASH and HLS may cut a track in mp4 files (ISO 14496-30): each sample is a TTML
+  // (stpp), or the lines of a moment in little boxes (wvtt).
+  const nameOfAtom = (b, at) => String.fromCharCode(...b.subarray(at, at + 4));
+  const isMp4 = (b) => /^(?:ftyp|styp|sidx|moof|moov|emsg|prft|free)$/.test(nameOfAtom(b, 4));
+  function atoms(b, from = 0, to = b.length) {
+    const v = new DataView(b.buffer, b.byteOffset, b.length), all = [];
+    for (let at = from; at < to;) {
+      if (at + 8 > to || all.length > 20000) throw over("a bad mp4");
+      let size = v.getUint32(at), head = 8;
+      if (size === 1 && at + 16 <= to) { size = Number(v.getBigUint64(at + 8)); head = 16; }
+      if (size === 0) size = to - at;
+      if (size < head || at + size > to) throw over("a bad mp4");
+      all.push({ name: nameOfAtom(b, at + 4), at, from: at + head, to: at + size });
+      at += size;
+    }
+    return all;
+  }
+  const inside = (b, x, ...names) => names.reduce((now, name) => now.flatMap((y) => atoms(b, y.from, y.to)).filter((y) => y.name === name), [x]);
+
+  // where each sample is and when, in units of its scale
+  function samplesOf(b, top) {
+    const v = new DataView(b.buffer, b.byteOffset, b.length), all = [];
+    const long = (at) => Number(v.getBigUint64(at));
+    for (const moof of top.filter((x) => x.name === "moof")) for (const traf of inside(b, moof, "traf")) {
+      const kids = atoms(b, traf.from, traf.to), [head] = kids.filter((x) => x.name === "tfhd"), [when] = kids.filter((x) => x.name === "tfdt");
+      if (!head) throw over("a bad mp4");
+      const flags = v.getUint32(head.from);
+      let at = head.from + 8;
+      const some = (bit, size, read) => { if (!(flags & bit)) return undefined; at += size; return read(at - size); };
+      const base = some(1, 8, long) ?? moof.at;
+      some(2, 4, () => 0);
+      const dur = some(8, 4, (x) => v.getUint32(x)), len = some(16, 4, (x) => v.getUint32(x));
+      let time = !when ? 0 : v.getUint8(when.from) ? long(when.from + 4) : v.getUint32(when.from + 4), end = moof.to + 8;
+      for (const run of kids.filter((x) => x.name === "trun")) {
+        const has = v.getUint32(run.from), n = v.getUint32(run.from + 4);
+        let p = run.from + 8;
+        const next = (bit, or) => (has & bit ? v.getUint32((p += 4) - 4) : or);
+        if (has & 1) end = base + v.getInt32((p += 4) - 4);
+        next(4);
+        for (let i = 0; i < n; i++) {
+          const d = next(0x100, dur), size = next(0x200, len);
+          next(0x400);
+          next(0x800);
+          if (d === undefined || size === undefined || end < 0 || end + size > b.length || all.length > 100000) throw over("a bad mp4");
+          all.push({ time, dur: d, data: b.subarray(end, end += size) });
+          time += d;
+        }
+      }
+    }
+    return all;
+  }
+
+  // The lines of one file. A piece doesn't say its scale (the head of the track does,
+  // which is another file), but it is known how long it lasts: its times come out
+  // counted from its start, and onTime() sees it.
+  function inMp4(b, len, dur) {
+    const top = atoms(b), all = samplesOf(b, top), utf8 = new TextDecoder(), cues = [];
+    if (!all.length && top.some((x) => x.name === "mdat" && x.to > x.from)) throw over("a bad mp4");
+    const [head] = top.filter((x) => x.name === "moov").flatMap((x) => inside(b, x, "trak", "mdia", "mdhd"));
+    const v = new DataView(b.buffer, b.byteOffset, b.length), scale = head && v.getUint32(head.from + (v.getUint8(head.from) ? 20 : 12));
+    const sum = all.reduce((n, x) => n + x.dur, 0), zero = scale ? 0 : (all[0] || {}).time, unit = scale ? 1 / scale : len / sum;
+    for (const { time, dur: d, data } of all) {
+      if (!data.length) continue;
+      const start = data[0] === 0xEF ? 3 : 0;                      // the mark of the UTF-8
+      if (data[start] === 0x3C) { cues.push(...linesIn(utf8.decode(data), dur)); continue; }
+      for (const box of atoms(data)) {
+        if (!/^vtt[cexa]$/.test(box.name)) throw over("not text");
+        const text = box.name === "vttc" ? inside(data, box, "payl").map((x) => utf8.decode(data.subarray(x.from, x.to))).join("\n") : "";
+        if (text && !Number.isFinite(unit)) throw over("times");
+        if (text) cues.push({ start: (time - zero) * unit, end: (time - zero + d) * unit, text });
+      }
+    }
+    return cues;
+  }
+
   // the note of an HLS piece: which moment of the film its own time LOCAL is
   function mapOf(text) {
     const line = (/^X-TIMESTAMP-MAP=.{0,200}/m.exec(text.slice(0, 2000)) || [""])[0];
@@ -302,12 +378,14 @@
   }
 
   // Many files, one time: they may count from the start of the film, from their own,
-  // from the one of their part (an advert cuts it), or as their note says. It is
+  // from the one of their part (an advert cuts it), as their note says, or by the clock
+  // of the recording, that DASH lists tell. It is
   // the way in which the lines fall inside their pieces.
   function onTime(files) {
     const first = files.find((f) => f.map);
     const ways = [() => 0, (f) => f.at, (f) => f.from,
-                  (f) => (f.map ? f.map.film - first.map.film + first.at - f.map.own : 0)];
+                  (f) => (f.map ? f.map.film - first.map.film + first.at - f.map.own : 0),
+                  (f) => (f.own === undefined ? 0 : f.at - f.own)];
     const right = (way) => files.reduce((n, f) => n
       + f.cues.filter((c) => c.end + way(f) > f.at - 2 && c.start + way(f) < f.at + f.len + 2).length, 0);
     const [n, way] = ways.map((w) => [right(w), w]).reduce((a, b) => (b[0] > a[0] ? b : a));
@@ -355,14 +433,15 @@
   let open = 0;
   const queue = [];
   // like the page asks: the second time with its session, for a file on another host
-  async function get(url, film, tries) {
+  // mp4: its list says that the text is inside mp4 files, and servers call those a video
+  async function get(url, film, tries, mp4) {
     mine.add(new URL(url, location.href).href);
     if (open >= AT_ONCE) await new Promise((ok) => queue.push(ok)); else open++;
     try {
       const r = await fetch(url, { credentials: tries === 2 ? "include" : "same-origin", signal: AbortSignal.timeout(20000) });
       if (!r.ok) throw new Error(r.status);
       const type = r.headers.get("content-type") || "";
-      if (/^(?:video|audio|image|font)\//i.test(type) && !/mpegurl/i.test(type)) throw over("not text");
+      if (!mp4 && /^(?:video|audio|image|font)\//i.test(type) && !/mpegurl/i.test(type)) throw over("not text");
       const parts = [], reader = r.body.getReader();
       for (let p; !(p = await reader.read()).done;) {
         film.left -= p.value.length;
@@ -371,7 +450,7 @@
       }
       const bytes = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
       parts.reduce((at, p) => { bytes.set(p, at); return at + p.length; }, 0);
-      return { text: decode(bytes, type), url: r.url || url };
+      return mp4 && isMp4(bytes) ? { bytes, url: r.url || url } : { text: decode(bytes, type), url: r.url || url };
     } finally {
       const next = queue.shift();
       if (next) next(); else open--;
@@ -407,7 +486,8 @@
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
       for (let f; !failed && (f = left.shift());)
         try {
-          const { text } = await get(f.url, film, t.tries);
+          const { text = "", bytes } = await get(f.url, film, t.tries, f.mp4);
+          if (bytes) { f.text = ""; f.cues = inMp4(bytes, f.len, film.dur); continue; }
           // an error page in the place of a piece would be a hole nobody notices
           if (t.files.length > 1 && !/^\s*(?:$|WEBVTT|<(?!!doctype|html))/i.test(text.slice(0, 1000))) throw new Error("not a piece");
           f.text = text;
@@ -421,7 +501,7 @@
     if (t.files.length === 1) t.files[0].len = Infinity;           // whatever its list says, it is all there
     let cues = [];
     try {
-      cues = onTime(t.files.map((f) => ({ ...f, map: mapOf(f.text), cues: linesIn(f.text, film.dur) })));
+      cues = onTime(t.files.map((f) => ({ ...f, map: mapOf(f.text), cues: f.cues || linesIn(f.text, film.dur) })));
     } catch (e) {
       t.pictures = !!e.pictures;
       if (!t.loose || t.pictures) throw over(e.message);
@@ -509,16 +589,17 @@
   // the files of a track: {url, at, len, from}, where it falls and where its part starts
   function piecesIn(text, base) {
     const files = [];
-    let at = 0, from = 0, len = 0;
+    let at = 0, from = 0, len = 0, mp4;
     if (!/^#EXT-X-(?:ENDLIST|PLAYLIST-TYPE:VOD)/m.test(text)) throw over("live");       // still being written
     for (const line of text.split(/\r?\n/).map((l) => l.trim())) {
-      if (/^#EXT-X-(?:MAP:|KEY:(?!METHOD=NONE))/.test(line)) throw over("not text");
+      if (/^#EXT-X-KEY:(?!METHOD=NONE)/.test(line)) throw over("not text");
+      if (line.startsWith("#EXT-X-MAP:")) mp4 = true;
       if (line === "#EXT-X-DISCONTINUITY") from = at;
       else if (line.startsWith("#EXTINF:")) len = parseFloat(line.slice(8)) || 0;
       else if (line && line[0] !== "#") {
         const url = new URL(line, base).href, last = files[files.length - 1];
         if (last && last.url === url) last.len += len;             // one file, cut by bytes
-        else files.push({ url, at, from, len });
+        else files.push({ url, at, from, len, mp4 });
         at += len;
         if (files.length > MAX_FILES) throw over("too many");
       }
@@ -552,11 +633,13 @@
         const id = `${base} ${set.at.lang} ${label} ${roles}`;
         const t = tracks.get(id) || { id, url: base, lang: set.at.lang, label, kind: roles, forced: /forced/.test(roles), files: [] };
         tracks.set(id, t);
-        // text inside an mp4 needs a reader of its own, and there isn't one
-        if (/mp4|wvtt|stpp/i.test(kind) || mpd.at.type === "dynamic") { t.tries = TRIES; t.pictures = /\.im\di/.test(kind); continue; }
+        // im1i: drawings of the lines, not their text
+        const closed = [...kidsOf(set, "ContentProtection"), ...kidsOf(rep, "ContentProtection")].length > 0;
+        if (closed || /\.im\di/.test(kind) || mpd.at.type === "dynamic") { t.tries = TRIES; t.pictures = /\.im\di/.test(kind); continue; }
+        const mp4 = /mp4|wvtt|stpp/i.test(kind);
         try {
           const where = [mpd, period, set, rep].reduce((u, el) => new URL(entities(kidsOf(el, "BaseURL").flatMap((b) => b.kids)[0] || "").trim() || u, u).href, base);
-          t.files.push(...filesOf([period, set, rep], where, start, dur));
+          t.files.push(...filesOf([period, set, rep], where, start, dur).map((f) => ({ ...f, mp4 })));
           if (t.files.length > MAX_FILES) t.tries = TRIES;
         } catch (e) {
           t.tries = TRIES;
@@ -581,7 +664,7 @@
       const name = urls.length ? urls[files.length] : at.media.replace(/\$(RepresentationID|Bandwidth|Number|Time|)(?:%0(\d\d?)d)?\$/g,
         (_, what, width) => String(values[what]).padStart(Number(width) || 0, "0"));
       if (!name || !(len > 0) || files.length >= MAX_FILES) throw over("odd");
-      files.push({ url: new URL(name, base).href, at: start + (time - zero) / scale, from: start, len: len / scale });
+      files.push({ url: new URL(name, base).href, at: start + (time - zero) / scale, from: start, len: len / scale, own: time / scale });
     };
     const turns = cuts.flatMap((c) => kidsOf(c, "SegmentTimeline")).flatMap((t) => kidsOf(t, "S"));
     const last = zero + dur * scale;
