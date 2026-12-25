@@ -421,7 +421,7 @@ def test_the_lines_dash_js_leaves_in_a_drawing(o):
     """A TTML inside mp4 files, or the captions inside the picture: the text of the cue is
     empty, and what it says is in the drawing dash.js makes of it."""
     r = ask({}, "const t = texts(video(), {language: 'en', label: 'CC1', kind: 'captions', m: 'hidden'});"
-                "t.held = talk(600).map((c, i) => ({...c, text: '', %s}))" % o)
+                f"t.held = talk(600).map((c, i) => ({{...c, text: '', {o}}}))")
     assert states(r) == ["ok"] and lines(r["answers"][0])[0] == (1.0, "The door of number 0 is open") and len(lines(r["answers"][0])) == 60
 
 
@@ -429,7 +429,7 @@ def test_the_lines_dash_js_leaves_in_a_drawing(o):
                                "cueHTMLElement: {childNodes: 7}", "isd: {get contents() { throw 1; }}"], ids=["pictures", "odd", "a ring", "another", "no list", "fails"])
 def test_a_drawing_with_nothing_to_read(o):
     r = ask({}, "page.ring = {kind: 'p', nodeType: 1}; page.ring.contents = page.ring.childNodes = [page.ring, page.ring];"
-                "const t = texts(video(), {language: 'en', m: 'hidden'}); t.held = talk(600).map((c) => ({...c, text: '', %s}))" % o, asks=50)
+                f"const t = texts(video(), {{language: 'en', m: 'hidden'}}); t.held = talk(600).map((c) => ({{...c, text: '', {o}}}))", asks=50)
     assert states(r) == ["failed"] and r["took"] < 8000
 
 
