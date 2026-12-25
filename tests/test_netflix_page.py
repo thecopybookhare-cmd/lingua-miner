@@ -1,6 +1,7 @@
 """The Netflix page of the mock-up: what is ready, "Open Netflix in Chrome",
 how it works and your episodes. The long guide is collapsed underneath."""
 import json
+import re
 import subprocess
 
 import pytest
@@ -8,6 +9,7 @@ import pytest
 import app.main as main
 from tests.fakebrowser import needs_node, run_page
 from tests.test_netflix_guide import _anki_closed, _client, _guide, _hub
+from tests.test_shell import I18N_JS, _by_id
 
 URL = "https://www.netflix.com/browse"
 
@@ -87,6 +89,12 @@ def test_guide_counts_the_episodes(monkeypatch, tmp_path):
 
 # ---------- the page ----------
 
+def _texts() -> list[dict[str, str]]:
+    """The texts of each language: es, ca and en."""
+    return [dict(re.findall(r'"([\w.]+)": "((?:[^"\\]|\\.)*)"', block))
+            for block in re.split(r"^  [a-z]{2}: \{$", I18N_JS, flags=re.M)[1:]]
+
+
 def _state(**kw):
     return {"asb": False, "subs": False, "ext": False, "notes": False, "image": None, "big_image": False,
             "episodes": 0, "language": {"code": "ca", "name": "Català"}, "ws_url": "ws://x/ws",
@@ -94,21 +102,86 @@ def _state(**kw):
 
 
 @needs_node
-@pytest.mark.parametrize("state, title, ext, asb, guide_open", [
-    (_state(), "nfp.h", "nfp.ext_off", "nfp.asb_off", True),
-    (_state(episodes=3), "nfp.h", "nfp.ext_wait", "nfp.asb_off", False),
-    (_state(ext=True, asb=True), "nfp.ready_h", "nfp.ext_on", "nfp.asb_on", False),
+@pytest.mark.parametrize("state, title, ext, guide_open", [
+    (_state(), "nfp.h", "nfp.ext_off", True),
+    (_state(episodes=3), "nfp.h", "nfp.ext_wait", False),
+    (_state(ext=True), "nfp.ready_h", "nfp.ext_on", False),
+    (_state(ext=True, asb=True, sites=["disney"]), "nfp.ready_both", "nfp.ext_on", False),
 ])
-def test_what_is_ready(tmp_path, state, title, ext, asb, guide_open):
+def test_what_is_ready(tmp_path, state, title, ext, guide_open):
+    """Netflix needs LinguaMiner's extension and nothing else."""
     out = run_page(tmp_path, responses={"/api/netflix/guide": state, "/api/sessions": []}, steps=[{"eval": (
         'setUILang("es"); showPage("netflix"); await refreshNfGuide();'
-        ' return [$("nfp-title").textContent, $("nfp-ext").textContent, $("nfp-asb").textContent,'
+        ' return [$("nfp-title").textContent, $("nfp-ext").textContent,'
         '  $("nfp-lang").textContent, $("nf-guide").open,'
-        f' {json.dumps([title, ext, asb])}.map((k) => t(k))];')}])
+        f' {json.dumps([title, ext])}.map((k) => t(k))];')}])
     assert out["errors"] == [], out["errors"]
     *seen, lang, is_open, want = out["results"][0]
     assert seen == want
     assert lang == "Català" and bool(is_open) is guide_open
+
+
+@needs_node
+@pytest.mark.parametrize("state, says, how", [
+    (_state(ext=True, sites=["netflix"]), "nfp.disney_needs", True),
+    # the extension is there, but the subtitles are asbplayer's
+    (_state(ext=True, sites=["disney"]), "nfp.disney_needs", True),
+    (_state(ext=True, asb=True, sites=["netflix"]), "nfp.site_wait", True),
+    (_state(ext=True, asb=True, sites=["disney"]), "nfp.site_on", False),
+])
+def test_disney_still_needs_asbplayer_and_says_so(tmp_path, state, says, how):
+    out = run_page(tmp_path, [{"eval": f"""setUILang("es"); renderNfGuide({json.dumps(state)});
+        return [$("nfp-disney").textContent, t("{says}"), !$("nfp-asb-how").hidden];"""}])
+    assert out["errors"] == [], out["errors"]
+    seen, want, link = out["results"][0]
+    assert seen == want and link is how
+
+
+@needs_node
+def test_its_steps_open_from_the_disney_row(tmp_path):
+    out = run_page(tmp_path, [{"eval": """let went = 0; $("asb-section").scrollIntoView = () => { went++; };
+        $("nf-asb").open = false; $("nfp-asb-how").onclick({ preventDefault() {} });
+        return [$("nf-asb").open, went];"""}])
+    assert out["errors"] == [] and out["results"][0] == [True, 1]
+
+
+STEPS = ["nfg-st-ext", "nfg-st-subs", "nfg-st-mine", "nfg-st-asb", "nfg-st-settings", "nfg-st-track"]
+
+
+@needs_node
+@pytest.mark.parametrize("state, done", [
+    (_state(), []),
+    (_state(ext=True, sites=["netflix"]), ["nfg-st-ext", "nfg-st-subs"]),
+    (_state(ext=True, sites=["disney"]), ["nfg-st-ext"]),
+    (_state(ext=True, asb=True, sites=["disney"]), ["nfg-st-ext", "nfg-st-asb", "nfg-st-track"]),
+    (_state(asb=True, notes=True), ["nfg-st-asb", "nfg-st-settings"]),
+])
+def test_each_step_ticks_with_what_it_asks_for(tmp_path, state, done):
+    out = run_page(tmp_path, [{"eval": f"""const seen = {{}};
+        nfMark = (li, state) => {{ seen[li.id] = state; }}; renderNfGuide({json.dumps(state)});
+        return {json.dumps(STEPS)}.filter((id) => seen[id] === "done");"""}])
+    assert out["errors"] == [], out["errors"]
+    assert out["results"][0] == done
+
+
+def test_asbplayer_only_comes_up_for_disney():
+    """Someone who only watches Netflix never has to read about a second extension."""
+    asb = _by_id("asb-section")
+    steps = [_by_id(i) for i in STEPS]
+    assert [asb.contains(s) for s in steps] == [False] * 3 + [True] * 3
+    assert _by_id("nf-asb").tag == "details" and "open" not in _by_id("nf-asb").attrs
+    for lang in _texts():
+        for key, text in lang.items():
+            if key.startswith(("nfp.how", "nfp.ready", "nfp.ext", "nfg.intro", "nfg.s3", "nfg.s5", "nfg.s6")):
+                assert "asbplayer" not in text, key
+        assert "Disney+" in lang["set.asb_desc"] and "Netflix" in lang["set.asb_desc"]
+
+
+def test_the_first_card_says_which_icon_to_click():
+    """Chrome hides a new extension's icon behind the puzzle piece, and without a click
+    on it the card has no voice or picture."""
+    for lang in _texts():
+        assert "LinguaMiner" in lang["nfg.s3_pin"] and "Chrome" in lang["nfg.s6"]
 
 
 @needs_node
@@ -144,9 +217,12 @@ def test_with_the_extension_in_the_store_nobody_needs_developer_mode(tmp_path):
     g = {"asb": False, "subs": False, "ext": False, "notes": False, "image": None,
          "big_image": False, "episodes": 0, "language": {"code": "fr", "name": "Francés"},
          "ws_url": "", "anki_url": "", "note_type": "", "ext_store_url": ""}
-    code = f"""renderNfGuide({json.dumps(g)}); const a = [$("nfg-ext-store").hidden, $("nfg-ext-folder").hidden];
+    seen = '[$("nfg-ext-store").hidden, $("nfg-ext-folder").hidden, $("nfg-st-swap").hidden]'
+    code = f"""renderNfGuide({json.dumps(g)}); const a = {seen};
         renderNfGuide({{...{json.dumps(g)}, ext_store_url: "https://chromewebstore.google.com/detail/abc"}});
-        return [a, [$("nfg-ext-store").hidden, $("nfg-ext-folder").hidden, $("nfg-ext-link").href]];"""
+        return [a, [...{seen}, $("nfg-ext-link").href]];"""
     out = run_page(tmp_path, [{"eval": code}])
     assert out["errors"] == []
-    assert out["results"][0] == [[True, False], [False, True, "https://chromewebstore.google.com/detail/abc"]]
+    # the store's copy asks for Netflix only: for Disney+ it has to be swapped
+    assert out["results"][0] == [[True, False, True],
+                                 [False, True, False, "https://chromewebstore.google.com/detail/abc"]]

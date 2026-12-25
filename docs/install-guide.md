@@ -24,8 +24,8 @@ subtitles, at least another 500.
 |---|---|---|
 | **LinguaMiner** | Plays the video, shows the words and makes the cards. It runs on your own computer, with no account. | Yes |
 | **Anki** | Keeps the cards and decides when you review them. | Yes, but it can wait until you have cards |
-| **The browser extension** | Puts LinguaMiner's subtitles on top of the video. | Only for Netflix and Disney+ |
-| **asbplayer** | Records the voice and the picture of each line. It is somebody else's extension, and free. | Only for Netflix and Disney+ |
+| **The browser extension** | Puts LinguaMiner's subtitles on top of the video, and records the voice and the picture of each card. | Only for Netflix and Disney+ |
+| **asbplayer** | Gets the subtitles of Disney+. It is somebody else's extension, and free. | Only for Disney+ |
 
 ---
 
@@ -149,8 +149,8 @@ folder.
 
 The app opens on **Library** with a guide. It explains what each piece does, asks
 which language you're learning and helps you make your first card. Then it connects
-Anki and, if you want Netflix or Disney+, sets up the two extensions. Each step ticks itself
-when it's done.
+Anki and, if you want Netflix or Disney+, adds the browser extension. Each step ticks
+itself when it's done.
 
 ![The guide: how it works, your language, Netflix, your first card and Anki](tutorial/00-guide.webp)
 

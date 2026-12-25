@@ -24,8 +24,8 @@ copy up to date.
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and pick this `extension` folder.
-3. Keep LinguaMiner open. Set up asbplayer as described in
-   [docs/netflix.md](../docs/netflix.md).
+3. Keep LinguaMiner open and play something on Netflix. For Disney+, set up asbplayer
+   too: [docs/netflix.md](../docs/netflix.md#disney).
 
 When LinguaMiner updates, click the reload arrow on the extension's card in
 `chrome://extensions` (or restart Chrome). Don't keep both copies: only one of

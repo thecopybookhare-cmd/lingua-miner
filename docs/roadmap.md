@@ -8,6 +8,8 @@ one person's free time, and the order changes when somebody turns up to help.
 - **The extension in the Chrome Web Store.** Today you load it from a folder. The store
   copy will cover Netflix first; Disney+ stays with the copy that comes with the app
   until Google has reviewed that one too.
+- **Disney+ with one extension.** Netflix no longer needs asbplayer. Disney+ still does,
+  for its subtitles.
 - **YouTube without pasting the link.** The same subtitles you get on top of Netflix,
   on youtube.com.
 - **Installers that Windows and macOS don't warn about.** That needs a signature, which

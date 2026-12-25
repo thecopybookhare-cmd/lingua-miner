@@ -160,7 +160,7 @@ async (page) => {
     },
     // the guide, as on day one: no videos and Anki closed until it is opened
     "00-guide": async () => {
-      H = 760; await page.setViewportSize({ width: 1200, height: H });    // the asbplayer step is the tallest
+      H = 760; await page.setViewportSize({ width: 1200, height: H });    // the extension step is the tallest
       await open(0, true);
       const checks = { ffmpeg: true, espeak: true, spacy: true, translator: true, forms: true, dictionary: true, tts: true, anki: false };
       await page.route("**/api/setup-status", (r) => r.fulfill({ json: { checks, ready: checks.anki, has_sessions: false } }));
@@ -171,7 +171,7 @@ async (page) => {
       await next(); await frame(1500);                                    // the language, already downloaded
       await next(); await frame(900);
       await move(await at('.gd-choice[data-v="netflix"]')); await click(); await page.waitForTimeout(400); await frame(2300);
-      await next(); await frame(2300); await next(); await frame(2300);    // the extension, the first card
+      await next(); await frame(2300);                                    // the extension is on screen: the first card
       await next(); await frame(2300);                                    // and Anki, which ticks itself on opening it
       checks.anki = true; await page.waitForTimeout(3200); await frame(2000);
       await page.unrouteAll(); H = 580; await page.setViewportSize({ width: 1200, height: 700 });

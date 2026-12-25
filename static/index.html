@@ -339,14 +339,13 @@
     <ul id="nfp-sites" class="nfp-ready nfp-sites">
       <li id="nfp-row-netflix"><span class="nfg-mark" aria-hidden="true"></span><b>Netflix</b><span id="nfp-netflix" class="dim"></span>
         <button id="nfp-open" data-i18n="nfp.open">Abrir Netflix</button></li>
-      <li id="nfp-row-disney"><span class="nfg-mark" aria-hidden="true"></span><b>Disney+</b><span id="nfp-disney" class="dim"></span>
+      <li id="nfp-row-disney"><span class="nfg-mark" aria-hidden="true"></span><b>Disney+</b><span class="dim"><span id="nfp-disney"></span> <a href="#netflix" id="nfp-asb-how" data-i18n="nfp.disney_how">Ver los pasos</a></span>
         <button id="nfp-open-disney" data-i18n="nfp.open_disney">Abrir Disney+</button></li>
     </ul>
     <p id="nfp-nochrome" class="nfp-nochrome" hidden><span data-i18n="nfp.nochrome">No encuentro Chrome. Abre esta dirección en él:</span> <code id="nfp-url"></code> <button class="small" id="nfp-url-copy" data-i18n="set.asb_copy">Copiar</button></p>
     <h3 data-i18n="nfp.needs">Qué hace falta</h3>
     <ul id="nfp-ready" class="nfp-ready">
       <li id="nfp-row-ext"><span class="nfg-mark" aria-hidden="true"></span><b data-i18n="nfp.ext">Extensión de LinguaMiner</b><span id="nfp-ext" class="dim"></span></li>
-      <li id="nfp-row-asb"><span class="nfg-mark" aria-hidden="true"></span><b>asbplayer</b><span id="nfp-asb" class="dim"></span></li>
       <li id="nfp-row-lang"><span class="nfg-mark" aria-hidden="true"></span><b data-i18n="nfp.lang">Idioma de los episodios</b><span class="dim"><span id="nfp-lang"></span> <a href="#ajustes/idioma" data-i18n="nfp.change">Cambiar</a></span></li>
     </ul>
     <div class="nfp-go">
@@ -356,7 +355,7 @@
     <ol class="nfp-how">
       <li><b data-i18n="nfp.how1_t">Abre un episodio</b><span class="dim" data-i18n="nfp.how1">Con el audio y los subtítulos en el idioma que estudias.</span></li>
       <li><b data-i18n="nfp.how2_t">Pasa por una palabra</b><span class="dim" data-i18n="nfp.how2">El vídeo se pausa y ves qué significa.</span></li>
-      <li><b data-i18n="nfp.how3_t">Pulsa Q</b><span class="dim" data-i18n="nfp.how3">La tarjeta va a Anki con su audio y su imagen.</span></li>
+      <li><b data-i18n="nfp.how3_t">Pulsa Q</b><span class="dim" data-i18n="nfp.how3">La frase suena otra vez y la tarjeta va a Anki, con su voz y su imagen.</span></li>
     </ol>
     <p class="dim nfp-counts"><span data-i18n="nfp.counts">Lo que aprendes ahí también cuenta en</span> <a href="#nivel" data-i18n="nav.level">Tu nivel</a> <span data-i18n="nfp.and">y</span> <a href="#estadisticas" data-i18n="nav.stats">Estadísticas</a>.</p>
     <section id="nf-episodes-sec" hidden>
@@ -365,27 +364,8 @@
     </section>
     <details id="nf-guide">
     <summary data-i18n="nfg.title">Cómo empezar, paso a paso</summary>
-    <p class="dim" data-i18n="nfg.intro">Los subtítulos de LinguaMiner encima del vídeo, con sus palabras de colores y sus tarjetas. Hace falta Chrome (o Edge, Brave…) y dos extensiones. Cada paso se marca solo cuando está hecho.</p>
+    <p class="dim" data-i18n="nfg.intro">Se hace una sola vez, en Chrome (o Edge, Brave…). Los dos primeros pasos se marcan al abrir un episodio.</p>
     <ol id="nf-guide-body" class="nfg-steps">
-      <li class="nfg-step" id="nfg-st-asb"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
-        <h4 data-i18n="nfg.s1_t">Instala asbplayer</h4>
-        <p data-i18n="nfg.s1">Es gratis y graba el audio y la imagen de cada línea para tus tarjetas. Hace falta la versión 1.23 o una más nueva (Chrome la actualiza sola).</p>
-        <div class="nfg-btns"><a href="https://chromewebstore.google.com/detail/asbplayer-language-learni/hkledmpjpaehamkiehglnbelcpdflcab" target="_blank" rel="noopener" data-chrome="asbplayer" data-i18n="nfg.store">Abrir en la Chrome Web Store</a></div>
-      </div></li>
-      <li class="nfg-step" id="nfg-st-settings"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
-        <h4 data-i18n="nfg.s2_t">Configura asbplayer en un paso</h4>
-        <p data-i18n="nfg.s2">Descarga el archivo y, en asbplayer, ve a Ajustes → Otros → «Importar Ajustes» y elígelo. Cambia los ajustes de Anki de asbplayer (dirección, tipo de nota y campos), el tamaño de la imagen, y apaga los subtítulos de asbplayer en todas las webs. Si ya usas asbplayer con Anki, guarda antes los tuyos con «Exportar Ajustes».</p>
-        <div class="nfg-btns"><button class="small" id="nfg-settings" data-i18n="nfg.settings_btn">Ajustes para asbplayer</button></div>
-        <p class="nfg-warn" id="nfg-big" hidden></p>
-        <details class="nfg-manual"><summary data-i18n="nfg.manual">Configurarlo a mano</summary>
-          <div class="nfg-kv">
-            <span data-i18n="nfg.ws">WebSocket</span><code id="nfg-ws"></code><button class="small" id="nfg-ws-copy" data-i18n="set.asb_copy">Copiar</button>
-            <span data-i18n="nfg.anki">AnkiConnect</span><code id="nfg-anki"></code><button class="small" id="nfg-anki-copy" data-i18n="set.asb_copy">Copiar</button>
-            <span data-i18n="set.asb_model">Tipo de nota</span><code id="nfg-model"></code><button class="small" id="nfg-model-copy" data-i18n="set.asb_copy">Copiar</button>
-          </div>
-          <ul id="nfg-manual-list"></ul>
-        </details>
-      </div></li>
       <li class="nfg-step" id="nfg-st-ext"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
         <h4 data-i18n="nfg.s3_t">Añade la extensión de LinguaMiner</h4>
         <div id="nfg-ext-store" hidden>
@@ -394,43 +374,60 @@
         </div>
         <div id="nfg-ext-folder">
           <p data-i18n="nfg.s3">En Chrome, abre chrome://extensions, activa el «Modo de desarrollador» (arriba a la derecha), pulsa «Cargar descomprimida» y elige la carpeta extension de LinguaMiner.</p>
-          <div class="nfg-btns"><button class="small" id="nfg-reveal" data-i18n="nfg.reveal">Abrir la carpeta</button><button class="small" id="nfg-copy-ext" data-i18n="nfg.copy_ext">Copiar chrome://extensions</button></div>
-          <p class="dim" data-i18n="nfg.s3_update">Cuando LinguaMiner se actualice, pulsa la flecha circular de su tarjeta en chrome://extensions.</p>
+          <div class="nfg-btns"><button class="small" id="nfg-copy-ext" data-i18n="nfg.copy_ext">Copiar chrome://extensions</button><button class="small" id="nfg-reveal" data-i18n="nfg.reveal">Abrir la carpeta</button></div>
         </div>
-        <p id="nfg-s3-disney"></p>
-        <div class="nfg-btns" id="nfg-disney-btns" hidden><button class="small" id="nfg-reveal-disney" data-i18n="nfg.reveal">Abrir la carpeta</button></div>
-      </div></li>
-      <li class="nfg-step" id="nfg-st-lang"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
-        <h4 data-i18n="nfg.s4_t">El idioma del episodio</h4>
-        <p id="nfg-lang"></p>
+        <p data-i18n="nfg.s3_pin">Deja su icono a la vista: pulsa la pieza de puzle de Chrome (arriba a la derecha) y luego la chincheta de LinguaMiner.</p>
+        <p class="dim" id="nfg-ext-update" data-i18n="nfg.s3_update">Cuando LinguaMiner se actualice, pulsa la flecha circular de su tarjeta en chrome://extensions.</p>
       </div></li>
       <li class="nfg-step" id="nfg-st-subs"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
-        <h4 data-i18n="nfg.s5_t">Abre un episodio</h4>
+        <h4 data-i18n="nfg.s5_t">Abre un episodio en Netflix</h4>
         <p id="nfg-subs"></p>
       </div></li>
       <li class="nfg-step" id="nfg-st-mine"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
-        <h4 data-i18n="nfg.s6_t">Mina</h4>
-        <p data-i18n="nfg.s6">Pasa el ratón por una palabra para ver qué significa (el vídeo se pausa). Q: tarjeta directa a Anki · Shift+Q: abre el editor · lleva el ratón arriba para ver cuánto entiendes del episodio.</p>
+        <h4 data-i18n="nfg.s6_t">Haz tu primera tarjeta</h4>
+        <p data-i18n="nfg.s6">Pon el ratón en una palabra y pulsa Q. Un aviso te pedirá pulsar el icono de LinguaMiner en la barra de Chrome: con eso graba la voz y la imagen de la frase. La primera vez, Chrome pide permiso: acéptalo. Después basta un clic en cada visita.</p>
       </div></li>
     </ol>
     <div class="nfg-foot">
       <a href="https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/es/netflix.md" target="_blank" rel="noopener" data-i18n="nfg.full_guide" data-i18n-href="nfg.full_guide_url">Guía completa</a>
     </div>
     </details>
+    <!-- only Disney+ needs asbplayer: for its subtitles -->
     <section id="asb-section">
-      <h3 data-i18n="set.sec_asb">asbplayer</h3>
-      <p class="dim" data-i18n="set.asb_desc">Los subtítulos de LinguaMiner encima de Netflix y Disney+: la extensión de LinguaMiner los pone sobre el vídeo y asbplayer graba el audio y la imagen de cada línea. En los ajustes de asbplayer, pega estas dos direcciones y elige este tipo de nota.</p>
-      <div class="share-url">
-        <div class="share-url-body"><div class="share-url-label">AnkiConnect URL</div><code id="asb-url"></code>
-          <button id="asb-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button>
-          <div class="share-url-label" data-i18n="set.asb_model">Tipo de nota</div><code id="asb-model">LinguaMiner</code>
-          <div class="share-url-label" data-i18n="set.asb_ws">WebSocket Server URL (Misc → Enable WebSocket client)</div><code id="asb-ws"></code>
-          <button id="asb-ws-copy" class="small share-copy" data-i18n="set.asb_copy">Copiar</button></div>
-      </div>
-      <p id="asb-ws-state" class="dim"></p>
-      <div class="asb-actions">
-        <button id="asb-settings-file" class="small" data-i18n="nfg.settings_btn">Ajustes para asbplayer</button>
-      </div>
+    <details id="nf-asb">
+      <summary data-i18n="set.sec_asb">Disney+, con asbplayer</summary>
+      <p class="dim" data-i18n="set.asb_desc">En Disney+, los subtítulos llegan por asbplayer, una extensión gratis de otra persona. Va además de la de LinguaMiner, que es el primer paso de arriba. En Netflix no hace falta.</p>
+      <ol class="nfg-steps">
+        <li class="nfg-step" id="nfg-st-swap" hidden><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+          <h4 data-i18n="nfg.swap_t">Pon la extensión de la carpeta</h4>
+          <p data-i18n="nfg.s3_disney_store">Para Disney+, la de la tienda aún no sirve: solo funciona en Netflix. Quítala, activa el «Modo de desarrollador» en chrome://extensions, pulsa «Cargar descomprimida» y elige la carpeta extension de LinguaMiner. Esa funciona en las dos.</p>
+          <div class="nfg-btns"><button class="small" id="nfg-reveal-disney" data-i18n="nfg.reveal">Abrir la carpeta</button></div>
+        </div></li>
+        <li class="nfg-step" id="nfg-st-asb"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+          <h4 data-i18n="nfg.s1_t">Instala asbplayer</h4>
+          <div class="nfg-btns"><a href="https://chromewebstore.google.com/detail/asbplayer-language-learni/hkledmpjpaehamkiehglnbelcpdflcab" target="_blank" rel="noopener" data-chrome="asbplayer" data-i18n="nfg.store">Abrir en la Chrome Web Store</a></div>
+          <p data-i18n="nfg.s1">Se abrirá una pestaña de bienvenida: puedes cerrarla.</p>
+        </div></li>
+        <li class="nfg-step" id="nfg-st-settings"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+          <h4 data-i18n="nfg.s2_t">Configúralo con este archivo</h4>
+          <div class="nfg-btns"><button class="small" id="nfg-settings" data-i18n="nfg.settings_btn">Ajustes para asbplayer</button></div>
+          <p data-i18n="nfg.s2">Descárgalo. En Chrome, pulsa la pieza de puzle (arriba a la derecha) y luego asbplayer; ve a «Otros» → «Importar Ajustes» y elige linguaminer-asbplayer.json. Cambia sus ajustes de Anki y apaga sus subtítulos en todas las webs: si ya lo usabas, guarda antes los tuyos con «Exportar Ajustes».</p>
+          <p class="nfg-warn" id="nfg-big" hidden></p>
+          <details class="nfg-manual"><summary data-i18n="nfg.manual">Configurarlo a mano</summary>
+            <div class="nfg-kv">
+              <span data-i18n="nfg.ws">WebSocket</span><code id="nfg-ws"></code><button class="small" id="nfg-ws-copy" data-i18n="set.asb_copy">Copiar</button>
+              <span data-i18n="nfg.anki">AnkiConnect</span><code id="nfg-anki"></code><button class="small" id="nfg-anki-copy" data-i18n="set.asb_copy">Copiar</button>
+              <span data-i18n="set.asb_model">Tipo de nota</span><code id="nfg-model"></code><button class="small" id="nfg-model-copy" data-i18n="set.asb_copy">Copiar</button>
+            </div>
+            <ul id="nfg-manual-list"></ul>
+          </details>
+        </div></li>
+        <li class="nfg-step" id="nfg-st-track"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
+          <h4 data-i18n="nfg.track_t">Abre un episodio en Disney+</h4>
+          <p id="nfg-track"></p>
+        </div></li>
+      </ol>
+    </details>
     </section>
   </div>
 </section>

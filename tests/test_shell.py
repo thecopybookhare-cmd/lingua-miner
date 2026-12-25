@@ -644,10 +644,10 @@ def test_settings_groups_css():
 
 # ---------- Netflix ----------
 
-NFG_IDS = ["nfg-anki", "nfg-anki-copy", "nfg-big", "nfg-copy-ext", "nfg-lang",
+NFG_IDS = ["nfg-anki", "nfg-anki-copy", "nfg-big", "nfg-copy-ext",
            "nfg-manual-list", "nfg-model", "nfg-model-copy", "nfg-reveal", "nfg-settings",
-           "nfg-st-asb", "nfg-st-ext", "nfg-st-lang", "nfg-st-mine", "nfg-st-settings",
-           "nfg-st-subs", "nfg-subs", "nfg-ws", "nfg-ws-copy"]
+           "nfg-st-asb", "nfg-st-ext", "nfg-st-mine", "nfg-st-settings", "nfg-st-swap",
+           "nfg-st-subs", "nfg-st-track", "nfg-subs", "nfg-track", "nfg-ws", "nfg-ws-copy"]
 
 
 def test_netflix_page():
@@ -668,7 +668,10 @@ def test_netflix_page():
     assert "closeNfGuide();" in body
     h = APP_JS.index('$("nf-offer-open").onclick')
     assert "closeNfGuide" not in APP_JS[h:APP_JS.index("\n};", h)]
-    assert I18N_JS.count('"set.sec_asb": "asbplayer"') == 3
+    assert len(re.findall(r'"set\.sec_asb": "Disney\+[^"]*asbplayer"', I18N_JS)) == 3
+    # one place for its addresses, not two
+    for gone in ("asb-url", "asb-ws", "asb-model", "asb-settings-file"):
+        assert f'"{gone}"' not in HTML + APP_JS, gone
 
 
 def test_netflix_steps_are_a_grouped_list():
@@ -680,13 +683,9 @@ def test_netflix_steps_are_a_grouped_list():
     assert _decl(".nfg-step", "border") is None
     assert _decl(".nfg-step", "border-radius") is None
     assert _decl(".nfg-step + .nfg-step", "border-top") == "1px solid var(--line)"
-    # asbplayer has the same grouped look as a Settings section
-    for p, v in (("background", "var(--surf)"), ("border", "1px solid var(--line)"),
-                 ("border-radius", "10px")):
-        assert _decl("#page-netflix #asb-section", p) == v, p
-    assert _decl("#page-netflix #asb-section", "box-shadow") in (None, "none")
-    assert _decl("#page-netflix #asb-section h3", "font-size") == "14px"
-    assert _decl("#page-netflix #asb-section h3", "margin") == "10px 0 4px"
+    # the Disney+ steps fold like the guide above them
+    for p in ("font-size", "font-weight", "cursor"):
+        assert _decl("#nf-asb > summary", p) == _decl("#nf-guide > summary", p) is not None, p
 
 
 def test_asbplayer_toast_points_to_the_streaming_page():

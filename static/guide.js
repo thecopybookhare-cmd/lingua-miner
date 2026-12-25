@@ -3,7 +3,6 @@
 // next. It uses app.js's helpers, which loads afterwards.
 
 const ANKICONNECT = "2055492159";
-const ASB_STORE = "https://chromewebstore.google.com/detail/asbplayer-language-learni/hkledmpjpaehamkiehglnbelcpdflcab";
 
 const GUIDE = {
   open: false,         // opened by the person (else auto on 1st run)
@@ -21,7 +20,7 @@ const GUIDE = {
 // Anki, at the end: installing it is twenty steps, and the first card can wait
 // in the queue. First you see what the app is for.
 function guideSteps(where = GUIDE.where) {
-  return ["how", "lang", "where", ...(where === "netflix" ? ["asb", "ext"] : []), "first", "anki"];
+  return ["how", "lang", "where", ...(where === "netflix" ? ["ext"] : []), "first", "anki"];
 }
 
 const langReady = (st = GUIDE.st) => {
@@ -35,16 +34,15 @@ function guideDone(step) {
     case "lang": return langReady();
     case "anki": return !!GUIDE.st?.checks.anki;
     case "where": return !!GUIDE.where;
-    case "asb": return !!GUIDE.nf?.asb;
     case "ext": return !!GUIDE.nf?.ext;
     default: return !!GUIDE.st?.has_cards;
   }
 }
 
-// Is everything there? asbplayer and the extension are only known while an
-// episode is open: with episodes in the library, it has worked already.
+// Is everything there? The extension is only known while an episode is open: with
+// episodes in the library, it has worked already.
 const guideFinished = () => guideSteps().every((s) =>
-  guideDone(s) || (["asb", "ext"].includes(s) && GUIDE.nf?.episodes > 0));
+  guideDone(s) || (s === "ext" && GUIDE.nf?.episodes > 0));
 
 // ---------- the drawings ----------
 // Little windows with the bare minimum: what has to be clicked has the violet
@@ -66,10 +64,7 @@ const GUIDE_PICS = {
     <div class="gd-dialog"><small>${esc(t("gd.anki_code"))}</small><code class="gd-field">${ANKICONNECT}</code><span class="gd-btn gd-hit">OK</span></div>`),
   where: () => `<div class="gd-flow">${gdPiece(icon("folder"), t("gd.pic_file"), "mp4, mkv, mp3")}${
     gdPiece(icon("link"), "YouTube", t("gd.pic_link_d"))}${gdPiece(icon("tv"), t("gd.where_netflix"), t("gd.pic_nf_d"))}</div>`,
-  asb: () => `<div class="gd-chrome"><span>netflix.com</span><span class="gd-hit">${icon("puzzle")}</span></div>` +
-    gdWin("asbplayer", `<div class="gd-tabs"><span>Anki</span><span>${esc(t("gd.asb_mining"))}</span><span class="on">${esc(t("gd.asb_misc"))}</span></div>
-    <span class="gd-btn gd-hit">${esc(t("gd.asb_import"))}</span><span class="gd-btn">${esc(t("gd.asb_export"))}</span>`),
-  ext: () => (GUIDE.nf?.ext_store_url
+  ext: () => `<div class="gd-chrome"><span>netflix.com</span><span class="gd-hit">${icon("puzzle")}</span></div>` + (GUIDE.nf?.ext_store_url
     ? gdWin("Chrome Web Store", `<div class="gd-row"><b>LinguaMiner</b><span class="gd-btn gd-hit">${esc(t("gd.ext_add"))}</span></div>`)
     : gdWin("chrome://extensions", `<div class="gd-row"><span>${esc(t("gd.ext_dev"))}</span><span class="gd-switch gd-hit"></span></div>
       <span class="gd-btn gd-hit">${esc(t("gd.ext_load"))}</span>`)),
@@ -123,27 +118,25 @@ const GUIDE_BODY = {
   where: () => ["own", "netflix"].map((w) =>
     `<button type="button" class="gd-choice" data-gd="where" data-v="${w}" aria-pressed="${GUIDE.where === w}"><b>${
       esc(t(`gd.where_${w}`))}</b><small>${esc(t(`gd.where_${w}_d`))}</small></button>`).join(""),
-  asb: () => gdList(
-    `${esc(t("gd.asb_1"))} ${gdLink(ASB_STORE, t("nfg.store"), "asbplayer")} ${esc(t("gd.asb_tab"))}`,
-    `${esc(t("gd.asb_2"))} ${gdBtn("settings", t("nfg.settings_btn"))}`,
-    esc(t("gd.asb_3"))) + `<p class="dim">${esc(t("gd.asb_own"))}</p>`,
-  ext: () => (GUIDE.nf?.ext_store_url
-    ? gdList(`${esc(t("gd.ext_s1"))} ${gdLink(GUIDE.nf.ext_store_url, t("nfg.store"), "extension")}`,
-      `${esc(t("gd.ext_open"))} ${siteButtons()}`) + `<p class="dim">${esc(t("gd.ext_disney"))}</p>`
-    : gdList(`${esc(t("gd.ext_1"))} <code>chrome://extensions</code> ${gdBtn("copy-ext", t("set.asb_copy"))}`,
+  ext: () => gdList(...(GUIDE.nf?.ext_store_url
+    ? [`${esc(t("gd.ext_s1"))} ${gdLink(GUIDE.nf.ext_store_url, t("nfg.store"), "extension")}`]
+    : [`${esc(t("gd.ext_1"))} <code>chrome://extensions</code> ${gdBtn("copy-ext", t("set.asb_copy"))}`,
       esc(t("gd.ext_2")),
-      `${esc(t("gd.ext_3"))} ${gdBtn("reveal", t("nfg.reveal"))}`,
-      `${esc(t("gd.ext_open"))} ${siteButtons()}`)),
+      `${esc(t("gd.ext_3"))} ${gdBtn("reveal", t("nfg.reveal"))}`]),
+    esc(t("nfg.s3_pin")),
+    `${esc(t("gd.ext_open"))} ${siteButtons()}`)
+    + `<p class="dim">${esc(t("gd.ext_disney"))} <a class="gd-link" href="#netflix">${esc(t("nfp.disney_how"))}</a></p>`,
   first: () => gdList(...(GUIDE.where === "netflix" ? [esc(t("gd.first_nf", activeLangName()))] : []),
-    esc(t("gd.first_1")), esc(t("gd.first_2")), esc(t("gd.first_3", guideKey()))) + firstButtons(),
+    esc(t("gd.first_1")), esc(t("gd.first_2")), esc(t("gd.first_3", guideKey())),
+    ...(GUIDE.where === "netflix" ? [esc(t("gd.first_rec"))] : [])) + firstButtons(),
 };
 
 const GUIDE_STATE = {          // [while missing, when it's there]
   lang: ["", "gd.lang_ok"], anki: ["gd.anki_wait", "gd.anki_ok"],
-  asb: ["gd.asb_wait", "gd.asb_ok"], ext: ["gd.ext_wait", "gd.ext_ok"],
+  ext: ["gd.ext_wait", "gd.ext_ok"],
 };
 // the ones that tick themselves: while missing, ask again
-const GUIDE_WAITS = ["lang", "anki", "asb", "ext", "first"];
+const GUIDE_WAITS = ["lang", "anki", "ext", "first"];
 
 // ---------- painting ----------
 // The state arrives every 2.5 s: only what changed is changed, so as not to take
@@ -172,9 +165,9 @@ function renderGuide() {
   gdSet("gd-state", "textContent", key ? t(key) : "");
   $("gd-state").classList.toggle("ok", done);
   $("gd-back").hidden = s === "how";
-  // asbplayer and the extension aren't ticked until an episode is opened: to those
-  // who had installed them, "Continue without this" said they'd left something out
-  const last = s === steps.at(-1), ext = s === "asb" || s === "ext";
+  // the extension isn't ticked until an episode is opened: to those who had added
+  // it, "Continue without this" said they'd left something out
+  const last = s === steps.at(-1), ext = s === "ext";
   const free = s === "how" || s === "where" || ext || (s === "lang" && GUIDE.busy);
   gdSet("gd-next", "textContent", t(last ? "gd.close" : done || free ? "gd.next" : "gd.skip"));
   // a single filled button: the one that's next
@@ -280,7 +273,6 @@ const GUIDE_DO = {
   },
   "copy-code": () => copyText(ANKICONNECT),
   "copy-ext": () => copyText("chrome://extensions"),
-  settings: () => downloadAsbSettings(),
   reveal: () => $("nfg-reveal").onclick(),
   sample: (el) => startSample(el),
   netflix: () => openSite("netflix"),
