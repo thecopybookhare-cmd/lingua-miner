@@ -95,10 +95,12 @@ function anyPage(tabId) {
   });
 }
 
-// without the click at hand: over the video if it can be reached; if not, it waits
-function settle(tabId, how) {
+// Without the click at hand: over the video if it can be reached; if not, it waits.
+// site: only if the tab is still there. Another one needs its own click, even if the
+// person allowed it some day.
+function settle(tabId, { site, ...how }) {
   look(tabId, (seen) => {
-    if (!seen.length) return;
+    if (!seen.length || (site && !seen.some((f) => f.id === 0 && f.origin === site))) return;
     const { film, locked } = choose(seen);
     if (film) start(tabId, film.id, seen); else waitFor(tabId, { ...how, host: hostOf(locked) });
   });
@@ -135,16 +137,16 @@ const waitFor = (tabId, how) => top(tabId, { type: "wait", ...how });
 // The page with the video goes on to another one (the next episode). In the same site,
 // the click still counts: it goes on there without another.
 const GONE_MS = 25000;
-function follow(tabId) {
+function follow(tabId, site) {
   const arrived = (id, change) => {
     if (id !== tabId || change.status !== "complete") return;
     chrome.tabs.onUpdated.removeListener(arrived);
-    settle(tabId, { quiet: true });
+    settle(tabId, { quiet: true, site });
   };
   chrome.tabs.onUpdated.addListener(arrived);
   setTimeout(() => chrome.tabs.onUpdated.removeListener(arrived), GONE_MS);
   // it may only be the frame of the player, and the page stays
-  setTimeout(() => settle(tabId, { quiet: true }), 1500);
+  setTimeout(() => settle(tabId, { quiet: true, site }), 1500);
 }
 
 const passes = new Map();          // for overlay.html: {pass → tab}, each good once
@@ -198,7 +200,7 @@ const ASKED = {
     if (film) start(tabId, film.id, seen);
     ok({ found: !!film, host: hostOf(locked) });
   })),
-  async gone(tabId) { follow(tabId); return {}; },
+  async gone(tabId, m) { follow(tabId, String(m.site || "-")); return {}; },
   async can(tabId, m) {
     const ready = !!(await streamId(tabId));
     if (!ready && m.wait) wait(tabId, true);

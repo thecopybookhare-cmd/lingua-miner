@@ -587,7 +587,10 @@
     const outer = async () => { const t = await tell("tab"); if (t) WEB.outer = String(t.title || ""); };
     if (window !== window.top) { outer(); setInterval(() => { if (frame) outer(); }, 5000); }
     // the page goes on to another one: background.js looks for the video there
-    window.addEventListener("pagehide", () => { if (enabled && frame) tell("gone"); });
+    window.addEventListener("pagehide", () => {
+      const around = [...(location.ancestorOrigins || [])];
+      if (enabled && frame) tell("gone", { site: around.length ? around[around.length - 1] : self.origin });
+    });
     LMVideo.on = () => (frame ? "on" : wasOn && !enabled && WEB.video() ? "off" : "");
   }
   let wasOn = false;                     // the person turned it off here

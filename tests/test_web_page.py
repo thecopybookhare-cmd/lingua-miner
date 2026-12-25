@@ -196,13 +196,17 @@ def test_a_pass_is_good_once_and_in_its_tab(tmp_path):
 @node
 def test_it_goes_on_in_the_next_page_of_the_site(tmp_path):
     got = click(tmp_path, [frame(film=FILM)], steps="""
-      await say({ type: "gone" }); const n = updated.size;
+      await say({ type: "gone", site: "https://films.example" }); const n = updated.size;
       for (const f of [...updated]) { f(8, { status: "complete" }); f(7, { status: "loading" }); f(7, { status: "complete" }); }
       return [n, updated.size];""")
     assert got["out"] == [1, 0]
     assert ["start", "", 0] in got["log"]
     # another site: Chrome doesn't let it in without a click, and nothing is said
-    assert click(tmp_path, None, steps="await say({ type: 'gone' });")["log"] == []
+    gone = "await say({ type: 'gone', site: 'https://films.example' });"
+    assert click(tmp_path, None, steps=gone)["log"] == []
+    # nor if it is one the person allowed another day, as the player of some page
+    assert click(tmp_path, [frame(origin="https://player.example", film=FILM)], steps=gone)["log"] == []
+    assert click(tmp_path, [frame(4, "https://player.example", FILM)], steps=gone)["log"] == []
 
 
 # ---------- which video, and which film ----------
@@ -459,7 +463,7 @@ def over(tmp_path, *steps):
       const later = [], g = w.win;
       g.setTimeout = (fn, ms) => later.push({ fn, at: g.Date.now() + (ms || 0) });
       g.setInterval(() => { for (const t of later.splice(0)) if (t.at <= g.Date.now()) t.fn(); else later.push(t); }, 50);
-      g.top = g; g.KeyboardEvent = class extends Event { constructor(t, o) { super(t, o); Object.assign(this, { key: o.key, code: o.code }); } };
+      g.top = g; g.self = { origin: "https://films.example" }; g.KeyboardEvent = class extends Event { constructor(t, o) { super(t, o); Object.assign(this, { key: o.key, code: o.code }); } };
       g.chrome.runtime.sendMessage = async (m) => { w.asked.push(m.type); return m.type === "pass" ? { pass: "P1" } : null; };
       g.LMVideo = {};
       g.LMSite = { id: "web", name: "films.example", asked: true, subsCss: "", fullscreen: "", episode: () => w.id, video: () => v,
@@ -492,6 +496,14 @@ def test_nothing_until_the_click(tmp_path):
     assert before == [False, []]
     assert after[0] == "port=8977&site=web&pass=P1"
     assert after[1]["id"] == "film1" and after[1]["duration"] == 5400
+
+
+@node
+def test_it_says_which_site_it_leaves(tmp_path):
+    got = over(tmp_path, """await w.on(); w.win.chrome.runtime.sendMessage = async (m) => { w.asked.push(m); return null; };
+      w.win.dispatchEvent(new Event("pagehide")); w.location.ancestorOrigins = ["https://player.example", "https://outer.example"];
+      w.win.dispatchEvent(new Event("pagehide")); return w.asked.filter((m) => m.type === "gone").map((m) => m.site);""")
+    assert got == [["https://films.example", "https://outer.example"]], "the page's, not the player's"
 
 
 @node
