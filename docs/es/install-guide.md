@@ -24,8 +24,8 @@ al menos otros 500.
 |---|---|---|
 | **LinguaMiner** | Pone el vídeo, te enseña las palabras y hace las tarjetas. Funciona en tu ordenador, sin cuenta. | Sí |
 | **Anki** | Guarda las tarjetas y decide cuándo te toca repasarlas. | Sí, pero puede esperar a que tengas tarjetas |
-| **La extensión del navegador** | Pone los subtítulos de LinguaMiner encima del vídeo. | Solo para Netflix y Disney+ |
-| **asbplayer** | Graba la voz y la imagen de cada línea. Es la extensión de otra persona, y es gratis. | Solo para Netflix y Disney+ |
+| **La extensión del navegador** | Pone los subtítulos de LinguaMiner encima del vídeo y graba la voz y la imagen de cada tarjeta. | Solo para Netflix y Disney+ |
+| **asbplayer** | Consigue los subtítulos de Disney+. Es la extensión de otra persona, y es gratis. | Solo para Disney+ |
 
 ---
 
@@ -113,7 +113,7 @@ Pulsa `⌘ Espacio`, escribe `LinguaMiner` y pulsa `Intro`.
 
 La app abre una guía que va contigo paso a paso. Explica qué hace cada pieza, te pregunta
 qué idioma estudias y te ayuda a hacer la primera tarjeta. Al final conecta Anki y, si
-quieres Netflix o Disney+, las dos extensiones.
+quieres Netflix o Disney+, añade la extensión del navegador.
 
 Puedes cerrarla y abrirla otra vez desde **Tutoriales**. Conviene saber que:
 

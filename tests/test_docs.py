@@ -9,6 +9,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")),
         *sorted((ROOT / "docs" / "es").glob("*.md"))]
@@ -117,8 +119,37 @@ def test_extension_page_says_what_is_missing():
     txt = (ROOT / "docs" / "extension.md").read_text(encoding="utf-8")
     for must in ("## English", "## Español"):
         assert must in txt, must
-    for must in ("install-guide.md", "privacy.md", "asbplayer"):
+    for must in ("install-guide.md", "privacy.md", "netflix.md"):
         assert txt.count(must) >= 2, f"{must}: en los dos idiomas"
+
+
+def _section(txt: str, title: str) -> str:
+    """From «## title» to the next one of the same level."""
+    return re.search(rf"^## {re.escape(title)}\n(.*?)(?=^## |\Z)", txt, re.M | re.S)[1]
+
+
+@pytest.mark.parametrize("doc, folder, click", [
+    ("docs/netflix.md", "Load unpacked", "Option+Shift+L"),
+    ("docs/es/netflix.md", "Cargar descomprimida", "Opción+Mayús+L")])
+def test_netflix_is_set_up_without_asbplayer(doc, folder, click):
+    """One extension for Netflix; asbplayer and its settings file, only for Disney+."""
+    txt = (ROOT / doc).read_text(encoding="utf-8")
+    netflix, disney = _section(txt, "Netflix"), _section(txt, "Disney+")
+    assert txt.index("\n## Netflix\n") < txt.index("\n## Disney+\n")
+    assert folder in netflix and click in netflix
+    assert not re.search(r"^\s*\d+\. .*asbplayer", netflix, re.M), "no step asks for it"
+    assert "linguaminer-asbplayer.json" not in netflix
+    assert "linguaminer-asbplayer.json" in disney and "chromewebstore.google.com" in disney
+
+
+def test_no_page_says_netflix_needs_asbplayer():
+    for doc in (*DOCS, ROOT / "extension" / "README.md"):
+        for line in doc.read_text(encoding="utf-8").splitlines():
+            if line.startswith("| **asbplayer**"):
+                assert "Netflix" not in line.rsplit("|", 2)[1], doc.name
+    for doc in ("docs/install-guide.md", "docs/es/install-guide.md", "docs/roadmap.md"):
+        txt = (ROOT / doc).read_text(encoding="utf-8")
+        assert not re.search(r"two\s+extensions|dos\s+extensiones", txt), doc
 
 
 def test_privacy_policy_says_what_the_code_does():
