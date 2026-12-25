@@ -2,6 +2,8 @@
 Cross-platform: WKWebView on macOS, WebView2 on Windows, GTK/QT on Linux;
 if no webview engine is available, it falls back to the default browser."""
 import html as _html
+import http.client
+import json
 import logging
 import os
 import socket
@@ -9,10 +11,8 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.error
-import urllib.request
 
-from . import config
+from . import config, instance
 
 LOG_PATH = config.APP_DIR / "desktop.log"
 
@@ -70,6 +70,7 @@ def _serve():
     except BaseException as e:                       # noqa: BLE001
         # SystemExit included: uvicorn exits that way when it can't bind the port
         SERVER_ERROR.append(e)
+        instance.release()       # the window stays open with the error: let the next one try
         logging.getLogger("desktop").exception("server failed to start")
         raise
 
@@ -79,6 +80,67 @@ def _port_taken(port: int) -> bool:
     with socket.socket() as s:
         s.settimeout(0.4)
         return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def _request(port: int, method: str, path: str, timeout: float) -> bytes:
+    """How the answer of the port begins, or nothing if it isn't a 200."""
+    con = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+    try:
+        con.request(method, path)
+        r = con.getresponse()
+        # not all of it: another program may never stop sending
+        return r.read(4096) if r.status == 200 else b""
+    except (OSError, http.client.HTTPException):
+        return b""
+    finally:
+        con.close()
+
+
+def _is_linguaminer(port: int, timeout: float = 2.0) -> bool:
+    return b"<title>LinguaMiner</title>" in _request(port, "GET", "/", timeout)
+
+
+def _ask_for_window(port: int) -> str:
+    """Asks the LinguaMiner on that port to bring its window up, and returns what
+    it says (instance.show_window). "" if no LinguaMiner answers there."""
+    if not _is_linguaminer(port):
+        return ""
+    if sys.platform == "win32":
+        # Windows only lets the program that was just clicked put a window in front:
+        # this one passes that on to the one that is open
+        import ctypes
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)            # ASFW_ANY
+    # it answers once its window is there, which on opening takes a while
+    answer = _request(port, "POST", "/api/window/show", 30.0)
+    try:
+        return json.loads(answer)["window"]
+    except (ValueError, KeyError, TypeError):
+        return "none"                # a version that doesn't know the question
+
+
+def _who_is_open(port: int, secs: float = 90.0) -> str:
+    """Before starting anything: is LinguaMiner already open?
+
+    ""        no: the data folder is ours, and the port is free
+    "shown"   yes, and its window is in front now
+    "none"    yes, with no window of its own (run.sh, Docker)
+    "port"    no, but another program has the port
+    "silent"  yes, and it doesn't answer
+    """
+    t0 = time.time()
+    while True:
+        ours = instance.hold()
+        if ours and not _port_taken(port):
+            return ""
+        # Somebody else has the folder, or the port. If it is a LinguaMiner that is
+        # still starting, or closing, it is a matter of waiting.
+        found = _ask_for_window(port)
+        if found not in ("shown", "none") and time.time() - t0 > (3.0 if ours else secs):
+            found = "port" if ours else "silent"
+        if found in ("shown", "none", "port", "silent"):
+            instance.release()
+            return found
+        time.sleep(0.3)
 
 
 def _name_the_app() -> None:
@@ -188,17 +250,12 @@ def _wait_ready(port: int, secs: float = 90.0) -> bool:
     start (imports of faster-whisper, ctranslate2 and spaCy from disk) 20 s
     fell short on slow machines.
     """
-    url = f"http://127.0.0.1:{port}/"
     t0 = time.time()
     while time.time() - t0 < secs:
         if SERVER_ERROR:
             return False                  # the thread already died: stop waiting
-        try:
-            with urllib.request.urlopen(url, timeout=2) as r:
-                if r.status == 200:
-                    return True
-        except (urllib.error.URLError, OSError, TimeoutError):
-            pass
+        if _is_linguaminer(port):
+            return True
         time.sleep(0.3)
     return False
 
@@ -211,7 +268,7 @@ def _tail_log(n: int = 25) -> str:
         return "(sin log)"
 
 
-def _error_html(port_busy: bool) -> str:
+def _error_html(port_busy: bool = False, silent: bool = False) -> str:
     """Diagnostics page. Opening a blank window when the server doesn't come up
     leaves the user with no clue of what happened; this at least says where to
     look."""
@@ -220,6 +277,10 @@ def _error_html(port_busy: bool) -> str:
                  "LinguaMiner needs it free.")
         arreglo = (f"Quit whatever is using port {config.PORT} and open "
                    "LinguaMiner again.")
+    elif silent:
+        causa = "LinguaMiner is already open, but it isn't answering."
+        arreglo = ("Quit it and open it again. If you can't find it, restart the "
+                   "computer.")
     else:
         causa = "The LinguaMiner server didn't start."
         arreglo = "This is usually a missing dependency from the install step."
@@ -269,49 +330,78 @@ def _reload_when_ready(window, url: str):
             logging.getLogger("desktop").exception("could not reload the window")
 
 
-def main():
+def _open_page(html: str) -> None:
+    """The diagnostics page where there is no window to put it in."""
+    import webbrowser
+    page = config.APP_DIR / "problem.html"
+    page.write_text(html, encoding="utf-8")
+    webbrowser.open(page.as_uri())
+
+
+def main(browser: bool = False):
+    """`browser`: in the browser instead of a window of its own (run.sh, run.bat)."""
     _need_output()
     _setup_logging()
     _hide_consoles()
     _tell_windows()
     log = logging.getLogger("desktop")
     log.info("starting LinguaMiner desktop, log at %s", LOG_PATH)
-    url = f"http://127.0.0.1:{config.PORT}"
-    busy = _port_taken(config.PORT)
-    if busy:
-        log.warning("port %s was already in use before starting",
-                    config.PORT)
+    # localhost in the browser, as always: it keeps the page's settings by address
+    url = f"http://{'localhost' if browser else '127.0.0.1'}:{config.PORT}"
+    found = _who_is_open(config.PORT)
+    if found:
+        log.info("not starting a server at port %s: %s", config.PORT, found)
+    if found == "shown":
+        return
+    problem = (_error_html(port_busy=found == "port", silent=found == "silent")
+               if found in ("port", "silent") else "")
     _name_the_app()
-    try:
-        import webview
-    except Exception:
-        webview = None
+    webview = None
+    if not browser:
+        try:
+            import webview
+        except Exception:                            # noqa: BLE001
+            webview = None
 
-    serving = False
+    serving = found == "none"            # the one that is open serves this window too
     if webview is not None:
         _configure_webview(webview)
         try:
-            threading.Thread(target=_serve, name="uvicorn", daemon=True).start()
-            serving = _wait_ready(config.PORT)
+            if not found:
+                instance.OPENING = True
+                threading.Thread(target=_serve, name="uvicorn", daemon=True).start()
+                serving = _wait_ready(config.PORT)
             if serving:
-                webview.create_window("LinguaMiner", url, **_window_size())
+                instance.WINDOW = webview.create_window("LinguaMiner", url, **_window_size())
             else:
                 # do NOT open a blank window: say what happened and where to look
                 log.error("app did not respond at %s; showing the error screen", url)
-                w = webview.create_window("LinguaMiner", html=_error_html(busy),
+                w = webview.create_window("LinguaMiner", html=problem or _error_html(),
                                           width=1080, height=760, min_size=(720, 520))
-                threading.Thread(target=_reload_when_ready, args=(w, url),
-                                 daemon=True).start()
+                instance.WINDOW = w          # the server may still come up
+                if found != "port":
+                    threading.Thread(target=_reload_when_ready, args=(w, url),
+                                     daemon=True).start()
             webview.start(icon=_window_icon())
             log.info("clean shutdown")
             return
         except Exception:
             # no usable webview engine (Linux without GTK/QT, Windows without
             # WebView2…): we keep serving and open the browser
+            instance.WINDOW, instance.OPENING = None, False
             log.exception("webview unavailable; falling back to the browser")
+    if problem:
+        _open_page(problem)
+        return
     import webbrowser
     log.info("browser mode: %s", url)
-    threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+    if found:
+        webbrowser.open(url)
+        return
+    threading.Thread(target=lambda: _wait_ready(config.PORT) and webbrowser.open(url),
+                     daemon=True).start()
+    if browser:
+        print(f"LinguaMiner: {url}  (Ctrl+C to quit)", flush=True)
     try:
         if serving:
             threading.Event().wait()      # the server is already running in its thread
@@ -323,4 +413,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(browser="--browser" in sys.argv[1:])

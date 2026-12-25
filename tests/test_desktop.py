@@ -21,13 +21,13 @@ def _clean_error():
     desktop.SERVER_ERROR.clear()
 
 
-def _serve_once(status: int) -> int:
+def _serve_once(status: int, page: bytes = b"<title>LinguaMiner</title>") -> int:
     """Minimal server on a free port that answers `status` on /."""
     class H(BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(status)
             self.end_headers()
-            self.wfile.write(b"ok")
+            self.wfile.write(page)
 
         def log_message(self, *a):
             pass
@@ -46,6 +46,8 @@ def test_not_ready_when_something_else_squats_the_port():
     """The port accepting is not enough: another program may be holding it.
     Before, only TCP was checked and this gave OK."""
     port = _serve_once(404)
+    assert desktop._wait_ready(port, secs=2.0) is False
+    port = _serve_once(200, page=b"<title>Another program</title>")
     assert desktop._wait_ready(port, secs=2.0) is False
 
 

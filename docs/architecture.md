@@ -53,6 +53,7 @@ is long. Searching for the path of the route is the quickest way in.
 | Pronunciation | `piper_tts.py`, `tts.py`, `ipa.py` |
 | Word lists from other apps, and your level | `wordlist.py`, `vocab.py` |
 | The window, updates, share mode, reports | `desktop.py`, `update.py`, `share.py`, `diagnostics.py` |
+| What happens when it is opened twice | `instance.py`, `_who_is_open` in `desktop.py` |
 
 A line is translated by DeepL if the user has put in a key, by the macOS translator
 if that Mac has it, and otherwise by the model that comes with the language.
@@ -62,6 +63,9 @@ Some things that are easy to trip over:
 - **Slow work runs in a job.** `jobs.start` runs it in a thread and returns an id,
   and the page asks `/api/jobs/{id}` until it ends. Jobs live in memory, so they are
   gone when the app closes.
+- **One server per data folder.** The server locks `open.lock` in it while it runs,
+  and a second one on the same folder refuses to start. Opening the app again brings
+  up the window of the one that is open. Importing `app.main` takes no lock.
 - **Errors carry a key.** `_err("err.bad_url", …)` in a route and
   `jobs.JobError("err.no_net", …)` in a job. The page translates the key with
   `static/i18n.js`. The text next to it is in Spanish and is only a fallback.
