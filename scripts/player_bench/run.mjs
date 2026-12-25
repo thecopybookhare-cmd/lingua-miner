@@ -140,6 +140,10 @@ async function visit(id) {
         await sleep(3500); await shot("-heard");
         if (await ev("const p=document.getElementById('progress-pill');return !p.hidden&&getComputedStyle(p).opacity!=='0'", A)) out.bad.push("its notice stays over the film");
         if (await ev(FILM + "return big.paused", F)) out.bad.push("it stopped the film");
+        // a jump with the page's own controls: it goes on from there
+        await ev("window.__told=0;const f=fetch;window.fetch=(u,o)=>{if(/transcribe.focus/.test(String(u)))window.__told++;return f(u,o)}", A);
+        await ev(FILM + "big.currentTime=4", F); await sleep(1500);
+        if (await ev("return !!LIVE&&!window.__told", A)) out.bad.push("it doesn't know that the film jumped");
         await until(() => ev("return !LIVE", A), 90000);
         out.hear.push(`all in ${((Date.now() - began) / 1000).toFixed(1)} s`);
         const got = await ev("return SEGS.map(s=>[s.start,s.text])", A); out.lines = got.length;
