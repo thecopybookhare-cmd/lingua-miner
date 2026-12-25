@@ -327,6 +327,13 @@ def build_note(card: dict, deck: str, model: str | None = None) -> dict:
     }
 
 
+def notes_without_audio(note_ids: list[int]) -> set[int]:
+    """Those of these notes whose Audio field is empty. One that was deleted, or
+    whose note type has no such field, isn't among them."""
+    return {n["noteId"] for n in invoke("notesInfo", notes=note_ids) or []
+            if n and "Audio" in n["fields"] and not n["fields"]["Audio"]["value"].strip()}
+
+
 def ensure_deck(deck: str) -> None:
     """Creates the deck if it isn't there yet: AnkiConnect does not on adding a note."""
     if deck not in (invoke("deckNames") or []):
@@ -337,9 +344,22 @@ def send_card(card: dict, deck: str, layout: str = "reading") -> int:
     """Upload media + note. Raises AnkiError/requests errors if Anki is down."""
     model = ensure_note_type(layout)
     ensure_deck(deck)
+    _store_media(card)
+    return invoke("addNote", note=build_note(card, deck, model))
+
+
+def _store_media(card: dict) -> None:
     for key in ("audio_file", "image_file"):
         path = media_path(card.get(key))
         if path and path.exists():
             invoke("storeMediaFile", filename=path.name,
                    data=base64.b64encode(path.read_bytes()).decode())
-    return invoke("addNote", note=build_note(card, deck, model))
+
+
+def update_media(card: dict) -> None:
+    """The card's audio and image, into the note it already has. The rest of the
+    note isn't touched: it may have been edited in Anki."""
+    _store_media(card)
+    fields = build_note(card, "")["fields"]
+    invoke("updateNoteFields", note={"id": card["anki_note_id"], "fields": {
+        k: fields[k] for k in ("Audio", "Imatge") if fields[k]}})

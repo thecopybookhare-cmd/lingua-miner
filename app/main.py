@@ -2558,25 +2558,11 @@ class PreviewReq(BaseModel):
     seg_start: float | None = None
 
 
-def _build_preview(s: dict, segment_index: int, selection: str,
-                   pad_before: int = 0, pad_after: int = 0,
-                   offset: float = 0.0) -> dict:
-    segs = json.loads(s["transcript_json"])
+def _cut_media(s: dict, segs: list, segment_index: int, desde: int, hasta: int,
+               offset: float = 0.0) -> tuple[str, str, str]:
+    """The audio, the screenshot and the GIF of a card, cut from the video: the
+    name of each file, or "" for whatever didn't come out."""
     seg = segs[segment_index]
-
-    # A book has nowhere to cut audio from or grab a frame: without this branch
-    # three ffmpeg runs were launched against a .txt, all three failed and the
-    # card came out mute. Piper, already there for pronunciation, does the voice.
-    if s.get("source_type") == "text":
-        return _text_preview(s, segs, segment_index, selection, pad_before, pad_after)
-    # Netflix: asbplayer supplies the audio and image (on the key, or on sending)
-    if s.get("source_type") == "asbplayer":
-        return _text_preview(s, segs, segment_index, selection, pad_before, pad_after,
-                             netflix=True)
-
-    desde, hasta = _context_range(segs, segment_index, _card_sentences(),
-                                  pad_before, pad_after)
-    frase = " ".join(x["text"] for x in segs[desde:hasta + 1])
     # the audio covers the whole context; the image and GIF, the word's line: if
     # not, with the previous sentence in front the screenshot showed another
     # scene
@@ -2643,6 +2629,30 @@ def _build_preview(s: dict, segment_index: int, selection: str,
                 Path(win_path).unlink(missing_ok=True)
             except OSError:
                 pass
+    return (audio_name if audio_ok else "", image_name if image_ok else "",
+            clip_name if clip_ok else "")
+
+
+def _build_preview(s: dict, segment_index: int, selection: str,
+                   pad_before: int = 0, pad_after: int = 0,
+                   offset: float = 0.0) -> dict:
+    segs = json.loads(s["transcript_json"])
+    seg = segs[segment_index]
+
+    # A book has nowhere to cut audio from or grab a frame: without this branch
+    # three ffmpeg runs were launched against a .txt, all three failed and the
+    # card came out mute. Piper, already there for pronunciation, does the voice.
+    if s.get("source_type") == "text":
+        return _text_preview(s, segs, segment_index, selection, pad_before, pad_after)
+    # Netflix: asbplayer supplies the audio and image (on the key, or on sending)
+    if s.get("source_type") == "asbplayer":
+        return _text_preview(s, segs, segment_index, selection, pad_before, pad_after,
+                             netflix=True)
+
+    desde, hasta = _context_range(segs, segment_index, _card_sentences(),
+                                  pad_before, pad_after)
+    frase = " ".join(x["text"] for x in segs[desde:hasta + 1])
+    audio_name, image_name, clip_name = _cut_media(s, segs, segment_index, desde, hasta, offset)
 
     info = _word_info(selection, seg["text"])
     lemma, pos = info["lemma"], info["pos"]
@@ -2664,9 +2674,9 @@ def _build_preview(s: dict, segment_index: int, selection: str,
             selection, info["gloss_key"], pos),
         "exemples": "\n".join(_examples_for(lemma, s["id"], frase)),
         "freq_zipf": z, "freq_rank": nlp.freq_badge(z),
-        "audio_file": audio_name if audio_ok else "",
-        "image_file": image_name if image_ok else "",
-        "clip_file": clip_name if clip_ok else "",
+        "audio_file": audio_name,
+        "image_file": image_name,
+        "clip_file": clip_name,
         "font": f"{s['title']} @ {_fmt_ts(seg['start'])}",
     }
 
@@ -2796,6 +2806,7 @@ def card_mine(req: MineReq):
     netflix = _asb_after_card(req.session_id, idx, cid,
                               bool(p["audio_file"]), p["frase"])
     return {"card_id": cid, "sent_now": st == "sent", "duplicate": st == "duplicate",
+            "voiced": not st,             # see _voice_to_twin
             "pending": len(db.pending_cards(CON)),
             "word_status": db.word_statuses(CON, _lang()).get(p["lema"]),
             "lema": p["lema"], "paraula": p["paraula"], "netflix": netflix}
@@ -2854,6 +2865,7 @@ def create_card(req: CardReq):
     netflix = _asb_after_card(req.session_id, resolved, cid,
                               bool(req.audio_file), req.frase)
     return {"card_id": cid, "sent_now": st == "sent", "duplicate": st == "duplicate",
+            "voiced": not st,             # see _voice_to_twin
             "pending": len(db.pending_cards(CON)),
             "word_status": db.word_statuses(CON, _lang()).get(req.lema.strip().lower()),
             "netflix": netflix}
@@ -2883,7 +2895,8 @@ def _flush_locked() -> int:
             n += 1
         except anki.AnkiError as e:
             if "duplicate" in str(e).lower():
-                db.mark_card_duplicate(CON, card["id"])
+                if not _voice_to_twin(card):
+                    db.mark_card_duplicate(CON, card["id"])
                 continue
             # Anki answered, but doesn't want THIS card. Before, it stopped here and
             # all the ones behind were never sent ("sending 2…", PR #16). It is
@@ -2896,6 +2909,117 @@ def _flush_locked() -> int:
         except Exception:
             break                         # Anki stopped answering: don't insist
     return n
+
+
+# ---------- cards that came out without voice ----------
+
+def _mute(cards: list[dict]) -> set[str]:
+    """The ids of the cards that should have a voice and don't.
+
+    An empty audio_file isn't enough to know. A text has none by nature, a card
+    Anki refused isn't anywhere, and the ones asbplayer sends by itself (no
+    session) carry their audio in the note. asbplayer also records straight into
+    the note of a card made here (_asb_record), so the note has the last word; with
+    Anki closed, nothing is said of those."""
+    cards = [c for c in cards if not c["audio_file"] and c["status"] != "duplicate"
+             and c["source_type"] not in ("", "text")]
+    sent = [c["anki_note_id"] for c in cards if c["anki_note_id"]]
+    empty = None
+    if sent and anki.is_up(_settings().get("anki_port")):
+        empty = _guarded(anki.notes_without_audio, sent, default=None)
+    return {c["id"] for c in cards if not c["anki_note_id"] or (
+        c["source_type"] != "asbplayer" if empty is None else c["anki_note_id"] in empty)}
+
+
+def _give_voice(card: dict, audio: str, image: str):
+    """The voice, and the image if there is one, into a card already made: its note
+    in Anki first, so that a failure there leaves it still marked. Whoever calls
+    holds _FLUSH_LOCK: a card on its way to Anki would arrive without them."""
+    card = {**card, "audio_file": audio, "image_file": image or card["image_file"]}
+    if card["anki_note_id"]:
+        anki.update_media(card)
+    db.set_card_media(CON, card["id"], card["audio_file"], card["image_file"])
+
+
+def _voice_to_twin(card: dict) -> bool:
+    """Anki refused this card because it has that word. If what it has is this same
+    card, made before without voice, the voice goes there and this one is dropped."""
+    twins = db.twin_cards(CON, card) if card["audio_file"] else []
+    mute = _mute(twins)
+    for old in twins:
+        if old["id"] in mute:
+            try:
+                _give_voice(old, card["audio_file"], card["image_file"])
+            except Exception as e:                      # noqa: BLE001
+                _log.warning("voice for the card already made: %s", e)
+                return False
+            db.delete_card(CON, card["id"])
+            return True
+    return False
+
+
+def _card_lines(card: dict, segs: list) -> tuple[int, int, int]:
+    """Where the card's line is now, and from which line to which its sentence goes.
+    The ones that arrived later (Whisper) may have moved it. -1: it's gone, and no
+    other one is taken in its place."""
+    here, frase = card["segment_index"], card["frase"]
+    idx = next((i for i in sorted(range(len(segs)), key=lambda i: abs(i - here))
+                if f" {segs[i]['text']} " in f" {frase} "), -1)
+    if idx < 0:           # the sentence was edited: its line still shares words with it
+        same = 0 <= here < len(segs) and _asb_words(segs[here]["text"]) & _asb_words(frase)
+        return (here, here, here) if same else (-1, -1, -1)
+    lo = hi = idx
+    while lo > 0 and " ".join(x["text"] for x in segs[lo - 1:hi + 1]) in frase:
+        lo -= 1
+    while hi + 1 < len(segs) and " ".join(x["text"] for x in segs[lo:hi + 2]) in frase:
+        hi += 1
+    return idx, lo, hi
+
+
+@app.post("/api/cards/{card_id}/record-again")
+def card_record_again(card_id: str):
+    """The voice and the image of a card that came out without voice. On a site, what
+    was just recorded of its line (/api/streaming/clip, /api/asbplayer/capture); from
+    a video, cut again. It only fills in what is missing, so guests can use it too."""
+    c = db.get_card(CON, card_id)
+    s = db.get_session(CON, c["session_id"]) if c else None
+    if not s:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    closed = _err("err.anki_closed", "Anki no está abierto", 409)
+    if c["anki_note_id"] and not anki.is_up(_settings().get("anki_port")):
+        return closed
+    if not _mute([c]):
+        return {"ok": True}
+    segs = json.loads(s["transcript_json"])
+    idx, desde, hasta = _card_lines(c, segs)
+    if idx < 0:
+        return _err("err.line_gone", "Esa línea ya no está en la transcripción.", 404)
+    if s["source_type"] == "asbplayer":
+        audio, image = segs[idx].get("audio_file", ""), segs[idx].get("image_file", "")
+    else:
+        audio, still, clip = _cut_media(s, segs, idx, desde, hasta)
+        image = clip or still
+    if not audio:
+        return _err("err.no_voice", "no se pudo sacar la voz de esa frase", 502)
+    with _FLUSH_LOCK:
+        try:
+            _give_voice(db.get_card(CON, card_id), audio, image)    # it may be in Anki by now
+        except (anki.AnkiError, OSError) as e:
+            _log.warning("voice for the card already made: %s", e)
+            return closed
+    _flush()
+    return {"ok": True}
+
+
+def _line_start(card: dict) -> float | None:
+    """The second of its episode where the card's line is; None if it isn't known
+    which episode it was (asbplayer only gives the name of the subtitle file)."""
+    s = db.get_session(CON, card["session_id"])
+    if not s or not _episode_url(s, 0):
+        return None
+    segs = json.loads(s["transcript_json"])
+    idx = _card_lines(card, segs)[0]
+    return segs[idx]["start"] if idx >= 0 else None
 
 
 @app.post("/api/anki/flush")
@@ -3753,16 +3877,32 @@ def _open_in_chrome(url: str):
         "err.no_chrome", f"no encuentro Chrome; abre {url} en él", 404, (url,))
 
 
+def _episode_url(s: dict, start: float) -> str:
+    """The address of a session's episode, on Netflix at that second (for Disney+ no
+    way to say it is known). "" if the session isn't an episode the extension read."""
+    site, _, episode = s["media_path"].partition(":")
+    if s["source_type"] != "asbplayer":
+        return ""
+    return {"netflix": f"https://www.netflix.com/watch/{episode}?t={int(start)}",
+            "disney": f"https://www.disneyplus.com/play/{episode}"}.get(site, "")
+
+
 class StreamingReq(BaseModel):
     site: str = "netflix"
+    card: str = ""                       # to the line of this card
 
 
 @app.post("/api/netflix/open")
 def netflix_open(req: StreamingReq | None = None):
     """The "Open Netflix" and "Open Disney+" buttons, in Chrome. Only from the
-    computer itself (_ADMIN_POSTS), and the client sends a name from the list,
-    not an address."""
+    computer itself (_ADMIN_POSTS), and the client sends a name from the list, or
+    the card whose line it wants to go back to, not an address."""
     url = STREAMING_URLS.get(req.site if req else "netflix")
+    if req and req.card:
+        c = db.get_card(CON, req.card)
+        start = _line_start(c) if c else None
+        url = None if start is None else _episode_url(
+            db.get_session(CON, c["session_id"]), start)
     return _open_in_chrome(url) if url else _err("err.no_page", "esa página no existe", 404)
 
 
@@ -4486,7 +4626,16 @@ def cards_day(date: str):
     """A day's cards: what a bar of "Cards per day" opens."""
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         return JSONResponse({"error": "bad date"}, status_code=400)
-    return {"cards": progress.cards_of_day(CON, _lang(), date)}
+    cards = progress.cards_of_day(CON, _lang(), date)
+    mute = _mute(cards)
+    out = []
+    for c in cards:
+        no_voice = c["id"] in mute
+        out.append({k: c[k] for k in ("id", "word", "meaning", "sentence", "session_id",
+                                      "title", "source_type", "segment_index")} | {
+            "no_voice": no_voice,
+            "at": _line_start(db.get_card(CON, c["id"])) if no_voice else None})
+    return {"cards": out}
 
 
 def _anki_stats() -> dict | None:

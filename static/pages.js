@@ -369,12 +369,38 @@ async function showDay(day) {
   $("day-cards").innerHTML = `<h4>${esc(when)}: ${esc(tn("stats.n_cards", list.length))}</h4>
     <div class="rows">${list.map((c, i) => `<div class="row"><button type="button" class="row-main" data-i="${i}">
       <span class="row-t">${esc(c.word)}</span><span class="row-s">${esc(c.meaning)}</span></button>
-      <span class="row-n row-src">${esc(c.title)}</span></div>`).join("")}</div>`;
+      ${noVoiceHtml(c, i)}<span class="row-n row-src">${esc(c.title)}</span></div>`).join("")}</div>
+    ${list.some((c) => c.at != null) ? `<p class="dim">${esc(t("stats.to_line_how"))}</p>` : ""}`;
   for (const b of $("day-cards").querySelectorAll("[data-i]")) {
     const c = list[+b.dataset.i];
     b.title = c.sentence;
     b.onclick = () => openSession(c.session_id, { seg: c.segment_index });
   }
+  for (const b of $("day-cards").querySelectorAll("[data-voice]"))
+    b.onclick = () => cardVoice(list[+b.dataset.voice], b);
+}
+
+// A card that came out without voice: says so and, if it can be put right, how. On
+// a site, its line in the episode (at: its second); a video of yours is cut again.
+function noVoiceHtml(c, i) {
+  if (!c.no_voice) return "";
+  const label = c.at != null ? t("stats.to_line", fmtTime(c.at))
+    : c.source_type !== "asbplayer" ? t("ts.rec_again") : "";
+  return `<span class="row-n">${esc(t("stats.no_voice"))}</span>${label
+    ? `<button type="button" class="small" data-voice="${i}">${esc(label)}</button>` : ""}`;
+}
+
+async function cardVoice(c, btn) {
+  const site = c.at != null;
+  btn.disabled = true;
+  // in Chrome, not with a link: the default browser may be one without the extension
+  const r = await api(site ? "/api/netflix/open" : `/api/cards/${c.id}/record-again`,
+    { method: "POST", body: JSON.stringify(site ? { card: c.id } : {}) }).catch(() => null);
+  btn.disabled = false;
+  if (!r || r.error) { toast(errMsg(r, t("err.net")), "err"); return; }
+  if (site) return;
+  toast(t("ts.card_voiced", c.word), "ok");
+  if (PAGE === "estadisticas") showDay(ST.day);
 }
 
 // ---------- Tutorials ----------

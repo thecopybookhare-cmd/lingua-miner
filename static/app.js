@@ -2120,11 +2120,12 @@ async function mineQuick(segIndex, selection, paraula_es = "") {
   if (r.error) { toast(errMsg(r), "err"); return; }
   if (r.word_status) STATUS[r.lema] = r.word_status;
   renderSegs(); renderOverlay(); updateComp(); refreshAnki();
-  if (r.duplicate) lineToast(t("ts.card_dup", r.paraula), "err");
+  if (r.voiced) lineToast(t("ts.card_voiced", r.paraula), "ok");
+  else if (r.duplicate) lineToast(t("ts.card_dup", r.paraula), "err");
   else lineToast(r.sent_now ? t("ts.card_sent", r.paraula) : t("ts.card_queued", r.paraula),
              r.sent_now ? "ok" : "err");
   if (!r.duplicate) sampleTip(r);
-  nfCardToast(r);
+  nfCardToast({ ...r, sid, start: segStart });
 }
 
 // ---------- mining ----------
@@ -2213,10 +2214,11 @@ async function sendCard() {
   renderOverlay();
   updateComp();
   refreshAnki();
-  if (r.duplicate) lineToast(t("ts.card_dup", body.paraula), "err");
+  if (r.voiced) lineToast(t("ts.card_voiced", body.paraula), "ok");
+  else if (r.duplicate) lineToast(t("ts.card_dup", body.paraula), "err");
   else lineToast(r.sent_now ? t("ts.card_added") : t("ts.card_queue"), r.sent_now ? "ok" : "err");
   if (!r.duplicate) sampleTip(r);
-  nfCardToast(r);
+  nfCardToast({ ...r, paraula: body.paraula, sid: body.session_id, start: body.seg_start });
 }
 $("c-send").onclick = sendCard;
 
@@ -3460,9 +3462,15 @@ async function nfSeek(i) {
   if (r?.error) toast(errMsg(r), "err");
 }
 
+// r: what the server answered, with the card's session (sid) and line (start)
 function nfCardToast(r) {
+  if (r.duplicate) return;                // that card isn't anywhere
+  if (EMBED && ["offline", "pending"].includes(r.netflix)) {
+    setTimeout(() => nfNoVoice(r), 1400);
+    return;
+  }
   const k = { requested: "ts.nf_recording", offline: "ts.nf_offline",
-              pending: "ts.nf_pending", gone: "ts.nf_gone" }[r?.netflix];
+              pending: "ts.nf_pending", gone: "ts.nf_gone" }[r.netflix];
   if (k) setTimeout(() => toast(t(k), k === "ts.nf_recording" ? "ok" : "err"), 1400);
 }
 

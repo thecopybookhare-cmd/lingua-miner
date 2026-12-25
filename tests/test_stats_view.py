@@ -85,6 +85,33 @@ def test_cards_per_day_sums_up_and_opens_a_day(tmp_path):
     assert day.count("casa") >= 2
 
 
+def _day_html(tmp_path, *cards):
+    """The day's cards, painted. Of each: no_voice, at, source_type."""
+    stats = _stats(tmp_path, 1)
+    base = {"word": "clau", "meaning": "llave", "sentence": "Les claus.", "session_id": "s",
+            "title": "Merlí", "segment_index": 0}
+    cards = [base | {"id": f"c{i}", "no_voice": v, "at": at, "source_type": src}
+             for i, (v, at, src) in enumerate(cards)]
+    out = run_page(tmp_path, responses={"/api/stats": stats, "/api/cards/day": {"cards": cards}}, steps=[
+        {"eval": f'setUILang("es"); await openStats(); await showDay("{stats["today"]}");'
+                 ' return $("day-cards").innerHTML;'}])
+    assert out["errors"] == [], out["errors"]
+    return out["results"][0]
+
+
+@needs_node
+def test_a_card_without_voice_says_so_and_offers_the_way_back(tmp_path):
+    html = _day_html(tmp_path, (False, None, "asbplayer"))
+    assert "Sin voz" not in html and "Volver a grabar" not in html
+    html = _day_html(tmp_path, (True, 544.0, "asbplayer"))
+    assert "Sin voz" in html and "Ir a la frase (9:04)" in html and "no se crea otra" in html
+    html = _day_html(tmp_path, (True, None, "local"))
+    assert "Sin voz" in html and "Volver a grabar" in html and "no se crea otra" not in html
+    # from asbplayer, which doesn't say which episode it was: only the mark
+    html = _day_html(tmp_path, (True, None, "asbplayer"))
+    assert "Sin voz" in html and "Ir a la frase" not in html and "Volver a grabar" not in html
+
+
 @needs_node
 def test_charts_have_a_name_and_a_table(tmp_path):
     html = _stats_html(tmp_path, dict(_stats(tmp_path, 1), anki=ANKI), "es")

@@ -153,6 +153,7 @@ let EMBED_CAN = new Set();             // what the extension does on its own: "s
 let EMBED_SUBS = null, EMBED_SUBS_UNTIL = 0;  // the subtitles it read, and until when to wait for them
 let EMBED_LAST_LANG = "";
 let NF_RECORDING = null;               // {id, done}: the line it is recording
+let NF_FAIL = null;                    // why the last recording didn't come out
 
 function embedNote(key, ...args) {
   const el = document.getElementById("embed-note");
@@ -215,11 +216,12 @@ function embedFile(base64, type) {
 async function nfCapture(i) {
   if (!SESSION) return null;
   NF_CAPTURING = true;
+  NF_FAIL = null;
   document.documentElement.classList.add("nf-rec");
   embedReport();                  // releases the pointer: what's seen is Netflix
   try {
     const r = await nfRecord(i);
-    if (!r || r.error) { toast(errMsg(r, t("err.asb_offline")), "err"); return null; }
+    if (!r || r.error) { NF_FAIL = r; toast(errMsg(r, t("err.asb_offline")), "err"); return null; }
     const seg = SEGS[r.segment_index];
     if (seg) { seg.audio_file = r.audio_file; seg.image_file = r.image_file; }
     // asbplayer recorded the whole window: the card will run at low fps. After the
@@ -233,6 +235,25 @@ async function nfCapture(i) {
     NF_CAPTURING = false;
     document.documentElement.classList.remove("nf-rec");
   }
+}
+
+// A card was saved without its voice: why, and a button that records the line again
+// for that same card. It stays a good while: nobody was looking for a notice.
+// card: {card_id, paraula, sid, start}
+function nfNoVoice(card, fail = NF_FAIL) {
+  const why = fail?.error_key === "err.asb_offline" ? t("ts.nf_offline") : errMsg(fail, t("err.rec_failed"));
+  toast(why, "err", { label: t("ts.rec_again"), fn: () => nfAgain(card) }, 20000);
+}
+
+async function nfAgain(card) {
+  const i = SESSION?.id === card.sid ? SEGS.findIndex((s) => s.start === card.start) : -1;
+  if (i < 0) { toast(t("ts.nf_gone"), "err"); return; }
+  // recorded already, but Anki was closed: it only has to reach the card
+  if (!SEGS[i].audio_file && !(await nfCapture(i))) { nfNoVoice(card); return; }
+  const r = await api(`/api/cards/${card.card_id}/record-again`, { method: "POST" }).catch(() => null);
+  if (!r || r.error) { nfNoVoice(card, r); return; }
+  toast(t("ts.card_voiced", card.paraula), "ok");
+  refreshAnki();
 }
 
 // The subtitles the extension read, turned into this episode's session.
@@ -481,7 +502,7 @@ function embedRelease() {
 // It only goes up to a version the Chrome Web Store has already published
 // (app/config.py; tests/test_store.py checks it). Messages the app doesn't know
 // are ignored, so a newer extension does no harm.
-const EXT_MIN = "1.44.0";
+const EXT_MIN = "1.46.0";
 let EMBED_EXT_WARNED = false;
 
 function verLess(a, b) {

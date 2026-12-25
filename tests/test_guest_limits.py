@@ -70,6 +70,7 @@ GUESTS_MAY = {
     "/api/sessions/{sid}/position", "/api/sessions/{sid}/condensed",
     "/api/sessions/{sid}/segments/{idx}/translate",
     "/api/lookup", "/api/cards", "/api/cards/preview", "/api/cards/mine",
+    "/api/cards/{card_id}/record-again",       # only fills in a voice that is missing
     "/api/words/status", "/api/words/bulk-known", "/api/words/page-known",
     "/api/anki/flush", "/api/anki/sync-statuses",
 }

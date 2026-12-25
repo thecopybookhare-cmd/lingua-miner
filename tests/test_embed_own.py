@@ -110,3 +110,86 @@ def test_an_episode_opened_again_gets_the_title_it_has_now(tmp_path, title, sent
                          "subs('ok', {format: 'ttml', text: 'x'}); await wait(); return SESSION.title;",
                **{"POST__/api/streaming/title": {"ok": True}})
     assert got == (title if sent else "Uno")
+
+
+# ---------- a card saved without voice: record the line again ----------
+
+NO_CLICK = """
+  // what the notice says, its button and how long it shows; nfCardToast's wait is skipped
+  const said = [];
+  const notice = { set textContent(v) { said.push([v, '', 0]); }, appendChild(b) { said.at(-1)[1] = b.textContent; ACT = b; } };
+  let ACT = null; const byId = document.getElementById;
+  document.getElementById = (id) => (id === 'toast' ? notice : byId(id));
+  setTimeout = (f, ms) => { if (ms === 1400) f(); else if (said.length) said.at(-1)[2] = ms; return 0; };
+  const refuse = async () => { for (let n = 0; n < 6 && NF_RECORDING; n++) { recorded({ error: 'not-allowed' }); await wait(); } };
+  const posts = []; const f = fetch; fetch = (u, o) => { if (o && o.method === 'POST') posts.push(String(u)); return f(u, o); };
+  const quick = mineQuick(0, 'plou'); await wait(); await refuse(); await quick; await wait();
+"""
+MINED = {"card_id": "c1", "sent_now": True, "duplicate": False, "voiced": False, "pending": 0,
+         "word_status": "learning", "lema": "ploure", "paraula": "plou", "netflix": "offline"}
+
+
+def mined(tmp_path, code, **answers):
+    return page(tmp_path, OPEN + NO_CLICK + code,
+                **{"POST__/api/cards/mine": MINED, "POST__/api/cards/c1/record-again": {"ok": True}} | answers)
+
+
+def test_the_notice_says_why_and_stays_with_its_button(tmp_path):
+    last = mined(tmp_path, "return [said.pop(), t('err.rec_allow'), t('ts.rec_again')];")
+    assert last[0][:2] == last[1:]
+    assert last[0][2] >= 15000
+
+
+def test_recording_again_puts_the_voice_in_that_card(tmp_path):
+    got = mined(tmp_path, """
+      posts.length = 0; const n = sent.length; ACT.onclick(); await wait();
+      const asked = sent.slice(n).filter((m) => m.op === 'record').map((m) => [m.start, m.end]);
+      recorded({ audio: 'QQ==', image: 'QQ==', from: 0.3, until: 2.3 }); await wait();
+      return [asked, posts, said.pop()[0], t('ts.card_voiced', 'plou')];""")
+    assert got[0] == [[10, 12]]
+    assert got[1] == ["/api/streaming/clip", "/api/cards/c1/record-again"], "no second card"
+    assert got[2] == got[3]
+
+
+def test_it_can_be_tried_as_many_times_as_needed(tmp_path):
+    """The click on the icon arrives late again: the same offer comes back."""
+    got = mined(tmp_path, """
+      posts.length = 0; ACT.onclick(); await wait(); await refuse(); await wait();
+      return [posts.filter((p) => p.includes('/cards/')), said.pop()[1], t('ts.rec_again')];""")
+    assert got[0] == [] and got[1] == got[2]
+
+
+def test_with_anki_closed_the_line_is_not_recorded_twice(tmp_path):
+    got = mined(tmp_path, """
+      ACT.onclick(); await wait(); recorded({ audio: 'QQ==', from: 0, until: 2 }); await wait();
+      const first = said.pop(); posts.length = 0; ACT.onclick(); await wait();
+      return [first[0], t('err.anki_closed'), first[1] !== '', posts];""",
+                **{"POST__/api/cards/c1/record-again": {"error": "x", "error_key": "err.anki_closed"}})
+    assert got[0] == got[1] and got[2]
+    assert got[3] == ["/api/cards/c1/record-again"]
+
+
+def test_another_episode_by_then(tmp_path):
+    got = mined(tmp_path, "SEGS = []; posts.length = 0; ACT.onclick(); await wait();"
+                          "return [posts, said.pop()[0], t('ts.nf_gone')];")
+    assert got[0] == [] and got[1] == got[2]
+
+
+@pytest.mark.parametrize("answer", [
+    {"netflix": "requested"},                            # asbplayer is recording it into the note
+    {"netflix": "captured"}, {"netflix": "pending", "duplicate": True, "sent_now": False}])
+def test_a_card_with_its_voice_or_that_is_nowhere_offers_nothing(tmp_path, answer):
+    got = mined(tmp_path, "return said.map((x) => x[1]);", **{"POST__/api/cards/mine": MINED | answer})
+    assert not any(got), got
+
+
+def test_a_card_waiting_for_anki_offers_it_too(tmp_path):
+    got = mined(tmp_path, "return [said.pop()[1], t('ts.rec_again')];",
+                **{"POST__/api/cards/mine": MINED | {"netflix": "pending", "sent_now": False}})
+    assert got[0] == got[1]
+
+
+def test_the_same_card_again_says_where_the_voice_went(tmp_path):
+    got = mined(tmp_path, "return [said.map((x) => x[0]).includes(t('ts.card_voiced', 'plou'))];",
+                **{"POST__/api/cards/mine": MINED | {"netflix": "captured", "voiced": True, "sent_now": False}})
+    assert got == [True]
