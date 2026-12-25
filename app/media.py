@@ -1,6 +1,7 @@
 """ffmpeg helpers: card audio cut, video frame, browser-safe remux."""
 import logging
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -97,6 +98,15 @@ class Remote(str):
         obj.headers = dict(headers)
         obj.via = via
         return obj
+
+
+class Gap(OSError):
+    """The sound came, but with a stretch missing: a piece that didn't arrive. What there
+    is stays written, each thing at its time and silence in the hole."""
+
+
+def _remote(src) -> bool:
+    return isinstance(src, Remote) or str(src).startswith(("http://", "https://"))
 
 
 def _input(src) -> list[str]:
@@ -199,8 +209,11 @@ def listen_cmd(src, out: str, start: float = 0.0, length: float = 0.0) -> list[s
     standard output. With start/length, only that stretch."""
     seek = ["-ss", f"{start:.3f}"] if start > 0 else []
     cut = ["-t", f"{length:.3f}"] if length > 0 else []
-    return [_exe("ffmpeg"), "-y", "-nostdin", "-v", "error", *seek, *_input(src), *cut,
-            "-vn", "-ac", "1", "-ar", "16000",
+    # a piece that doesn't arrive is only a warning for ffmpeg, which joins what goes
+    # before it to what comes after: from there on, every line would be early
+    far = _remote(src)
+    return [_exe("ffmpeg"), "-y", "-nostdin", "-v", "warning" if far else "error", *seek, *_input(src), *cut,
+            "-vn", *(["-af", "aresample=async=1:first_pts=0"] if far else []), "-ac", "1", "-ar", "16000",
             "-progress", "pipe:1", "-nostats", out]
 
 
@@ -210,11 +223,12 @@ def extract_audio(src, out: str, duration: float = 0, progress=None,
 
     progress(p) receives progress from 0 to 1. A film from ok.ru in its 240p
     version is 205 MB: a couple of minutes without notice would look hung."""
+    import tempfile
     import threading
     if hasattr(src, "save"):              # in pieces: only those of the stretch (webaudio.Pieces)
         part = Path(out).with_suffix(".part")
         try:
-            begins = src.save(part, start, length)
+            begins = src.save(part, start, length, timeout)
             return extract_audio(str(part), out, duration, progress, timeout, max(0.0, start - begins), length)
         finally:
             part.unlink(missing_ok=True)
@@ -222,31 +236,50 @@ def extract_audio(src, out: str, duration: float = 0, progress=None,
     # of a list and its keys, in every version of ffmpeg
     via = getattr(src, "via", "")
     env = {**{k: v for k, v in os.environ.items() if k.lower() != "no_proxy"}, "http_proxy": via} if via else None
-    proc = subprocess.Popen(listen_cmd(src, out, start, length), stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True, env=env)
-    timer = threading.Timer(timeout, proc.kill)
-    timer.start()
-    last = 0.0
-    try:
-        for line in proc.stdout:
-            if not (progress and duration and line.startswith("out_time_us=")):
-                continue
-            try:
-                p = int(line.split("=", 1)[1]) / 1e6 / duration
-            except ValueError:            # "N/A" before the first packet
-                continue
-            p = min(1.0, max(0.0, p))
-            if p > last:
-                last = p
-                progress(p)
-        err = proc.stderr.read()
-        rc = proc.wait()
-    finally:
-        timer.cancel()
+    said = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")  # noqa: SIM115
+    with said:                            # not a pipe: with much to say, it would fill up
+        proc = subprocess.Popen(listen_cmd(src, out, start, length), stdout=subprocess.PIPE,
+                                stderr=said, text=True, env=env)
+        timer = threading.Timer(timeout, proc.kill)
+        timer.start()
+        try:
+            last = _follow(proc.stdout, duration, progress)
+            rc = proc.wait()
+        finally:
+            timer.cancel()
+        said.seek(0)
+        err = said.read(200_000)
     if rc != 0:
-        raise subprocess.CalledProcessError(rc, "ffmpeg", stderr=err)
+        raise subprocess.CalledProcessError(rc, "ffmpeg", stderr=err[-4000:])
     if progress and last < 1.0:
         progress(1.0)
+    if _remote(src) and length and (_LOST.search(err) or _wav_secs(out) < length - 3):
+        raise Gap("a stretch of the sound didn't come")
+
+
+_LOST = re.compile(r"Failed to open segment|Error when loading first segment|Stream ends prematurely", re.I)
+
+
+def _wav_secs(path: str) -> float:
+    """What a wav of the ones for Whisper lasts."""
+    return max(0, Path(path).stat().st_size - 44) / 32000
+
+
+def _follow(lines, duration: float, progress) -> float:
+    """Reads what ffmpeg says of how far it is, up to the end. Returns the last thing told."""
+    last = 0.0
+    for line in lines:
+        if not (progress and duration and line.startswith("out_time_us=")):
+            continue
+        try:
+            p = int(line.split("=", 1)[1]) / 1e6 / duration
+        except ValueError:                # "N/A" before the first packet
+            continue
+        p = min(1.0, max(0.0, p))
+        if p > last:
+            last = p
+            progress(p)
+    return last
 
 
 # Without a timeout, an expired stream URL leaves ffmpeg hung for minutes and

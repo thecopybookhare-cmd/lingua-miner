@@ -25,9 +25,10 @@ mute.m3u8
 FILM = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\ns0.ts\n#EXT-X-ENDLIST\n"
 
 
-def _heard(media, texts=None, lang="en", public=lambda u: True):
+def _heard(media, texts=None, lang="en", public=lambda u: True, heads=None, **more):
     texts = texts or {}
-    return webaudio.sources(media, PAGE, "UA/1", lang, get=lambda u, h: texts.get(u), public=public)
+    return webaudio.sources(media, PAGE, "UA/1", lang, get=lambda u, h: texts.get(u), public=public,
+                            head=lambda u, h, part: (heads or {}).get(u, b""), **more)
 
 
 @pytest.mark.parametrize("lang, want", [
@@ -46,10 +47,13 @@ def test_with_the_audio_inside_the_lightest_that_sounds():
 
 def test_the_film_itself_goes_as_it_is_with_the_pages_headers():
     lst, mp4 = "https://cdn.example/film.m3u8?t=1", "https://cdn.example/film.mp4?sig=x"
-    got = _heard([lst, mp4], {lst: FILM})
+    got = _heard([lst, mp4], {lst: FILM}, via="http://127.0.0.1:5")
     assert [str(s) for s in got] == [lst, mp4]
-    # sites that only serve it to their own player look at these
-    assert got[1].headers == {"User-Agent": "UA/1", "Referer": PAGE, "Origin": "https://films.example"}
+    # sites that only serve it to their own player look at these. As a browser does:
+    # another site isn't told which page it was
+    assert got[1].headers == {"User-Agent": "UA/1", "Referer": "https://films.example/", "Origin": "https://films.example"}
+    assert _heard(["https://films.example/a.mp4"])[0].headers["Referer"] == PAGE
+    assert {s.via for s in got} == {"http://127.0.0.1:5"}
 
 
 @pytest.mark.parametrize("key", [
@@ -64,6 +68,95 @@ def test_a_protected_film_is_never_touched(key):
     low = "https://cdn.example/v/low.m3u8"
     with pytest.raises(webaudio.Protected):
         _heard([url], {url: MIXED, low: FILM.replace("#EXTINF", key + "\n#EXTINF", 1)})
+
+
+def test_a_protected_film_with_its_sound_in_the_clear():
+    """The list of the audio doesn't say it: the picture's does."""
+    url, low = "https://cdn.example/f/master.m3u8", "https://cdn.example/f/low.m3u8"
+    key = '#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://x",KEYFORMAT="com.apple.streamingkeydelivery"'
+    assert _heard([url], {url: MASTER, low: FILM})
+    with pytest.raises(webaudio.Protected):
+        _heard([url], {url: MASTER, low: FILM.replace("#EXTINF", key + "\n#EXTINF", 1)})
+
+
+@pytest.mark.parametrize("mark", [b"pssh", b"enca", b"encv"])
+def test_a_file_that_says_inside_that_it_is_protected(mark):
+    mp4, lst, init = "https://cdn.example/film.mp4", "https://cdn.example/f/film.m3u8", "https://cdn.example/f/init.mp4"
+    with pytest.raises(webaudio.Protected):
+        _heard([mp4], heads={mp4: b"\0\0\0\x20ftypmp42\0\0\0\x60" + mark + b"\0"})
+    assert _heard([mp4], heads={mp4: b"\0\0\0\x20ftypmp42 title: encantada"}), "a word is not a mark"
+    mark = b"\0\0\0\x60" + mark
+    text = FILM.replace("#EXTINF", '#EXT-X-MAP:URI="init.mp4"\n#EXTINF', 1)
+    assert _heard([lst], {lst: text})
+    with pytest.raises(webaudio.Protected):
+        _heard([lst], {lst: text}, heads={init: mark})
+    with pytest.raises(webaudio.Protected):
+        _pieces(NUMBERED, heads={"https://cdn.example/f/d/lo/init.mp4": mark})
+
+
+# ---------- which of them is the film ----------
+
+def _long(secs, name="s"):
+    return "#EXTM3U\n" + "".join(f"#EXTINF:10,\n{name}{i}.ts\n" for i in range(secs // 10)) + "#EXT-X-ENDLIST\n"
+
+
+def test_the_list_of_an_ad_is_not_the_film():
+    ad, film, mp4 = (f"https://cdn.example/{x}" for x in ("ad.m3u8", "film.m3u8", "film.mp4"))
+    texts = {ad: _long(20), film: _long(5400)}
+    assert [str(s) for s in _heard([ad, film], texts, duration=5410)] == [film]
+    assert [str(s) for s in _heard([mp4, ad], texts, duration=5410)] == [mp4]
+    assert [str(s) for s in _heard([ad, mp4], texts, duration=5410)] == [mp4], "the only one left"
+    assert [str(s) for s in _heard([ad, film], texts)] == [ad, film], "nobody knows how long it is"
+    assert _pieces(NUMBERED, duration=5400) == [] and len(_pieces(NUMBERED, duration=50)) == 1
+
+
+def test_a_version_of_a_list_goes_in_the_place_of_its_list():
+    """The page asked for the list, and then for the versions in it, one of them mute."""
+    old, url, high = "https://cdn.example/e1/film.m3u8", "https://cdn.example/f/master.m3u8", "https://cdn.example/f/high.m3u8"
+    got = _heard([high, url, old], {high: FILM, url: MASTER, old: FILM})
+    assert [str(s) for s in got] == ["https://cdn.example/f/audio/en.m3u8", old]
+    assert [str(s) for s in _heard([high, url, old], {high: FILM, old: FILM})] == [high, old], "its list didn't answer"
+
+
+# ---------- lists made to do harm ----------
+
+def test_what_a_list_names_is_looked_at_too():
+    public = lambda u: "192.168" not in u                    # noqa: E731
+    url = "https://cdn.example/f/film.m3u8"
+    for line in ('#EXT-X-KEY:METHOD=AES-128,URI="http://192.168.1.1/k"', '#EXT-X-MAP:URI="http://192.168.1.1/i"'):
+        assert _heard([url], {url: FILM.replace("#EXTINF", line + "\n#EXTINF", 1)}, public=public) == []
+    fine = '#EXT-X-KEY:METHOD=AES-128,URI="data:text/plain;base64,AAAA"'
+    assert len(_heard([url], {url: FILM.replace("#EXTINF", fine + "\n#EXTINF", 1)}, public=public)) == 1
+    # a list of lists inside a list: ffmpeg would open them without anyone looking
+    top = "https://cdn.example/f/master.m3u8"
+    assert _heard([top], {top: MIXED, "https://cdn.example/v/low.m3u8": MIXED.replace("high", "http://192.168.1.1/x")}, public=public) == []
+    many = "#EXTM3U\n" + "".join(f"#EXTINF:6,\nhttps://h{i}.example/a.ts\n" for i in range(50)) + "#EXT-X-ENDLIST\n"
+    assert _heard([url], {url: many}) == [], "each site is a question to the network"
+
+
+@pytest.mark.parametrize("text", [
+    "#EXTM3U\n#EXT-X-KEY:" + "A" * 2_900_000, "#EXTM3U\n" + "#EXT-X-KEY:" * 260_000, "#EXTM3U\n" + "a\n" * 1_400_000,
+    "#EXTM3U\n#EXT-X-STREAM-INF:" + "A-" * 1_400_000 + "\nx.m3u8", "#EXTM3U\n#EXTINF:" + "9" * 2_900_000 + "\na\n#EXT-X-ENDLIST"],
+    ids=["one key", "many keys", "many pieces", "a version", "a number"])
+def test_a_list_made_to_hang_it(text):
+    import time
+    url, began = "https://cdn.example/f/film.m3u8", time.monotonic()
+    try:
+        _heard([url], {url: text})
+    except webaudio.Protected:
+        pass
+    assert time.monotonic() - began < 3
+
+
+@pytest.mark.parametrize("change", [("$Number%03d$", "$Number%0100000000d$"), ("$Number%03d$", "x" * 100_000 + "$Number$")], ids=["wide", "long"])
+def test_a_dash_film_made_to_fill_the_memory(change):
+    import tracemalloc
+    tracemalloc.start()
+    try:
+        _pieces(NUMBERED.replace(*change).replace('duration="10000"', 'duration="10"'))
+        assert tracemalloc.get_traced_memory()[1] < 50_000_000
+    finally:
+        tracemalloc.stop()
 
 
 def test_a_dash_list():
@@ -126,7 +219,9 @@ def test_a_redirect_does_not_get_around_it():
 
 def test_a_list_that_cannot_be_read_leaves_the_others():
     a, b = "https://cdn.example/a.m3u8", "https://cdn.example/b.mp4"
-    assert [str(s) for s in _heard([a, b])] == [b]
+    assert [str(s) for s in _heard([b, a])] == [b], "what the video itself is playing comes first"
+    # but not a loose file, if the list that says nothing may be the film's: it would be an ad
+    assert _heard([a, b]) == []
     assert [str(s) for s in _heard([a, b], {a: "<html>no</html>"})] == [b]
     assert len(_heard([f"https://cdn.example/{i}.mp4" for i in range(30)])) == 6
 
@@ -216,6 +311,7 @@ class Site:
         self.asked = []
 
         def stream(url, headers, public, session):
+            assert session.proxies == ({"http": "http://127.0.0.1:5", "https": "http://127.0.0.1:5"} if session.proxies else {})
             self.asked.append((url.rsplit("/", 1)[-1], headers.get("Range")))
             if status != 200:
                 raise OSError(f"{status} {url}")
@@ -239,12 +335,24 @@ def test_only_the_pieces_of_the_stretch_are_asked_for(monkeypatch, tmp_path):
     assert site.asked == [("all.mp4", "bytes=0-99"), ("all.mp4", "bytes=500-900")]
 
 
+def test_a_stretch_does_not_fill_the_disk_nor_last_for_ever(monkeypatch, tmp_path):
+    Site(monkeypatch)
+    [one] = _pieces(NUMBERED)
+    monkeypatch.setattr(webaudio, "WHOLE", 40)
+    with pytest.raises(OSError):
+        one.save(tmp_path / "part", 0.0, 0.0)
+    monkeypatch.setattr(webaudio, "WHOLE", 4000)
+    with pytest.raises(OSError):
+        one.save(tmp_path / "part", 0.0, 0.0, timeout=-1)
+    one.save(tmp_path / "part", 0.0, 0.0)
+
+
 def test_the_stretch_is_cut_from_the_pieces(monkeypatch, tmp_path):
     from app import media
     seen = {}
 
     class Part(str):
-        def save(self, out, start, length):
+        def save(self, out, start, length, timeout):
             out.write_bytes(b"x")
             seen["part"] = out
             return 20.0

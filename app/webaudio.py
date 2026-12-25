@@ -8,6 +8,7 @@ ffmpeg does the asking, except for the films in pieces it can't follow (`Pieces`
 
 A protected film (DRM) is not touched: `Protected`, and the app says so."""
 import re
+import time
 from itertools import pairwise
 from math import ceil
 from pathlib import Path
@@ -19,10 +20,15 @@ from . import media
 MOST = 6                                  # addresses looked at per film
 MANY = 20_000                             # pieces: eleven hours, of two seconds
 HEAVY = 64_000_000                        # bytes of a piece
-_ATTR = re.compile(r'([A-Z0-9-]+)=("[^"]*"|[^",]*)')
+WHOLE = 3_000_000_000                     # and of all the ones of a stretch
+SITES = 12                                # that one film takes its pieces from
+LONG = 4000                               # characters of an address
+_ATTR = re.compile(r'(?<![A-Z0-9-])([A-Z0-9-]+)=("[^"]*"|[^",]*)')
 _SOUND = re.compile(r"mp4a|ac-3|ec-3|opus|flac|vorbis|mp3", re.I)
 
 
+# the boxes of a protected mp4: its size, that is never huge, and the name
+_LOCKED = re.compile(rb"\0[\0-\xff]{3}(pssh|enca|encv)")
 # ffmpeg refuses an HLS piece whose name ends in anything else
 _ORDINARY = re.compile(r"\.(aac|ac3|ec3|mp3|m4a|m4s|m4v|mp4|cmfa|cmfv|fmp4|ts|mpegts|ogg|wav)$", re.I)
 
@@ -36,31 +42,38 @@ class Pieces(media.Remote):
     without, and lists whose pieces have odd names. first: what goes in front of any of
     them, or None; pieces: [(address, range, start, seconds)]."""
 
-    def __new__(cls, url, headers, first, pieces, public):
-        self = super().__new__(cls, url, headers)
+    def __new__(cls, url, headers, first, pieces, public, via=""):
+        self = super().__new__(cls, url, headers, via)
         self.first, self.pieces, self.public = first, pieces, public
         return self
 
-    def save(self, out: Path, start: float, length: float) -> float:
+    def save(self, out: Path, start: float, length: float, timeout: float = 600) -> float:
         """Writes to `out` the pieces of that stretch (length 0: up to the end), one
         after another, as the player does. Returns the second the file starts at."""
-        import requests
         wanted = [p for p in self.pieces if p[2] + p[3] > start and (not length or p[2] < start + length)]
         if not wanted:
             raise OSError("no pieces there")
-        with requests.Session() as session, open(out, "wb") as f:
+        whole, until = 0, time.monotonic() + timeout
+        with _session(self.via) as session, open(out, "wb") as f:
             for url, part in [self.first] * bool(self.first) + [p[:2] for p in wanted]:
                 size = 0
                 for data in _bytes(url, self.headers | ({"Range": f"bytes={part}"} if part else {}), self.public, session):
                     size += len(data)
-                    if size > HEAVY:
-                        raise OSError("too large for a piece")
+                    whole += len(data)
+                    if size > HEAVY or whole > WHOLE:
+                        raise OSError("too large")
+                    if time.monotonic() > until:
+                        raise OSError("too slow")
                     f.write(data)
         return wanted[0][2]
 
 
 def _attrs(line: str) -> dict:
     return {k: v.strip('"') for k, v in _ATTR.findall(line.split(":", 1)[-1])}
+
+
+def _rate(said: str | None) -> int:
+    return int(said) if re.fullmatch(r"[0-9]{1,12}", said or "") else 0
 
 
 def _same_lang(have: str, want: str) -> bool:
@@ -96,14 +109,34 @@ def _from_hls(text: str, base: str, lang: str) -> str:
         if ln.startswith("#EXT-X-STREAM-INF:") and not lines[i + 1].startswith("#"):
             a = _attrs(ln)
             mute = bool(a.get("CODECS")) and not _SOUND.search(a["CODECS"])
-            rate = a.get("BANDWIDTH", "")
-            versions.append((mute, int(rate) if rate.isdigit() else 0, lines[i + 1]))
+            versions.append((mute, _rate(a.get("BANDWIDTH")), lines[i + 1]))
     return urljoin(base, min(versions)[2]) if versions else ""
+
+
+def _named(text: str, base: str) -> tuple[list[str], list[str], list[tuple]]:
+    """What a list names: its lists or pieces, its keys, and how its pieces begin."""
+    files, keys, begins = [], [], []
+    for ln in (x.strip() for x in text.splitlines()):
+        if ln.startswith(("#EXT-X-KEY:", "#EXT-X-MAP:")):
+            a = _attrs(ln)
+            if a.get("URI"):
+                url = urljoin(base, a["URI"])
+                keys.append(url) if ln[7] == "K" else begins.append((url, a.get("BYTERANGE", "")))
+        elif ln and not ln.startswith("#"):
+            files.append(urljoin(base, ln) if len(files) <= MANY else "")
+    return files, keys, begins
+
+
+def _hls_secs(text: str) -> float:
+    """How long the film of a list is; 0 if it doesn't say, or isn't over (live)."""
+    if "#EXT-X-ENDLIST" not in text:
+        return 0.0
+    return sum(float(x) for x in re.findall(r"^#EXTINF:([0-9.]{1,12})(?=[,\s]|$)", text, re.M) if x.count(".") < 2 and x != ".")
 
 
 def _hls_pieces(text: str, base: str) -> tuple | None:
     """(first, pieces) of a film's list; None if it isn't as simple as that."""
-    if "#EXT-X-ENDLIST" not in text or re.search(r"#EXT-X-KEY:.*METHOD=(?!NONE)", text):
+    if "#EXT-X-ENDLIST" not in text or any(_attrs(ln).get("METHOD") != "NONE" for ln in text.splitlines() if ln.startswith("#EXT-X-KEY:")):
         return None
     first, pieces, secs, part, at, ends = [], [], 0.0, None, 0.0, {}
 
@@ -150,12 +183,16 @@ def _dash_pieces(root, period, group, r, base: str) -> tuple | None:
                 found |= t.attrib
         return found
     names = {"RepresentationID": r.get("id", ""), "Bandwidth": r.get("bandwidth", "0")}
+    if len(base) > LONG or any(len(x) > 200 for x in names.values()):
+        return None
 
     def name(pattern: str, **more) -> str:
+        if len(pattern) > LONG or pattern.count("$") > 20:
+            raise ValueError("too long")
         def put(m):
             v = (names | more).get(m[1])
             return "$" if not m[1] else m[0] if v is None else f"{int(v):0{int(m[2])}d}" if m[2] else str(v)
-        return urljoin(base, re.sub(r"\$(\w*)(?:%0?(\d+)d)?\$", put, pattern))
+        return urljoin(base, re.sub(r"\$(\w*)(?:%0?(\d{1,2})d)?\$", put, pattern))
     whole = _seconds(period.get("duration")) or _seconds(root.get("mediaPresentationDuration"))
     kind = "SegmentTemplate" if said("SegmentTemplate") else "SegmentList"
     a = said(kind)
@@ -216,9 +253,8 @@ def _from_dash(text: str, base: str, lang: str) -> str | tuple:
         for r in group.findall("{*}Representation"):
             kind = f'{group.get("contentType", "")} {group.get("mimeType", "")} {r.get("mimeType", "")}'
             if "audio" in kind:
-                rate = r.get("bandwidth", "")
                 found.append((aside, not _same_lang(group.get("lang", ""), lang),
-                              int(rate) if rate.isdigit() else 0, len(found), group, r))
+                              _rate(r.get("bandwidth")), len(found), group, r))
     if not found:
         return ""
     *_, group, r = min(found)
@@ -226,9 +262,18 @@ def _from_dash(text: str, base: str, lang: str) -> str | tuple:
         base = urljoin(base, (x.findtext("{*}BaseURL") or "").strip())
     try:
         pieces = _dash_pieces(root, period, group, r, base)
-    except (ValueError, ZeroDivisionError):
+    except (ValueError, ArithmeticError):
         return ""
     return pieces or (base if r.findtext("{*}BaseURL") else "")
+
+
+def _session(via: str = ""):
+    """For asking on the internet; via: the proxy to go through (`door`)."""
+    import requests
+    s = requests.Session()
+    if via:
+        s.trust_env, s.proxies = False, {"http": via, "https": via}
+    return s
 
 
 def _open(url: str, headers: dict, public, session):
@@ -244,13 +289,27 @@ def _open(url: str, headers: dict, public, session):
     raise OSError("it leads somewhere else")
 
 
-def _get(url: str, headers: dict, public) -> str | None:
-    import requests
+def _read(url: str, headers: dict, public, via: str, most: int) -> bytes | None:
     try:
-        with _open(url, headers, public, requests) as r:
-            return r.raw.read(3_000_000, decode_content=True).decode("utf-8", errors="replace") if r.ok else None
-    except OSError:                       # requests' own ones too
+        with _session(via) as session, _open(url, headers, public, session) as r:
+            got, until = b"", time.monotonic() + 30
+            while r.ok and len(got) < most and time.monotonic() < until:
+                if not (more := r.raw.read(min(65536, most - len(got)), decode_content=True)):
+                    break
+                got += more
+            return got if r.ok else None
+    except Exception:  # noqa: BLE001  (requests' own ones, and urllib3's while reading)
         return None
+
+
+def _get(url: str, headers: dict, public, via: str = "") -> str | None:
+    got = _read(url, headers, public, via, 3_000_000)
+    return None if got is None else got.decode("utf-8", errors="replace")
+
+
+def _head(url: str, headers: dict, part: str, public, via: str = "") -> bytes:
+    """How a file begins."""
+    return _read(url, headers | {"Range": f"bytes={part or '0-65535'}"}, public, via, 65536) or b""
 
 
 def _bytes(url: str, headers: dict, public, session):
@@ -261,61 +320,100 @@ def _bytes(url: str, headers: dict, public, session):
         yield from r.iter_content(65536)
 
 
-def sources(addresses: list, page: str, agent: str, lang: str, *, public, get=None) -> list[media.Remote]:
+def _fits(secs: float, film: float) -> bool:
+    """Whether a list that lasts that is the film's, and not an ad's or the previous one's."""
+    return not secs or not film or film * 0.8 < secs < film * 1.1 + 30
+
+
+def sources(addresses: list, page: str, agent: str, lang: str, *, public, get=None, head=None,
+            duration: float = 0, via: str = "") -> list[media.Remote]:
     """What ffmpeg can listen to, best first. `public(url)`: whether an address that a
-    page brought may be opened."""
+    page brought may be opened; duration: the film's; via: the proxy to ask through."""
     where = urlsplit(page)
     origin = f"{where.scheme}://{where.netloc}"
-    headers = {"User-Agent": agent, "Referer": page if page.isprintable() else origin, "Origin": origin}
+
+    def headers(u: str) -> dict:
+        """The ones its player sends: a browser only tells its own site which page it is."""
+        own = page.isprintable() and urlsplit(u)[:2] == where[:2]
+        return {"User-Agent": agent, "Referer": page if own else origin + "/", "Origin": origin}
 
     def fine(u) -> bool:
-        return (isinstance(u, str) and u.startswith(("http://", "https://"))
+        return (isinstance(u, str) and len(u) <= 2 * LONG and u.startswith(("http://", "https://"))
                 and u.isprintable() and " " not in u and public(u))
 
-    def read(u) -> str:
-        return ((get(u, headers) if get else _get(u, headers, public)) or "").lstrip("\ufeff \r\n")
+    def read(u) -> str | None:
+        got = get(u, headers(u)) if get else _get(u, headers(u), public, via)
+        return None if got is None else got.lstrip("\ufeff \r\n")
 
     def all_fine(urls) -> bool:
         """The sites a film takes its pieces from."""
-        return all(fine(u) for u in {urlsplit(u).netloc: u for u in urls}.values())
+        sites = {u.split("/", 3)[2] if u.count("/") > 1 else u: u for u in urls}
+        return len(sites) <= SITES and all(fine(u) for u in sites.values())
 
-    def by_hand(url: str, found: tuple) -> Pieces | None:
-        first, pieces = found
-        good = all_fine([p[0] for p in pieces] + ([first[0]] if first else []))
-        return Pieces(url, headers, first, pieces, public) if good else None
-    lists, files = [], []
-    for url in [u for u in addresses if fine(u)][:MOST]:
-        kind = urlsplit(url).path.lower().rsplit(".", 1)[-1]
-        if kind not in ("m3u8", "mpd"):
-            files.append(url)
-            continue
-        text = read(url)
-        if kind == "mpd":
-            heard = _from_dash(text, url, lang)
-            if isinstance(heard, tuple):
-                lists.append(by_hand(url, heard))
-                continue
-        elif text.startswith("#EXTM3U"):
-            _check_hls(text)
-            heard = _from_hls(text, url, lang)
-            if fine(heard):
-                film = text if heard == url else read(heard)
-                _check_hls(film)
-                names = [urljoin(heard, ln.strip()) for ln in film.splitlines() if ln.strip() and not ln.startswith("#")]
-                if not all_fine(names):
-                    continue
-                if not all(_ORDINARY.search(urlsplit(u).path) for u in names) and (found := _hls_pieces(film, heard)):
-                    lists += [media.Remote(heard, headers), by_hand(heard, found)]
-                    continue
-        else:
-            continue
-        if fine(heard):
-            lists.append(heard)
+    def check(url: str, part: str = ""):
+        begins = head(url, headers(url), part) if head else _head(url, headers(url), part, public, via)
+        if _LOCKED.search(begins):
+            raise Protected
+
+    def by_hand(url: str, found: tuple) -> Pieces:
+        return Pieces(url, headers(url), *found, public, via)
+
+    def from_mpd(text: str, url: str) -> list:
+        heard = _from_dash(text, url, lang)
+        if not isinstance(heard, tuple):
+            return [heard] if fine(heard) else []
+        first, pieces = heard
+        if not all_fine([p[0] for p in pieces] + [first[0]] * bool(first)) or not _fits(pieces[-1][2] + pieces[-1][3], duration):
+            return []
+        if first:
+            check(first[0], first[1] or "")
+        return [by_hand(url, heard)]
+
+    def from_m3u8(text: str, url: str) -> list:
+        _check_hls(text)
+        heard, film = _from_hls(text, url, lang), text
+        if heard != url:
+            if not fine(heard):
+                return []
+            film = read(heard) or ""
+            _check_hls(film)
+            # the sound can go in the clear with the picture protected: its list says so
+            picture = _from_hls("\n".join(ln for ln in text.splitlines() if not ln.startswith("#EXT-X-MEDIA:")), url, lang)
+            if picture not in (heard, "") and fine(picture):
+                _check_hls(read(picture) or "")
+        files, keys, begins = _named(film, heard)
+        if ("#EXT-X-STREAM-INF" in film or len(files) > MANY or not _fits(_hls_secs(film), duration)
+                or not all_fine(files + [k for k in keys if not k.startswith("data:")] + [b[0] for b in begins])):
+            return []
+        if begins:
+            size, _, at = begins[0][1].partition("@")
+            check(begins[0][0], f"{int(at or 0)}-{int(at or 0) + int(size) - 1}" if _rate(size) and (not at or at == "0" or _rate(at)) else "")
+        odd = not all(_ORDINARY.search(urlsplit(u).path) for u in files)
+        found = _hls_pieces(film, heard) if odd else None
+        return [heard, by_hand(heard, found)] if found else [heard]
+
+    asked = list(dict.fromkeys(u for u in addresses if fine(u)))[:MOST]
+    kinds = {u: urlsplit(u).path.lower().rsplit(".", 1)[-1] for u in asked}
+    texts = {u: read(u) for u in asked if kinds[u] in ("m3u8", "mpd")}
+    # the versions inside a list that is also here: the list says which one sounds
+    inside = {v for u, text in texts.items() if text and "#EXT-X-STREAM-INF" in text[:3_000_000]
+              for v in _named(text, u)[0] + [urljoin(u, a["URI"]) for a in map(_attrs, text.splitlines()) if a.get("TYPE") == "AUDIO" and a.get("URI")]}
+    lists, files, unknown = [], [], False
+    for url in asked:
+        if url not in texts:
+            # after a list that didn't answer, a loose file may be an ad
+            if not unknown:
+                check(url)
+                files.append(url)
+        elif texts[url] is None:
+            unknown = True
+        elif url not in inside:
+            lists += (from_mpd if kinds[url] == "mpd" else from_m3u8 if texts[url].startswith("#EXTM3U") else lambda *_: [])(texts[url], url)
     # the same one can come twice: once by ffmpeg and once by hand
     out, seen = [], set()
     for u in lists + files:
         key = (str(u), isinstance(u, Pieces))
-        if u is not None and key not in seen:
+        if key not in seen:
             seen.add(key)
-            out.append(u if isinstance(u, media.Remote) else media.Remote(u, headers))
+            out.append(u if isinstance(u, media.Remote) else media.Remote(u, headers(u), via))
     return out
