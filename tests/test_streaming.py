@@ -254,6 +254,31 @@ def test_what_asbplayer_records_reaches_the_card_that_asked(env, monkeypatch):
     assert len(env.get("/api/sessions").json()) == 1, "one episode, one session"
 
 
+@pytest.mark.parametrize("recorded", [True, False])
+def test_what_asbplayer_records_too_late_does_not_record_the_card_twice(env, cuts, monkeypatch, recorded):
+    """It took so long that the extension recorded the line. Its recording replaced
+    the good one, or opened the same episode as another session."""
+    from tests.test_netflix import FakeHub
+    hub = FakeHub(capture=False)
+    monkeypatch.setattr(main.asbws, "HUB", hub)
+    monkeypatch.setattr(main, "_asb_capture_timeout", lambda seg: 0.05)
+    sid = _open(env).json()["session_id"]
+    r = env.post("/api/asbplayer/capture", json={"session_id": sid, "segment_index": 1})
+    assert r.json()["error_key"] == "err.asb_capture_timeout"
+    if recorded:
+        ours = _clip(env, sid, segment_index=1, seg_start=4.0).json()
+    before = env.get("/api/asbplayer/events").json()["last"]
+    hub.capture = True
+    hub.call("mine-subtitle", {"postMineAction": 3, "fields": {"Frase": "Avui plou molt."}})
+    line = _segs(sid)[1]
+    if recorded:
+        assert (line["audio_file"], line["image_file"]) == (ours["audio_file"], ours["image_file"])
+    else:
+        assert line["audio_file"], "nobody had recorded it: it is still good for the line"
+    assert len(env.get("/api/sessions").json()) == 1, "one episode, one session"
+    assert all(e["quiet"] for e in env.get(f"/api/asbplayer/events?after={before}").json()["events"])
+
+
 def test_a_card_made_from_asbplayer_itself_goes_where_it_always_did(env, monkeypatch):
     from tests.test_netflix import FakeHub
     hub = FakeHub()

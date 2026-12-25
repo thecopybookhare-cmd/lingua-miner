@@ -185,14 +185,14 @@ function nfOwn(seg, wait) {
 }
 
 // Whoever uses asbplayer and hasn't allowed the extension to record goes on as
-// before, without being asked anything.
+// before, without being asked anything, as long as asbplayer does it.
 async function nfRecord(i) {
   if (!EMBED_CAN.has("record")) return nfAsb(i);
   const seg = SEGS[i], sid = SESSION.id;
   let got = await nfOwn(seg, false);
   if (got.error === "not-allowed") {
     const r = await nfAsb(i);
-    if (r && r.error_key !== "err.asb_offline") return r;
+    if (r && !r.error) return r;
     got = await nfOwn(seg, true);
   }
   if (got.error) {

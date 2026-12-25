@@ -87,6 +87,27 @@ def test_it_only_asks_for_the_click_when_asbplayer_is_not_there(tmp_path):
         [False], "asb.mp3"]
 
 
+@pytest.mark.parametrize("key", ["err.asb_no_media", "err.asb_slow", "err.asb_capture_timeout"])
+def test_when_asbplayer_fails_the_extension_records(tmp_path, key):
+    """asbplayer was open without this episode, and nobody asked for the click: the
+    card came out without voice or picture, again and again."""
+    failed = {"POST__/api/asbplayer/capture": {"error": "x", "error_key": key}}
+    start = OPEN + """
+      $('toast').textContent = '';
+      const posts = []; const f = fetch; fetch = (u, o) => { if (o && o.method === 'POST') posts.push(String(u)); return f(u, o); };
+      const p = nfCapture(0); await wait(); recorded({ error: 'not-allowed' }); await wait(); await wait();
+      const asked = sent.filter((m) => m.op === 'record').map((m) => m.wait);"""
+    got = page(tmp_path, start + """
+      if (NF_RECORDING) recorded({ audio: 'QQ==', image: 'QQ==', from: 0.3, until: 2.3 });
+      const r = await p; return [asked, posts, r && r.audio_file, $('toast').textContent];""", **failed)
+    assert got == [[False, True], ["/api/asbplayer/capture", "/api/streaming/clip"], "a.mp3", ""]
+    # and if it can't either, the notice is the one that says what to do
+    got = page(tmp_path, start + """
+      if (NF_RECORDING) recorded({ error: 'not-allowed' });
+      return [await p, $('toast').textContent, t('err.rec_allow')];""", **failed)
+    assert got[0] is None and got[1] == got[2]
+
+
 def test_the_extension_is_told_the_language_once(tmp_path):
     got = page(tmp_path, "sent.length = 0; embedReport(); embedReport();"
                          "return sent.filter((m) => m.type === 'want').length;")
