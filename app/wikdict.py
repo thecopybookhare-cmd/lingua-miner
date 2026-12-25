@@ -445,6 +445,14 @@ def translations(term: str, pos: str = "") -> list[tuple[str, str]]:
     return out
 
 
+def all_translations() -> list[tuple[str, str]]:
+    """Every translation of the active pair's WikDict, with its part of speech."""
+    _cons()
+    con = _WD.get(_key())
+    rows = con.execute("SELECT gloss, pos FROM glosses") if con else []
+    return [(es, pos) for gloss, pos in rows for es in gloss.split(", ")]
+
+
 def categories(words) -> dict[str, set[str]]:
     """{word: its parts of speech} for those that are in some dictionary."""
     out: dict[str, set[str]] = {}
@@ -546,6 +554,16 @@ _FORM_OF = re.compile(
     r"|(?:Forma del|Participio|Gerundio|Plural|Singular|Femenino|Masculino|Infinitivo|"
     r"(?:Primera|Segunda|Tercera)(?: y \w+)? persona)\b.* de(?:l verbo)? \S+)", re.I)
 _FORM_CASE = re.compile(rf"(?:(?:first|second|third|strong|weak|mixed|past|present)[/ -].*)?\b(?:{_GRAM_EN})\b", re.I)
+
+
+_VERB_OF = re.compile(r"(?:persona|Participio|Gerundio|Infinitivo)\b.* de(?:l verbo)? ([^\W\d_]+)", re.I)
+
+
+def verbs_of(form: str) -> list[str]:
+    """The verbs it is a form of, if the dictionary says so: «ailles» is «Segunda
+    persona del singular (tu) del presente de subjuntivo de aller.»."""
+    return [m[1].lower() for gloss, pos in lookup(form, limit=20)
+            if pos == "verb" and _FORM_OF.match(gloss) and (m := _VERB_OF.search(gloss))]
 
 
 def meanings(glosses: list[tuple[str, str]]) -> list[tuple[str, str]]:

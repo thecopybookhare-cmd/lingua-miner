@@ -88,6 +88,33 @@ def inflected(word: str, words: set[str]) -> bool:
     return bool(forms & words) or says(word, words)
 
 
+def related(es: str, word: str) -> bool:
+    """Do they start with the same five letters? «perjuicio» and «perjudicar»."""
+    return " " not in es and len(es) >= 5 and fold(es)[:5] == fold(word)[:5]
+
+
+def singular(word: str) -> list[str]:
+    """What a dictionary may have for it: «luces» → luz, «flores» → flor."""
+    if not word.endswith("s"):
+        return [word]
+    return [word, *([word[:-3] + "z"] if word.endswith("ces") else []), word[:-1], *([word[:-2]] if word.endswith("es") else [])]
+
+
+def infinitives(form: str) -> list[str]:
+    """The infinitives it could be a form of, whether they exist or not: «queje» →
+    quejar, quejer, quejir. Whoever asks knows which do."""
+    out = [v for v in (*_ROOTS, *_WHOLE) if says(v, {form})]
+    for w in _bare(fold(form)):
+        stems = {w[:-len(end)] for end in _ENDINGS if w.endswith(end)} | {w}
+        for old, new in (("ie", "e"), ("ue", "o"), ("ue", "u"), ("i", "e"), ("u", "o")):       # as in _roots, backwards
+            stems |= {re.sub(rf"{old}(?=[^aeiou]+u?$)", new, x) for x in stems}
+        for old, new in (("qu", "c"), ("gu", "g"), ("zc", "c"), ("c", "z"), ("z", "c"), ("j", "g"), ("g", "gu")):
+            stems |= {x[:-len(old)] + new for x in stems if x.endswith(old)}
+        out += [w] if is_infinitive(w) else []
+        out += [x + end for x in sorted(stems) if len(x) > 1 for end in ("ar", "er", "ir") if says(x + end, {form})]
+    return list(dict.fromkeys(out))
+
+
 def is_infinitive(word: str) -> bool:
     return bool(re.fullmatch(r"[^\W\d_]*[aeií]r(?:se)?", word))
 

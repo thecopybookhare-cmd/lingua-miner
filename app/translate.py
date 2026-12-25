@@ -34,6 +34,8 @@ class _Engine:
         import ctranslate2
         import sentencepiece as spm
         self.sp = spm.SentencePieceProcessor(model_file=str(_find_sp(model_dir)))
+        own = next(iter(model_dir.glob("**/target.spm")), None)      # OPUS-MT: one per language
+        self.sp_out = spm.SentencePieceProcessor(model_file=str(own)) if own else self.sp
         self.eos = eos                        # OPUS-MT needs </s> on the source
         # multilingual (Romance) models: target language token at the start
         self.target_token = target_token
@@ -69,6 +71,44 @@ class _Engine:
             toks = toks + ["</s>"]
         res = self.tr.translate_batch([toks], beam_size=2, max_batch_size=1)
         return detok(res[0].hypotheses[0])
+
+    def leaning(self, text: str, word: str, line: str, small: set[str]) -> list[tuple[str, float]]:
+        """The words of the translated line and how much each one leans on this
+        word of the original: from 1 up, it is its translation.
+
+        The line is scored twice, with the word and with a gap in its place: what
+        becomes unlikely without the word comes from it. With slang it doesn't
+        know («relou») the gap changes nothing; then it is where it looks at while
+        writing each word, which takes longer and in Catalan points anywhere."""
+        out = self.sp_out.encode(line, out_type=str)
+        source = self.sp.encode(text, out_type=str)
+        joined, piece = _joined(source)
+        m = re.search(rf"(?<!\w){re.escape(word)}(?!\w)", joined, re.I)
+        if not m or not out:
+            return []
+        first, last = piece[m.start()], piece[m.end() - 1]
+        lead = [self.target_token] if self.target_token else []
+        end = ["</s>"] if self.eos else []
+        whole = lead + source + end
+        gap = lead + source[:first] + ["<unk>"] + source[last + 1:] + end
+        joined, piece = _joined(out)
+
+        def by_word(values, together):
+            return [(m.group().lower(), together([values[i] for i in dict.fromkeys(piece[m.start():m.end()])]))
+                    for m in re.finditer(r"[^\W\d_]+", joined)]
+        a, b = self.tr.score_batch([whole, gap], [out, out])
+        found = by_word([x - y for x, y in zip(a.log_probs, b.log_probs, strict=True)], max)
+        if self.eos and all(x < 1 for w, x in found if w not in small):
+            res = self.tr.translate_batch([whole], target_prefix=[out], beam_size=1, return_attention=True,
+                                          max_decoding_length=len(out))
+            looks = [2 * sum(row[first:last + 1]) for row in res[0].attention[0]]
+            found = by_word(looks, lambda x: sum(x) / len(x))
+        return found
+
+
+def _joined(pieces: list[str]) -> tuple[str, list[int]]:
+    """The text of the pieces, and which one each letter belongs to."""
+    return "".join(pieces).replace("▁", " "), [i for i, p in enumerate(pieces) for _ in p]
 
 
 def model_dir() -> Path:
@@ -142,6 +182,19 @@ def translate(text: str) -> str:
     return _run((languages.active_code(), languages.base_code()),
                 languages.translate_spec(), text,
                 lambda: is_downloaded() or download())
+
+
+def leaning(text: str, word: str, line: str, small: set[str]) -> list[tuple[str, float]]:
+    """_Engine.leaning with the model of the active language; [] if it isn't loaded."""
+    from . import languages
+    eng = _ENGINES.get((languages.active_code(), languages.base_code()))
+    if eng is None or eng.nllb or not word.strip() or not line.strip():
+        return []
+    try:
+        return eng.leaning(text, word.strip(), line, small)
+    except Exception as e:                              # noqa: BLE001
+        failures.warn_once("translate-leaning", "no pude buscar la palabra en la frase traducida", e)
+        return []
 
 
 # Slang definitions come in English: they are translated with the English

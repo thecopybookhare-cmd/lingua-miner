@@ -94,6 +94,10 @@ class Dictionary:
     def lookup(self, term: str) -> list[tuple[str, str]]:
         return self._index.get(term.strip().lower(), [])
 
+    def translations(self) -> list[tuple[str, str]]:
+        """[(translation, part of speech)] of all the entries."""
+        return [x for senses in self._index.values() for x in senses]
+
     def phrases(self) -> list[tuple[str, str]]:
         """[(entry, part of speech)] of the ones with several words."""
         return [(k, v[0][1]) for k, v in self._index.items() if " " in k]
