@@ -136,7 +136,7 @@ async function webOpenInApp() {
     V.pause();
     const r = await webPost("/api/streaming/link", { url: WEB.page });
     if (!r || r.error) { toast(errMsg(r, t("err.net")), "err"); return; }
-    if (r.window !== "shown") window.open(`/#link=${r.id}`, "_blank");
+    if (r.window !== "shown" && !window.open(`/#link=${r.id}`, "_blank")) { toast(t("embed.web_no_tab"), "err"); return; }
     toast(t("embed.web_opened"), "ok");
   } finally {
     setTimeout(() => { WEB_BUSY = false; }, 3000);

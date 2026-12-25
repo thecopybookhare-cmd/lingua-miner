@@ -163,6 +163,17 @@ var LMSite = LMSite || (() => {
     for (let el = v; el; el = LMVideo.up(el)) if (el.localName === "dialog" && el.matches(":modal")) return el;
     return document.documentElement;
   }
+  // A word's notes and the card editor don't fit over a small video: the overlay goes on
+  // above it and to its sides (what it doesn't draw there is still the page's), and the
+  // app is told how high the line goes, to leave it on the video.
+  const WIDTH = 560, HEIGHT = 460, LINE = 0.13;
+  function room(v = film.v) {
+    const a = area(v), w = Math.max(a.w, Math.min(WIDTH, innerWidth)), h = Math.max(a.h, Math.min(HEIGHT, innerHeight));
+    if (LMVideo.sound(v) || (w === a.w && h === a.h)) return { ...a, line: 0 };
+    const x = Math.max(Math.min(0, a.x), Math.min(a.x + (a.w - w) / 2, innerWidth - w));
+    const y = Math.max(a.y + a.h - h, -scrollY);         // there is nothing above the page
+    return { x, y, w, h, line: Math.round(y + h - (a.y + a.h) + a.h * LINE) };
+  }
   // Over the video and nothing else: the page goes on around it. In fullscreen, in the
   // layer Chrome has for what goes above everything, which also covers a <video>.
   const at = { x: 0, y: 0 };
@@ -172,7 +183,7 @@ var LMSite = LMSite || (() => {
       if (full) { frame.setAttribute("popover", "manual"); frame.showPopover(); }
       else { frame.hidePopover(); frame.removeAttribute("popover"); }
     }
-    const a = area(v), bar = full || fills(a) || LMVideo.sound(v);
+    const a = room(v), bar = full || fills(a) || LMVideo.sound(v);
     style(frame, { position: bar ? "fixed" : "absolute", inset: "auto", width: `${a.w}px`, height: `${a.h}px`,
       "max-width": "none", "max-height": "none", "min-width": "0", "min-height": "0", display: "block",
       margin: "0", padding: "0", border: "0", background: "transparent", transform: "none", overflow: "hidden" });
@@ -230,7 +241,7 @@ var LMSite = LMSite || (() => {
     id: "web",
     name: NAME,
     asked: true,                   // it starts with a click, not by itself
-    episode, title, media, more, place, area, home, using, full, hideTracks,
+    episode, title, media, more, place, area, room, home, using, full, hideTracks,
     video: () => film.v,
     clock: (v) => ({ t: v.currentTime, dur: LMVideo.secs(v) }),
     play: (v) => { v.play().catch(() => {}); },

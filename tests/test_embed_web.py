@@ -200,3 +200,16 @@ def test_keys_of_the_page_go_back_to_it(tmp_path):
       press('m', { target: { tagName: 'INPUT' } });
       return sent.filter((m) => m.type === 'key-back').map((m) => m.key);""")
     assert got == ["m"]
+
+
+def test_the_line_of_a_small_video(tmp_path):
+    got = page(tmp_path, """await start(); const put = []; document.documentElement.style.setProperty = (k, v) => put.push([k, v]);
+      for (const bottom of [29, 0, "9px; color: red"]) embedOnMessage({ source: window.parent, origin: 'x', data: { type: 'line', bottom } });
+      return put.filter(([k]) => k === '--embed-sub-bottom').map(([, v]) => v);""")
+    assert got == ["29px", "13%", "13%"]
+
+
+def test_a_page_that_does_not_let_tabs_open(tmp_path):
+    got = page(tmp_path, """window.open = () => null; const said = () => [$('toast').textContent, $('toast').className];
+      await start(); await subs('none'); await run('open'); return said();""", **{"POST___S_api_S_streaming_S_link": {"id": "L1", "window": ""}})
+    assert "doesn't let tabs open" in got[0] and "err" in got[1]

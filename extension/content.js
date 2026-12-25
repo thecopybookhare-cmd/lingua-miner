@@ -103,7 +103,7 @@
           denied: "Sin permiso para {host}, LinguaMiner no puede ponerse sobre su vídeo. Pulsa el icono si cambias de idea.",
           more: "El vídeo es de {host}. Pulsa el icono de LinguaMiner otra vez.",
           live: "Es una emisión en directo: LinguaMiner necesita un vídeo con principio y final.",
-          blocked: "LinguaMiner está abierto, pero esta página no deja poner nada sobre el vídeo." },
+          blocked: "Esta página no deja poner nada sobre su vídeo. Puedes probar a pegar su enlace en LinguaMiner." },
     ca: { offline: `Obre LinguaMiner per veure'n els subtítols sobre ${SITE.name}`,
           on: "LinguaMiner: subtítols visibles", off: "LinguaMiner: subtítols amagats",
           click: "Per desar la veu i la imatge d'aquesta frase, prem la icona de LinguaMiner a la barra del Chrome, o {key} (a pantalla completa). Només cal una vegada cada cop que hi entres.",
@@ -113,7 +113,7 @@
           denied: "Sense permís per a {host}, LinguaMiner no es pot posar sobre el seu vídeo. Prem la icona si canvies d'idea.",
           more: "El vídeo és de {host}. Prem la icona de LinguaMiner una altra vegada.",
           live: "És una emissió en directe: LinguaMiner necessita un vídeo amb principi i final.",
-          blocked: "LinguaMiner és obert, però aquesta pàgina no deixa posar res sobre el vídeo." },
+          blocked: "Aquesta pàgina no deixa posar res sobre el seu vídeo. Pots provar d'enganxar-ne l'enllaç a LinguaMiner." },
     en: { offline: `Open LinguaMiner to see its subtitles on ${SITE.name}`,
           on: "LinguaMiner: subtitles shown", off: "LinguaMiner: subtitles hidden",
           click: "To save this line's voice and picture, click the LinguaMiner icon in Chrome's toolbar, or press {key} (in full screen). You only need to do it once per visit.",
@@ -123,7 +123,7 @@
           denied: "Without permission for {host}, LinguaMiner can't go over its video. Click the icon if you change your mind.",
           more: "The video is from {host}. Click the LinguaMiner icon again.",
           live: "This is a live broadcast: LinguaMiner needs a video with a start and an end.",
-          blocked: "LinguaMiner is open, but this page doesn't let anything go over the video." },
+          blocked: "This page doesn't let anything go over its video. You can try pasting its link in LinguaMiner." },
   };
   const LANG = (navigator.language || "en").slice(0, 2);
   const S = STR[LANG] || STR.en;
@@ -144,9 +144,10 @@
   const tell = (type, more) => chrome.runtime.sendMessage({ ...more, dest: "background", type }).catch(() => null);
   // where a pointer is inside the overlay, which on other pages only covers the video
   function spot(e) {
-    const r = WEB && frame ? frame.getBoundingClientRect() : null;
-    return r ? { x: e.clientX - r.left, y: e.clientY - r.top, in: e.clientX >= r.left && e.clientX <= r.right
-      && e.clientY >= r.top && e.clientY <= r.bottom } : { x: e.clientX, y: e.clientY, in: true };
+    if (!WEB || !frame) return { x: e.clientX, y: e.clientY, in: true };
+    const r = frame.getBoundingClientRect(), a = WEB.area(video);
+    return { x: e.clientX - r.left, y: e.clientY - r.top,
+             in: e.clientX >= a.x && e.clientX <= a.x + a.w && e.clientY >= a.y && e.clientY <= a.y + a.h };
   }
 
   const post = (m) => { if (port) port.postMessage(m); };
@@ -461,6 +462,7 @@
       if (port) port.close();
       live = false;
       subsKey = "";                      // the new page knows nothing yet
+      lineSaid = 0;
       const ch = new MessageChannel();
       port = ch.port1;
       port.onmessage = (e) => onApp(e.data);
@@ -549,11 +551,13 @@
   }, 500);
 
   // ---------- any other page: over the video, wherever it goes ----------
-  let liveSaid = false;
+  let liveSaid = false, lineSaid = 0;
   function stay(v) {
     if (active()) WEB.hideTracks(v, true);         // the player may show them again
     if (frame.parentElement !== WEB.home(v)) moveFrame(WEB.home(v));
     WEB.place(frame, v);
+    const { line } = WEB.room(v);
+    if (line !== lineSaid) { lineSaid = line; post({ type: "line", bottom: line }); }
   }
   if (WEB) {
     const again = () => { if (frame && video) WEB.place(frame, video); };

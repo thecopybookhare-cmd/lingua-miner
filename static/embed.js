@@ -577,6 +577,9 @@ function embedOnMessage(e) {
     case "subs":
       embedSubs(d);
       break;
+    case "line":                    // over a small video, how high the line goes
+      document.documentElement.style.setProperty("--embed-sub-bottom", d.bottom > 0 ? `${Number(d.bottom)}px` : "13%");
+      break;
     case "more":                    // the page asked for something else meanwhile
       if (String(d.id || "") === EMBED_EP) webMore(d);
       break;

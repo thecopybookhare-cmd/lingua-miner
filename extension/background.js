@@ -60,15 +60,17 @@ function look(tabId, then) {
     });
 }
 
-// Where the video is. locked: a player of another site, larger than what there is here.
+// Where the video is. locked: a player of another site, larger than what there is here;
+// sealed: one that can't be entered even with permission.
 function choose(seen) {
   const film = seen.filter((f) => f.film).sort((a, b) =>
     b.film.playing - a.film.playing || b.film.secs - a.film.secs || b.film.area - a.film.area)[0];
   const reached = new Set(seen.map((f) => f.origin));
-  const locked = seen.flatMap((f) => f.frames).filter((x) => !reached.has(x.origin))
+  const frames = seen.flatMap((f) => f.frames), sealed = frames.some((x) => x.sealed && x.player);
+  const locked = frames.filter((x) => !x.sealed && !reached.has(x.origin))
     .sort((a, b) => b.player - a.player || b.area - a.area)[0];
   if (film && (!locked || film.film.playing || film.film.area >= locked.area)) return { film };
-  return { locked };
+  return { locked, sealed };
 }
 const hostOf = (locked) => (locked ? new URL(locked.origin).hostname : "");
 
@@ -76,9 +78,10 @@ function anyPage(tabId) {
   look(tabId, (seen) => {
     if (!seen.length) return;
     const on = seen.find((f) => f.on);
-    const { film, locked } = choose(seen);
+    const { film, locked, sealed } = choose(seen);
     if (on) toggle(tabId, on.id);
     else if (film) start(tabId, film.id, seen);
+    else if (!locked && sealed) say(tabId, "blocked");
     else if (!locked) waitFor(tabId, {});
     else {
       // Here and not later: Chrome only takes the question from the click itself, and

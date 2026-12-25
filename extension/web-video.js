@@ -84,8 +84,10 @@ var LMVideo = LMVideo || (() => {
       try { url = new URL(f.src, location.href); } catch (e) { return []; }
       const { width: w, height: h } = box(f);
       const player = f.allowFullscreen || /fullscreen|autoplay|encrypted-media/.test(f.allow || "");
+      // without a site of its own: Chrome doesn't let any extension in
+      const sealed = f.hasAttribute("sandbox") && !/allow-same-origin/.test(f.getAttribute("sandbox"));
       return /^https?:$/.test(url.protocol) && (player || (w >= 400 && w > h * 1.2 && w < h * 2.7))
-        ? [{ origin: url.origin, player: !!player, area: Math.round(w * h) }] : [];
+        ? [{ origin: url.origin, player: !!player, area: Math.round(w * h), sealed }] : [];
     });
   }
 

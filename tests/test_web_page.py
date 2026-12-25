@@ -153,6 +153,17 @@ def test_only_the_player_is_asked_for_not_the_ads(tmp_path):
 
 
 @node
+def test_a_player_nobody_can_enter(tmp_path):
+    """A sandboxed frame has no site of its own: Chrome doesn't let extensions in, and
+    asking for permission or saying «press play» would lead nowhere."""
+    sealed = {**PLAYER, "sealed": True}
+    log = click(tmp_path, [frame(frames=[sealed])], answer=True)["log"]
+    assert ["say", "blocked", 0] in log
+    assert "ask" not in types(log) and "wait" not in types(log)
+    assert "start" in types(click(tmp_path, [frame(film=FILM, frames=[sealed])])["log"])
+
+
+@node
 def test_a_small_video_of_the_page_does_not_hide_the_player(tmp_path):
     clip = {"secs": 30, "playing": False, "area": 40000}
     assert "ask" in types(click(tmp_path, [frame(film=clip, frames=[PLAYER])])["log"])
@@ -222,7 +233,7 @@ const shadow = (host, ...kids) => { const r = { root: null, host, querySelectorA
   for (const k of kids) k.root = r; host.shadow = r; return host; };
 const on = {};
 const box = { console, URL, Date: { now: () => now }, Math, Number, Set, WeakMap, Object, Promise, String, setTimeout, JSON,
-  innerWidth: 1000, innerHeight: 700, document: doc, location: new URL("https://films.example/watch?id=7"), self: { origin: "https://films.example" },
+  innerWidth: 1000, innerHeight: 700, scrollY: 0, document: doc, location: new URL("https://films.example/watch?id=7"), self: { origin: "https://films.example" },
   chrome: { dom: { openOrClosedShadowRoot: (e) => e.shadow } }, resources: [],
   performance: { getEntriesByType: () => box.resources.map((name) => ({ name })) },
   addEventListener: (t, f) => (on[t] ||= []).push(f), removeEventListener() {} };
@@ -414,6 +425,29 @@ def test_the_keys_are_the_pages_until_the_video_is_used(page):
     assert got == [True, False, True, False, True, False, False, True]
 
 
+def test_over_a_small_video_there_is_room_for_a_word(page):
+    """The popup and the editor don't fit in 400 x 225: the overlay goes on above and to
+    the sides, without leaving the window, and the line stays where it was in the video."""
+    got = page("""
+      const v = video({ rect: [60, 400, 400, 225] }); body.add(v); ticks(); const small = S.room();
+      v.rect = [0, 20, 400, 225]; box.scrollY = 0; const atTop = S.room();
+      v.rect = [50, 50, 900, 506]; const large = S.room(); v.rect = [0, 0, 1000, 700]; return [small, atTop, large, S.room()];""")
+    small, at_top, large, whole = got
+    assert small == {"x": 0, "y": 165, "w": 560, "h": 460, "line": 29}
+    assert at_top == {"x": 0, "y": 0, "w": 560, "h": 460, "line": 244}, "there is nothing above the page"
+    assert large == {"x": 50, "y": 50, "w": 900, "h": 506, "line": 0}
+    assert whole == {"x": 0, "y": 0, "w": 1000, "h": 700, "line": 0}
+
+
+def test_which_frames_are_players(page):
+    got = page("""
+      const f = (o) => new El("iframe", { src: "https://p.example/1", allow: "", getAttribute: (k) => o.sandbox ?? null, hasAttribute: () => "sandbox" in o, ...o });
+      body.add(f({ allowFullscreen: true }), f({ rect: [0, 0, 300, 50] }), f({ src: "about:blank", allowFullscreen: true }),
+        f({ rect: [0, 0, 300, 250] }), f({ allow: "autoplay", sandbox: "allow-scripts" }), f({ allow: "autoplay", sandbox: "allow-scripts allow-same-origin" }));
+      return V.look().frames.map((x) => [x.player, x.sealed]);""")
+    assert got == [[True, False], [True, True], [True, False]]
+
+
 # ---------- content.js over that video ----------
 
 def over(tmp_path, *steps):
@@ -431,7 +465,8 @@ def over(tmp_path, *steps):
       g.LMSite = { id: "web", name: "films.example", asked: true, subsCss: "", fullscreen: "", episode: () => w.id, video: () => v,
         title: () => "Film", ad: () => false, live: () => false, hold: () => false, using: () => w.using, more: () => w.more,
         clock: () => ({ t: v.currentTime, dur: 5400 }), play: () => v.play(), pause: () => v.pause(), seek: (x, t) => { v.currentTime = t; },
-        home: () => w.doc.documentElement, place: (f) => { f.box = v.box; }, hideTracks() {}, full: () => w.asked.push("full") };
+        home: () => w.doc.documentElement, place: (f) => { f.box = v.box; }, hideTracks() {},
+        area: () => ({ x: 100, y: 50, w: 640, h: 360 }), room: () => ({ line: w.line || 0 }), full: () => w.asked.push("full") };
       w.focused = 0;
       w.press = (k, taken) => { const e = new Event("keydown", { cancelable: true }); Object.assign(e, { key: k, code: k, composedPath: () => [v, g] });
         if (taken) e.preventDefault(); g.dispatchEvent(e); };
@@ -507,6 +542,12 @@ def test_a_subtitle_file_dropped_on_the_video(tmp_path):
       await drag("drop", 900, 500, ["Files"]); await drag("drop", 300, 200, ["text/plain"]);
       return [kept, w.sent("file")];""")
     assert got == [[[True, True, False, False], [{"type": "file", "name": "a.srt", "bytes": "BYTES"}]]]
+
+
+@node
+def test_the_line_stays_on_a_small_video(tmp_path):
+    got = over(tmp_path, """await w.on(); w.line = 29; w.tick(1500); w.line = 0; w.tick(1500); return w.sent("line");""")
+    assert got == [[{"type": "line", "bottom": 29}, {"type": "line", "bottom": 0}]]
 
 
 @node
