@@ -35,6 +35,7 @@ from . import (
     db,
     deepl,
     dictionary,
+    door,
     examples,
     expressions,
     failures,
@@ -131,7 +132,7 @@ def _sweep_whisper_wavs():
     """On start-up no jobs are running: any whisper-*.wav left in DL_DIR comes
     from a window that was cut off when the app closed (≈10 MB each)."""
     try:
-        for f in config.DL_DIR.glob("whisper-*.wav"):
+        for f in [*config.DL_DIR.glob("whisper-*.wav"), *config.DL_DIR.glob("whisper-*.part")]:
             # A recent one may be in use: on a disk without locks the app can still
             # be open twice (see instance.py).
             if time.time() - f.stat().st_mtime > 3600:
@@ -2079,6 +2080,18 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
     jobs.set_progress(jid, p0, "Preparando las primeras líneas…",
                       key="job.live_first")
 
+    def cut(src, a: float, w: float, out: Path):
+        for again in (True, False):
+            try:
+                # short timeout: a hung window doesn't freeze the job
+                return media.extract_audio(src, str(out), w - a, timeout=600,
+                                           start=a, length=w - a)
+            except media.Gap:
+                # a piece didn't come: once more, and if it doesn't come either, without
+                # it. The rest of the film is worth more than a few seconds.
+                if not again:
+                    return None
+
     def fetch(a: float, w: float, out: Path):
         """Downloads [a, w] to the wav `out` from the first source that responds."""
         failure = None
@@ -2092,9 +2105,7 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
             order = list(range(stat["good"], len(srcs))) + list(range(stat["good"]))
             for i in order:
                 try:
-                    # short timeout: a hung window doesn't freeze the job
-                    media.extract_audio(srcs[i], str(out), w - a, timeout=600,
-                                        start=a, length=w - a)
+                    cut(srcs[i], a, w, out)
                     stat["good"] = i
                     return
                 except (subprocess.CalledProcessError, OSError) as e:
@@ -2168,6 +2179,7 @@ def _log_unheard(s: dict, src, e: Exception):
     said = str(getattr(e, "stderr", "") or e)
     if _streaming_site(s) == "web":       # its address can carry the person's session there
         said = re.sub(r"https?://\S+", lambda m: stream.web_host(m[0]), said)
+        said = re.sub(r"(?<=with url: )\S+", "…", said)
     _log.warning("no se pudo bajar el audio para Whisper (%s): %s", s.get("page_url") or s["media_path"], said)
 
 
@@ -2179,7 +2191,8 @@ def _page_sources(s: dict) -> list:
     from . import webaudio
     try:
         return webaudio.sources(web_media(s["id"]), s["page_url"], _web_agent(s["id"]),
-                                s.get("language") or "", public=stream.is_public)
+                                s.get("language") or "", public=stream.is_public,
+                                duration=s.get("duration_secs") or 0, via=door.url())
     except webaudio.Protected:
         raise jobs.JobError(
             "err.web_protected", "ese vídeo está protegido: LinguaMiner no puede escucharlo") from None
@@ -2194,6 +2207,13 @@ def _whisper_sources(s: dict) -> list:
     in bursts, and a failure isn't cached. No formats, immediate error."""
     if not _heard_remotely(s):
         return [s["media_path"]]
+    if _streaming_site(s) == "web":       # a page nobody chose to open in the app
+        via = door.url()
+        found = stream.heard(s["page_url"], s.get("language") or "", via) if stream.is_public(s["page_url"]) else []
+        found = [media.Remote(u, headers, via) for u, headers in found if stream.is_public(u)]
+        if not found:
+            raise _unheard(s)
+        return found
     r = stream.resolve(s["page_url"])
     fmts = (r or {}).get("formats") or []
     if not fmts:
@@ -4265,7 +4285,7 @@ def streaming_film(req: StreamingFilmReq, request: Request):
         sid = _streaming_session("web", req.episode, req.title, req.page, req.duration)
     while len(_WEB_MEDIA) >= 20:
         del _WEB_MEDIA[next(iter(_WEB_MEDIA))]
-    _WEB_MEDIA[sid] = ([u for u in req.media if stream.web_host(u)][:6], request.headers.get("user-agent", ""))
+    _WEB_MEDIA[sid] = ([u for u in req.media if stream.web_host(u)], request.headers.get("user-agent", ""))
     return {"session_id": sid}
 
 
@@ -4301,7 +4321,10 @@ def streaming_open(req: StreamingOpenReq):
             _asb_merge_media(old, segs)
         for i, seg in enumerate(segs):
             seg["para"] = i              # one line, one paragraph: they're subtitles
-        db.update_transcript(CON, sid, json.dumps(segs), "-", "srt" if req.own else req.site, nlp.TOK_VERSION)
+        with db.LOCK:                    # a transcription under way sees it before saving
+            if jobs.running_with_label(f"transcribe:{sid}"):
+                _TR_STOP.add(sid)
+            db.update_transcript(CON, sid, json.dumps(segs), "-", "srt" if req.own else req.site, nlp.TOK_VERSION)
     with _NF_LOCK:
         _NF_STATE["layer"].add(req.site)
     _nf_ext_seen(req.site)               # the guide: the extension works

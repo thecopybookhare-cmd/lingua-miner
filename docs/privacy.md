@@ -57,7 +57,9 @@ tab, it reads:
 It goes on if you open another page of the same site in that tab, and stops when you go to
 another site or close it. The app saves the title, the address and the subtitles with the
 rest of your sessions. If you choose **Open it in LinguaMiner**, the app connects to that
-site to open the video, as when you paste a link.
+site to open the video, as when you paste a link. If you choose **Transcribe it here**, the
+app asks the sites of those addresses for the sound of the film, and writes the text on your
+computer.
 
 If you choose **Transcribe it here**, the app asks the site for the sound of the video, a
 stretch at a time, saying it comes from that page and with your browser's name, but without
@@ -171,12 +173,13 @@ pestaña, lee:
 - las mismas teclas y clics que en Netflix, y solo mientras usas el vídeo;
 - un archivo de subtítulos, si lo sueltas o lo eliges;
 - las direcciones de los archivos de vídeo que la página ha cargado. Solo llegan a la app si
-  eliges algo en el aviso de que no hay subtítulos, y la app no las guarda.
+  eliges **Transcribirlo aquí** en el aviso de que no hay subtítulos, y la app no las guarda.
 
 Sigue si abres otra página de la misma web en esa pestaña, y se para cuando vas a otra web o
 la cierras. La app guarda el título, la dirección y los subtítulos con el resto de tus
 sesiones. Si eliges **Abrirlo en LinguaMiner**, la app se conecta a esa web para abrir el
-vídeo, igual que cuando pegas un enlace.
+vídeo, igual que cuando pegas un enlace. Si eliges **Transcribirlo aquí**, la app pide el
+sonido de la película a las webs de esas direcciones, y escribe el texto en tu ordenador.
 
 El permiso que das para la web de un reproductor se queda en Chrome hasta que lo quites, en
 los detalles de la extensión, en `chrome://extensions`.
@@ -195,8 +198,9 @@ Un solo ajuste, el puerto de la app, en el almacenamiento de Chrome de tu ordena
 
 - No tiene cuentas, analítica, anuncios, cookies ni rastreo.
 - No vende ni comparte datos.
-- No descarga ni descifra el vídeo ni el sonido de Netflix, de Disney+ ni de ninguna otra
-  página, y no graba nada más que la frase de una tarjeta, cuando la haces.
+- No descarga ni descifra el vídeo ni el sonido de Netflix, de Disney+ ni de ningún otro
+  vídeo protegido. El sonido de otras páginas solo se pide si eliges transcribirlo.
+- No graba nada más que la frase de una tarjeta, cuando la haces.
 
 ### El portapapeles
 

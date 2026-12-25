@@ -29,8 +29,8 @@ def found(monkeypatch):
     """What webaudio is asked, and what it answers."""
     f = {"asked": [], "gives": ["https://cdn.example/audio.m3u8"]}
 
-    def sources(addresses, page, agent, lang, *, public, get=None):
-        f["asked"].append((addresses, page, agent, lang, public))
+    def sources(addresses, page, agent, lang, *, public, duration, via):
+        f["asked"].append((addresses, page, agent, lang, public, duration, via))
         if isinstance(f["gives"], Exception):
             raise f["gives"]
         return list(f["gives"])
@@ -42,11 +42,14 @@ def found(monkeypatch):
 def ytdlp(monkeypatch):
     y = {"asked": [], "formats": []}
 
-    def resolve(url):
-        y["asked"].append(url)
-        return {"formats": y["formats"], "best_url": "https://cdn.example/low.mp4", "headers": {}} if y["formats"] else {}
-    monkeypatch.setattr(stream, "resolve", resolve)
-    monkeypatch.setattr(stream, "forget", lambda url: None)
+    def heard(page, lang, via=""):
+        y["asked"].append(page)
+        y["via"] = via
+        return [(f["url"], {"Referer": PAGE}) for f in y["formats"]]
+    monkeypatch.setattr(stream, "heard", heard)
+    monkeypatch.setattr(stream, "resolve", lambda url: pytest.fail("that one asks for more things, and by itself"))
+    monkeypatch.setattr(main.door, "url", lambda: "http://127.0.0.1:5")
+    monkeypatch.setattr(stream, "is_public", lambda u: "192.168" not in u)
     return y
 
 
@@ -60,7 +63,7 @@ def test_it_hears_what_the_page_was_playing(env, found, ytdlp, monkeypatch):
     sid = film(env)
     j = _run(env, sid, start=300.0)
     assert j["status"] == "done", j
-    assert found["asked"] == [([LIST], PAGE, CHROME, "en", stream.is_public)], "once, with the browser's own name"
+    assert found["asked"] == [([LIST], PAGE, CHROME, "en", stream.is_public, 700.0, "http://127.0.0.1:5")], "once, with the browser's own name"
     assert {c[0] for c in fake.cuts} == {"https://cdn.example/audio.m3u8"}
     assert fake.cuts[0][1] <= 300.0 < fake.cuts[0][1] + fake.cuts[0][2], "from where the film is"
     s = _sess(sid)
@@ -85,6 +88,30 @@ def test_an_address_that_does_not_answer_is_left_to_ytdlp_too(env, found, ytdlp,
     assert ytdlp["asked"] == [PAGE]
     assert len(found["asked"]) == 1
     assert [c[0] for c in fake.cuts].count("https://cdn.example/audio.m3u8") == 1, "not tried again"
+
+
+def test_what_ytdlp_finds_goes_out_by_the_same_door(env, found, ytdlp, monkeypatch):
+    fake, srcs = _Fake(monkeypatch), []
+    monkeypatch.setattr(main.media, "extract_audio", lambda src, *a, **k: srcs.append(src) or fake.extract(src, *a, **k))
+    found["gives"] = []
+    ytdlp["formats"] = [{"url": "http://192.168.1.1/x.mp4"}, {"url": "https://cdn.example/low.mp4"}]
+    assert _run(env, film(env))["status"] == "done"
+    assert ytdlp["via"] == "http://127.0.0.1:5"
+    assert {(str(x), x.via, x.headers["Referer"]) for x in srcs} == {("https://cdn.example/low.mp4", "http://127.0.0.1:5", PAGE)}
+
+
+def test_a_piece_that_does_not_come_is_asked_for_again_and_then_let_go(env, found, ytdlp, monkeypatch):
+    fake = _Fake(monkeypatch)
+
+    def extract(src, out, *a, start=0.0, **k):
+        fake.extract(src, out, *a, start=start, **k)
+        if start > 200:
+            raise main.media.Gap("lost")
+    monkeypatch.setattr(main.media, "extract_audio", extract)
+    assert _run(env, film(env))["status"] == "done"
+    starts = [c[1] for c in fake.cuts]
+    assert all(starts.count(a) == (2 if a > 200 else 1) for a in starts)
+    assert ytdlp["asked"] == [] and len(fake.windows) == len(set(starts))
 
 
 def test_ytdlp_is_asked_a_single_time(env, found, ytdlp, monkeypatch):
@@ -159,6 +186,37 @@ def test_the_address_of_the_film_stays_out_of_the_log(env, found, ytdlp, monkeyp
     j = _wait(env.post(f"/api/sessions/{film(env)}/transcribe", json={"model": "small"}).json()["job_id"])
     assert j["status"] == "error"
     assert "secret" not in caplog.text and "403" in caplog.text
+
+
+def test_nor_as_requests_tells_it(env, found, ytdlp, monkeypatch, caplog):
+    def fail(src, out, *a, **k):
+        raise OSError("HTTPSConnectionPool(host='cdn.example', port=443): Max retries exceeded with url: /film.m3u8?key=secret (Caused by X)")
+    _Fake(monkeypatch)
+    monkeypatch.setattr(main.media, "extract_audio", fail)
+    found["gives"] = [LIST]
+    _wait(env.post(f"/api/sessions/{film(env)}/transcribe", json={"model": "small"}).json()["job_id"])
+    assert "secret" not in caplog.text and "Max retries" in caplog.text
+
+
+def test_a_file_of_the_persons_stops_the_transcription(env, found, ytdlp, monkeypatch):
+    """Dropped on the video while it was being transcribed: it is the one that stays."""
+    def drop(offset):
+        if offset < 1:
+            r = env.post("/api/streaming/open", json={"site": "web", "episode": "k3v9x", "title": "Film", "lang": "en", "format": "vtt", "own": True,
+                                                      "text": "WEBVTT\n\n00:01.000 --> 00:02.000\nMine.\n"})
+            assert r.status_code == 200
+    fake = _Fake(monkeypatch, on_window=drop)
+    sid = film(env, duration=3000)
+    _run(env, sid)
+    s = _sess(sid)
+    assert [x["text"] for x in s["transcript"]] == ["Mine."] and s["srt_source"] == "srt"
+    assert len(fake.windows) == 1
+
+
+@pytest.mark.parametrize("page", ["https://a<img src=x onerror=alert(1)>/x", "https://films.example\\@evil.example/"])
+def test_a_page_whose_site_is_not_a_site(env, page):
+    s = _sess(film(env, page=page, title=""))
+    assert s["page_url"] == "" and "<" not in s["title"]
 
 
 def test_a_transcription_left_halfway_is_known(env, found, ytdlp, monkeypatch):

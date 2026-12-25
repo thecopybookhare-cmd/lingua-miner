@@ -280,7 +280,7 @@ def _first_item(info: dict) -> dict:
     return first if isinstance(first, dict) else info
 
 
-def _extract(url: str, extractor_args: dict | None = None) -> dict:
+def _extract(url: str, extractor_args: dict | None = None, via: str = "") -> dict:
     import yt_dlp
     # writesubtitles: some extractors (RTVE) only ask their API for the list of
     # subtitles when it is requested; without this info["subtitles"] comes back
@@ -290,6 +290,8 @@ def _extract(url: str, extractor_args: dict | None = None) -> dict:
             "noplaylist": True, "skip_download": True, "writesubtitles": True}
     if extractor_args:
         opts["extractor_args"] = extractor_args
+    if via:
+        opts["proxy"] = via
     with yt_dlp.YoutubeDL(opts) as y:
         return y.extract_info(url, download=False)
 
@@ -461,6 +463,28 @@ def _listen_hls(info: dict) -> dict | None:
         return None
     f = next((f for f in hls if f["height"] >= 240), hls[-1])
     return {"url": f["url"], "headers": _headers_for(info, f["url"])}
+
+
+def heard(page: str, lang: str, via: str = "") -> list[tuple[str, dict]]:
+    """[(address, headers)] Whisper can listen to in a web page, best first; [] if yt-dlp
+    finds nothing. A single extraction, through the proxy `via`, and nothing else is
+    asked for: `resolve` also checks whether a browser could play it."""
+    try:
+        info = _first_item(_extract(page, via=via))
+    except Exception as e:  # noqa: BLE001
+        failures.warn_once("stream-heard", "yt-dlp no encontró qué escuchar en una página", e)
+        return []
+    found = []
+    alone = [f for f in info.get("formats", []) if "m3u8" in (f.get("protocol") or "") and f.get("url")
+             and f.get("vcodec") == "none" and f.get("acodec") != "none"]
+    if alone:                             # yt-dlp leaves the best one last
+        found.append(max(enumerate(alone), key=lambda x: ((x[1].get("language") or "").split("-")[0] == lang, x[0]))[1]["url"])
+    if listen := _listen_hls(info):
+        found.append(listen["url"])
+    files = _progressive(info) or _audio_only(info) or _unlabeled_video(info)
+    height = pick_listen_height(files)
+    found += [f["url"] for f in files if f["height"] == height][:1]
+    return [(u, _headers_for(info, u)) for u in dict.fromkeys(found)]
 
 
 def listen_height(url: str) -> int:

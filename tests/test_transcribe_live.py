@@ -774,13 +774,13 @@ def test_resumed_run_starts_its_progress_where_it_was(tmp_path, monkeypatch):
 
 def test_startup_sweeps_only_whisper_wavs(tmp_path, monkeypatch):
     monkeypatch.setattr(main.config, "DL_DIR", tmp_path)
-    for n in ("whisper-ab-0.wav", "whisper-ab.wav", "other.wav", "whisper-x.mp3"):
+    for n in ("whisper-ab-0.wav", "whisper-ab.wav", "whisper-ab-0.part", "other.part", "other.wav", "whisper-x.mp3"):
         (tmp_path / n).write_bytes(b"x")
         os.utime(tmp_path / n, (time.time() - 7200,) * 2)
     main._sweep_whisper_wavs()
     left = {p.name for p in tmp_path.iterdir()}
-    assert {"other.wav", "whisper-x.mp3"} <= left
-    assert not {"whisper-ab-0.wav", "whisper-ab.wav"} & left
+    assert left >= {"other.wav", "whisper-x.mp3", "other.part"}
+    assert not {"whisper-ab-0.wav", "whisper-ab.wav", "whisper-ab-0.part"} & left
 
 
 # ---- round 2 ----

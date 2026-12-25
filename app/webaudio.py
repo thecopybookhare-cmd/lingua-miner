@@ -17,7 +17,7 @@ from xml.etree import ElementTree
 
 from . import media
 
-MOST = 6                                  # addresses looked at per film
+MOST = 8                                  # addresses looked at per film
 MANY = 20_000                             # pieces: eleven hours, of two seconds
 HEAVY = 64_000_000                        # bytes of a piece
 WHOLE = 3_000_000_000                     # and of all the ones of a stretch

@@ -259,7 +259,7 @@ function renderSessionCards(box, list) {
     <article class="scard" data-id="${s.id}">
       <div class="thumb" style="${s.thumb ? `background-image:url('${s.thumb}')` : ""}">
         ${s.thumb ? "" : `<svg class="ic thumb-ph"><use href="#i-${s.source_type === "asbplayer" ? "tv" : "folder"}"/></svg>`}
-        <span class="src-badge src-${sourceBadge(s).c}">${sourceBadge(s).t}</span>
+        <span class="src-badge src-${sourceBadge(s).c}">${esc(sourceBadge(s).t)}</span>
         <button class="scard-del" title="${esc(t("lib.delete"))}" aria-label="${esc(t("lib.delete"))}"><svg class="ic"><use href="#i-trash"/></svg></button>
         ${s.duration_secs ? `<span class="dur">${s.source_type === "text"
             ? t("lib.sentences", Math.round(s.duration_secs))
@@ -361,7 +361,7 @@ async function runSearch() {
     `<p class="dim search-count">${t("search.count", total, results.length)}</p>` +
     results.map((g) => `
       <div class="search-group">
-        <div class="search-gt">${sourceBadge(g).t} · ${esc(g.title)}</div>
+        <div class="search-gt">${esc(sourceBadge(g).t)} · ${esc(g.title)}</div>
         ${g.hits.map((h) => `
           <button class="search-hit" data-sid="${g.session_id}" data-seg="${h.index}" data-start="${h.start}">
             <span class="search-ts">${fmtTime(h.start)}</span>

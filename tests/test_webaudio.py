@@ -223,7 +223,7 @@ def test_a_list_that_cannot_be_read_leaves_the_others():
     # but not a loose file, if the list that says nothing may be the film's: it would be an ad
     assert _heard([a, b]) == []
     assert [str(s) for s in _heard([a, b], {a: "<html>no</html>"})] == [b]
-    assert len(_heard([f"https://cdn.example/{i}.mp4" for i in range(30)])) == 6
+    assert len(_heard([f"https://cdn.example/{i}.mp4" for i in range(30)])) == 8
 
 
 # ---------- films in pieces ----------
