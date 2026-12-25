@@ -81,7 +81,7 @@ Object.assign(win, {
   navigator: { language: "es", clipboard: { writeText: async () => {} } },
   performance: { now: () => now },
   Date: { now: () => now },
-  CustomEvent: class extends Event { constructor(t, o) { super(t); this.detail = o && o.detail; } },
+  CustomEvent: class extends Event { constructor(t, o) { super(t, o); this.detail = o && o.detail; } },
   MessageChannel: Channel,
   setInterval: (fn, ms) => timers.push({ fn, ms, at: now + ms }),
   clearInterval: (id) => { timers[id - 1].at = Infinity; },

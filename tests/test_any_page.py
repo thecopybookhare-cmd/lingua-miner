@@ -348,3 +348,50 @@ def test_guests_and_other_sites_cannot_use_any_of_it(env, dns):
 def test_the_embed_origins_of_whoever_develops_stay(env, monkeypatch):
     monkeypatch.setattr(config, "EMBED_ORIGINS", ["http://127.0.0.1:8990"])
     assert csp(env, "?embed=web") == USUAL + " http://127.0.0.1:8990"
+
+
+# ---------- a part of the subtitles ----------
+
+def lines(env, *cues, **more):
+    """The page's subtitles, as (start, text), each two seconds long. The lines saved."""
+    text = "WEBVTT\n\n" + "\n\n".join(
+        f"00:{int(a) // 60:02d}:{a % 60:06.3f} --> 00:{int(a + 2) // 60:02d}:{(a + 2) % 60:06.3f}\n{t}" for a, t in cues)
+    r = env.post("/api/streaming/open", json={"site": "web", "episode": "film1", "title": "Film", "page": PAGE + "/x",
+                                              "lang": "ca", "format": "vtt", "text": text, **more})
+    assert r.status_code == 200, r.text
+    s = main.db.get_session(main.CON, r.json()["session_id"])
+    return s, [(x["start"], x["text"]) for x in main.json.loads(s["transcript_json"])]
+
+
+def test_a_part_of_the_subtitles_adds_and_never_takes_away(env):
+    """Read as the page draws them: each answer has what was seen since the page loaded."""
+    s, _ = lines(env, (10, "Avui plou molt."), (20, "Anem a casa."), partial=True)
+    segs = main.json.loads(s["transcript_json"])
+    segs[1]["audio_file"] = "asb-1.mp3"
+    main.db.update_transcript(main.CON, s["id"], main.json.dumps(segs), "-", "web", main.nlp.TOK_VERSION)
+    # another day, from further on, with one line seen again a little later
+    s, now = lines(env, (15, "Agafa el paraigua."), (20.3, "Anem a casa."), (30, "Bona nit."), partial=True)
+    assert now == [(10, "Avui plou molt."), (15, "Agafa el paraigua."), (20, "Anem a casa."), (30, "Bona nit.")]
+    segs = main.json.loads(s["transcript_json"])
+    assert segs[2]["audio_file"] == "asb-1.mp3"
+    assert [x["para"] for x in segs] == [0, 1, 2, 3]
+
+
+def test_the_whole_subtitles_take_the_place_of_a_part(env):
+    lines(env, (10.4, "Avui plou"), (50, "Bona nit."), partial=True)
+    whole = [(10, "Avui plou molt."), (20, "Anem a casa."), (50, "Bona nit.")]
+    assert lines(env, *whole)[1] == whole
+    assert lines(env, (20.2, "Anem a casa."), partial=True)[1] == whole, "and a part doesn't undo them"
+
+
+def test_what_the_page_has_does_not_replace_the_persons(env):
+    """Transcribed, or a file of theirs: the page can still answer later, with a part."""
+    mine = [(1, "El meu fitxer.")]
+    lines(env, *mine, own=True)
+    s, now = lines(env, (10, "Avui plou molt."), partial=True)
+    assert (now, s["srt_source"]) == (mine, "srt")
+    assert lines(env, (2, "Un altre fitxer."), own=True)[1] == [(2, "Un altre fitxer.")]
+
+
+def test_the_film_lasts_what_its_video_says(env):
+    assert lines(env, (10, "Avui plou molt."), partial=True, duration=5400)[0]["duration_secs"] == 5400

@@ -477,6 +477,7 @@ function embedKeys() {
 
 function embedReport() {
   if (!EMBED_ORIGIN) return;
+  if (EMBED_ID === "web") webShowing();
   const z = embedZones();
   EMBED_RECTS = z.rects;
   const zs = JSON.stringify(z);

@@ -128,10 +128,11 @@ var LMSite = LMSite || (() => {
   const more = () => ({ page: link(), duration: film.secs, media: media(), locked: !!film.v && locked === film.v });
 
   // ---------- the site's own subtitles ----------
+  // out of sight and still there: page-web-subs.js may be reading them from the screen
   const CSS = `.vjs-text-track-display, .jw-captions, .jw-text-track-container, .plyr__captions, .shaka-text-container,
     .mejs__captions-layer, .mejs-captions-layer, .bmpui-ui-subtitle-overlay, .vp-captions, .ytp-caption-window-container,
     .fp-captions, .fp-subtitle, .art-subtitle, .dplayer-subtitle, .vds-captions, .clappr-subtitle, .oo-tts-layer, .ttml-rendering-div,
-    .flowplayer .fp-cue, .html5-captions, .player-timedtext { display: none !important; }`;
+    .flowplayer .fp-cue, .html5-captions, .player-timedtext { opacity: 0 !important; }`;
   const shown = new Set();         // the tracks that were showing
   function hideTracks(v, on) {
     if (on) {

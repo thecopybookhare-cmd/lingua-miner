@@ -193,7 +193,10 @@
 
   // the site's subtitles are hidden only while ours replace them
   const active = () => live && clocked && !ad;
-  const showOurs = () => hideSiteSubs(active());
+  // With only a part of them (web), also while there is no line of ours: read as the page
+  // draws them, the first time each one is only there.
+  let part = false, showing = false, recording = false;
+  const showOurs = () => hideSiteSubs(active() && (!part || showing || recording));
 
   function sendState() {
     if (!video) return;
@@ -284,6 +287,10 @@
       case "again":                        // its pass was for another load: a new one
         unmount();
         break;
+      case "showing":                      // there is a line on the overlay, or none
+        showing = !!d.on;
+        showOurs();
+        break;
       case "want":
         if (d.lang !== lang) { lang = String(d.lang || ""); subsKey = ""; }
         askSubs();
@@ -311,7 +318,11 @@
   }
 
   function askSubs() {
-    if (lang) ask("want-subs", JSON.stringify({ lang, have: subsKey }));
+    const detail = JSON.stringify({ lang, have: subsKey });
+    if (!lang || (WEB && (ad || !video))) return;          // an ad has its own
+    // on other pages, from the video itself: there may be several
+    if (WEB) video.dispatchEvent(new CustomEvent("linguaminer:want-subs", { detail, bubbles: true, composed: true }));
+    else ask("want-subs", detail);
   }
   document.addEventListener("linguaminer:subs", (e) => {
     let d;
@@ -321,11 +332,12 @@
     // On other pages it only counts for a moment, in case both have the same name.
     const old = d.film === oldFilm && d.film !== watchId && (!WEB || (d.film && Date.now() - since < 5000));
     if (!port || d.lang !== lang || old) return;
-    if (WEB && d.state !== "ok" && WEB.hold()) return;      // it is asked again
+    if (WEB && (ad || (d.state !== "ok" && WEB.hold()))) return;      // it is asked again
     film = d.film;
     subsKey = d.key;
+    if (WEB && d.state === "ok") { part = !!d.partial; showOurs(); }
     post({ type: "subs", id: watchId, lang, state: d.state, label: d.label,
-           format: d.format, text: d.text, langs: d.langs });
+           format: d.format, text: d.text, langs: d.langs, partial: d.partial, missed: d.missed });
   });
 
   // ---------- the line of a card ----------
@@ -401,8 +413,12 @@
         sign = state ? note(S[state].replace("{key}", key), 0) : null;
       },
     };
+    recording = true;
+    showOurs();
     const got = v && !ad ? await LMRecord.line(io, Number(d.start) || 0, Number(d.end) || 0, !!d.wait)
       : { error: "no-video" };
+    recording = false;
+    showOurs();
     post({ type: "recorded", id: d.id, ...got });
   }
 
@@ -463,6 +479,7 @@
       live = false;
       subsKey = "";                      // the new page knows nothing yet
       lineSaid = 0;
+      part = showing = false;
       const ch = new MessageChannel();
       port = ch.port1;
       port.onmessage = (e) => onApp(e.data);
@@ -545,7 +562,7 @@
       if (fs && !within(fs, frame)) { moveFrame(fs); moved = true; }
       else if (!fs && moved) { moveFrame(SITE.home(v)); moved = false; }
     }
-    if (id !== watchId) { watchId = id; oldFilm = film; since = Date.now(); subsKey = ""; sendEpisode(); } else sendTitle();
+    if (id !== watchId) { watchId = id; oldFilm = film; since = Date.now(); subsKey = ""; part = false; sendEpisode(); } else sendTitle();
     if (WEB) sendMore();
     askSubs();
   }, 500);
@@ -553,7 +570,7 @@
   // ---------- any other page: over the video, wherever it goes ----------
   let liveSaid = false, lineSaid = 0;
   function stay(v) {
-    if (active()) WEB.hideTracks(v, true);         // the player may show them again
+    showOurs();                                    // the player may show them again
     if (frame.parentElement !== WEB.home(v)) moveFrame(WEB.home(v));
     WEB.place(frame, v);
     const { line } = WEB.room(v);

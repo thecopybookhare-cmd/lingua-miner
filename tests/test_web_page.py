@@ -556,6 +556,57 @@ def test_a_subtitle_file_dropped_on_the_video(tmp_path):
     assert got == [[[True, True, False, False], [{"type": "file", "name": "a.srt", "bytes": "BYTES"}]]]
 
 
+def subs(**answer):
+    """What page-web-subs.js answers, and what gets to the app."""
+    return ("w.doc.dispatchEvent(new w.win.CustomEvent('linguaminer:subs', { detail: JSON.stringify("
+            + json.dumps({"key": "k1", "film": "w1", "lang": "ca", **answer}) + ") }));")
+
+
+@node
+def test_it_asks_from_the_video_itself(tmp_path):
+    """There may be several on the page, and both have to speak of the same one."""
+    got = over(tmp_path, """await w.on(); const asks = [];
+      w.v.addEventListener("linguaminer:want-subs", (e) => asks.push([e.bubbles, e.composed, JSON.parse(e.detail)]));
+      w.app({ type: "want", lang: "ca" }); return asks;""")
+    assert got == [[[True, True, {"lang": "ca", "have": ""}]]]
+
+
+@node
+def test_a_part_and_what_was_lost_get_to_the_app(tmp_path):
+    got = over(tmp_path, "await w.on(); w.app({ type: 'want', lang: 'ca' });"
+               + subs(state="ok", format="vtt", text="x", partial=True) + subs(state="none", missed=True, langs=["en"])
+               + "return w.sent('subs').map((m) => [m.state, !!m.partial, !!m.missed, m.langs || []]);")
+    assert got == [[["ok", True, False, []], ["none", False, True, ["en"]]]]
+
+
+@node
+def test_an_ad_has_no_subtitles_of_the_film(tmp_path):
+    got = over(tmp_path, """await w.on(); let asks = 0; w.v.addEventListener("linguaminer:want-subs", () => asks++);
+      w.app({ type: "want", lang: "ca" }); w.win.LMSite.ad = () => true; w.tick(600); asks = 0; w.tick(3000); """
+               + subs(state="ok", format="vtt", text="Buy it") + "return [asks, w.sent('subs').length];")
+    assert got == [[0, 0]]
+
+
+@node
+def test_with_a_part_the_pages_line_shows_when_there_is_none_here(tmp_path):
+    """Read as the page draws them, a line is only here once it has passed: without the
+    page's own, the first time nothing could be read."""
+    got = over(tmp_path, """w.hides = []; w.win.LMSite.hideTracks = (v, on) => w.hides.push(on); await w.on();
+      const hidden = () => w.hides.at(-1); w.app({ type: "want", lang: "ca" }); const out = [hidden()];"""
+               + subs(state="ok", format="vtt", text="x", partial=True)
+               + """w.tick(600); out.push(hidden()); w.app({ type: "showing", on: true }); out.push(hidden());
+      w.app({ type: "showing", on: false }); w.tick(600); out.push(hidden());"""
+               + subs(key="k2", state="ok", format="vtt", text="xy") + "w.tick(600); out.push(hidden()); return out;")
+    assert got == [[True, False, True, False, True]]
+
+
+@node
+def test_the_pages_line_goes_away_without_leaving_the_page(tmp_path):
+    """page-web-subs.js may be reading it from there."""
+    css = (EXT / "web-site.js").read_text(encoding="utf-8").split("const CSS = `")[1].split("`")[0]
+    assert "opacity: 0 !important" in css and "display" not in css.split("{")[1]
+
+
 @node
 def test_the_line_stays_on_a_small_video(tmp_path):
     got = over(tmp_path, """await w.on(); w.line = 29; w.tick(1500); w.line = 0; w.tick(1500); return w.sent("line");""")
@@ -587,5 +638,5 @@ def test_the_store_package_stays_as_it_was():
 
 def test_the_folder_has_the_files_the_click_puts_in():
     code = (EXT / "background.js").read_text(encoding="utf-8")
-    for name in ("web-video.js", "web-site.js", "record.js", "content.js"):
+    for name in ("page-web-subs.js", "web-video.js", "web-site.js", "record.js", "content.js"):
         assert name in code and (EXT / name).is_file(), name

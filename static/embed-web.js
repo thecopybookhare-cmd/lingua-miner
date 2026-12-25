@@ -43,9 +43,10 @@ function webWhy() {
   const name = webLang(code) || (SETTINGS?.languages || []).find((l) => l.code === code)?.name || "";
   const d = EMBED_SUBS || {};
   if (d.state === "pictures") return t("embed.subs_pictures", name, webHost());
-  if (d.state !== "none") return t("embed.web_failed", webHost());
+  const missed = d.missed ? " " + t("embed.web_missed") : "";
+  if (d.state !== "none") return t("embed.web_failed", webHost()) + missed;
   const langs = (Array.isArray(d.langs) ? d.langs : []).slice(0, 6).map(webLang).filter(Boolean);
-  return t("embed.web_none", name, webHost()) + (langs.length ? " " + t("embed.web_langs", langs.join(", ")) : "");
+  return t("embed.web_none", name, webHost()) + (langs.length ? " " + t("embed.web_langs", langs.join(", ")) : "") + missed;
 }
 function webLang(code) {
   try { return new Intl.DisplayNames([UILANG], { type: "language" }).of(String(code)); } catch (e) { return ""; }
@@ -88,15 +89,23 @@ async function webOpen() {
   }
   if (EMBED_SUBS.state !== "ok") { if (!SEGS.length) webAsk(); return; }
   // more lines of the same video, with a word or a card open: when it is closed
-  if (SEGS.length && (embedZones().modal || NF_CAPTURING)) { again(1000); return; }
+  if (SEGS.length && (popupsOpen() || NF_CAPTURING)) { again(1000); return; }
   await webLines(EMBED_SUBS, false);
+}
+
+// With only a part of the page's subtitles, content.js shows the page's own line when
+// there is none here.
+let WEB_SHOWING = false;
+function webShowing() {
+  const on = CUR >= 0;
+  if (on !== WEB_SHOWING) embedPost({ type: "showing", on: WEB_SHOWING = on });
 }
 
 // {format, text, lang} → the video's session. own: a file of the person's.
 async function webLines(d, own) {
   const ep = EMBED_EP;
   const r = await webPost("/api/streaming/open", { site: "web", episode: ep, title: EMBED_TITLE, page: WEB.page,
-    lang: d.lang, format: d.format, text: d.text, own });
+    lang: d.lang, format: d.format, text: d.text, own, partial: !!d.partial, duration: WEB.duration });
   if (EMBED_EP !== ep) return false;
   if (!r) { embedNote("embed.lm_offline"); if (!own) EMBED_RETRY = setTimeout(webOpen, 3000); return false; }
   if (r.error_key === "err.subs_lang") {          // the language changed in another window
@@ -107,8 +116,12 @@ async function webLines(d, own) {
   if (!r.session_id) { if (!own) { EMBED_SUBS = { ...d, state: "failed" }; webAsk(); } return false; }
   WEB_OWN = own;
   $("embed-ask").hidden = true;
-  SEGS = [];                                     // the same session with other lines
+  if (SESSION?.id === r.session_id && SEGS.length) {     // the same one with other lines: on the fly
+    if (!(await refreshTranscript()) && !own) EMBED_RETRY = setTimeout(webOpen, 1000);
+    return true;
+  }
   await embedShow(r.session_id);
+  if (d.partial) toast(t("embed.web_part", webHost()), "ok");
   return true;
 }
 

@@ -52,7 +52,7 @@ def test_the_subtitles_of_the_page_open_the_video(tmp_path):
     assert "ok.example" in reading
     assert (lines, asked, asb) == (["Avui plou."], "", 0)
     assert body == {"site": "web", "episode": "e1", "title": "Film", "page": PAGE, "lang": "ca", "format": "vtt",
-                    "text": "x", "own": False}
+                    "text": "x", "own": False, "partial": False, "duration": 5400}
 
 
 def test_without_subtitles_it_says_what_can_be_done(tmp_path):
@@ -213,3 +213,46 @@ def test_a_page_that_does_not_let_tabs_open(tmp_path):
     got = page(tmp_path, """window.open = () => null; const said = () => [$('toast').textContent, $('toast').className];
       await start(); await subs('none'); await run('open'); return said();""", **{"POST___S_api_S_streaming_S_link": {"id": "L1", "window": ""}})
     assert "doesn't let tabs open" in got[0] and "err" in got[1]
+
+
+MORE = {**SESSION, "transcript": [{**LINE, "start": 5, "end": 7, "text": "Bon dia."}, LINE, {**LINE, "start": 20, "end": 22, "text": "Adéu."}]}
+
+
+def test_more_lines_come_without_opening_it_again(tmp_path):
+    """With a part of the subtitles, a new answer every few seconds: the same line stays,
+    and so do the offset and the video."""
+    got = page(tmp_path, """await start(); await subs('ok', { format: 'vtt', text: 'x', partial: true });
+      for (const id of ['card-panel', 'side-panel', 'help-view', 'conj-view', 'word-pop']) $(id).hidden = true;
+      CUR = 0; setOffset(0.3); sent.length = 0; const before = fetch;
+      fetch = (u, o) => (String(u).endsWith('/api/sessions/A') ? Promise.resolve({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => (MORE) }) : before(u, o));
+      await subs('ok', { format: 'vtt', text: 'xy', partial: true });
+      return [SEGS.map((s) => s.text), CUR, OFFSET, sent.filter((m) => m.type === 'cmd'), at('/api/streaming/open').map((b) => [b.text, b.partial, b.duration])];"""
+               .replace("MORE", __import__("json").dumps(MORE)))
+    assert got == [["Bon dia.", "Avui plou.", "Adéu."], 1, 0.3, [], [["x", True, 5400], ["xy", True, 5400]]]
+
+
+def test_more_lines_wait_for_the_card(tmp_path):
+    got = page(tmp_path, """await start(); await subs('ok', { format: 'vtt', text: 'x', partial: true });
+      MINING = 1; await subs('ok', { format: 'vtt', text: 'xy', partial: true }); return at('/api/streaming/open').length;""")
+    assert got == 1
+
+
+def test_it_says_once_that_there_is_only_a_part(tmp_path):
+    got = page(tmp_path, """const said = []; const box = $('toast'); await start();
+      for (const text of ['x', 'xy']) { box.textContent = ''; await subs('ok', { format: 'vtt', text, partial: true }); said.push(box.textContent); }
+      return said;""")
+    assert "as they appear" in got[0]
+    assert got[1] == ""
+
+
+def test_the_page_asked_for_too_many_things(tmp_path):
+    got = page(tmp_path, "await start(); await subs('none', { missed: true }); const a = asked(); await subs('failed', { missed: true }); return [a, asked()];")
+    assert all("Reload the page" in x for x in got)
+    assert "Reload the page" not in page(tmp_path, "await start(); await subs('none'); return asked();")
+
+
+def test_it_says_when_there_is_a_line_on_screen(tmp_path):
+    """content.js needs it to bring back the page's own line when there is none here."""
+    got = page(tmp_path, """await start(); await subs('ok', { format: 'vtt', text: 'x', partial: true }); sent.length = 0;
+      for (const n of [-1, -1, 0, 0, -1]) { CUR = n; embedReport(); } return sent.filter((m) => m.type === 'showing').map((m) => m.on);""")
+    assert got == [True, False] or got == [False, True, False]

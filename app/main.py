@@ -4183,6 +4183,8 @@ class StreamingOpenReq(BaseModel):
     format: Literal["vtt", "ttml"]
     text: str = Field(max_length=5_000_000)
     own: bool = False                            # a file of the person's, not the page's
+    partial: bool = False                        # only the lines seen so far
+    duration: float = Field(0, ge=0, le=1_000_000)
 
 
 def _streaming_session(site: str, episode: str, title: str, page: str, duration: float) -> str:
@@ -4229,6 +4231,15 @@ def streaming_film(req: StreamingFilmReq):
     return {"session_id": sid}
 
 
+def _add_lines(old: list, new: list) -> list:
+    """The lines there were and, of the new ones, those that fall where there was none:
+    the same line seen again comes a few tenths before or after."""
+    def there(x):
+        return any(min(x["end"], o["end"]) - max(x["start"], o["start"])
+                   > min(x["end"] - x["start"], o["end"] - o["start"]) / 2 for o in old)
+    return sorted(old + [x for x in new if not there(x)], key=lambda x: x["start"])
+
+
 @app.post("/api/streaming/open")
 def streaming_open(req: StreamingOpenReq):
     """The episode the overlay is on, with the subtitle file the extension read:
@@ -4240,12 +4251,18 @@ def streaming_open(req: StreamingOpenReq):
         return _err("err.no_subs", "ese archivo no tiene subtítulos", 422)
     from .transcribe import tokens_for_existing
     segs = tokens_for_existing(cues)
-    for i, seg in enumerate(segs):
-        seg["para"] = i                  # one line, one paragraph: they're subtitles
     with _ASB_LOCK:
-        sid = _streaming_session(req.site, req.episode, req.title, req.page, segs[-1]["end"])
+        sid = _streaming_session(req.site, req.episode, req.title, req.page, req.duration or segs[-1]["end"])
         s = db.get_session(CON, sid)
-        _asb_merge_media(json.loads(s["transcript_json"]), segs)
+        old = json.loads(s["transcript_json"])
+        if not req.own and _own_lines(s):
+            return {"session_id": sid}   # the page answered later: the person's stay
+        if req.partial:
+            segs = _add_lines(old, segs)
+        else:
+            _asb_merge_media(old, segs)
+        for i, seg in enumerate(segs):
+            seg["para"] = i              # one line, one paragraph: they're subtitles
         db.update_transcript(CON, sid, json.dumps(segs), "-", "srt" if req.own else req.site, nlp.TOK_VERSION)
     with _NF_LOCK:
         _NF_STATE["layer"].add(req.site)
@@ -4269,13 +4286,17 @@ def streaming_title(req: StreamingTitleReq):
     return {"ok": True}
 
 
+def _own_lines(s) -> bool:
+    return s["srt_source"] in ("srt", "whisper") and s["transcript_json"] != "[]"
+
+
 @app.get("/api/streaming/session")
 def streaming_session(site: _SITE, episode: str = Query(pattern=_EPISODE)):
     """The session an episode already has. own: its lines didn't come from the page
     (a file of the person's, or transcribed), so they are not to be found there."""
     s = db.find_session_by_media(CON, f"{site}:{episode}", "asbplayer", _lang())
     return {"session_id": s["id"] if s else None,
-            "own": bool(s and s["srt_source"] in ("srt", "whisper") and s["transcript_json"] != "[]")}
+            "own": bool(s and _own_lines(s))}
 
 
 class TicketReq(BaseModel):
