@@ -255,6 +255,36 @@ def has_cards(con, sent: bool = False) -> bool:
     return con.execute(q).fetchone() is not None
 
 
+# a card and the kind of session it comes from ("": sent by asbplayer, no session)
+_CARDS = ("SELECT c.*, COALESCE(s.source_type,'') source_type FROM cards c "
+          "LEFT JOIN sessions s ON s.id=c.session_id WHERE ")
+
+
+def get_card(con, cid) -> dict | None:
+    r = con.execute(_CARDS + "c.id=?", (cid,)).fetchone()
+    return dict(r) if r else None
+
+
+def twin_cards(con, card: dict) -> list[dict]:
+    """The others of the same word in the same line."""
+    return [dict(r) for r in con.execute(
+        _CARDS + "c.session_id=? AND c.segment_index=? AND c.paraula=? AND c.id!=?",
+        (card["session_id"], card["segment_index"], card["paraula"], card["id"])).fetchall()]
+
+
+def set_card_media(con, cid, audio_file: str, image_file: str):
+    with LOCK:
+        con.execute("UPDATE cards SET audio_file=?, image_file=? WHERE id=?",
+                    (audio_file, image_file, cid))
+        con.commit()
+
+
+def delete_card(con, cid):
+    with LOCK:
+        con.execute("DELETE FROM cards WHERE id=?", (cid,))
+        con.commit()
+
+
 def mark_card_sent(con, cid, anki_note_id):
     with LOCK:
         con.execute("UPDATE cards SET status='sent', anki_note_id=? WHERE id=?",

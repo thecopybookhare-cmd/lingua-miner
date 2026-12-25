@@ -101,7 +101,7 @@ def local_stats(con, lang: str) -> dict:
 def cards_of_day(con, lang: str, day: str) -> list[dict]:
     """The cards made that day, in order."""
     return [dict(r) for r in con.execute(
-        "SELECT c.paraula word, COALESCE(c.paraula_es,'') meaning, c.frase sentence, "
+        "SELECT c.id, c.audio_file, c.status, c.anki_note_id, c.paraula word, COALESCE(c.paraula_es,'') meaning, c.frase sentence, "
         "c.session_id, COALESCE(s.title,'') title, COALESCE(s.source_type,'') source_type, "
         "c.segment_index FROM cards c LEFT JOIN sessions s ON s.id=c.session_id "
         "WHERE c.language=? AND substr(c.created_at,1,10)=? ORDER BY c.created_at",

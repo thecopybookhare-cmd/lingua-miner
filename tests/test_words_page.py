@@ -144,10 +144,10 @@ def test_stats_forecast_adds_up(con, client, monkeypatch):
 
 def test_the_cards_of_a_day(con, client):
     sid = _session(con, "Merlí", "asbplayer")
-    _card(con, sid, "clau", es="llave", day="2026-03-01", frase="No trobo les claus.", seg=4)
+    cid = _card(con, sid, "clau", es="llave", day="2026-03-01", frase="No trobo les claus.", seg=4)
     _card(con, sid, "gos", day="2026-03-02")
     r = client.get("/api/cards/day", params={"date": "2026-03-01"}).json()
-    assert r["cards"] == [{"word": "clau", "meaning": "llave", "sentence": "No trobo les claus.",
+    assert r["cards"] == [{"id": cid, "no_voice": True, "at": None, "word": "clau", "meaning": "llave", "sentence": "No trobo les claus.",
                            "session_id": sid, "title": "Merlí", "source_type": "asbplayer",
                            "segment_index": 4}]
     assert client.get("/api/cards/day", params={"date": "ayer"}).status_code == 400
