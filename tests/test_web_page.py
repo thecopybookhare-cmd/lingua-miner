@@ -608,6 +608,14 @@ def test_the_pages_line_goes_away_without_leaving_the_page(tmp_path):
 
 
 @node
+def test_the_browsers_own_controls_are_not_in_the_picture(tmp_path):
+    got = over(tmp_path, """await w.on(); let css = ""; w.win.LMRecord = { line: async (io) => { io.alone(true); css = w.css("linguaminer-only-video"); io.alone(false); return {}; } };
+      w.app({ type: "cmd", op: "record", id: 1, start: 1, end: 2 }); for (let i = 0; i < 9; i++) await null;
+      return [css.includes("video::-webkit-media-controls"), w.css("linguaminer-only-video"), w.sent("recorded").length];""")
+    assert got == [[True, "", 1]]
+
+
+@node
 def test_the_line_stays_on_a_small_video(tmp_path):
     got = over(tmp_path, """await w.on(); w.line = 29; w.tick(1500); w.line = 0; w.tick(1500); return w.sent("line");""")
     assert got == [[{"type": "line", "bottom": 29}, {"type": "line", "bottom": 0}]]

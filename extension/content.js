@@ -389,7 +389,8 @@
     for (let el = v; el && el !== document.documentElement; el = el.parentElement || (el.getRootNode && el.getRootNode().host)) {
       if (on) el.setAttribute("data-linguaminer-video", ""); else el.removeAttribute("data-linguaminer-video");
     }
-    inRoots(v, "linguaminer-only-video", on && "[data-linguaminer-video] > :not([data-linguaminer-video]) { opacity: 0 !important; }");
+    inRoots(v, "linguaminer-only-video", on && "[data-linguaminer-video] > :not([data-linguaminer-video])"
+      + `${WEB ? ", video::-webkit-media-controls" : ""} { opacity: 0 !important; }`);
     if (WEB && frame) frame.style.opacity = on ? "0" : "";      // it isn't inside what holds the video
   }
 
