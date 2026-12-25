@@ -542,7 +542,7 @@
     const lang = code(said.lang) || named(label);
     return Object.assign(t, said, { label, lang: lang || t.lang || inAddress(said.url || ""), guess: !lang,
       forced: said.forced || FORCED.test(label) || /forced/i.test(said.kind), cc: said.cc || /caption/i.test(said.kind) || DEAF.test(label),
-      auto: AUTO.test(label), data: /metadata|chapters|thumb/i.test(`${said.kind} ${label}`) });
+      auto: AUTO.test(label), not: t.not || /thumb|sprite|storyboard/i.test(`${said.kind} ${label}`), data: /metadata|chapters/i.test(`${said.kind} ${label}`) });
   }
   const choose = (all, lang) => all.filter((t) => (!lang || t.lang === lang) && usable(t)).sort((a, b) => score(b) - score(a))[0];
   const score = (t) => (t.guess ? 0 : 100) + (t.auto ? 0 : 50) + (t.data ? 0 : 20) + (t.cc ? 0 : 10) + t.rank;
@@ -550,15 +550,46 @@
 
   // 1. what the player declares
   function declared(film) {
-    return list(film.v.querySelectorAll("track")).filter((el) => el.src)
-      .map((el) => track(film, el.src, { url: el.src, lang: el.srclang, label: el.label, kind: el.kind, el, rank: 3 }));
+    const v = film.v, said = [];
+    for (const el of v.querySelectorAll("track")) if (el.src) said.push({ url: el.src, lang: el.srclang, label: el.label, kind: el.kind, el });
+    for (const ask of [videoJs, jwPlayer, SITE.tracks]) try { if (ask) said.push(...ask(v)); } catch (e) { /* the next one */ }
+    return [...new Set(said.filter((x) => x.url && typeof x.url === "string").map((x) => {
+      const url = new URL(x.url, location.href).href;
+      return track(film, url, { ...x, url, rank: 3 });
+    }))];
   }
+  // the element and what it is in, also out of a shadow root
+  function around(v) {
+    const all = [];
+    for (let el = v; el; el = el.parentNode || el.host) all.push(el);
+    return all;
+  }
+  // The two that keep the list of files for themselves, by what they offer to the
+  // page: https://docs.videojs.com/player and https://docs.jwplayer.com
+  function videoJs(v) {
+    const lib = window.videojs, at = around(v);
+    const players = Object.values((lib && (lib.getPlayers ? lib.getPlayers() : lib.players)) || {});
+    return players.filter((p) => p && p.el && at.includes(p.el())).flatMap((p) => list(p.remoteTextTracks()))
+      .map((t) => ({ url: t.src, lang: t.language, label: t.label, kind: t.kind }));
+  }
+  function jwItem(v) {
+    const el = around(v).find((x) => /(?:^|\s)jwplayer(?:\s|$)/.test(x.className));
+    return (el && window.jwplayer(el.id || undefined).getPlaylistItem()) || {};
+  }
+  const jwPlayer = (v) => list(jwItem(v).tracks).map((t) => ({ url: t.file, lang: t.language, label: t.label, kind: t.kind }));
 
   // 2. the lists of the film, in the order they were asked for: the main one comes first
   function lists(film) {
-    const urls = [...asked.values()].filter((f) => f.list && f.at >= film.from).map((f) => f.url);
-    if (LISTS.test(film.src)) urls.unshift(film.src);
-    for (const url of urls) if (!film.lists.has(url)) film.lists.set(url, { url, tries: 0, tracks: [] });
+    let own = [film.src];
+    try {
+      const { file, sources } = jwItem(film.v);
+      own.push(file, ...list(sources).map((x) => x.file));
+      own = own.filter(Boolean).map((u) => new URL(u, location.href).href);
+    } catch (e) {
+      // it isn't there
+    }
+    for (const url of [...own.filter((u) => LISTS.test(u)), ...[...asked.values()].filter((f) => f.list && f.at >= film.from).map((f) => f.url)])
+      if (!film.lists.has(url)) film.lists.set(url, { url, tries: 0, tracks: [] });
     return [...film.lists.values()].filter((l) => !film.inside.has(l.url));
   }
   async function readList(film, l, lang) {
@@ -662,6 +693,27 @@
       if (/[_-]MAL[._-]/.test(t.url)) t.cc = true;
       else if (/_V(?!O)[A-Z]{0,9}[._-]/.test(t.url)) t.forced = true;
     },
+  }, {
+    // The page has the data of the film in an attribute, or its player asks for them.
+    // That request isn't repeated from here: the site stops answering if it is asked
+    // often. Most films have no subtitles: it is said soon.
+    host: /(?:^|\.)(?:ok|odnoklassniki)\.ru$/,
+    wait: 3000,
+    tracks: (v) => {
+      const at = around(v), found = [];
+      for (const el of document.querySelectorAll("[data-options]")) try {
+        const data = parse(el.getAttribute("data-options"));
+        const meta = data.flashvars && data.flashvars.metadata;
+        const { movie } = typeof meta === "string" ? parse(meta) : meta || {};
+        if (data.isExternalPlayer || !movie) continue;         // the film is in another frame
+        // a page may have several: the one with this video, or the one that lasts the same
+        if (at.includes(el) || Math.abs(movie.duration - v.duration) < 3)
+          found[at.includes(el) ? "unshift" : "push"](list(movie.subtitleTracks).map((t) => ({ url: t.url, lang: t.language })));
+      } catch (e) {
+        // it is something else
+      }
+      return found[0] || [];
+    },
   }];
   const SITE = SITES.find((s) => s.host.test(location.hostname)) || {};
 
@@ -732,7 +784,7 @@
     const unknown = all.filter((x) => x.guess && x.url && !x.text && usable(x)).slice(0, MAX_GUESS);
     for (const x of unknown) attempt(x, (y) => readTrack(film, y));
     if (unknown.length) return null;
-    if (now() - film.since < WAIT) return null;
+    if (now() - film.since < (SITE.wait || WAIT)) return null;
 
     const left = all.filter((x) => x.lang === lang && !x.not && !x.forced && !(x.other > now()));
     for (const x of left) if (x.held) turnOn(x);

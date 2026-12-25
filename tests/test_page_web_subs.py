@@ -834,3 +834,83 @@ def test_pictures_in_a_file():
     body = '<tt xmlns="http://www.w3.org/ns/ttml"><body><div begin="1s" end="2s" smpte:backgroundImage="#a"/></body></tt>'
     r = ask({HOST + "en.ttml": body}, "track(video(), 'en.ttml', {srclang: 'en'})", asks=40)
     assert states(r) == ["pictures"]
+
+
+# ---------- 1. the players that keep their own list ----------
+def test_video_js():
+    setup = """const at = new El('div', {class: 'video-js'}); body.add(at); page.v = video({}, at);
+               const other = new El('div'); body.add(other);
+               const some = (...f) => () => Object.assign({length: f.length}, f);
+               window.videojs = { getPlayers: () => ({ gone: null, b: { el: () => other, remoteTextTracks: some({src: '/no.vtt', language: 'en'}) },
+                 a: { el: () => at, remoteTextTracks: some({src: '/t.vtt', kind: 'metadata', label: 'thumbnails'}, {src: '/en.vtt', language: 'en', label: 'English', kind: 'captions'}) } }) };"""
+    r = ask({HOST + "en.vtt": WHOLE}, setup)
+    assert states(r) == ["ok"] and r["fetched"] == [HOST + "en.vtt"]
+
+
+JW = """const host = new El('play-av'); body.add(host); const at = new El('div', {class: 'jwplayer jw-state', id: 'jw1'}); host.shadow().add(at);
+        page.v = video({}, at);
+        window.jwplayer = (id) => (id === undefined || id === 'jw1' ? { getPlaylistItem: () => (%s) } : {});"""
+
+
+def test_jw_player_inside_a_shadow_root():
+    """archive.org"""
+    item = {"file": "/v.mp4", "tracks": [{"file": "/s.vtt", "kind": "thumbnails"}, {"file": "//x.example/en.vtt", "label": "English", "kind": "captions"},
+                                         {"file": "/fr.vtt", "label": "Français", "kind": "captions"}]}
+    r = ask({HOST + "en.vtt": WHOLE}, JW % json.dumps(item))
+    assert states(r) == ["ok"] and r["fetched"] == [HOST + "en.vtt"]
+    assert states(ask({}, JW % json.dumps(item), lang="de")) == [("none", ["en", "fr"])]
+
+
+def test_the_list_jw_player_says():
+    item = {"sources": [{"file": "/v.mp4"}, {"file": CDN + "f/master.m3u8"}], "tracks": []}
+    assert states(ask(hls(), JW % json.dumps(item))) == ["ok"]
+
+
+@pytest.mark.parametrize("odd", ["window.jwplayer = () => { throw 1; }", "window.jwplayer = () => null", "window.jwplayer = 5; window.videojs = 5",
+                                 "window.videojs = { getPlayers() { throw 1; } }", "window.videojs = { players: { a: {}, b: 5 } }"])
+def test_a_player_that_fails_is_not_the_end(odd):
+    setup = "const at = new El('div', {class: 'jwplayer', id: 'x'}); body.add(at); track(video({}, at), 'en.vtt', {srclang: 'en'}); " + odd
+    assert states(ask({HOST + "en.vtt": WHOLE}, setup)) == ["ok"]
+
+
+# ---------- ok.ru ----------
+def okru(meta, *, more=None, inside=True):
+    options = json.dumps({"flashvars": {"metadata": meta, "metadataUrl": "https://ok.ru/dk?cmd=videoPlayerMetadata&mid=1"}} | (more or {}))
+    return (f"const at = new El('div', {{'data-module': 'OKVideo', 'data-options': {json.dumps(options)}}}); body.add(at);"
+            "body.add(new El('div', {'data-options': '{'}), new El('div', {'data-options': '{\"a\":1}'}));"
+            f"page.v = video({{}}, {'at' if inside else 'body'});")
+
+
+SUBS = [{"url": "//vd1.okcdn.example/?id=1&type=5", "language": "en"}, {"url": "https://vd1.okcdn.example/?id=2", "language": "ru"}]
+
+
+@pytest.mark.parametrize("at", ["https://ok.ru/video/123", "https://ok.ru/videoembed/123", "https://www.ok.ru/video/123", "https://odnoklassniki.ru/video/123"])
+@pytest.mark.parametrize("wrap", [json.dumps, lambda x: x], ids=["text", "object"])
+def test_ok_ru(at, wrap):
+    meta = {"movie": {"duration": 600, "subtitleTracks": SUBS}}
+    r = ask({"https://vd1.okcdn.example/?id=1&type=5": WHOLE}, okru(wrap(meta)), at=at)
+    assert states(r) == ["ok"] and len(r["fetched"]) == 1
+    assert states(ask({}, okru(wrap(meta)), at=at, lang="es")) == [("none", ["en", "ru"])]
+
+
+@pytest.mark.parametrize("setup", [
+    okru({"movie": {"duration": 600}}), okru({"movie": {"subtitleTracks": None}}), okru("{"), okru(None), "video()",
+    okru({"movie": {"duration": 600, "subtitleTracks": SUBS}}, more={"isExternalPlayer": True, "url": "https://y.example"}),
+    okru({"movie": {"duration": 90, "subtitleTracks": SUBS}}, inside=False)],                  # another one of the page
+    ids=["no tracks", "null", "broken", "no metadata", "no box", "external", "another film"])
+def test_ok_ru_without_subtitles_says_so_soon(setup):
+    """Most of its films have none: the overlay can then offer to transcribe. And its
+    metadata is never asked for: the site stops answering if it is asked often."""
+    r = ask({}, setup, at="https://ok.ru/video/123", asks=9)
+    assert states(r) == [("none", [])] and r["fetched"] == []
+    assert states(ask({}, setup, at="https://ok.ru/video/123", asks=5)) == []
+
+
+def test_ok_ru_with_the_player_out_of_its_box():
+    meta = {"movie": {"duration": "600", "subtitleTracks": SUBS}}
+    r = ask({"https://vd1.okcdn.example/?id=1&type=5": WHOLE}, okru(meta, inside=False), at="https://ok.ru/video/123")
+    assert states(r) == ["ok"]
+
+
+def test_the_data_of_ok_ru_is_only_read_there():
+    assert states(ask({}, okru({"movie": {"duration": 600, "subtitleTracks": SUBS}}), at="https://notok.ru/video/123")) == [("none", [])]
