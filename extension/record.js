@@ -64,7 +64,7 @@ const LMRecord = (() => {
     if (busy) return { error: "busy" };
     busy = true;
     const wasPaused = io.paused();
-    let rate = 1, alone = false;
+    let rate = 0, alone = false;      // what there is to put back
     try {
       if (!(await permission(io, wait))) return { error: "not-allowed" };
       io.pause();
@@ -90,7 +90,7 @@ const LMRecord = (() => {
     } finally {
       busy = false;
       if (alone) io.alone(false);
-      io.rate(rate);
+      if (rate) io.rate(rate);
       if (wasPaused) io.pause(); else io.play();
     }
   }

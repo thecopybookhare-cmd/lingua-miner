@@ -149,6 +149,15 @@ def test_without_permission_it_does_not_ask_unless_told_to(tmp_path):
 
 
 @needs_node
+@pytest.mark.parametrize("wait", [False, True])
+def test_without_permission_the_speed_stays(tmp_path, wait):
+    """Every card put the film back at normal speed."""
+    r = record(tmp_path, rate=0.75, lines=[[10, 12, wait]])
+    assert r["out"] == [{"error": "not-allowed"}]
+    assert r["film"]["rate"] == 0.75
+
+
+@needs_node
 def test_the_first_time_chrome_asks_and_may_need_another_click(tmp_path):
     r = record(tmp_path, api=False, lateGrant=True, lines=[[10, 12, True]], clicks=[2000, 6000])
     assert "error" not in r["out"][0], r
