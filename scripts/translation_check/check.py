@@ -117,7 +117,7 @@ def measure(lang: str, new: bool, part: int, parts: int) -> list[dict]:
         for w, lem, pos, answers in words:
             info = m._word_info(w, text)
             senses, word_es, _ = m._word_senses(w, info, line)
-            x = m._expression(w, text, senses, line)
+            x = m._expression(w, text, senses, line, info.get("by_line", ""))
             at = m._active(senses, info, line, word_es)
             card, marked = word_es, senses[at][0] if senses and at >= 0 else word_es
             top = [es for es, _ in senses[:5]] or [word_es]

@@ -31,6 +31,7 @@ from . import (
     basics,
     colloquial,
     config,
+    counterpart,
     db,
     deepl,
     dictionary,
@@ -525,12 +526,74 @@ def _word_senses(selection: str, info: dict,
     if languages.spanish_sources_active():
         if not info["slang_first"] and not info["book_first"]:
             senses = _everyday(selection, senses, info)
+        senses, word_es, from_wd = _by_the_line(selection, info, senses, word_es, from_wd, sentence_es)
         senses, word_es = _settle(senses, word_es, info, sentence_es)
     if info["pos"] == "PROPN" and selection.islower() and senses:
         # «relou»: the analyser doesn't know it, but in lowercase it is not a proper name
         kind = _kind(senses[info.get("at", 0)][1])
         info["pos"] = {"noun": "NOUN", "verb": "VERB", "adj": "ADJ", "adv": "ADV", "intj": "INTJ"}.get(kind, "PROPN")
     return senses, word_es, from_wd
+
+
+def _by_the_line(selection: str, info: dict, senses: list, word_es: str, from_wd: bool,
+                 sentence_es: str) -> tuple[list[tuple[str, str]], str, bool]:
+    """If the translated line says none of the senses, what it says instead.
+
+    The word of the line that stands for this one (counterpart.py) can be a sense
+    of another reading («caus»: «cau», madriguera, and «caure», caer), one of the
+    list said with another word of the family («tort»: perjuicio, and the line
+    says «perjudicar») or one the dictionary doesn't have («soudés»: unido)."""
+    pos, sentence = info["pos"], info.get("sentence", "")
+    same = (senses, word_es, from_wd)
+    info["by_line"] = ""
+    if pos in _GRAMMAR or pos in ("NUM", "INTJ", "EXPR") or not sentence or len(expressions.split(selection)) > 1:
+        return same
+    words, everyday = _es_words(sentence_es), info.get("everyday", 0)
+    if _said_sense([*senses, (word_es, "")], words, len(senses) if pos == "AUX" else max(1, everyday)) is not None:
+        return same
+    said = counterpart.find(selection, sentence, sentence_es)
+    if not said:
+        return same
+    for key, kind in counterpart.readings(selection, sentence, info["gloss_key"].lower(), pos):
+        if any(_kind(p) in (_kind(kind), "") and " " not in es and spanish.inflected(es, {said.word})
+               for es, p in _dict().lookup(key) + wikdict.translations(key)):
+            other = {**info, "gloss_key": key, "pos": kind, "headword": key if key != selection.strip().lower() else "",
+                     "as_verb": True, "other": None, "reflexive": False}
+            found = _all_senses(selection, other, sentence_es)
+            if found[0]:
+                info.update(other)
+                if not info["slang_first"] and not info["book_first"]:
+                    return _everyday(selection, found[0], info), *found[1:]
+                return found
+    # In Catalan the dictionary's first one is nearly always right, and the line is
+    # the local model's, which is weak («em sembla» → «es mentira»)
+    if pos not in ("NOUN", "VERB", "ADJ", "PROPN") or (senses and (everyday or languages.active_code() == "ca")):
+        return same
+    near = next((x for x in senses[:8] if spanish.related(x[0], said.word)), None)
+    if near:
+        info["slang_first"], info["book_first"] = False, True
+        return [near, *(x for x in senses if x is not near)], near[0], from_wd
+    if _of_another(selection, sentence, info, said.word):
+        return same
+    kinds = [_kind(pos), *([_kind(senses[0][1])] if senses else ["noun", "adj", "verb"])]
+    new = next(((es, kind) for kind in kinds if (es := counterpart.sense(said, kind, _dict()))), None)
+    if not new:
+        return same
+    info["by_line"] = new[0]
+    info["slang_first"], info["book_first"] = False, True
+    return [new, *senses], new[0], from_wd
+
+
+def _of_another(selection: str, sentence: str, info: dict, said: str) -> bool:
+    """Does another word of the sentence translate as that one?"""
+    mine = {selection.strip().lower(), info["lemma"].lower(), info["gloss_key"].lower()}
+    for t in nlp.tokenize(sentence):
+        keys = {(t["lemma"] or "").lower(), t["t"].lower()}
+        if t["is_word"] and t["pos"] not in _GRAMMAR and not keys & mine and any(
+                spanish.inflected(es.removesuffix(" de"), {said})
+                for key in keys for es, _ in _dict().lookup(key) + wikdict.translations(key)):
+            return True
+    return False
 
 
 def _all_senses(selection: str, info: dict,
@@ -634,6 +697,9 @@ def _settle(senses: list, word_es: str, info: dict, sentence_es: str) -> tuple[l
         info["at"] = _active_sense(senses[:_SHOWN], sentence_es, word_es)
         return senses, word_es
     words, guess = _es_words(sentence_es), _ARTICLE.sub("", _bare(word_es))
+    if guess in (info["gloss_key"].lower(), info["lemma"].lower()) and not any(
+            _bare(es) == guess and _kind(p) != "name" for es, p in senses):
+        guess = ""                       # it gave the word back: it doesn't know it
     pos, theirs = info["pos"], _es_words(guess)
     everyday = info.get("everyday", 0)
     at = _said_sense(senses, words, len(senses) if pos == "AUX" else max(1, everyday))
@@ -665,14 +731,18 @@ def _settle(senses: list, word_es: str, info: dict, sentence_es: str) -> tuple[l
     return senses, word_es if _bare(es) == guess and _ARTICLE.match(_bare(word_es)) else es
 
 
-def _expression(selection: str, sentence: str, senses: list, sentence_es: str) -> dict | None:
+def _expression(selection: str, sentence: str, senses: list, sentence_es: str, by_line: str = "") -> dict | None:
     """The expression in the sentence that the word is part of, or None.
 
     first: it goes ahead of the word, and onto the card. It goes after if the
     translated sentence says the word and not the expression («c'est pas
     possible» → «no es posible», and not «imposible»), unless it is an idiom
     from idioms.py (those it translates literally) or is joined with hyphens:
-    the «peut» of «peut-être» is never «puede»."""
+    the «peut» of «peut-être» is never «puede».
+
+    by_line: what _by_the_line took from the translated line. It belongs to the
+    whole expression («à la pointe»: a la vanguardia), whose own translation
+    («al estado del arte») the line doesn't say."""
     if len(expressions.split(selection)) != 1:
         return None                          # the popup is already the expression's
     try:
@@ -689,7 +759,7 @@ def _expression(selection: str, sentence: str, senses: list, sentence_es: str) -
     best = next((n for n, x in enumerate(found) if said[n] or not x["doubtful"]), None)
     if best is None:
         return None
-    word_said = any(expressions.echoes(es, words) for es, _ in senses[:5])
+    word_said = any(expressions.echoes(es, words) for es, _ in senses[:5] if es != by_line)
     first = found[best]["sure"] or found[best]["joined"] or not word_said or (said[best] and not found[best]["doubtful"])
     x = found[best]
     es = x["es"]
@@ -700,6 +770,8 @@ def _expression(selection: str, sentence: str, senses: list, sentence_es: str) -
             # the most precise first: «ha dejado caer» says «dejar caer», not «dejarlo»
             says[best].sort(key=lambda es: -len(es.split()))
         es = ", ".join(list(dict.fromkeys(says[best] + own))[:3])
+    if first and by_line and not said[best] and not x["sure"]:
+        es = f"{by_line}, {es}"
     return {"entry": x["entry"], "es": es, "label": x["label"], "en": x["en"], "first": first}
 
 
@@ -789,7 +861,7 @@ def _word_info(selection: str, sentence: str) -> dict:
     word_es = word_es or _word_es(selection, key if headword == key else lemma)
     return {"lemma": lemma, "pos": pos, "headword": headword,
             "gloss_key": key, "word_es": word_es, "mt": mt,
-            "reflexive": reflexive, "as_verb": bool(itself), "other": other}
+            "reflexive": reflexive, "as_verb": bool(itself), "other": other, "sentence": sentence}
 
 
 def _phrase_info(selection: str, sentence: str) -> dict | None:
@@ -2362,7 +2434,7 @@ def lookup(req: LookupReq):
         "grammar": nlp.grammar(req.selection, req.sentence),
         "senses": _sense_rows(senses, info),
         "active": _active(senses, info, sentence_es, word_es),
-        "expression": _expression(req.selection, req.sentence, senses, sentence_es),
+        "expression": _expression(req.selection, req.sentence, senses, sentence_es, info.get("by_line", "")),
         "glosses": [{"es": g, "pos": p} for g, p in glosses[:4]],
         "userdefs": [{"text": d, "source": s} for d, s in userdefs[:4]],
         "word_es": word_es,
@@ -2672,6 +2744,7 @@ def _build_preview(s: dict, segment_index: int, selection: str,
     audio_name, image_name, clip_name = _cut_media(s, segs, segment_index, desde, hasta, offset)
 
     info = _word_info(selection, seg["text"])
+    info["sentence"] = frase             # the one frase_es translates: it can be several lines
     lemma, pos = info["lemma"], info["pos"]
     z = nlp.zipf(selection)
     frase_es = _card_es(frase, _around(segs, desde, hasta))
