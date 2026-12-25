@@ -3334,15 +3334,18 @@ def _asb_save_media(item, default_ext: str) -> str:
 
 def _asb_merge_media(old: list, new: list):
     """On reloading the subtitles, already captured lines keep their audio and
-    image."""
+    image, and those that say the same, their translation."""
+    recorded, es = ("audio_file", "image_file"), ("text_es", "es_b", "es_v", "es_by")
     for x in old:
-        if x.get("audio_file") or x.get("image_file"):
+        if any(x.get(k) for k in (*recorded, "text_es")):
             i = _asb_locate(new, (x["start"] + x["end"]) / 2, x["text"])
             # two films with the same title share the file name: without a single
             # word in common, that line isn't the one that was recorded
-            if i is not None and (new[i]["text"] == x["text"]
-                                  or _asb_words(new[i]["text"]) & _asb_words(x["text"])):
-                for k in ("audio_file", "image_file"):
+            if i is None:
+                continue
+            same = new[i]["text"] == x["text"]
+            if same or _asb_words(new[i]["text"]) & _asb_words(x["text"]):
+                for k in (*recorded, *es) if same else recorded:
                     if x.get(k):
                         new[i][k] = x[k]
 

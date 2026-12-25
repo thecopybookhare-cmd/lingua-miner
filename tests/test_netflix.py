@@ -242,6 +242,21 @@ def test_reopening_keeps_the_captured_lines(env, monkeypatch):
     assert segs[1]["audio_file"]
 
 
+def test_reopening_keeps_the_translations_of_the_same_text(env, monkeypatch):
+    twice = [{"text": "Va.", "start": at, "end": at + 900, "track": 0} for at in (1_000, 60_000)]
+    hub = _online(monkeypatch, cues=[*twice, *CUES])
+    sid = env.post("/api/asbplayer/open", json={}).json()["session_id"]
+    _, segs = _session(sid)
+    for i, es in enumerate(("Venga.", "Vamos.", "Va. Di una.", "Que empiece Guérard.")):
+        segs[i].update(text_es=es, es_b="es", es_v=main._ES_V, es_by="deepl")
+    main.db.update_transcript(main.CON, sid, json.dumps(segs), "-", "asbplayer", main.nlp.TOK_VERSION)
+    hub.cues = [*twice, CUES[0], {**CUES[1], "text": "Que comenci amb Bocuse."}, CUES[2]]
+    env.post("/api/asbplayer/open", json={})
+    _, segs = _session(sid)
+    assert [x.get("text_es") for x in segs] == ["Venga.", "Vamos.", "Va. Di una.", None, None]
+    assert segs[0]["es_by"] == "deepl" and segs[0]["es_b"] == "es" and "es_by" not in segs[3]
+
+
 # Netflix's [CC] subtitles say who is speaking and what is heard. In the real
 # test, 254 of Genesis's 781 lines carried something like that.
 CC_CUES = [

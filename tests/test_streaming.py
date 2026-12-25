@@ -9,7 +9,7 @@ import subprocess
 import pytest
 from fastapi.testclient import TestClient
 
-from app import anki, config, main, media
+from app import anki, config, deepl, main, media
 
 VTT = """WEBVTT
 
@@ -81,6 +81,25 @@ def test_opening_it_again_is_the_same_session_and_keeps_what_was_recorded(env):
     assert _open(env).json()["session_id"] == sid
     assert _segs(sid)[0]["audio_file"] == "asb-1.mp3"
     assert _open(env, episode="999").json()["session_id"] != sid
+
+
+def _translated(sid):
+    """Asks for the second line's translation, as the overlay does."""
+    return main._segment_es_at(sid, 1, _segs(sid)[1]["start"], best=True)
+
+
+def test_opening_it_again_keeps_the_translations(env, monkeypatch):
+    """Every reload asked DeepL for the same lines, out of the month's allowance."""
+    asked = []
+    monkeypatch.setattr(deepl, "translate", lambda text, context="": asked.append(text) or "Hoy llueve mucho.")
+    sid = _open(env).json()["session_id"]
+    assert _translated(sid)[1:] == ("Hoy llueve mucho.", "deepl")
+    _open(env)
+    assert _translated(sid)[1:] == ("Hoy llueve mucho.", "deepl")
+    assert asked == ["Avui plou molt."]
+    # the line says something else now: that translation isn't its own
+    _open(env, text=VTT.replace("molt", "poc"))
+    assert "text_es" not in _segs(sid)[1]
 
 
 def test_the_same_episode_in_another_language_is_another_session(env):
