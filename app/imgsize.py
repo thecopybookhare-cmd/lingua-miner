@@ -24,6 +24,21 @@ def dimensions(data: bytes) -> tuple[int, int] | None:
     return None
 
 
+def first_frame(data: bytes) -> bytes:
+    """The first picture of an animated WebP, as a still one (ffmpeg can't read the
+    animated ones). b"" if there is none; a still one, as it is."""
+    if data[:4] != b"RIFF" or data[8:12] != b"WEBP" or data[12:16] != b"VP8X":
+        return data
+    at = 12
+    while at + 8 <= len(data):
+        size = int.from_bytes(data[at + 4:at + 8], "little")
+        if data[at:at + 4] == b"ANMF":
+            body = b"WEBP" + data[at + 24:at + 8 + size]      # after its place and its time
+            return b"RIFF" + struct.pack("<I", len(body)) + body
+        at += 8 + size + (size & 1)
+    return b""
+
+
 def _webp(data: bytes) -> tuple[int, int] | None:
     kind = data[12:16]
     if kind == b"VP8X" and len(data) >= 30:

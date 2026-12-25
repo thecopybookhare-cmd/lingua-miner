@@ -1,5 +1,6 @@
 """The extension on its own, without asbplayer: it brings the episode's subtitles
 (/api/streaming/open) and the recording of a line (/api/streaming/clip)."""
+import base64
 import json
 import shutil
 import struct
@@ -260,3 +261,46 @@ def test_a_card_made_from_asbplayer_itself_goes_where_it_always_did(env, monkeyp
     sid = _open(env).json()["session_id"]
     hub.call("mine-subtitle", {"postMineAction": 3, "fields": {"Frase": "Avui plou molt."}})
     assert not any(x.get("audio_file") for x in _segs(sid))
+
+
+# ---------- its picture in the library ----------
+
+# a real still WebP, one pixel
+STILL = base64.b64decode("UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAgA0JaQAA3AA/vuUAAA=")
+
+
+def _animated():
+    """An animated WebP like webp.js writes: each frame, a still one inside ANMF."""
+    frame = bytes(12) + bytes([80, 0, 0, 0]) + STILL[12:]
+    data = (b"WEBP" + b"VP8X" + struct.pack("<I", 10) + bytes([2]) + bytes(9)
+            + b"ANIM" + struct.pack("<I", 6) + bytes(6)
+            + (b"ANMF" + struct.pack("<I", len(frame)) + frame) * 2)
+    return b"RIFF" + struct.pack("<I", len(data)) + data
+
+
+def _thumb(env, sid):
+    """The one the library shows, once made."""
+    row = next(s for s in env.get("/api/sessions").json() if s["id"] == sid)
+    return row["thumb"] and (config.MEDIA_DIR / f"thumb-{sid}.jpg").read_bytes()
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is not installed")
+def test_the_first_picture_of_an_episode_is_its_thumbnail(env):
+    """The library showed an empty television for everything on Netflix."""
+    sid = _open(env).json()["session_id"]
+    assert _thumb(env, sid) is None and _thumb(env, sid) is None
+    # what earlier versions left when they found no video
+    (config.MEDIA_DIR / f"thumb-{sid}.failed").touch()
+    assert _clip(env, sid, audio=None, image=_animated()).status_code == 200
+    assert _thumb(env, sid)[:2] == b"\xff\xd8"
+    (config.MEDIA_DIR / f"thumb-{sid}.jpg").write_bytes(b"the first one")
+    _clip(env, sid, audio=None, image=_animated())
+    assert _thumb(env, sid) == b"the first one"
+
+
+def test_a_picture_that_cannot_be_read_leaves_nothing_behind(env):
+    sid = _open(env).json()["session_id"]
+    assert _clip(env, sid, audio=None).status_code == 200
+    assert _thumb(env, sid) is None
+    env.delete(f"/api/sessions/{sid}")
+    assert not list(config.MEDIA_DIR.glob("*thumb-*"))

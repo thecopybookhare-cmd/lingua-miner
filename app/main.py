@@ -1302,8 +1302,11 @@ def _make_thumb(full: dict, thumb: Path, failed: Path) -> None:
     part = thumb.with_name(f"part-{thumb.name}")
     try:
         with _THUMBS_SLOTS:
-            media.snapshot(_stream_src(full),
-                           max(1.0, (full["duration_secs"] or 10) * 0.12), str(part))
+            if full["source_type"] == "asbplayer":
+                _card_picture(full, part)
+            else:
+                media.snapshot(_stream_src(full),
+                               max(1.0, (full["duration_secs"] or 10) * 0.12), str(part))
         part.replace(thumb)           # whole: the library may be asking right now
     except Exception:
         # dead/slow URL: mark it so it isn't retried on every load
@@ -1311,6 +1314,24 @@ def _make_thumb(full: dict, thumb: Path, failed: Path) -> None:
     finally:
         part.unlink(missing_ok=True)
         _THUMBS_NOW.pop(full["id"], None)
+
+
+def _card_picture(full: dict, out: Path) -> None:
+    """An episode on a site has no video of ours to take a frame from: its
+    thumbnail is the picture of its first card."""
+    image = next(x["image_file"] for x in json.loads(full["transcript_json"]) if x.get("image_file"))
+    still = out.with_suffix(".img")
+    try:
+        still.write_bytes(imgsize.first_frame((config.MEDIA_DIR / Path(image).name).read_bytes()))
+        media.snapshot(str(still), 0, str(out))
+    finally:
+        still.unlink(missing_ok=True)
+
+
+def _thumb_mark(sid: str, source_type: str) -> Path:
+    """The "don't retry" mark. That of an episode on a site only says that it has no
+    picture yet: it goes away with its first card."""
+    return config.MEDIA_DIR / f"thumb-{sid}.{'nopic' if source_type == 'asbplayer' else 'failed'}"
 
 
 def _missing_thumbs(rows: list[dict]) -> None:
@@ -1322,7 +1343,7 @@ def _missing_thumbs(rows: list[dict]) -> None:
         for r in rows:
             sid = r["id"]
             thumb = config.MEDIA_DIR / f"thumb-{sid}.jpg"
-            failed = config.MEDIA_DIR / f"thumb-{sid}.failed"
+            failed = _thumb_mark(sid, r["source_type"])
             if sid in _THUMBS_NOW or thumb.exists() or failed.exists():
                 continue
             if full := db.get_session(CON, sid):
@@ -1455,7 +1476,7 @@ def delete_session(sid: str):
         return JSONResponse({"error": "not found"}, status_code=404)
     db.delete_session(CON, sid)
     # thumbnail + its "don't retry" mark
-    names = (f"thumb-{sid}.jpg", f"thumb-{sid}.failed", f"condensed-{sid}.mp3")
+    names = (f"thumb-{sid}.jpg", f"thumb-{sid}.failed", f"thumb-{sid}.nopic", f"condensed-{sid}.mp3")
     try:
         own = _own_files(s)
     except OSError:
@@ -3424,12 +3445,7 @@ def _asb_capture(note: dict) -> dict:
             segs[idx]["image_file"] = image
         db.update_transcript(CON, s["id"], json.dumps(segs), "-", s["srt_source"],
                              nlp.TOK_VERSION)
-        thumb = config.MEDIA_DIR / f"thumb-{s['id']}.jpg"
-        if image.endswith((".jpeg", ".jpg")) and not thumb.exists():
-            try:
-                shutil.copyfile(config.MEDIA_DIR / image, thumb)
-            except OSError:
-                pass
+        _thumb_mark(s["id"], "asbplayer").unlink(missing_ok=True)
         quiet = s["id"] in _ASB_QUIET
         warn = _nf_image_seen(picture, quiet) if picture else None
         _ASB_N += 1
@@ -3988,6 +4004,7 @@ def streaming_clip(session_id: str = Form(), segment_index: int = Form(),
                 segs[idx][key] = name
         db.update_transcript(CON, session_id, json.dumps(segs), "-", s["srt_source"],
                              nlp.TOK_VERSION)
+    _thumb_mark(session_id, "asbplayer").unlink(missing_ok=True)
     return {"segment_index": idx, "audio_file": segs[idx].get("audio_file", ""),
             "image_file": segs[idx].get("image_file", ""), "image_warning": None}
 
