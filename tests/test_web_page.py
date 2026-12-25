@@ -283,6 +283,19 @@ def test_an_ad_next_to_the_film(page):
     assert got == [True, True, False]
 
 
+def test_a_short_video_somewhere_else_on_the_page_is_not_an_ad(page):
+    assert page("""
+      const film = video(), short = video({ duration: 100, paused: false, rect: [0, 400, 640, 360] }); body.add(film, short);
+      return V.best(null) === short;""") is True
+    got = page("""
+      const film = video({ paused: false }), short = video({ duration: 100, currentSrc: "b", rect: [0, 400, 640, 360] }); body.add(film, short);
+      const a = ticks(); film.paused = true; short.paused = false; const b = ticks(); const out = [a !== b, S.ad()];
+      // the same, in the place of the film: the player takes it away meanwhile
+      short.paused = true; film.paused = false; ticks(); film.paused = true; film.shown = false; short.paused = false;
+      return [...out, ticks() === a, S.ad()];""")
+    assert got == [True, False, True, True]
+
+
 def test_inside_components_also_nested_and_closed(page):
     assert page("""
       const film = video(), inner = shadow(new El("x-inner"), film), outer = shadow(new El("x-player"), new El("div").add(inner));

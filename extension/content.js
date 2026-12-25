@@ -559,6 +559,15 @@
     // Pages that stop the video when they lose the keyboard: LinguaMiner has it now,
     // which is on the video too.
     window.addEventListener("blur", (e) => { if (frame && document.activeElement === frame) e.stopImmediatePropagation(); }, true);
+    // a subtitle file dropped on the video: Chrome would open it instead of the page
+    const brings = (e) => frame && e.dataTransfer && [...e.dataTransfer.types].includes("Files") && spot(e).in;
+    window.addEventListener("dragover", (e) => { if (brings(e)) { stop(e); e.dataTransfer.dropEffect = "copy"; } }, true);
+    window.addEventListener("drop", async (e) => {
+      if (!brings(e)) return;
+      stop(e);
+      const f = e.dataTransfer.files[0];
+      if (f) post({ type: "file", name: f.name, bytes: await f.arrayBuffer() });
+    }, true);
     // the whole tab knows the title better than the frame of a player
     const outer = async () => { const t = await tell("tab"); if (t) WEB.outer = String(t.title || ""); };
     if (window !== window.top) { outer(); setInterval(() => { if (frame) outer(); }, 5000); }

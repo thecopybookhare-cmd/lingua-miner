@@ -50,6 +50,12 @@ var LMVideo = LMVideo || (() => {
   }
 
   const isAd = (length, film) => length > 0 && length < AD_SECS && length < film / 4;
+  // an ad with a <video> of its own goes over the film's
+  function above(v, film) {
+    const a = box(v), b = box(film), x = b.left + b.width / 2, y = b.top + b.height / 2;
+    return v !== film && isAd(secs(v), secs(film)) && x > a.left && x < a.right && y > a.top && y < a.bottom;
+  }
+  const watched = (list) => list.filter((v) => !list.some((film) => above(v, film)));
 
   // The one playing or, if none is, the last that played; among several, the longest.
   // `now`: the one in use, which is only left for another that is playing with sound.
@@ -57,8 +63,7 @@ var LMVideo = LMVideo || (() => {
   function best(now) {
     const list = films(now && now.isConnected ? 10000 : 2000), at = Date.now();
     for (const v of list) if (!v.paused && !v.ended) played.set(v, at);
-    const longest = Math.max(0, ...list.map(secs));
-    const good = list.filter((v) => !isAd(secs(v), longest));
+    const good = watched(list);
     if (good.includes(now) && (!now.paused || !good.some((v) => v !== now && !v.paused && !v.muted))) return now;
     const last = (v) => played.get(v) || (started(v) ? 1 : 0);
     const area = (v) => box(v).width * box(v).height;
@@ -66,19 +71,10 @@ var LMVideo = LMVideo || (() => {
   }
 
   // its place among the films of the page: two on the same address are two films
-  function place(v) {
-    const list = films(10000), longest = Math.max(0, ...list.map(secs));
-    return Math.max(0, list.filter((x) => x === v || !isAd(secs(x), longest)).indexOf(v));
-  }
+  const place = (v) => Math.max(0, watched(films(10000)).indexOf(v));
 
-  // an ad with a <video> of its own, playing over the film
-  function covered(v) {
-    const r = box(v), x = r.left + r.width / 2, y = r.top + r.height / 2;
-    return v.paused && films(10000).some((o) => {
-      const b = box(o);
-      return o !== v && !o.paused && isAd(secs(o), secs(v)) && x > b.left && x < b.right && y > b.top && y < b.bottom;
-    });
-  }
+  // there is an ad over the film now
+  const covered = (v) => v.paused && films(10000).some((o) => !o.paused && above(o, v));
 
   // the frames that may hold a player: from another site, Chrome doesn't let us see inside
   function frames(every) {
@@ -128,6 +124,6 @@ var LMVideo = LMVideo || (() => {
     };
   }
 
-  return { best, place, covered, frames, where, look, box, secs, live, sound, up, shadow, isAd, AD_SECS };
+  return { best, place, covered, above, big, where, look, box, secs, live, sound, up, isAd, AD_SECS };
 })();
 LMVideo.look();

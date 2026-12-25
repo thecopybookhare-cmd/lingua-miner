@@ -86,7 +86,9 @@ var LMSite = LMSite || (() => {
       ad = !!film.id;
       return film.id;
     }
-    if (film.id && url === film.url && LMVideo.isAd(secs, film.secs)) { ad = true; return film.id; }
+    // an ad in the middle: in the film's own <video>, over it, or in its place
+    const instead = v === film.v || !film.v || LMVideo.above(v, film.v) || !LMVideo.big(film.v);
+    if (film.id && url === film.url && instead && LMVideo.isAd(secs, film.secs)) { ad = true; return film.id; }
     Object.assign(film, { id: name(url, v, secs), v, src: v.currentSrc, secs, url, since: at });
     ad = false;
     return film.id;
@@ -187,8 +189,15 @@ var LMSite = LMSite || (() => {
   let hands = true, over = false;
   function on(e) {
     if (!film.v) return false;
-    const a = area(film.v);
-    return e.clientX >= a.x && e.clientX <= a.x + a.w && e.clientY >= a.y && e.clientY <= a.y + a.h + 60;
+    const a = area(film.v), target = e.composedPath ? e.composedPath()[0] : e.target;
+    if (e.clientX >= a.x && e.clientX <= a.x + a.w && e.clientY >= a.y && e.clientY <= a.y + a.h) return true;
+    // or its controls, in a bar under it: something that holds both and is hardly larger
+    for (let el = LMVideo.up(film.v); el; el = LMVideo.up(el)) {
+      const r = LMVideo.box(el);
+      if (r.width > a.w + 60 || r.height > a.h + 90) return false;
+      if (el.contains(target)) return true;
+    }
+    return false;
   }
   window.addEventListener("pointermove", (e) => { over = on(e); }, true);
   window.addEventListener("pointerdown", (e) => { hands = over = on(e); }, true);
