@@ -88,7 +88,8 @@ scope:
 | File | What it has |
 |---|---|
 | `i18n.js` | Every text, in Spanish, Catalan and English |
-| `embed.js` | What changes when the page is on top of Netflix or Disney+ |
+| `embed.js` | What changes when the page is on top of Netflix, Disney+ or another page's video |
+| `embed-web.js` | Only for any other page: its subtitles, a file of one's own, or opening the video in LinguaMiner |
 | `nav.js`, `segmap.js`, `charts.js` | Calculations that don't touch the page, so they are easy to test |
 | `pages.js` | The Reader, Words and Statistics pages |
 | `guide.js` | The setup guide |
@@ -157,6 +158,33 @@ answers with commands for the player (`cmd`), the areas of the screen it is usin
 through, so the site's own controls keep working. In the page, `RemoteVideo` in
 `embed.js` behaves like a `<video>`, and the rest of the code doesn't know the
 difference.
+
+### On any other page
+
+The extension from the folder also goes over the video of any page, but only after a click
+on its icon. That is what `activeTab` gives: nothing is asked for on installing.
+
+```text
+background.js       on the click, puts web-video.js in every frame it can reach, and
+                    chooses. For a player of another site it asks Chrome for that site only
+  web-video.js      which <video> is being watched, also inside components
+  web-site.js       the same things NETFLIX and DISNEY say in content.js, on the <video> itself
+  page-web-subs.js  finds the page's subtitles
+```
+
+A film is known by the address of the page or, if the player is another site's, by the
+player's: `web:<hash>`. The address goes without what only says where the visit came from.
+What isn't told by the brand of the player but by what each `<video>` does: a short one over
+the film is an ad, one that repeats without sound is decoration, one inside a link is a
+preview.
+
+**Who may show LinguaMiner.** `frame-ancestors` lists Netflix and Disney+, and it can't list
+every page: any of them could then put LinguaMiner under a trick to get clicks from it. So
+each time the overlay opens, it asks the app for a ticket (`/api/streaming/ticket`,
+`app/tickets.py`), which only an extension can do, by its `Origin`. The ticket is good once,
+for 30 seconds, and only the pages it names go in the header. The page itself can also open
+`overlay.html`, so the overlay first needs a pass that `background.js` only gives to
+`content.js`.
 
 [extension/README.md](https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/extension/README.md) goes file by file. You don't need an
 account to work on it:

@@ -92,6 +92,48 @@ While the LinguaMiner line is on, these keys are LinguaMiner's. The site's own
 (←/→ to skip 10 s, for example) come back when you turn the line off with the
 icon. Typing in the site's search box works as usual.
 
+## Any other page
+
+With the extension from the folder, LinguaMiner also goes over the video of other pages.
+There it only comes when you ask: open the video and **click LinguaMiner's icon**, or press
+**Alt+Shift+L** (**Option+Shift+L** on a Mac). Click again to hide it. That click also lets
+your cards have voice and picture.
+
+- **Chrome may ask about another site.** Many pages show a player that belongs to somebody
+  else. Chrome names that site and asks whether LinguaMiner can read it: it needs to, to go
+  over the video. It asks once for each site.
+- **"Press play"** means there is no video yet. LinguaMiner waits, and comes when it starts.
+- **The keys are LinguaMiner's while you use the video.** Click anywhere else on the page
+  and they are the page's again.
+- **It stays on** if you go on to another video of the same site in that tab. On another
+  site, click again.
+- **With only sound**, a podcast for instance, the line goes at the bottom of the window.
+
+### If the page has no subtitles
+
+A note on the video offers two things:
+
+- **Open it in LinguaMiner.** It takes the link to the app, which tries to open the video
+  there and can write its subtitles by listening to it. It isn't offered if the video is
+  encrypted.
+- **Use a subtitle file.** Choose a .srt or .vtt, or drop it on the video. LinguaMiner
+  remembers it for that video.
+
+### What doesn't work
+
+- **Live broadcasts**: LinguaMiner needs a video with a start and an end.
+- **Protected videos** (DRM): the line works if the page has subtitles, but cards may come
+  with a black picture, and the video can't be opened in LinguaMiner.
+- **Some players don't let anything in**, and LinguaMiner says so. Try pasting the page's
+  link in LinguaMiner.
+- **A very small player** inside a page has no room for a word's meaning. Make it larger, or
+  press **F**.
+- **The floating window** (picture in picture) shows the video without LinguaMiner.
+- **Some lists of episodes** keep the same address for all of them. LinguaMiner tells them
+  apart by their length, so two that last the same may be taken for one.
+
+The Chrome Web Store's copy doesn't do any of this: it only works on Netflix.
+
 ## When something fails
 
 | What you see | What to do |
@@ -101,6 +143,7 @@ icon. Typing in the site's search box works as usual.
 | **"Netflix only has its … subtitles as pictures"** | They can't be read. Try another title. |
 | **"Couldn't read the subtitles"** | Turn them on in the player's own menu, in the language you study, and reload the page. If that doesn't help, [asbplayer](#with-asbplayer) may get them. |
 | **A card without voice or picture** | The click on the icon was missing: the notice waits about 25 seconds. Click it when the next card asks. |
+| **Nothing happens on another page when you click the icon** | Pages of Chrome's own and the Chrome Web Store don't let extensions in. With the store's copy, only Netflix works. |
 | **"Reload the LinguaMiner extension"**, or **"Connect asbplayer"** | The app was updated and the extension in the folder wasn't. Click the circular arrow on its card in `chrome://extensions`, then reload the page. Chrome updates the store's copy by itself. |
 
 Netflix and Disney+ change their pages from time to time, and the line can stop showing up
