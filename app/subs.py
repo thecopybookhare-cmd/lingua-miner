@@ -1,3 +1,4 @@
+import html
 import re
 import xml.etree.ElementTree as ET
 
@@ -5,6 +6,9 @@ _TS = re.compile(
     r"(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})\s*-->\s*"
     r"(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})")
 _TAG = re.compile(r"<[^>]+>")
+# «&nbsp;», «&amp;», «&#39;»: only with their semicolon («AT&T» is just that)
+_ENTITY = re.compile(r"&(?:#\d+|#[xX][0-9a-fA-F]+|[A-Za-z]\w*);")
+_MARKS = re.compile("[\u00ad\u200b\u200e\u200f\ufeff]")   # invisible: soft hyphen, text direction, zero width
 # Annotations in subtitles for the deaf: who is speaking or from where
 # («(Handy)», «(Lisa, rufend)»), sounds («* leises Schmatzen *», «[Musik]»,
 # «♪ … ♪»). They aren't dialogue: they showed up underlined as new words, got
@@ -19,6 +23,13 @@ def strip_annotations(text: str) -> str:
     t = " ".join(_ANNOT.sub(" ", text).split())
     t = re.sub(r"(?:\s*[-–—]\s*){2,}", " - ", t)      # «- (Lisa) -» → «-»
     return _DASHES.sub("", t).strip()
+
+
+def _plain(line: str) -> str:
+    """A line of a subtitle file as it is read: without tags, and with the entities
+    turned into what they stand for."""
+    text = _ENTITY.sub(lambda m: html.unescape(m.group()), _TAG.sub("", line))
+    return _MARKS.sub("", text).strip()
 
 
 def _secs(h, m, s, ms) -> float:
@@ -47,7 +58,7 @@ def parse_subtitles(text: str) -> list[dict]:
             cur = {"start": _secs(*g[:4]), "end": _secs(*g[4:]), "text": ""}
             after_blank = False
             continue
-        clean = _TAG.sub("", line).strip()
+        clean = _plain(line)
         if not line.strip():
             held = []          # a standalone block (NOTE, STYLE…): drop it
             after_blank = True

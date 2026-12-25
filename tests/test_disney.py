@@ -288,6 +288,30 @@ def test_the_film_and_not_the_ads_video(tmp_path):
     assert abs(state[1]) < 0.12
 
 
+SLOW_SEEK = """w.player.seek = (ms) => { w.calls.push(["seek", ms]);
+  return new Promise((ok, no) => { w.landed = ok; w.refused = no; }); };"""
+
+
+@needs_node
+@pytest.mark.parametrize("end", ["landed()", "refused(new Error('x'))"])
+def test_play_waits_for_the_jump(tmp_path, end):
+    """D seeks and plays: asked in the middle of the seek, play could cut it short."""
+    (during, after) = disney(tmp_path, [
+        SLOW_SEEK + UP + """w.app({ type: 'cmd', op: 'seek', t: 400 }); w.app({ type: 'cmd', op: 'play' });
+          await null; return [...w.calls];""",
+        f"w.{end}; for (let i = 0; i < 20; i++) await null; return w.calls;"])
+    assert during == [["seek", 400000]]
+    assert after == [["seek", 400000], ["play"]]
+
+
+@needs_node
+def test_a_pause_during_the_jump_is_the_last_word(tmp_path):
+    (calls,) = disney(tmp_path, [
+        SLOW_SEEK + UP + """for (const op of ['seek', 'play', 'pause']) w.app({ type: 'cmd', op, t: 400 });
+          w.landed(); for (let i = 0; i < 20; i++) await null; return w.calls;"""])
+    assert calls == [["seek", 400000], ["pause"]]
+
+
 @needs_node
 def test_without_a_clock_disney_keeps_its_subtitles(tmp_path):
     """If they change their player: better theirs than nothing."""
@@ -405,6 +429,38 @@ def test_a_jump_changed_from_disneys_bar(tmp_path):
       go(100.1); go(100.2); const a = Math.round(v.currentTime);
       go(900); go(900.1); go(900.2); return [a, Math.round(v.currentTime)];"""
     assert _embed(tmp_path, "disney", code) == [400, 900]
+
+
+@needs_node
+@pytest.mark.parametrize("site", ["netflix", "disney"])
+def test_a_jump_that_lands_early_is_already_there(tmp_path, site):
+    """Disney+ lands up to a quarter of a second before (25 Dec 2026), and there are
+    0.08 s between one line and the next: it was still in the previous one."""
+    code = """const at = (t) => { v.onState({ t, paused: false, dur: 6000, rate: 1 }); return v.currentTime; };
+      return [at(399.7) >= 400, at(399.95) >= 400, Math.abs(at(400.1) - 400.1) < 0.05, Math.abs(at(300) - 300) < 0.05];"""
+    assert _embed(tmp_path, site, code) == [True] * 4
+
+
+@needs_node
+def test_after_landing_early_it_can_go_anywhere(tmp_path):
+    code = """const at = (t) => { v.onState({ t, paused: false, dur: 6000, rate: 1 }); return v.currentTime; };
+      at(399.8); return [Math.abs(at(300) - 300) < 0.05, Math.abs(at(300.1) - 300.1) < 0.05];"""
+    assert _embed(tmp_path, "disney", code) == [True, True]
+
+
+@needs_node
+def test_d_goes_on_to_the_next_line_each_time(tmp_path):
+    """The previous line showed again, and D from there went to the same one."""
+    code = """
+      const line = (start, end, text) => ({ start, end, text, tokens: [], para: 0 });
+      SESSION = { id: "A" }; SEGS = [line(10, 12, "uno"), line(12.083, 14, "dos"), line(14.083, 16, "tres")];
+      const at = (t) => { V.onState({ t, paused: false, dur: 6000, rate: 1 }); return SEGS[CUR]?.text; };
+      const got = [at(11)]; nextSeg(); got.push(at(11.6), at(11.95)); nextSeg(); got.push(at(13.6), at(14.2));
+      // asked just before the end: the film goes on past the target, and then lands
+      SEGS.push(line(16.083, 18, "cuatro")); got.push(at(15.95)); nextSeg(); got.push(at(16.0), at(16.2), at(15.7), at(15.9));
+      return got;"""
+    r = run_page(tmp_path, [{"eval": code}], search="?embed=disney")
+    assert r["results"][0] == ["uno", "dos", "dos", "tres", "tres", "tres"] + ["cuatro"] * 4
 
 
 NEXT = """

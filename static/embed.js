@@ -39,6 +39,7 @@ class RemoteVideo extends EventTarget {
     this._from = 0;               // where that seek came from
     this._away = 0;               // states in a row at a third place
     this._hold = null;            // tiny seek skipped while paused: faked as done
+    this._floor = null;           // where the last seek went: just before it is still it
     this.src = "";
   }
 
@@ -67,7 +68,7 @@ class RemoteVideo extends EventTarget {
       this._t = v;
       return;
     }
-    this._hold = null;
+    this._hold = this._floor = null;
     this._from = this.currentTime;
     this._away = 0;
     this._seekTo = v;
@@ -126,7 +127,9 @@ class RemoteVideo extends EventTarget {
       const gone = (now - this._seekAt) / 1000 * Math.max(1, this._rate);
       const still = t > this._from - 1.5 && t < this._from + gone + 1.5;
       this._away = EMBED_SITE.slow && !still ? this._away + 1 : 0;
-      if (Math.abs(t - this._seekTo) < 0.6 || this._away >= 3 || now - this._seekAt > EMBED_SITE.seekMs) {
+      const near = Math.abs(t - this._seekTo) < 0.6;
+      if (near || this._away >= 3 || now - this._seekAt > EMBED_SITE.seekMs) {
+        if (near) this._floor = this._seekTo;
         this._seekTo = null;
         seeked = true;
       }
@@ -134,7 +137,11 @@ class RemoteVideo extends EventTarget {
       seeked = true;               // a seek the app didn't ask for (Netflix bar)
     }
     if (this._hold !== null && !(paused && Math.abs(t - this._hold) < 0.5)) this._hold = null;
-    if (this._seekTo === null) this._t = this._hold !== null ? this._hold : t;
+    // The site may land a little before the target, or not have left yet: with 0.08 s
+    // between two lines that was still the previous one, and "next" repeated it. Going
+    // past the target isn't the end of it: the film goes on until the seek lands.
+    if (this._floor !== null && (t < this._floor - 1 || now - this._seekAt > EMBED_SITE.seekMs)) this._floor = null;
+    if (this._seekTo === null) this._t = this._hold ?? Math.max(t, this._floor ?? 0);
     this._stamp = now;
     if (this._want && (paused === this._want.paused || now > this._want.until)) this._want = null;
     const changed = paused !== this._confirmed;

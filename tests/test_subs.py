@@ -135,3 +135,13 @@ def test_lines_out_of_order_are_sorted_by_time():
         "2\n00:00:01,000 --> 00:00:02,000\nHola\n\n"
         "3\n00:00:08,000 --> 00:00:10,000\nAdiós\n")
     assert [s["text"] for s in segs] == ["Hola", "Cartel", "Adiós"]
+
+
+def test_the_entities_of_a_webvtt_are_what_they_stand_for():
+    """Disney+ writes «&nbsp;» between two sentences (243 times in one film), and it
+    came out as a new word to study (25 Dec 2026)."""
+    vtt = ("WEBVTT\n\n00:01.000 --> 00:02.000\nDance? &nbsp; Yeah, like...\n\n"
+           "00:03.000 --> 00:04.000\n&lrm;Q&amp;A so&shy;fa &lt;live&gt;, AT&T &copy that; it&#39;s\n\n"
+           "00:05.000 --> 00:06.000\n&nbsp;\n")
+    assert [s["text"] for s in parse_subtitles(vtt)] == [
+        "Dance? Yeah, like...", "Q&A sofa <live>, AT&T &copy that; it's"]

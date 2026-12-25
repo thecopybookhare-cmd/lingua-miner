@@ -55,6 +55,8 @@
   });
 
   let last = 0;                    // the last seek requested
+  let going = null;                // resolves when that seek ends
+  let turn = 0;                    // the last play or pause requested
   const order = (name, fn) => document.addEventListener(`linguaminer:${name}`, (e) => {
     const n = name === "seek" ? ++last : 0;
     const failed = () => {         // Disney+ leaves a seek half done if another is requested: that one doesn't count
@@ -62,12 +64,22 @@
     };
     try {
       const r = fn(player(), e);
-      if (r && r.catch) r.catch(failed);
+      if (!r || !r.catch) return;
+      r.catch(failed);
+      if (!n) return;
+      const over = going = Promise.race([r.catch(() => {}),
+        new Promise((ok) => setTimeout(ok, 3000))]);            // in case it never says
+      over.then(() => { if (going === over) going = null; });
     } catch (err) {
       failed();
     }
   });
   order("seek", (p, e) => p.seek(Math.max(0, Math.round(Number(e.detail) || 0))));
-  order("play", (p) => p.play());
-  order("pause", (p) => p.pause());
+  // Playing in the middle of a seek could cut it short: it waits for it to end.
+  order("play", (p) => {
+    const mine = ++turn;
+    const go = () => (mine === turn ? p.play() : null);
+    return going ? going.then(go) : go();
+  });
+  order("pause", (p) => { turn++; return p.pause(); });
 })();
