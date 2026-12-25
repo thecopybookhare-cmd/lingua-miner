@@ -647,10 +647,15 @@
     asked.set(name, { url: name, at: startTime, list: isIt });
     if (asked.size > 500) asked.delete(asked.keys().next().value);
   }
+  // Chrome remembers the first 250 things a page asked for: with more, the subtitles
+  // may be among the ones it forgot, and loading the page again may find them
+  let missed = false;
   const mine = new Set();         // what is asked for from here isn't the page's
   try {
-    new PerformanceObserver((l) => { for (const e of l.getEntries()) try { keep(e); } catch (err) { /* the next one */ } })
-      .observe({ type: "resource", buffered: true });
+    new PerformanceObserver((l, me, more) => {
+      missed = missed || !!(more && more.droppedEntriesCount);
+      for (const e of l.getEntries()) try { keep(e); } catch (err) { /* the next one */ }
+    }).observe({ type: "resource", buffered: true });
   } catch (e) {
     // without it, only what the player declares
   }
@@ -930,7 +935,7 @@
       question.have = key;
       const label = t.text && `${t.label || t.lang}${t.guess ? ` (${t.lang}?)` : ""}`;
       document.dispatchEvent(new CustomEvent("linguaminer:subs", { detail: JSON.stringify({ key, film: film.id, lang,
-        ...(t.text ? { state: "ok", label, format: "vtt", text: t.text, partial: t.partial } : t) }) }));
+        ...(t.text ? { state: "ok", label, format: "vtt", text: t.text, partial: t.partial } : { ...t, missed: missed || undefined }) }) }));
     } catch (err) {
       // whatever happens here, the page doesn't notice
     }

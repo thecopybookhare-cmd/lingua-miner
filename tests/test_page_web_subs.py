@@ -106,7 +106,7 @@ const box = vm.createContext({ console, Promise, URL, TextDecoder, AbortSignal, 
   setTimeout: later, performance: { now },
   CustomEvent: class { constructor(type, o) { this.type = type; this.detail = o && o.detail; } },
   PerformanceObserver: class { constructor(f) { this.f = f; } observe(o) { watchers.push(this.f);
-    if (o.buffered) later(() => this.f({ getEntries: () => [...entries] }), 0); } },
+    if (o.buffered) later(() => this.f({ getEntries: () => [...entries] }, this, { droppedEntriesCount: plan.dropped || 0 }), 0); } },
   MutationObserver: class { constructor(f) { this.s = { f, on: [] }; sights.push(this.s); } observe(r) { this.s.on.push(r); } disconnect() { this.s.on = []; } },
   fetch: async (url, o = {}) => {
     const u = new URL(url, location.href).href;
@@ -1022,3 +1022,11 @@ def test_lines_that_roll_and_grow():
     got = [t for _, t in lines(r["answers"][-1])]
     rows = [" ".join(words[k:k + 6]) for k in range(0, len(words), 6)]
     assert len(got) >= 4 and all(t in rows for t in got[1:]) and len(got) == len(set(got))
+
+
+@pytest.mark.parametrize("setup,answer", [("video()", ("none", [])), ("track(video(), 'en.vtt', {srclang: 'en'})", "failed")])
+def test_a_page_that_asked_for_too_much_says_that_something_was_missed(setup, answer):
+    """Chrome remembers the first 250 requests of a page: loading it again may help."""
+    r = ask({}, setup, dropped=70, asks=40)
+    assert states(r) == [answer] and r["answers"][0]["missed"] is True
+    assert "missed" not in ask({}, setup, asks=40)["answers"][0]
