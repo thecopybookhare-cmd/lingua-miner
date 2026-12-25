@@ -300,7 +300,12 @@ async function embedOpen() {
         return;
       }
       if (EMBED_EP !== ep) return;            // another episode started meanwhile
-      if (r) { await embedShow(r.session_id); return; }
+      if (r) {
+        await embedShow(r.session_id);
+        // opened another day, it kept the title it had then
+        if (EMBED_TITLE && EMBED_TITLE !== EMBED_SITE.name) embedTitle({ id: ep, title: EMBED_TITLE });
+        return;
+      }
     }
   }
   try {

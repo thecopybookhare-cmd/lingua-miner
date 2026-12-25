@@ -101,3 +101,12 @@ def test_a_late_title_renames_the_session(tmp_path):
                **{"POST__/api/streaming/title": {"ok": True}})
     assert got[:2] == ["Uno E2", "Uno E2"]
     assert [u for u, _ in got[2]] == ["/api/streaming/title"]
+
+
+@pytest.mark.parametrize("title, sent", [("Uno E2 Dos", ["POST /api/streaming/title"]), ("Netflix", []), ("Uno", [])])
+def test_an_episode_opened_again_gets_the_title_it_has_now(tmp_path, title, sent):
+    """The session kept the one from its first day, when it came out wrong."""
+    got = page(tmp_path, f"embedTitle({{ id: '1', title: '{title}' }}); await wait();"
+                         "subs('ok', {format: 'ttml', text: 'x'}); await wait(); return SESSION.title;",
+               **{"POST__/api/streaming/title": {"ok": True}})
+    assert got == (title if sent else "Uno")
