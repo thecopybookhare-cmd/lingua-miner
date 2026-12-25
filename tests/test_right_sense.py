@@ -59,6 +59,13 @@ def test_when_the_dictionary_has_what_the_translator_says_it_is_that(look):
     assert look("spinnt", "VERB", "Ese tipo está loco.", "girar", "hilar", "girar")[:2] == ("girar", "girar")
 
 
+def test_the_word_given_back_is_no_translation(look):
+    """«pixar» → «pixar»: the translator doesn't know it, though the line repeats it."""
+    assert look("pixar", "VERB", "Quiero pixar.", "pixar", "mear", code="ca")[0] == "mear"
+    # but «esperar» is the same in both languages, and the dictionary has it
+    assert look("esperar", "VERB", "No sé qué dice.", "esperar", "aguardar", "esperar", code="ca")[0] == "esperar"
+
+
 def test_what_the_line_says_and_no_dictionary_has_goes_first(look):
     """"embarassada" → «embarazada»: the dictionary only has «embarazar»."""
     card, marked, rows = look("chantier", "NOUN", "Trabaja en la obra.", "obra", "astillero")
@@ -124,6 +131,7 @@ def test_the_future_is_not_a_legacy(look):
     ("mentir", "Creo que está mintiendo."), ("seguir", "Sigue recto."),
     ("ir", "Voy a buscarlo."), ("tener", "No tengo mucho tiempo."), ("ser", "Son muy caros."),
     ("oler", "Huele bien en la cocina."), ("poder", "¿Puedes ayudarme?"),
+    ("venir", "Ven a mi casa."), ("tener", "Ten cuidado."), ("poner", "Pon la mesa."), ("saber", "No sé nada."),
 ])
 def test_echoes_knows_spanish_verbs(es, line):
     words = {w.strip(".,¿?¡!").lower() for w in line.split()}

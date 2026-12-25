@@ -623,6 +623,9 @@ def _settle(senses: list, word_es: str, info: dict, sentence_es: str) -> tuple[l
         info["at"] = _active_sense(senses[:_SHOWN], sentence_es, word_es)
         return senses, word_es
     words, guess = _es_words(sentence_es), _ARTICLE.sub("", _bare(word_es))
+    if guess in (info["gloss_key"].lower(), info["lemma"].lower()) and not any(
+            _bare(es) == guess and _kind(p) != "name" for es, p in senses):
+        guess = ""                       # it gave the word back: it doesn't know it
     pos, theirs = info["pos"], _es_words(guess)
     everyday = info.get("everyday", 0)
     at = _said_sense(senses, words, len(senses) if pos == "AUX" else max(1, everyday))

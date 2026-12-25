@@ -39,6 +39,9 @@ _WHOLE = {
            "daría dame dale dales danos darle darme darte",
 }
 
+# Too short to be told by their stem. «ven» is also «ver», which has its own
+_SHORT = {"ven": "venir", "ten": "tener", "pon": "poner", "sé": "saber"}
+
 
 def fold(text: str) -> str:
     """Without accents or capitals, but keeping the ñ."""
@@ -96,6 +99,8 @@ def says(verb: str, words: set[str]) -> bool:
         verb = verb[:-2]
     if not is_infinitive(verb):
         return False
+    if any(_SHORT.get(word) == verb for word in words):
+        return True
     if verb in _WHOLE:
         return verb in words or bool(words & set(_WHOLE[verb].split()))
     plain = fold(verb)
