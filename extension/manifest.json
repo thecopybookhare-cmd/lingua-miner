@@ -32,7 +32,7 @@
     },
     {
       "matches": ["https://www.disneyplus.com/*"],
-      "js": ["page-disney.js"],
+      "js": ["page-disney.js", "page-disney-subs.js"],
       "run_at": "document_start",
       "world": "MAIN"
     }

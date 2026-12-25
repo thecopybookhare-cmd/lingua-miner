@@ -42,10 +42,10 @@ def test_scripts_only_where_the_series_plays():
     scripts = {tuple(cs["js"]): cs for cs in _manifest()["content_scripts"]}
     assert {js: cs["matches"] for js, cs in scripts.items()} == {
         ("record.js", "content.js"): NETFLIX + DISNEY, ("page.js", "page-subs.js"): NETFLIX,
-        ("page-disney.js",): DISNEY}
+        ("page-disney.js", "page-disney-subs.js"): DISNEY}
     for cs in scripts.values():
         assert cs["run_at"] == "document_start"      # the keys, before Netflix
-    assert scripts[("page.js", "page-subs.js")]["world"] == scripts[("page-disney.js",)]["world"] == "MAIN"
+    assert scripts[("page.js", "page-subs.js")]["world"] == scripts[("page-disney.js", "page-disney-subs.js")]["world"] == "MAIN"
     assert scripts[("record.js", "content.js")].get("world", "ISOLATED") == "ISOLATED"
 
 

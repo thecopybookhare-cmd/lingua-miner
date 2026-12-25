@@ -12,8 +12,10 @@
 // the code here uses app.js functions only when run.
 
 // seekMs: how long a seek may take to show (Disney+ loads again)
-const EMBED_SITES = { netflix: { name: "Netflix", seekMs: 2500 },
-                      disney: { name: "Disney+", seekMs: 10000, slow: true } };
+// subsMs: how long the extension may take to read the subtitles (Disney+'s come in
+// many files)
+const EMBED_SITES = { netflix: { name: "Netflix", seekMs: 2500, subsMs: 12000 },
+                      disney: { name: "Disney+", seekMs: 10000, subsMs: 30000, slow: true } };
 const EMBED_ID = new URLSearchParams(location.search).get("embed");
 const EMBED = Object.hasOwn(EMBED_SITES, EMBED_ID || "");
 const EMBED_SITE = EMBED_SITES[EMBED ? EMBED_ID : "netflix"];
@@ -372,7 +374,7 @@ function embedEpisode(d) {
   EMBED_EP = id;
   EMBED_TITLE = String(d.title || "");
   EMBED_SUBS = null;
-  EMBED_SUBS_UNTIL = Date.now() + 12000;
+  EMBED_SUBS_UNTIL = Date.now() + EMBED_SITE.subsMs;
   if (!first && SESSION) {
     EMBED_OLD = SESSION.id;
     // On Disney+ the track is chosen by hand, at leisure, and its file carries the

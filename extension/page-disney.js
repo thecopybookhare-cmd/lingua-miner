@@ -50,6 +50,7 @@
     document.dispatchEvent(new CustomEvent("linguaminer:clock", { detail: JSON.stringify({
       t: filmTime(info.playheadPositionMs, video) / 1000,
       dur: Number.isFinite(info.programDurationMs) ? info.programDurationMs / 1000 : null,
+      spoken: (p.audio && p.audio.selectedLanguage) || "",       // for page-disney-subs.js
     }) }));
   });
 

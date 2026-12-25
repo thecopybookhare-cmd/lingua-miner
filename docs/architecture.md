@@ -122,9 +122,9 @@ words, raise `TOK_VERSION` in `nlp.py`: sessions are split again when they are o
 
 ## The browser extension
 
-`extension/` puts the page on top of the video on Netflix and Disney+. It reads
-Netflix's subtitles and records the line of a card, a few seconds of the tab.
-LinguaMiner never downloads the video. For Disney+'s subtitles it still needs
+`extension/` puts the page on top of the video on Netflix and Disney+. It reads their
+subtitles and records the line of a card, a few seconds of the tab. LinguaMiner never
+downloads the video. If it can't read the subtitles, they can still come from
 [asbplayer](https://github.com/killergerbah/asbplayer), a separate extension, which also
 does the rest for whoever already uses it.
 
@@ -133,7 +133,8 @@ the site's page
   content.js        reads the clock, catches the keys, shows and hides the overlay
   record.js         takes the video to a line and records it
   page.js           seeks through Netflix's own player (page-disney.js for Disney+)
-  page-subs.js      finds Netflix's subtitles in the language being studied
+  page-subs.js      finds the subtitles in the language being studied
+                    (page-disney-subs.js for Disney+)
   overlay.html      a transparent iframe that belongs to the extension
     LinguaMiner     http://127.0.0.1:8977/?embed=netflix, the same page as always
 

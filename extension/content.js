@@ -4,8 +4,8 @@
 // It mounts a transparent iframe with LinguaMiner over the player (through
 // overlay.html, an extension page), passes it the state of the <video> and the
 // keys, and carries out its commands: play, pause, seek, fullscreen, copy, and
-// recording the line of a card (record.js). On Netflix it also passes it the
-// subtitles that page-subs.js reads.
+// recording the line of a card (record.js). It also passes it the subtitles that
+// page-subs.js or page-disney-subs.js reads.
 (() => {
   // with two copies installed (the folder one and the store one) the first to
   // arrive stays: otherwise there would be two overlays and each key would count
@@ -49,7 +49,6 @@
     play: (v) => { v.play().catch(() => {}); },
     pause: (v) => v.pause(),
     subsCss: ".player-timedtext { display: none !important; }",
-    reads: true,                   // page-subs.js brings its subtitles
     home: outermost,
     fullscreen: '[data-uia="control-fullscreen-enter"]',
     ad: () => false,
@@ -245,12 +244,12 @@
     }
   }
 
-  // ---------- the subtitles page-subs.js reads ----------
+  // ---------- the subtitles page-subs.js and page-disney-subs.js read ----------
   let lang = "";                // the language being studied: the app says it
-  let film = "", oldFilm = "";  // what page-subs.js says is playing, now and before
+  let film = "", oldFilm = "";  // what they say is playing, now and before
   let subsKey = "";             // its last answer, so that it doesn't repeat it
   function askSubs() {
-    if (SITE.reads && lang) ask("want-subs", JSON.stringify({ lang, have: subsKey }));
+    if (lang) ask("want-subs", JSON.stringify({ lang, have: subsKey }));
   }
   document.addEventListener("linguaminer:subs", (e) => {
     let d;

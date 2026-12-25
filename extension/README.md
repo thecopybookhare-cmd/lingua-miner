@@ -49,6 +49,7 @@ them works.
 | `page.js` | Runs inside the page to seek with Netflix's own player (setting `currentTime` crashes Netflix). |
 | `page-disney.js` | The same for Disney+, whose `<video>` doesn't know the film's time: its player gives the time, seeks, plays and pauses. |
 | `page-subs.js` | Finds Netflix's subtitles in the language being studied, and reads their text. |
+| `page-disney-subs.js` | The same for Disney+, where a film's text comes in many files: it reads them all and joins them. |
 | `record.js` | Takes the video to the line of a card, records it, and leaves the video as it was. |
 | `recorder.html`, `recorder.js`, `webp.js` | The page nobody sees that does the recording, and the moving picture it makes. |
 | `overlay.html`, `overlay.js` | The extension page inside the layer. It loads LinguaMiner (`http://127.0.0.1:8977/?embed=netflix`) and passes the messages. |

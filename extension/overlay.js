@@ -8,8 +8,8 @@
   const port = (/[#&]port=(\d+)/.exec(location.hash) || [])[1] || "8977";
   const SITE = (/[#&]site=(netflix|disney)(?:&|$)/.exec(location.hash) || [])[1] || "netflix";
   const LM = `http://127.0.0.1:${port}`;
-  // what this extension does on its own on that site; for the rest, asbplayer
-  const CAN = SITE === "netflix" ? ["subs", "record"] : ["record"];
+  // what this extension does on its own; for the rest, asbplayer
+  const CAN = ["subs", "record"];
   // the app warns if the extension is old: after updating LinguaMiner you have to
   // reload it in chrome://extensions, or what is new in content.js doesn't arrive
   const EXT = (() => {

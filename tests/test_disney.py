@@ -185,6 +185,27 @@ def test_disney_clock_is_the_films(tmp_path):
 
 
 @needs_node
+def test_disney_reads_its_subtitles_without_asbplayer(tmp_path):
+    """page-disney-subs.js finds them; content.js asks for them and passes them on."""
+    asked, sent = disney(tmp_path, [
+        """w.asked = []; w.doc.addEventListener('linguaminer:want-subs', (e) => w.asked.push(JSON.parse(e.detail)));
+           w.tick(1000); w.load(); w.app({ type: 'want', lang: 'en' }); return w.asked;""",
+        """w.doc.dispatchEvent(new w.win.CustomEvent('linguaminer:subs', { detail: JSON.stringify(
+             { key: 'k', film: 'd1', lang: 'en', state: 'ok', label: 'English [CC]', format: 'vtt', text: 'WEBVTT' }) }));
+           return w.sent('subs');"""])
+    assert asked == [{"lang": "en", "have": ""}]
+    assert [(s["id"], s["state"], s["format"], s["text"]) for s in sent] == [(PLAY.split("/")[-1], "ok", "vtt", "WEBVTT")]
+
+
+@needs_node
+def test_disney_clock_says_what_is_heard(tmp_path):
+    """To choose between the Spanish of Spain and Latin America's."""
+    ask = """let d; w.doc.addEventListener('linguaminer:clock', (e) => { d = JSON.parse(e.detail); });
+             w.doc.dispatchEvent(new w.win.CustomEvent('linguaminer:ask-clock')); return d.spoken;"""
+    assert disney(tmp_path, [ask, "w.player.audio = { selectedLanguage: 'es-419' };" + ask]) == ["", "es-419"]
+
+
+@needs_node
 def test_disney_clock_follows_a_jump(tmp_path):
     """A seek changes the difference between the two clocks (measured: the <video>
     starts counting from somewhere else)."""
@@ -712,7 +733,7 @@ def test_the_store_package_only_asks_for_netflix():
     m = json.loads(files["manifest.json"])
     assert "disney" not in json.dumps(m)
     assert [c["js"] for c in m["content_scripts"]] == [["record.js", "content.js"], ["page.js", "page-subs.js"]]
-    assert "page-disney.js" not in files
+    assert not [f for f in files if "disney" in f]
 
 
 @needs_node

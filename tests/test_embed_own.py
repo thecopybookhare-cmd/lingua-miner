@@ -60,6 +60,15 @@ def test_it_says_why_there_are_no_lines(tmp_path, state, key):
     assert got == [key, 0]
 
 
+@pytest.mark.parametrize("site, secs", [("netflix", 12), ("disney", 30)])
+def test_disney_gets_longer_to_read(tmp_path, site, secs):
+    """Its text comes in many files, and some films have hundreds."""
+    r = run_page(tmp_path, [{"eval": "embedEpisode({ id: '1', title: 'Uno' });"
+                                     "return Math.round((EMBED_SUBS_UNTIL - Date.now()) / 1000);"}],
+                 search=f"?embed={site}", responses={"POST /api/asbplayer/open": OFFLINE})
+    assert r["results"] == [secs]
+
+
 def test_an_old_extension_goes_on_with_asbplayer(tmp_path):
     assert page(tmp_path, "await wait(); return embedWhy()[0];", can="[]") == "embed.asb_offline"
 
