@@ -212,6 +212,34 @@ main { max-width: 960px; margin: 0 auto; padding: 24px 22px; }
 #player { max-width: 1380px; }
 
 /* ---------- home / library ---------- */
+/* any page with a player: the main way in */
+#watch { background: var(--surf); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.wa-main { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 28px; align-items: center; padding: 22px 24px; }
+#watch h2 { font-size: 24px; font-weight: 700; line-height: 1.25; margin: 0 0 8px; }
+.wa-text p { margin: 0 0 16px; line-height: 1.55; max-width: 62ch; }
+.wa-go { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.wa-go a { color: var(--acc); font-size: 14px; padding: 6px 4px; }
+/* the drawing: a page, its video, and LinguaMiner's icon where it has to be clicked */
+.wa-pic { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 12px; }
+.wa-bar { display: flex; align-items: center; gap: 5px; padding: 7px 10px; background: var(--side); color: var(--dim); }
+.wa-bar i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.wa-bar span { flex: 1; margin-left: 6px; }
+.wa-bar img { border-radius: 4px; outline: 2px solid var(--acc); outline-offset: 2px; }
+.wa-film { display: grid; justify-items: center; align-content: end; min-height: 132px; padding: 12px;
+  background: var(--video-bg); color: var(--on-video); }
+.wa-film p { margin: 8px 0 0; font-size: 14px; font-weight: 600; text-align: center; }
+.wa-film mark { background: none; color: inherit; border-bottom: 2px solid var(--w-learn); }
+.wa-pop { display: grid; padding: 6px 12px; background: var(--pop); color: var(--ink); border: 1px solid var(--pop-line); border-radius: 6px; }
+.wa-pop small { color: var(--dim); font-size: 12px; }
+#ext-notice { display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 24px; background: var(--acc-soft);
+  border-top: 1px solid var(--line); font-size: 14px; }
+#ext-notice[hidden] { display: none; }
+#ext-notice > .ic { flex: none; width: 20px; height: 20px; color: var(--acc); }
+#ext-notice p { flex: 1 1 240px; min-width: 0; margin: 0; }
+#ext-notice button { flex: none; }
+/* searching: what was found, at the top and alone */
+#app[data-search="on"] #home > :not(#search-results) { display: none; }
+
 .new-session { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
 .filebtn {
   font-weight: 600; font-size: 15px;
@@ -1060,7 +1088,7 @@ button.kv:hover span { text-decoration: underline; text-underline-offset: .2em; 
 #gd-body code { font-size: 13px; padding: 2px 6px; background: var(--well); border-radius: 4px; user-select: all; }
 .gd-list { margin: 0; padding-left: 22px; display: grid; gap: 12px; line-height: 1.6; flex-basis: 100%; }
 .gd-link { color: var(--acc); }
-.gd-choice { display: grid; gap: 3px; text-align: left; padding: 14px 16px; flex: 1 1 210px; }
+.gd-choice { display: grid; align-self: stretch; align-content: center; gap: 3px; text-align: left; padding: 14px 16px; flex: 1 1 210px; }
 .gd-choice small { color: var(--dim); font-size: 12.5px; font-weight: 400; line-height: 1.4; }
 .gd-choice[aria-pressed="true"] { border-color: var(--acc); }
 #gd-state { margin: 16px 0 0; min-height: 20px; font-size: 13.5px; color: var(--dim); }
@@ -1402,6 +1430,9 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   /* In a row, "Open file" stretched to the height of the URL group (which stacks
      input + 2 buttons) and came out as a 163x137 square. In a column each thing
      takes the size it should. */
+  .wa-main { grid-template-columns: 1fr; padding: 18px 16px; }
+  .wa-pic { display: none; }
+  #ext-notice { flex-wrap: wrap; padding-left: 16px; }
   .new-session { flex-direction: column; gap: 10px; }
   .filebtn.primary { justify-content: center; }
   .yt { flex-wrap: wrap; min-width: 0; }
@@ -1419,17 +1450,17 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 
 /* ---------- public sources per language (discover content) ---------- */
 .sec-h {
-  font-size: 15px; font-weight: 700;
-  margin: 26px 0 4px;
+  font-size: 17px; font-weight: 700;
+  margin: 26px 0 8px;
 }
-#sources-sec .dim { margin: 0 0 12px; font-size: 13.5px; }
+#sources-note { margin: 0 0 12px; font-size: 13.5px; max-width: 90ch; }
 .src-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 10px; margin-bottom: 26px;
 }
 .src-card {
   display: grid; grid-template-columns: auto 1fr; gap: 3px 10px;
-  align-items: center; text-decoration: none; color: var(--ink);
+  align-items: center; align-content: start; text-decoration: none; color: var(--ink);
   background: var(--surf); border: 1px solid var(--line);
   border-radius: 10px; padding: 11px 13px;
   transition: border-color .15s ease, background .15s ease, transform .15s ease;

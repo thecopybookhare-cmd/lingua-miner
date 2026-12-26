@@ -110,9 +110,21 @@ async (page) => {
       await card();
     },
     "01-library": async () => {
-      await open(0, true); await load(APP + "/"); await frame(1300);
+      await open(0, true);
+      // as in an app that is already set up, whatever this one has downloaded and with its guide closed
+      await page.request.post(APP + "/api/settings", { data: { guide: "done" } });
+      await page.route("**/api/setup-status", async (r) => { const j = await (await r.fetch()).json();
+        await r.fulfill({ json: { ...j, ready: true, has_sessions: true, checks: Object.fromEntries(Object.keys(j.checks).map((k) => [k, true])) } }); });
+      await load(APP + "/"); await frame(2600);
+      // what to watch comes first; the videos you already have are further down
+      const down = await page.evaluate(() => document.getElementById("yours").getBoundingClientRect().top - 70);
+      for (let i = 1; i <= 12; i++) {
+        await page.evaluate((y) => window.scrollTo(0, y), down * (0.5 - Math.cos(Math.PI * i / 12) / 2)); await frame(50);
+      }
+      await frame(900);
       await move(await at('.scard:has-text("Folge 1")', 0.5, 0.35)); await frame(500); await click();
       await page.waitForTimeout(1300); await seek(2.6); await frame(2200);
+      await page.unrouteAll();
     },
     "02-colors": async () => {
       await reset("welle"); await open(7.6); await frame(1700);

@@ -1178,6 +1178,8 @@ DEFAULT_SETTINGS = {
     "speed_default": 1.0, "ipa_enabled": True, "online_enabled": False,
     # looks on GitHub for a new version, once a week
     "update_notice": True,
+    # "the Chrome extension is missing", at the top of the library, until it is closed
+    "ext_notice": True,
     # "auto" = the browser decides (i18n.js); anyone who already has a saved
     # language keeps it, this only affects new installs
     # "auto" = the browser decides (i18n.js); anyone who already has a saved
@@ -3997,6 +3999,7 @@ def netflix_guide(request: Request):
         "subs": any(m["subtitles"] for m in media),
         "offer": _nf_offer(media),
         "ext": ext,
+        "here": _is_local_client(request),   # from the phone there is nothing to install
         "sites": sites,                  # on which ones the overlay has appeared
         "notes": notes,
         "image": image,
@@ -4112,15 +4115,20 @@ def netflix_open(req: StreamingReq | None = None):
 
 class ChromeReq(BaseModel):
     what: str
+    name: str | None = None              # which of the sites to watch
 
 
 @app.post("/api/chrome/open")
 def chrome_open(req: ChromeReq):
-    """The Chrome Web Store listings: an ordinary link opens the default browser,
-    and they can't be installed in Safari. The client sends a name from this
-    list, never an address."""
-    url = {"asbplayer": config.ASBPLAYER_STORE_URL,
-           "extension": config.EXTENSION_STORE_URL}.get(req.what)
+    """The Chrome Web Store listings and the sites to watch of the active language: an
+    ordinary link opens the default browser, and the extension isn't in Safari. The
+    client sends a name from a list, never an address."""
+    if req.what == "source":
+        url = next((s["url"] for s in languages.profile().get("sources") or []
+                    if s["name"] == req.name), None)
+    else:
+        url = {"asbplayer": config.ASBPLAYER_STORE_URL,
+               "extension": config.EXTENSION_STORE_URL}.get(req.what)
     if not url:
         return _err("err.no_page", "esa página no existe", 404)
     return _open_in_chrome(url)
@@ -4846,7 +4854,7 @@ _SETTING_TYPES = {
     "card_examples": int,
     "base_language": str, "rec_min_zipf": (int, float),
     "reader_mark_known": bool, "card_layout": str, "deck_by_lang": dict,
-    "language_chosen": bool, "update_notice": bool, "guide": str, "guide_where": str,
+    "language_chosen": bool, "update_notice": bool, "ext_notice": bool, "guide": str, "guide_where": str,
 }
 _SETTING_VALUES = {"guide": ("", "on", "done"), "guide_where": ("", "own", "netflix")}
 _SETTING_RANGES = {"sub_scale": (0.3, 3.0), "speed_default": (0.25, 3.0),

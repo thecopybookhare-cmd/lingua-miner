@@ -406,10 +406,10 @@ async function cardVoice(c, btn) {
 // ---------- Tutorials ----------
 // Each chapter: its icon and the page it leads to, if it leads to one.
 const CHAPTERS = [
-  ["anki", "i-link", "ajustes/anki", "set.sec_anki"], ["video", "i-folder", "biblioteca", "nav.library"],
+  ["anki", "i-link", "ajustes/anki", "set.sec_anki"], ["netflix", "i-tv", "netflix", "nav.netflix"],
+  ["video", "i-folder", "biblioteca", "nav.library"],
   ["subs", "i-captions"], ["colors", "i-words"], ["card", "i-star"],
-  ["books", "i-book", "lector", "nav.reader"], ["netflix", "i-tv", "netflix", "nav.netflix"],
-  ["known", "i-gauge", "nivel", "nav.level"],
+  ["books", "i-book", "lector", "nav.reader"], ["known", "i-gauge", "nivel", "nav.level"],
 ];
 
 // Only rebuilt if the language or the keys change: repainting would close the

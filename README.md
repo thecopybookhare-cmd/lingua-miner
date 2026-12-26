@@ -34,9 +34,9 @@ First time doing something like this? The
 
 ## How it works
 
-1. **Bring a video.** A file of yours, a YouTube link, or Netflix, Disney+ and the videos
-   of other pages through the [browser extension](docs/netflix.md). Books and podcasts work
-   too.
+1. **Open a video.** Netflix, Disney+ or any page with a player: the
+   [browser extension](docs/netflix.md) puts LinguaMiner over it. Your own files, YouTube
+   links, books and podcasts work too.
 2. **Get the subtitles.** It uses the video's own, or writes them by listening
    to it, on your computer.
 3. **Click the word you don't know.** You see what it means in that sentence.

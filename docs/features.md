@@ -2,6 +2,12 @@
 
 The short version is in the [README](https://github.com/thecopybookhare-cmd/lingua-miner#readme). This is the whole list.
 
+- 🌐 **Over the video of any page**: click the extension's icon and LinguaMiner goes on top
+  of the page's own player, with the page's subtitles. If it has none, it can write them
+  there while you watch, by listening, or use a .srt or .vtt of your own.
+  [What works and what doesn't](netflix.md#any-other-page).
+- 🧭 **Where to find something to watch**: the start page lists sites with free videos in the
+  language you study, and opens them in Chrome.
 - 🎙️ **Transcription** with Whisper (fine-tuned Catalan model, or generic
   large-v3 / small) — or use the video's own `.srt` / YouTube subtitles.
 - 🖱️ **One-click mining**: click any subtitle word (or drag to select an
@@ -20,10 +26,6 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   LinguaMiner's line over the video, with the usual popup, colours and player
   keys, and records each line's audio and image for the cards.
   [How to set it up](netflix.md).
-- 🌐 **And the video of any other page**: click the extension's icon and LinguaMiner goes
-  over it, with the page's own subtitles. If it has none, it can write them there while you
-  watch, by listening, or use a .srt or .vtt of your own.
-  [What works and what doesn't](netflix.md#any-other-page).
 - 👂 **Listening cards**: under **Settings → Anki → Card front** you can put only the
   image and the audio on the front, so you answer by ear instead of by
   reading; the text waits on the back.

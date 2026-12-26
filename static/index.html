@@ -110,16 +110,6 @@
 
 <section id="page-biblioteca" class="page">
 <main id="home">
-  <div class="new-session">
-    <label class="filebtn primary" id="open-file"><svg class="ic"><use href="#i-folder"/></svg><span data-i18n="hero.open">Abrir archivo</span>
-      <input type="file" id="file-input" accept="video/*,audio/*,.mkv,.srt,.vtt">
-    </label>
-    <div class="yt">
-      <input type="url" id="yt-url" placeholder="URL de YouTube o enlace directo (.mp4, .m3u8)…" data-i18n-ph="hero.url_ph">
-      <button id="yt-btn" title="Descargar el vídeo para verlo sin internet" data-i18n-title="tip.import"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="hero.import">Importar</span></button>
-      <button id="url-btn" title="Ver sin descargar: YouTube, una tele pública o un enlace directo" data-i18n-title="tip.online"><svg class="ic"><use href="#i-link"/></svg><span data-i18n="hero.online">Ver online</span></button>
-    </div>
-  </div>
   <section id="onboarding" hidden>
     <div class="onb-card">
       <div class="onb-head">
@@ -154,19 +144,57 @@
   </section>
   <p id="onb-resume" hidden><span data-i18n="gd.resume">Aún falta parte de la instalación.</span>
     <button id="onb-resume-do" type="button" data-i18n="gd.resume_do">Seguir con la instalación</button></p>
+  <!-- the main way in: the extension, over the player of any page -->
+  <section id="watch" aria-labelledby="watch-h">
+    <div class="wa-main">
+      <div class="wa-text">
+        <h2 id="watch-h" data-i18n="watch.h">Aprende con cualquier vídeo de internet</h2>
+        <p data-i18n="watch.p">Netflix, Disney+ o cualquier web con un reproductor. Ábrela en Chrome y los subtítulos salen encima del vídeo, con cada palabra lista para tocar. ¿No tiene subtítulos? LinguaMiner lo escucha y los escribe.</p>
+        <div class="wa-go">
+          <button id="wa-netflix" type="button" data-i18n="nfp.open">Abrir Netflix</button>
+          <button id="wa-disney" type="button" data-i18n="nfp.open_disney">Abrir Disney+</button>
+          <a href="#netflix" data-i18n="watch.how">Cómo funciona</a>
+        </div>
+      </div>
+      <div class="wa-pic" aria-hidden="true">
+        <div class="wa-bar"><i></i><i></i><i></i><span data-i18n="watch.pic_url">cualquier-web.com</span><img src="/icons/icon-192.png" alt="" width="16" height="16"></div>
+        <div class="wa-film">
+          <div class="wa-pop"><b data-i18n="gd.scene_word">keys</b><small data-i18n="gd.scene_means">llaves</small></div>
+          <p><span data-i18n="gd.scene_a">I can't find the</span> <mark data-i18n="gd.scene_word">keys</mark> <span data-i18n="gd.scene_b">to the house.</span></p></div>
+      </div>
+    </div>
+    <div id="ext-notice" role="status" hidden>
+      <svg class="ic"><use href="#i-puzzle"/></svg>
+      <p><b data-i18n="watch.ext_t">Falta la extensión de Chrome.</b> <span data-i18n="watch.ext">Es la que pone LinguaMiner encima del vídeo. Se instala una sola vez.</span></p>
+      <button id="ext-install" type="button" class="primary" data-i18n="watch.ext_go">Instalar la extensión</button>
+      <button id="ext-notice-close" type="button" class="small close-btn" title="Ocultar" data-i18n-title="tip.hide" aria-label="Ocultar" data-i18n-aria="tip.hide"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+  </section>
+  <section id="sources-sec" hidden>
+    <h3 class="sec-h" data-i18n="src.title">Dónde encontrar contenido</h3>
+    <p class="dim" id="sources-note"></p>
+    <div id="sources-list" class="src-grid"></div>
+  </section>
+  <h3 class="sec-h" data-i18n="hero.other">¿Tienes el archivo o el enlace?</h3>
+  <div class="new-session">
+    <label class="filebtn" id="open-file"><svg class="ic"><use href="#i-folder"/></svg><span data-i18n="hero.open">Abrir archivo</span>
+      <input type="file" id="file-input" accept="video/*,audio/*,.mkv,.srt,.vtt">
+    </label>
+    <div class="yt">
+      <input type="url" id="yt-url" placeholder="URL de YouTube o enlace directo (.mp4, .m3u8)…" data-i18n-ph="hero.url_ph">
+      <button id="yt-btn" title="Descargar el vídeo para verlo sin internet" data-i18n-title="tip.import"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="hero.import">Importar</span></button>
+      <button id="url-btn" title="Ver sin descargar: YouTube, una tele pública o un enlace directo" data-i18n-title="tip.online"><svg class="ic"><use href="#i-link"/></svg><span data-i18n="hero.online">Ver online</span></button>
+    </div>
+  </div>
   <div id="search-results" hidden></div>
-  <section>
+  <section id="yours">
+    <h3 class="sec-h" id="yours-h" data-i18n="lib.yours" hidden>Tus vídeos</h3>
     <div id="session-list" class="scard-grid"></div>
     <p id="sample-cta" hidden>
     <button id="sample-btn" class="primary"><svg class="ic"><use href="#i-star"/></svg><span data-i18n="sample.try">Probar con un ejemplo</span></button>
     <small class="dim" data-i18n="sample.note">Un clip de 15 segundos con subtítulos, en el idioma que estudias, para probar cómo funciona sin buscar un vídeo.</small>
   </p>
-  <p id="library-empty" class="dim" hidden data-i18n="lib.empty">Tu biblioteca está vacía. Abre un archivo, o pega el enlace de un vídeo y pulsa «Ver online» para empezar.</p>
-  </section>
-  <section id="sources-sec" hidden>
-    <h3 class="sec-h" data-i18n="src.title">Dónde encontrar contenido</h3>
-    <p class="dim" data-i18n="src.note">Fuentes públicas de tu idioma de estudio. Abre una, copia el enlace del episodio y pégalo arriba en «Ver online».</p>
-    <div id="sources-list" class="src-grid"></div>
+  <p id="library-empty" class="dim" hidden data-i18n="lib.empty">Aquí se guardan los vídeos que veas. Abre uno en Chrome con la extensión, o usa un archivo o un enlace.</p>
   </section>
 </main>
 
@@ -326,17 +354,19 @@
 </main>
 </section>
 
-<!-- Streaming (Netflix and Disney+): the step-by-step guide. Each step ticks itself
+<!-- Streaming (any page with a player, Netflix and Disney+): the step-by-step guide. Each step ticks itself
      (/api/netflix/guide) -->
 <section id="page-netflix" class="page" hidden>
   <div class="page-body">
-    <h2 class="page-h" id="nfp-title" data-i18n="nfp.h">Netflix y Disney+ con LinguaMiner</h2>
-    <p class="dim" id="nfp-lead" data-i18n="nfp.p">Abre un episodio en Chrome: lo que falte se ve aquí. La primera vez, sigue la guía.</p>
+    <h2 class="page-h" id="nfp-title" data-i18n="nfp.h">Cualquier vídeo de internet, con LinguaMiner</h2>
+    <p class="dim" id="nfp-lead" data-i18n="nfp.p">Netflix, Disney+ o la web que quieras: ábrela en Chrome y los subtítulos salen encima del vídeo. La primera vez, sigue la guía.</p>
     <div id="nf-offer" class="nfp-offer">
       <div role="status" class="nfp-offer-text"><b id="nf-offer-title"></b><span id="nf-offer-sub" class="dim"></span></div>
       <button id="nf-offer-open" class="primary" data-i18n="nfp.offer_open" aria-describedby="nf-offer-title" hidden>Abrir aquí</button>
     </div>
     <ul id="nfp-sites" class="nfp-ready nfp-sites">
+      <li id="nfp-row-any"><span class="nfg-mark" aria-hidden="true"></span><b data-i18n="nfp.any">Cualquier web con reproductor</b><span class="dim"><span id="nfp-any"></span> <a href="#netflix" id="nfp-any-how" data-i18n="nfp.disney_how" hidden>Ver los pasos</a></span>
+        <button id="nfp-find" data-i18n="nfp.find">Ver ideas</button></li>
       <li id="nfp-row-netflix"><span class="nfg-mark" aria-hidden="true"></span><b>Netflix</b><span id="nfp-netflix" class="dim"></span>
         <button id="nfp-open" data-i18n="nfp.open">Abrir Netflix</button></li>
       <li id="nfp-row-disney"><span class="nfg-mark" aria-hidden="true"></span><b>Disney+</b><span class="dim"><span id="nfp-disney"></span> <a href="#netflix" id="nfp-disney-how" data-i18n="nfp.disney_how" hidden>Ver los pasos</a></span>
@@ -346,17 +376,18 @@
     <h3 data-i18n="nfp.needs">Qué hace falta</h3>
     <ul id="nfp-ready" class="nfp-ready">
       <li id="nfp-row-ext"><span class="nfg-mark" aria-hidden="true"></span><b data-i18n="nfp.ext">Extensión de LinguaMiner</b><span id="nfp-ext" class="dim"></span></li>
-      <li id="nfp-row-lang"><span class="nfg-mark" aria-hidden="true"></span><b data-i18n="nfp.lang">Idioma de los episodios</b><span class="dim"><span id="nfp-lang"></span> <a href="#ajustes/idioma" data-i18n="nfp.change">Cambiar</a></span></li>
+      <li id="nfp-row-lang"><span class="nfg-mark" aria-hidden="true"></span><b data-i18n="nfp.lang">Idioma de los vídeos</b><span class="dim"><span id="nfp-lang"></span> <a href="#ajustes/idioma" data-i18n="nfp.change">Cambiar</a></span></li>
     </ul>
     <div class="nfp-go">
       <button id="nfp-guide" data-i18n="nfp.guide">Ver la guía</button>
     </div>
     <h3 data-i18n="nfp.how">Cómo funciona</h3>
     <ol class="nfp-how">
-      <li><b data-i18n="nfp.how1_t">Abre un episodio</b><span class="dim" data-i18n="nfp.how1">Con el audio y los subtítulos en el idioma que estudias.</span></li>
+      <li><b data-i18n="nfp.how1_t">Abre un vídeo en Chrome</b><span class="dim" data-i18n="nfp.how1">En Netflix y Disney+ los subtítulos salen solos. En las demás webs, pulsa el icono de LinguaMiner.</span></li>
       <li><b data-i18n="nfp.how2_t">Pasa por una palabra</b><span class="dim" data-i18n="nfp.how2">El vídeo se pausa y ves qué significa.</span></li>
       <li><b data-i18n="nfp.how3_t">Pulsa Q</b><span class="dim" data-i18n="nfp.how3">La frase suena otra vez y la tarjeta va a Anki, con su voz y su imagen.</span></li>
     </ol>
+    <p class="dim nfp-counts" data-i18n="nfp.no_subs">¿El vídeo no tiene subtítulos en el idioma que estudias? LinguaMiner lo escucha y los escribe mientras lo ves. Los que llevan protección contra copia, como los de Netflix, solo funcionan con los subtítulos de la página.</p>
     <p class="dim nfp-counts"><span data-i18n="nfp.counts">Lo que aprendes ahí también cuenta en</span> <a href="#nivel" data-i18n="nav.level">Tu nivel</a> <span data-i18n="nfp.and">y</span> <a href="#estadisticas" data-i18n="nav.stats">Estadísticas</a>.</p>
     <section id="nf-episodes-sec" hidden>
       <h3 data-i18n="nfp.episodes">Tus episodios</h3>
@@ -364,7 +395,7 @@
     </section>
     <details id="nf-guide">
     <summary data-i18n="nfg.title">Cómo empezar, paso a paso</summary>
-    <p class="dim" data-i18n="nfg.intro">Se hace una sola vez, en Chrome (o Edge, Brave…). Los dos primeros pasos se marcan al abrir un episodio.</p>
+    <p class="dim" data-i18n="nfg.intro">Se hace una sola vez, en Chrome (o Edge, Brave…). Los dos primeros pasos se marcan al abrir un vídeo.</p>
     <ol id="nf-guide-body" class="nfg-steps">
       <li class="nfg-step" id="nfg-st-ext"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
         <h4 data-i18n="nfg.s3_t">Añade la extensión de LinguaMiner</h4>
@@ -378,14 +409,14 @@
         </div>
         <!-- the store's copy asks for Netflix only (STORE_SITES) -->
         <div id="nfg-ext-disney" hidden>
-          <p data-i18n="nfg.s3_disney_store">Para Disney+, la de la tienda aún no sirve: solo funciona en Netflix. Quítala, activa el «Modo de desarrollador» en chrome://extensions, pulsa «Cargar descomprimida» y elige la carpeta extension de LinguaMiner. Esa funciona en las dos.</p>
+          <p data-i18n="nfg.s3_disney_store">La de la tienda, de momento, solo funciona en Netflix. Para Disney+ y las demás webs, quítala, activa el «Modo de desarrollador» en chrome://extensions, pulsa «Cargar descomprimida» y elige la carpeta extension de LinguaMiner. Esa funciona en todas.</p>
           <div class="nfg-btns"><button class="small" id="nfg-reveal-disney" data-i18n="nfg.reveal">Abrir la carpeta</button></div>
         </div>
         <p data-i18n="nfg.s3_pin">Deja su icono a la vista: pulsa la pieza de puzle de Chrome (arriba a la derecha) y luego la chincheta de LinguaMiner.</p>
         <p class="dim" id="nfg-ext-update" data-i18n="nfg.s3_update">Cuando LinguaMiner se actualice, pulsa la flecha circular de su tarjeta en chrome://extensions.</p>
       </div></li>
       <li class="nfg-step" id="nfg-st-subs"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">
-        <h4 data-i18n="nfg.s5_t">Abre un episodio</h4>
+        <h4 data-i18n="nfg.s5_t">Abre un vídeo</h4>
         <p id="nfg-subs"></p>
       </div></li>
       <li class="nfg-step" id="nfg-st-mine"><span class="nfg-mark" aria-hidden="true"></span><div class="nfg-body">

@@ -521,8 +521,8 @@ def test_library_actions_row():
 
 
 def test_home_order():
-    ids = ["open-file", "onboarding", "search-results", "session-list", "sample-cta",
-           "library-empty", "sources-sec"]
+    ids = ["onboarding", "watch", "sources-sec", "open-file", "search-results", "session-list",
+           "sample-cta", "library-empty"]
     pos = [HTML.index(f'id="{i}"') for i in ids]
     assert pos == sorted(pos), pos
 
@@ -548,7 +548,7 @@ def test_card_css():
 
 def test_empty_library_has_one_highlighted_action():
     body = _fn("syncLibraryPrimary")
-    assert '$("open-file").classList.toggle("primary"' in body
+    assert '$("ext-install").classList.toggle("primary"' in body
     for needle in ('$("sample-cta").hidden', '$("onb-download").hidden', '$("onboarding").hidden'):
         assert needle in body, needle
     assert '$("onb-download").classList.toggle("primary"' in body

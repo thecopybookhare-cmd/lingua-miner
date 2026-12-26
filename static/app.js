@@ -294,6 +294,8 @@ async function loadSessions() {
   renderSessionCards($("nf-episodes"), episodes);
   $("nf-episodes-sec").hidden = episodes.length === 0;
   $("library-empty").hidden = list.length > 0;
+  $("yours-h").hidden = list.length === 0;
+  refreshWatch();
   syncSampleCta();
   $("lib-search-sec").hidden = all.length === 0;        // search the books too
   refreshOnboarding();
@@ -310,8 +312,31 @@ function syncSampleCta() {
   syncLibraryPrimary();
 }
 
-// Only one filled button in the library, by priority: the sample, the
-// first-run download and, if there is neither, "Open file".
+// ---------- any page with a player: the main way in ----------
+// The extension is only seen once it opens over a video. Whoever has episodes has had it
+// working; from another machine it can't be installed.
+async function refreshWatch() {
+  if (EMBED || !SETTINGS) return;        // the sessions can arrive first
+  const st = await api("/api/netflix/guide").catch(() => null);
+  if (!st || st.error) return;
+  $("ext-notice").hidden = !st.here || st.ext || st.episodes > 0 || SETTINGS.ext_notice === false;
+  syncLibraryPrimary();
+}
+$("wa-netflix").onclick = () => openSite("netflix");
+$("wa-disney").onclick = () => openSite("disney");
+$("ext-install").onclick = () => { showPage("netflix", { push: true }); $("nfp-guide").onclick(); };
+$("ext-notice-close").onclick = () => {
+  $("ext-notice").hidden = true;
+  syncLibraryPrimary();
+  guideSave({ ext_notice: false });
+};
+// they come back from Chrome with the extension working
+window.addEventListener("focus", () => {
+  if (PAGE === "biblioteca" && !$("ext-notice").hidden) refreshWatch();
+});
+
+// Only one filled button in the library, by priority: the sample, the first-run
+// download and the extension. A link or a file is never the main one.
 function syncLibraryPrimary() {
   const sampleShown = !$("sample-cta").hidden;
   const dlShown = !$("onboarding").hidden && !$("onb-download").hidden;
@@ -319,7 +344,7 @@ function syncLibraryPrimary() {
   $("onb-download").classList.toggle("primary", !sampleShown);
   const resumeShown = !$("onb-resume").hidden && !langReady();
   $("onb-resume-do").classList.toggle("primary", resumeShown);
-  $("open-file").classList.toggle("primary", !sampleShown && !dlShown && !resumeShown);
+  $("ext-install").classList.toggle("primary", !sampleShown && !dlShown && !resumeShown);
 }
 
 async function deleteSession(sid, title) {
@@ -344,11 +369,13 @@ async function runSearch() {
   const box = $("search-results");
   if (q.length < 2) {
     box.hidden = true; box.innerHTML = "";
+    delete $("app").dataset.search;
     $("session-list").hidden = false;
     return;
   }
   const r = await api("/api/search?q=" + encodeURIComponent(q)).catch(() => null);
   const results = (r && r.results) || [];
+  $("app").dataset.search = "on";       // what was found, at the top and alone
   $("session-list").hidden = true;
   box.hidden = false;
   if (!results.length) {
@@ -1154,13 +1181,16 @@ $("seed-btn").onclick = async () => {
 };
 
 // public sources in the study language: find content without knowing any URLs
-const SRC_ICON = { tv: "i-captions", pod: "i-wave", archive: "i-folder" };
+// They open in Chrome, where the extension is, and not in the default browser.
+const SRC_ICON = { tv: "i-tv", pod: "i-wave", archive: "i-folder", film: "i-captions", learn: "i-star" };
 function renderSources() {
   const list = SETTINGS?.sources || [];
   $("sources-sec").hidden = !list.length;
   if (!list.length) return;
+  $("sources-note").textContent = [t("src.note", activeLangName()),
+    ...(list.some((s) => s.kind === "pod") ? [t("src.note_pod")] : [])].join(" ");
   $("sources-list").innerHTML = list.map((s) => `
-    <a class="src-card" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">
+    <a class="src-card" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" data-chrome="source" data-name="${esc(s.name)}">
       <svg class="ic"><use href="#${SRC_ICON[s.kind] || "i-globe"}"/></svg>
       <span class="src-name">${esc(s.name)}</span>
       <span class="src-note dim">${esc((UILANG === "en" && s.note_en) || s.note || "")}</span>
@@ -2433,7 +2463,8 @@ function applySettings() {
     $("model-select").innerHTML = wm.map((k) =>
       `<option value="${esc(k)}"${k === SETTINGS.default_whisper ? " selected" : ""}>${esc(WLBL[k] || k)}</option>`).join("");
   }
-  renderSources();                    // public sources of the active language
+  renderSources();                    // where to watch, in the active language
+  refreshWatch();
   syncSampleCta();                    // is there a sample in this language?
   if (PAGE === "tutoriales") loadTutorials();
 }
@@ -3551,14 +3582,19 @@ function nfMark(li, state) {      // "done" tick · "warn" warning · "" pending
 
 // where LinguaMiner's line has come out
 const nfWorks = (st, site) => !!st.sites?.includes(site);
+const nfAny = (st) => ["web", "netflix", "disney"].some((s) => nfWorks(st, s));
 
 // The top of the page. The extension is only seen when it opens an episode: if
 // there are some already, it's there; if not, it has to be loaded.
 function renderNfReady(st) {
-  const netflix = nfWorks(st, "netflix"), disney = nfWorks(st, "disney");
-  const folder = !!st.ext_store_url && !disney;        // the store's asks for Netflix only (STORE_SITES)
+  const netflix = nfWorks(st, "netflix"), disney = nfWorks(st, "disney"), any = nfWorks(st, "web");
+  // the store's asks for Netflix only (STORE_SITES); where the folder's has worked, it is that one
+  const folder = !!st.ext_store_url && !disney && !any;
   $("nfp-title").textContent = t(!st.ext ? "nfp.h" : folder ? "nfp.ready_h" : "nfp.ready_both");
   $("nfp-lead").textContent = t(st.ext ? "nfp.ready_p" : "nfp.p");
+  nfMark($("nfp-row-any"), any ? "done" : "");
+  $("nfp-any").textContent = t(any ? "nfp.site_on" : folder ? "nfp.disney_folder" : "nfp.any_wait");
+  $("nfp-any-how").hidden = !folder;
   nfMark($("nfp-row-netflix"), netflix ? "done" : "");
   nfMark($("nfp-row-disney"), disney ? "done" : "");
   $("nfp-netflix").textContent = t(netflix ? "nfp.site_on" : "nfp.site_wait");
@@ -3608,7 +3644,11 @@ $("nfp-guide").onclick = () => {
   $("nf-guide").open = true;
   $("nf-guide").scrollIntoView({ block: "start" });
 };
-$("nfp-disney-how").onclick = (e) => {
+$("nfp-find").onclick = () => {
+  showPage("biblioteca", { push: true });
+  $("sources-sec").scrollIntoView({ block: "start" });
+};
+$("nfp-any-how").onclick = $("nfp-disney-how").onclick = (e) => {
   e.preventDefault();
   $("nf-guide").open = true;
   $("nfg-ext-disney").scrollIntoView({ block: "center" });
@@ -3621,7 +3661,7 @@ function renderNfGuide(st) {
   NF_CONNECTED = !!st.asb;                             // the button doesn't wait for the other poll
   renderNfOffer(st.offer || null);
   nfMark($("nfg-st-ext"), st.ext ? "done" : "");
-  nfMark($("nfg-st-subs"), nfWorks(st, "netflix") || nfWorks(st, "disney") ? "done" : "");
+  nfMark($("nfg-st-subs"), nfAny(st) ? "done" : "");
   nfMark($("nfg-st-mine"), null);
   nfMark($("nfg-st-asb"), st.asb ? "done" : "");
   nfMark($("nfg-st-settings"), st.big_image ? "warn" : st.asb && st.notes ? "done" : "");
@@ -3644,18 +3684,18 @@ function renderNfGuide(st) {
   }
 }
 
-// The store listings, in Chrome: a normal link opens the default browser, and
-// they can't be installed in Safari. If that isn't possible (no Chrome, or from
+// The store listings and the sites to watch, in Chrome: a normal link opens the default
+// browser, and the extension isn't in Safari. If that isn't possible (no Chrome, or from
 // another machine), the usual link.
-async function openInChrome(what, url) {
-  const r = await api("/api/chrome/open", { method: "POST", body: JSON.stringify({ what }) }).catch(() => null);
+async function openInChrome(what, url, name) {
+  const r = await api("/api/chrome/open", { method: "POST", body: JSON.stringify({ what, name }) }).catch(() => null);
   if (!r?.ok) window.open(url, "_blank", "noopener");
 }
 document.addEventListener("click", (e) => {
   const a = e.target.closest?.("a[data-chrome]");
   if (!a) return;
   e.preventDefault();
-  openInChrome(a.dataset.chrome, a.href);
+  openInChrome(a.dataset.chrome, a.href, a.dataset.name);
 });
 
 $("nfg-settings").onclick = downloadAsbSettings;

@@ -1,8 +1,10 @@
-# Netflix y Disney+ con LinguaMiner
+# Netflix, Disney+ y cualquier otra página
 
-LinguaMiner no puede abrir Netflix ni Disney+: el vídeo está cifrado (DRM), y saltarse eso
-queda descartado. Lo que hace es ponerse encima de la página mientras la ves, con una
-extensión de Chrome: los colores, la ventana de significado y las teclas de siempre.
+Con una extensión de Chrome, LinguaMiner se pone encima de la página mientras la ves: los
+colores, la ventana de significado y las teclas de siempre. Funciona en Netflix, en Disney+
+y en [cualquier otra página con un reproductor](#cualquier-otra-página). El vídeo se queda
+donde está: LinguaMiner no lo descarga ni toca la protección contra copia (DRM) de los que
+la llevan.
 [In English](../netflix.md)
 
 Solo hace falta la extensión de LinguaMiner.
@@ -24,15 +26,18 @@ tendrá un botón para añadirla. Mientras tanto:
 3. Deja su icono a la vista: pulsa la pieza de puzle, arriba a la derecha de Chrome, y luego
    la chincheta de LinguaMiner. Te hará falta para las tarjetas.
 
-La de la tienda, al principio, solo servirá para Netflix. Si ves Disney+, quédate con la de
-la carpeta, que vale para las dos. Si te pasas a la de la tienda, quita esta en
-`chrome://extensions`: con las dos, solo funciona una.
+La de la tienda, al principio, solo servirá para Netflix. Para Disney+ y las demás páginas,
+quédate con la de la carpeta, que vale para todas. Si te pasas a la de la tienda, quita esta
+en `chrome://extensions`: con las dos, solo funciona una.
 
-### Abre un episodio
+### Abre un vídeo
 
-Deja LinguaMiner abierto y pon algo en el idioma que estudias. La línea de LinguaMiner sale
-sola sobre el vídeo, y los subtítulos de la web se esconden. Puedes minimizar LinguaMiner,
-pero si lo cierras se va la línea.
+Deja LinguaMiner abierto y pon algo en el idioma que estudias. En Netflix y Disney+ la línea
+de LinguaMiner sale sola sobre el vídeo, y los subtítulos de la web se esconden. En
+cualquier otra página, pulsa el icono de LinguaMiner. ¿No sabes qué ver? La portada de
+LinguaMiner tiene una lista de webs para tu idioma.
+
+Puedes minimizar LinguaMiner, pero si lo cierras se va la línea.
 
 ### Tu primera tarjeta
 

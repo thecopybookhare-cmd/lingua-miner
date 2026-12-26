@@ -17,8 +17,8 @@ DOCS = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")),
 
 
 def _anclas(texto: str) -> set[str]:
-    """The ones GitHub generates: lowercase, no punctuation, spaces to hyphens."""
-    return {re.sub(r"[^a-z0-9 -]", "", h.lower()).replace(" ", "-")
+    """The ones GitHub generates: lowercase, no punctuation (accents stay), spaces to hyphens."""
+    return {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-")
             for h in re.findall(r"^#{1,6} (.+)$", texto, re.M)}
 
 

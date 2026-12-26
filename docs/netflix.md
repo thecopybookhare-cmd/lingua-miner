@@ -1,11 +1,12 @@
-# Netflix and Disney+ with LinguaMiner
+# Netflix, Disney+ and any other page
 
 [En español](es/netflix.md)
 
-LinguaMiner can't open Netflix or Disney+. The video is encrypted (DRM), and breaking
-that is off the table. Instead, a browser extension puts LinguaMiner on top of the page
-while you watch, with the word colours, the popup, the card editor and the keys of
-LinguaMiner's own player.
+A browser extension puts LinguaMiner on top of the page while you watch, with the word
+colours, the popup, the card editor and the keys of LinguaMiner's own player. It works on
+Netflix, on Disney+ and on [any other page with a player](#any-other-page). The video stays
+where it is: LinguaMiner doesn't download it, and it doesn't touch the copy protection (DRM)
+of those that have it.
 
 All it takes is LinguaMiner's extension.
 [Install LinguaMiner](install-guide.md) first. You also need Chrome or a browser made
@@ -25,15 +26,18 @@ will have a button to add it. Until then:
 3. Keep its icon in view: click the puzzle piece at the top right of Chrome, then the pin
    next to LinguaMiner. You'll need it for your cards.
 
-The store's copy will only work on Netflix at first. For Disney+, keep the one from the
-folder, which works on both. If you do move to the store's, remove this one in
-`chrome://extensions`: with both installed, only one works.
+The store's copy will only work on Netflix at first. For Disney+ and every other page,
+keep the one from the folder, which works on all of them. If you do move to the store's,
+remove this one in `chrome://extensions`: with both installed, only one works.
 
-### Open an episode
+### Open a video
 
-Leave LinguaMiner open and play something in the language you study in LinguaMiner. Its
-line shows over the video by itself, and the site's own subtitles hide. You can minimise
-LinguaMiner, but closing it takes the line away.
+Leave LinguaMiner open and play something in the language you study in LinguaMiner. On
+Netflix and Disney+ its line shows over the video by itself, and the site's own subtitles
+hide. On any other page, click LinguaMiner's icon. Not sure what to watch? LinguaMiner's
+start page has a list of sites for your language.
+
+You can minimise LinguaMiner, but closing it takes the line away.
 
 ### Your first card
 

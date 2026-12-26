@@ -62,8 +62,8 @@ const GUIDE_PICS = {
     gdPiece(icon("volume"), t("gd.pic_voice"), t("gd.pic_voice_d"))}</div>`,
   anki: () => gdWin("Anki", `<div class="gd-menu"><span class="gd-hit">${esc(t("gd.anki_menu"))}</span></div>
     <div class="gd-dialog"><small>${esc(t("gd.anki_code"))}</small><code class="gd-field">${ANKICONNECT}</code><span class="gd-btn gd-hit">OK</span></div>`),
-  where: () => `<div class="gd-flow">${gdPiece(icon("folder"), t("gd.pic_file"), "mp4, mkv, mp3")}${
-    gdPiece(icon("link"), "YouTube", t("gd.pic_link_d"))}${gdPiece(icon("tv"), t("gd.where_netflix"), t("gd.pic_nf_d"))}</div>`,
+  where: () => `<div class="gd-flow">${gdPiece(icon("tv"), t("gd.pic_nf"), t("gd.pic_nf_d"))}${
+    gdPiece(icon("link"), "YouTube", t("gd.pic_link_d"))}${gdPiece(icon("folder"), t("gd.pic_file"), "mp4, mkv, mp3")}</div>`,
   ext: () => `<div class="gd-chrome"><span>netflix.com</span><span class="gd-hit">${icon("puzzle")}</span></div>` + (GUIDE.nf?.ext_store_url
     ? gdWin("Chrome Web Store", `<div class="gd-row"><b>LinguaMiner</b><span class="gd-btn gd-hit">${esc(t("gd.ext_add"))}</span></div>`)
     : gdWin("chrome://extensions", `<div class="gd-row"><span>${esc(t("gd.ext_dev"))}</span><span class="gd-switch gd-hit"></span></div>
@@ -97,7 +97,7 @@ const siteButtons = (cls = "") => gdBtn("netflix", t("nfp.open"), cls) +
 // The last step always offers something to press: the sample where there is one,
 // and a video of your own in every language.
 function firstButtons() {
-  if (GUIDE.where === "netflix") return siteButtons("primary");
+  if (GUIDE.where === "netflix") return siteButtons("primary") + gdBtn("find", t("nfp.find"), "gd-other");
   if (!langReady() && !GUIDE.busy)
     return `<button type="button" class="primary" data-gd="go" data-to="lang">${esc(t("gd.first_lang"))}</button>`;
   const sample = SETTINGS?.has_sample;
@@ -115,7 +115,7 @@ const GUIDE_BODY = {
     `${esc(t("gd.anki_1"))} ${gdLink("https://apps.ankiweb.net", t("gd.anki_get"))}`,
     `${esc(t("gd.anki_2"))} <code>${ANKICONNECT}</code> ${gdBtn("copy-code", t("set.asb_copy"))}`,
     esc(t("gd.anki_3"))),
-  where: () => ["own", "netflix"].map((w) =>
+  where: () => ["netflix", "own"].map((w) =>
     `<button type="button" class="gd-choice" data-gd="where" data-v="${w}" aria-pressed="${GUIDE.where === w}"><b>${
       esc(t(`gd.where_${w}`))}</b><small>${esc(t(`gd.where_${w}_d`))}</small></button>`).join(""),
   ext: () => gdList(...(GUIDE.nf?.ext_store_url
@@ -127,7 +127,7 @@ const GUIDE_BODY = {
     `${esc(t("gd.ext_open"))} ${siteButtons()}`)
     + (GUIDE.nf?.ext_store_url
       ? `<p class="dim">${esc(t("gd.ext_disney"))} <a class="gd-link" href="#netflix">${esc(t("nfp.disney_how"))}</a></p>` : ""),
-  first: () => gdList(...(GUIDE.where === "netflix" ? [esc(t("gd.first_nf", activeLangName()))] : []),
+  first: () => gdList(...(GUIDE.where === "netflix" ? [esc(t("gd.first_nf", activeLangName()) + " " + t("gd.first_web"))] : []),
     esc(t("gd.first_1")), esc(t("gd.first_2")), esc(t("gd.first_3", guideKey())),
     ...(GUIDE.where === "netflix" ? [esc(t("gd.first_rec"))] : [])) + firstButtons(),
 };
@@ -255,6 +255,13 @@ async function openSite(site) {
   if (!r || r.error) toast(errMsg(r), "err");
 }
 
+function leaveGuide() {
+  GUIDE.away = true; GUIDE.open = false;
+  guideShow(false);
+  $("onboarding").hidden = true;
+  syncResume(); syncLibraryPrimary();
+}
+
 const GUIDE_DO = {
   go: (el) => guideGo(el.dataset.to),
   where: (el) => {
@@ -265,13 +272,9 @@ const GUIDE_DO = {
   },
   download: () => setupDownload(),
   // to their library, with the cursor where the link is pasted
-  link: () => {
-    GUIDE.away = true; GUIDE.open = false;
-    guideShow(false);
-    $("onboarding").hidden = true;
-    syncResume(); syncLibraryPrimary();
-    $("yt-url").focus();
-  },
+  link: () => { leaveGuide(); $("yt-url").focus(); },
+  // or at the sites with something to watch
+  find: () => { leaveGuide(); $("sources-sec").scrollIntoView({ block: "start" }); },
   "copy-code": () => copyText(ANKICONNECT),
   "copy-ext": () => copyText("chrome://extensions"),
   reveal: () => $("nfg-reveal").onclick(),

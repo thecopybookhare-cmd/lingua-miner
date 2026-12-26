@@ -148,7 +148,7 @@ def test_sources_follow_study_language(tmp_path):
     for prof in languages.PROFILES.values():
         for src in prof.get("sources", []):
             assert src["url"].startswith("https://"), src
-            assert src["kind"] in ("tv", "pod", "archive"), src
+            assert src["kind"] in ("tv", "pod", "archive", "film", "learn"), src
 
 
 def test_french_sources_include_arte():

@@ -24,7 +24,16 @@ Haven't installed it yet? Start with the
 
 ![The library](tutorial/01-library.webp)
 
-Three ways, all from **Library**:
+**In Chrome, on any page.** This is the main way. Netflix, Disney+ or any page with a
+player: with the [browser extension](netflix.md), LinguaMiner goes over the video, with
+the page's subtitles or, if it has none, with the ones it writes by listening. On Netflix
+and Disney+ it comes by itself; anywhere else, click its icon.
+
+**Where to find content**, on the start page, lists sites with videos in the language
+you're studying. Click one and it opens in Chrome. They're only ideas: any other page works
+the same way.
+
+If you have the file or the link, there are three more ways, further down in **Library**:
 
 **Open file** takes an mp4, mkv, mp3 or a subtitle file from your disk.
 
@@ -36,12 +45,8 @@ to try the app.
 **Import** downloads the video first, with a progress bar. Use it when you want
 offline HD, or when the stream is flaky.
 
-Under those buttons there's a **Where to find content** section listing public
-broadcasters for whatever language you're studying — Catalan gets 3Cat,
-Portuguese gets RTP, Italian gets RaiPlay. Open one, copy an episode link,
-paste it into *Watch online*.
-
-Podcasts and radio work too. Audio-only sources become normal sessions; you
+Podcasts and radio work too: copy the episode's link and paste it into *Watch online*.
+Audio-only sources become normal sessions; you
 just get no video frame on the card.
 
 ## 2. Getting subtitles
