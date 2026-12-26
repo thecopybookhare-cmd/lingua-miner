@@ -1,12 +1,16 @@
 // LinguaMiner over the video of any other page (?embed=web): what embed.js does for
 // Netflix and Disney+, and what it can't take for granted here, that there are
 // subtitles. When there are none, a small note over the video says what can be done.
+// When there are, it asks once which lines to use, and "Subtitles", in the bar at the
+// top, asks again at any moment.
 //
 // Loaded after embed.js; it uses app.js's functions only when run.
 
 let WEB = {};                     // what content.js says of the video: {page, duration, locked}
 let WEB_OWN = null;               // its lines are the person's (a file, transcribed). null: not known yet
 let WEB_CLOSED = false;           // the note, closed with its cross
+let WEB_CHOOSING = false;         // the note, with lines on screen: which ones to use
+let WEB_NEW = false;              // a film never opened before: it is going to be asked
 let WEB_BUSY = false;             // an option on its way: a second click does nothing
 let WEB_DEAF = "";                // why its sound couldn't be heard, if it was tried
 
@@ -17,25 +21,34 @@ function webHost() {
 function webEpisode(d) {
   webMore(d);
   WEB_OWN = null;
-  WEB_CLOSED = WEB_BUSY = false;
+  WEB_CLOSED = WEB_BUSY = WEB_NEW = false;
   WEB_DEAF = "";
-  $("embed-ask").hidden = true;
+  webClose();
 }
 
 function webMore(d) {
   WEB = { page: String(d.page || ""), duration: Number(d.duration) || 0, locked: !!d.locked };
   EMBED_SITE.name = webHost();
-  if (!$("embed-ask").hidden) webAsk();
+  if (!$("embed-ask").hidden) webPaint();
 }
 
 const webPost = (url, body) => api(url, { method: "POST", body: JSON.stringify(body) }).catch(() => null);
 
 // ---------- the note ----------
-// What can be done with a video without subtitles, in this order. To add another, one
-// more here: its texts are embed.web_<id> and embed.web_<id>_how in i18n.js.
+// What can be done, in this order. To add another, one more here: its texts are
+// embed.web_<id> and embed.web_<id>_how in i18n.js.
+const webFree = () => /^https?:/.test(WEB.page) && !WEB.locked;
+const webCanHear = () => webFree() && !WEB_DEAF;
+const webHearing = () => !!LIVE && LIVE.sid === SESSION?.id;
 const WEB_OPTIONS = [
-  { id: "transcribe", when: () => /^https?:/.test(WEB.page) && !WEB.locked && !WEB_DEAF, run: () => webTranscribe() },
-  { id: "open", when: () => /^https?:/.test(WEB.page) && !WEB.locked, run: webOpenInApp },
+  { id: "page", when: () => WEB_CHOOSING && EMBED_SUBS?.state === "ok", run: () => webPage(),
+    how: () => (webHearing() || SESSION?.srt_source === "whisper" ? "embed.web_page_kept"
+      : SESSION?.srt_source === "web" ? "embed.web_page_now" : "embed.web_page_how") },
+  { id: "transcribe", run: () => webTranscribe(),
+    when: () => webCanHear() && !(WEB_CHOOSING && (webHearing() || SESSION?.srt_source === "whisper")),
+    how: () => (WEB_CHOOSING ? "embed.web_transcribe_instead" : "embed.web_transcribe_how") },
+  // with lines on screen, only if it can't be heard from here
+  { id: "open", when: () => webFree() && !(WEB_CHOOSING && !WEB_DEAF), run: webOpenInApp },
   { id: "file", when: () => true, run: () => $("ea-file").click() },
 ];
 const webOptions = () => WEB_OPTIONS.filter((o) => o.when())
@@ -45,6 +58,10 @@ function webWhy() {
   if (WEB_DEAF) return WEB_DEAF;
   const code = SETTINGS?.language;
   const name = webLang(code) || (SETTINGS?.languages || []).find((l) => l.code === code)?.name || "";
+  if (WEB_CHOOSING) {
+    return webHearing() || SESSION?.srt_source === "whisper" ? t("embed.web_has_heard")
+      : SESSION?.srt_source === "srt" ? t("embed.web_has_file") : t("embed.web_has", name, webHost());
+  }
   const d = EMBED_SUBS || {};
   if (d.state === "pictures") return t("embed.subs_pictures", name, webHost());
   const missed = d.missed ? " " + t("embed.web_missed") : "";
@@ -58,17 +75,36 @@ function webLang(code) {
 
 function webAsk() {
   embedNote("");
+  WEB_CHOOSING = false;
+  webPaint();
+  $("embed-ask").hidden = WEB_CLOSED;
+}
+
+// The question, with lines on screen. They go on meanwhile: what they are like is seen.
+function webChoose() {
+  if (!SEGS.length) return;
+  closeSync();
+  WEB_CHOOSING = true;
+  webPaint();
+  $("embed-ask").hidden = false;
+}
+
+function webClose() {
+  WEB_CHOOSING = false;
+  $("embed-ask").hidden = true;
+}
+
+function webPaint() {
   $("ea-text").textContent = webWhy();
   $("ea-options").replaceChildren(...webOptions().map((o) => {
     const b = document.createElement("button"), how = document.createElement("small");
     b.type = "button";
     b.textContent = t(`embed.web_${o.id}`);
-    how.textContent = t(`embed.web_${o.id}_how`);
+    how.textContent = t(o.how ? o.how() : `embed.web_${o.id}_how`);
     b.appendChild(how);
     b.onclick = o.run;
     return b;
   }));
-  $("embed-ask").hidden = WEB_CLOSED;
 }
 
 // ---------- its lines ----------
@@ -82,6 +118,7 @@ async function webOpen() {
     if (EMBED_EP !== ep) return;
     if (!r) { embedNote("embed.lm_offline"); again(3000); return; }
     WEB_OWN = !!r.own;
+    WEB_NEW = !r.session_id;
     if (WEB_OWN) {
       await embedShow(r.session_id);
       if (r.unfinished && EMBED_EP === ep) webTranscribe(r.unfinished);
@@ -109,21 +146,30 @@ function webShowing() {
   if (on !== WEB_SHOWING) embedPost({ type: "showing", on: WEB_SHOWING = on });
 }
 
-// {format, text, lang} → the video's session. own: a file of the person's.
-async function webLines(d, own) {
+// The page's, instead of the ones there.
+async function webPage() {
+  if (SESSION?.srt_source === "web" && !webHearing()) { webClose(); return; }
+  if (!(await webLines(EMBED_SUBS, false, true))) toast(t("err.net"), "err");
+}
+
+// {format, text, lang} → the video's session. own: a file of the person's. chosen: the
+// page's, asked for when there were others.
+async function webLines(d, own, chosen = false) {
   const ep = EMBED_EP;
   const r = await webPost("/api/streaming/open", { site: "web", episode: ep, title: EMBED_TITLE, page: WEB.page,
-    lang: d.lang, format: d.format, text: d.text, own, partial: !!d.partial, duration: WEB.duration });
+    lang: d.lang, format: d.format, text: d.text, own, chosen, partial: !!d.partial, duration: WEB.duration });
   if (EMBED_EP !== ep) return false;
+  if (!r && chosen) return false;
   if (!r) { embedNote("embed.lm_offline"); if (!own) EMBED_RETRY = setTimeout(webOpen, 3000); return false; }
   if (r.error_key === "err.subs_lang") {          // the language changed in another window
     SETTINGS = await api("/api/settings");
     EMBED_SUBS = null;
     return false;
   }
-  if (!r.session_id) { if (!own) { EMBED_SUBS = { ...d, state: "failed" }; webAsk(); } return false; }
+  if (!r.session_id) { if (!own && !chosen) { EMBED_SUBS = { ...d, state: "failed" }; webAsk(); } return false; }
   WEB_OWN = own;
-  $("embed-ask").hidden = true;
+  if (own || chosen) { LIVE = null; hideProgress(); }     // a transcription under way stops: these win
+  if (own || chosen || !WEB_CHOOSING) webClose();
   if (SESSION?.id === r.session_id && SEGS.length) {     // the same one with other lines: on the fly
     if (!(await refreshTranscript()) && !own) EMBED_RETRY = setTimeout(webOpen, 1000);
     return true;
@@ -131,6 +177,8 @@ async function webLines(d, own) {
   await embedShow(r.session_id);
   // "reading": all of them can be read, and the rest is on its way
   if (d.partial && d.partial !== "reading") toast(t("embed.web_part", webHost()), "ok");
+  if (WEB_NEW && !own && webCanHear()) webChoose();
+  WEB_NEW = false;
   return true;
 }
 
@@ -172,7 +220,7 @@ async function webOpenInApp() {
 async function webTranscribe(model) {
   if (WEB_BUSY) return;
   WEB_BUSY = true;
-  const ep = EMBED_EP;
+  const ep = EMBED_EP, own = WEB_OWN;
   let r = null;
   try {
     const sid = await webFilm();
@@ -180,24 +228,28 @@ async function webTranscribe(model) {
     if (sid) {
       await embedShow(sid);
       r = await webPost(`/api/sessions/${sid}/transcribe`, { model: model || SETTINGS?.default_whisper || "small",
-        start: Math.max(0, V.currentTime || 0) });
+        start: Math.max(0, V.currentTime || 0), kept: true });
     }
     if (EMBED_EP !== ep) return;
-    if (!r || !r.job_id) { toast(errMsg(r, t("err.net")), "err"); return; }
+    if (!r || !(r.job_id || r.ready)) { toast(errMsg(r, t("err.net")), "err"); return; }
     WEB_OWN = true;                      // whatever the page says from now on
-    $("embed-ask").hidden = true;
+    webClose();
   } finally {
     if (EMBED_EP === ep) WEB_BUSY = false;
   }
+  // what was done before, all or in part, had been kept: it is back
+  if (SEGS.length) await refreshTranscript();
+  if (r.ready) return;
   await followLive(SESSION.id, r.job_id, t("job.tr_start"));
-  if (EMBED_EP !== ep || SEGS.length) return;
+  if (EMBED_EP !== ep || (SEGS.length && SESSION.srt_source === "whisper")) return;
   const j = await api("/api/jobs/" + r.job_id).catch(() => null);
-  if (EMBED_EP !== ep || !j || j.status !== "error") return;
+  if (EMBED_EP !== ep || !j || j.status !== "error" || j.key === "err.transcribe_replaced") return;
   // not a single line: what else can be done, again
   hideProgress();
   WEB_DEAF = jobMsg(j, t("job.failed"));
-  WEB_OWN = false;
-  if (EMBED_SUBS?.state === "ok") webOpen(); else webAsk();
+  WEB_OWN = !!SEGS.length && own;
+  if (EMBED_SUBS?.state === "ok") await webOpen();
+  if (SEGS.length) webChoose(); else webAsk();
 }
 
 // The film without lines, as a session: for what is going to write them. Its number, or
@@ -234,7 +286,9 @@ function webKeyBack(e) {
 }
 
 function initWeb() {
-  $("ea-close").onclick = () => { WEB_CLOSED = true; $("embed-ask").hidden = true; };
+  $("ea-close").onclick = () => { if (!WEB_CHOOSING) WEB_CLOSED = true; webClose(); };
+  $("nf-subs").hidden = false;
+  $("nf-subs").onclick = webChoose;
   $("ea-file").onchange = async (e) => {
     const f = e.target.files[0];
     e.target.value = "";

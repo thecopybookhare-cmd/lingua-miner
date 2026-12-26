@@ -52,9 +52,10 @@ def test_the_subtitles_of_the_page_open_the_video(tmp_path):
       return [reading, SEGS.map((s) => s.text), asked(), at('/api/streaming/open')[0], at('/api/asbplayer/open').length];""")
     reading, lines, asked, body, asb = got
     assert "ok.example" in reading
-    assert (lines, asked, asb) == (["Avui plou."], "", 0)
+    assert (lines, asb) == (["Avui plou."], 0)
+    assert "Which ones" in asked, "and it can be transcribed instead (test_which_lines.py)"
     assert body == {"site": "web", "episode": "e1", "title": "Film", "page": PAGE, "lang": "ca", "format": "vtt",
-                    "text": "x", "own": False, "partial": False, "duration": 5400}
+                    "text": "x", "own": False, "chosen": False, "partial": False, "duration": 5400}
 
 
 def test_without_subtitles_it_says_what_can_be_done(tmp_path):
@@ -184,7 +185,7 @@ def test_transcribe_it_here(tmp_path):
       return [at('/api/streaming/film').length, at('/api/sessions/A/transcribe'), SEGS.map((s) => s.text), asked(), sent.filter((m) => m.op === 'pause').length];""")
     films, asked, lines, note, pauses = got
     assert films == 1 and lines == ["Avui plou."] and note == ""
-    assert [set(a) for a in asked] == [{"model", "start"}] and asked[0]["start"] >= 0
+    assert [set(a) for a in asked] == [{"model", "start", "kept"}] and asked[0]["start"] >= 0
     assert pauses == 0, "the film goes on"
 
 

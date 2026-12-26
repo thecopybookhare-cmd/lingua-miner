@@ -116,6 +116,10 @@ There it only comes when you ask: open the video and **click LinguaMiner's icon*
 **Alt+Shift+L** (**Option+Shift+L** on a Mac). Click again to hide it. That click also lets
 your cards have voice and picture.
 
+- **It asks which lines you want.** The first time you open a film that comes with subtitles,
+  they are put on and you choose: go on with the page's, let LinguaMiner transcribe the video,
+  or use a file of yours. To change later, move the mouse to the top of the video and press
+  **Subtitles**. If you go back to the page's, what was transcribed is kept.
 - **Chrome may ask about another site.** Many pages show a player that belongs to somebody
   else. Chrome names that site and asks whether LinguaMiner can read it: it needs to, to go
   over the video. It asks once for each site.

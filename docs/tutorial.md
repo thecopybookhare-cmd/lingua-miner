@@ -55,7 +55,8 @@ If the video already has subtitles, LinguaMiner uses them and you can start
 mining immediately. The card on the library page tells you where they came
 from — YouTube subs, YouTube auto-captions, your own `.srt`, or nothing yet.
 
-If there are none, or the ones you got are rubbish, hit **Transcribe**.
+If there are none, hit **Transcribe**. If there are and you don't like them, open **More** and
+choose **Transcribe instead of these subtitles**.
 
 - Pick **small** for a quick test. It's noticeably worse but finishes fast.
 - **large-v3** is more accurate but very slow: hours per episode on most

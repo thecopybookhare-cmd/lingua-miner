@@ -479,7 +479,7 @@ $("yt-btn").onclick = async () => {
   if (!url) return;
   const { job_id } = await api("/api/sessions/youtube", { method: "POST", body: JSON.stringify({ url }) });
   const res = await pollJob(job_id, t("job.yt"));
-  if (res) openSession(res.session_id);
+  if (res) openNew(res.session_id);
 };
 
 $("url-btn").onclick = async () => {
@@ -488,7 +488,7 @@ $("url-btn").onclick = async () => {
   const r = await api("/api/sessions/stream", { method: "POST", body: JSON.stringify({ url }) });
   if (r.error) { showProgress(1, errMsg(r), true); return; }
   const res = await pollJob(r.job_id, t("job.resolving"));
-  if (res) openSession(res.session_id);
+  if (res) openNew(res.session_id);
 };
 
 // From the overlay over a page, "Open it in LinguaMiner": the link waits in the app,
@@ -760,6 +760,8 @@ async function refreshTranscript() {
   });
   renderSegs(); renderSeekMarks(); updateComp(); renderOverlay();
   scrollBrowserTo(CUR);
+  // among other lines the one of before isn't there; and in pause no time goes by to look
+  if (CUR < 0 && V.paused) V.dispatchEvent(new Event("timeupdate"));
   return true;
 }
 
@@ -1024,7 +1026,8 @@ const menuItems = () => [...$("more-menu").querySelectorAll("button:not([hidden]
 function openMoreMenu() {
   $("retranscribe-btn").disabled = !!(LIVE && LIVE.sid === SESSION?.id);   // already being transcribed
   $("retranscribe-btn").querySelector("span").textContent =
-    t(SEGS.length ? "pl.retranscribe" : "pl.transcribe") + (SEGS.length ? "" : "…");
+    t(!SEGS.length ? "pl.transcribe" : SESSION?.srt_source === "whisper" ? "pl.retranscribe" : "pl.transcribe_instead")
+    + (SEGS.length ? "" : "…");
   // opens upwards: with a small video it doesn't fit whole and scrolls inside
   const top = inFullscreen() ? 0 : $("titlebar").getBoundingClientRect().bottom;
   $("more-menu").style.maxHeight =
@@ -1077,6 +1080,16 @@ $("retranscribe-btn").onclick = () => {
   $("model-select").focus();
 };
 $("redo-cancel").onclick = () => setPanelMode(PANEL_TAB);
+
+// A video just brought in. If it came with subtitles, they are on; and it is said that it
+// can be transcribed instead, for whoever doesn't like them.
+async function openNew(sid) {
+  await openSession(sid);
+  if (SESSION?.id !== sid || !SEGS.length || SESSION.srt_source === "whisper") return;
+  const instead = () => { if (SESSION?.id === sid) $("retranscribe-btn").onclick(); };
+  const label = t("pl.transcribe");
+  toast(t("tr.has_subs"), "ok", { label, fn: instead }, 15000);
+}
 
 $("subs-input").addEventListener("cancel", (e) => e.target.blur());
 $("subs-input").onchange = async (e) => {
@@ -2309,7 +2322,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") {
     // pages aren't closed with Esc: only what sits on top
-    closePopup(); closeCard(); closeSync();
+    closePopup(); closeCard(); closeSync(); if (WEB_CHOOSING) webClose();
     $("help-view").hidden = true; $("conj-view").hidden = true;
     if ($("video-col").classList.contains("fake-fs")) setFakeFs(false);
     sbStep("escape");                   // and the sidebar, if on top

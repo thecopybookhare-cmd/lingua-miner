@@ -1512,6 +1512,7 @@ def session_detail(sid: str):
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
     s["transcript"] = json.loads(s.pop("transcript_json"))
+    s.pop("whisper_kept")
     if s["transcript"] and (s.get("tok_version") or 0) < nlp.TOK_VERSION:
         from_subs = s.get("srt_source") in ("youtube_subs", "youtube_auto", "srt")
         for seg in s["transcript"]:
@@ -2002,6 +2003,7 @@ class TranscribeReq(BaseModel):
     model: str = config.DEFAULT_WHISPER
     use_sidecar: bool = False
     start: float | None = None   # video second to start from (without it, 0)
+    kept: bool = False           # what was already transcribed will do, whatever its model
 
 
 class FocusReq(BaseModel):
@@ -2055,6 +2057,11 @@ def do_transcribe(sid: str, req: TranscribeReq):
         if req.start is not None:     # without `start`, don't move it to the beginning
             _TR_FOCUS[sid] = req.start
         return {"job_id": running, "already_running": True}
+    if req.kept and s["srt_source"] != "whisper" and db.whisper_back(CON, sid):
+        s = db.get_session(CON, sid)
+        if not _unfinished(s):
+            return {"job_id": None, "ready": True}
+        req.model = s["model_size"]
     _TR_FOCUS.pop(sid, None)          # an old notice is no good for a new job
     with db.LOCK:
         _TR_STOP.discard(sid)         # same for an old job's stop order
@@ -4420,6 +4427,7 @@ class StreamingOpenReq(BaseModel):
     format: Literal["vtt", "ttml"]
     text: str = Field(max_length=5_000_000)
     own: bool = False                            # a file of the person's, not the page's
+    chosen: bool = False                         # the page's, asked for instead of the ones there
     partial: bool = False                        # only the lines seen so far
     duration: float = Field(0, ge=0, le=1_000_000)
 
@@ -4497,10 +4505,10 @@ def streaming_open(req: StreamingOpenReq):
         sid = _streaming_session(req.site, req.episode, req.title, req.page, req.duration or segs[-1]["end"])
         s = db.get_session(CON, sid)
         old = json.loads(s["transcript_json"])
-        if not req.own and _own_lines(s):
+        if not (req.own or req.chosen) and _own_lines(s):
             return {"session_id": sid}   # the page answered later: the person's stay
         if req.partial:
-            segs = _add_lines(old, segs)
+            segs = _add_lines([] if _own_lines(s) else old, segs)
         else:
             _asb_merge_media(old, segs)
         for i, seg in enumerate(segs):
@@ -4508,6 +4516,7 @@ def streaming_open(req: StreamingOpenReq):
         with db.LOCK:                    # a transcription under way sees it before saving
             if jobs.running_with_label(f"transcribe:{sid}"):
                 _TR_STOP.add(sid)
+            db.keep_whisper(CON, sid)
             db.update_transcript(CON, sid, json.dumps(segs), "-", "srt" if req.own else req.site, nlp.TOK_VERSION)
             _sync_follows(sid, old, segs)
     with _NF_LOCK:

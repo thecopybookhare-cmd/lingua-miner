@@ -231,6 +231,7 @@
             <button id="sync-undo" type="button" class="wp-link" data-i18n="sync.undo" hidden>Deshacer</button>
             <button id="sync-reset" type="button" class="wp-link" data-i18n="sync.reset" hidden>Quitar el ajuste</button>
           </div>
+          <button id="sync-other" type="button" class="wp-link" data-i18n="sync.other">¿No te sirven? Transcribe el vídeo o usa otros…</button>
         </div>
       </div>
       <div id="controls">
@@ -801,7 +802,8 @@
 <div id="toast" hidden></div>
 <!-- only embedded over Netflix: "waiting for subtitles", "connect asbplayer"… -->
 <div id="embed-note" hidden></div>
-<!-- only over the video of any other page, when it has no subtitles (embed-web.js) -->
+<!-- only over the video of any other page: which lines to use, or what can be done when it
+     has none (embed-web.js) -->
 <div id="embed-ask" hidden>
   <button id="ea-close" type="button" class="close-btn" aria-label="Cerrar" data-i18n-aria="tip.close"><svg class="ic"><use href="#i-x"/></svg></button>
   <p id="ea-text"></p>
@@ -813,6 +815,7 @@
   <div class="comp-track"><span class="comp-k"></span><span class="comp-l"></span><span class="comp-n"></span><i class="comp-mark" style="left:60%"></i><i class="comp-mark" style="left:75%"></i><i class="comp-mark" style="left:90%"></i></div>
   <span id="nf-bar-text" class="comp-text"></span>
   <button id="nf-sync" type="button" class="small" title="¿Van antes o después de lo que dicen? (Y)" data-i18n-title="tip.sync" data-i18n="sync.auto">Sincronizar</button>
+  <button id="nf-subs" type="button" class="small" title="Los de la página, transcribir el vídeo o un archivo tuyo" data-i18n-title="tip.subs" data-i18n="embed.web_subs" hidden>Subtítulos</button>
 </div>
 
 <div id="help-view" class="modal-view" hidden>

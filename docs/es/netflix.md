@@ -117,6 +117,10 @@ mismo clic las tarjetas ya pueden llevar voz e imagen.
   ponerse sobre el vídeo. Lo pregunta una vez por cada web.
 - **«Dale al play»** quiere decir que todavía no hay vídeo. LinguaMiner espera y sale cuando
   empieza.
+- **Te pregunta qué subtítulos quieres.** La primera vez que abres una película que trae
+  subtítulos, salen puestos y tú eliges: seguir con los de la página, que LinguaMiner
+  transcriba el vídeo o usar un archivo tuyo. Para cambiar después, lleva el ratón arriba del
+  vídeo y pulsa **Subtítulos**. Si vuelves a los de la página, lo transcrito se guarda.
 - **Las teclas son de LinguaMiner mientras usas el vídeo.** Haz clic en otro sitio de la
   página y vuelven a ser de la página.
 - **Sigue encendido** si pasas a otro vídeo de la misma web en esa pestaña. En otra web, hay

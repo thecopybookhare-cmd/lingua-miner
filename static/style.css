@@ -826,6 +826,7 @@ button.small { font-size: 12px; padding: 6px 10px; }
    while the mouse moves, like the controls. It stays if the video is past those lines */
 body.embed #progress-pill { left: 16px; top: 16px; bottom: auto; transform: none; animation: none; transition: opacity .2s; }
 body.embed:has(#video-wrap.hide-ctl):has(#subs .seg) #progress-pill:not(.err):not(.stays) { opacity: 0; pointer-events: none; }
+body.embed:has(#progress-pill:not([hidden])) :is(#embed-ask, #sync-box) { top: 76px; max-height: calc(100% - 88px); }
 #gp-bar[hidden] { display: none; }
 #gp-bar { width: 180px; accent-color: var(--acc); }
 #gp-msg { font-size: 13px; font-weight: 600; max-width: 460px; }
@@ -1616,7 +1617,7 @@ body.embed #nf-bar {
   display: flex; align-items: center; gap: 12px;
   position: fixed; top: 56px; left: 50%;
   z-index: 25;             /* below the list (30), the editor (40), the popup and the help */
-  width: max-content; max-width: min(560px, calc(100vw - 32px));
+  width: max-content; max-width: min(680px, calc(100vw - 32px));
   transform: translate(-50%, calc(-100% - 92px));   /* 56 from the top + 32 of shadow */
   transition: transform .25s ease;
   background: var(--pop); border: 1px solid var(--pop-line); color: var(--ink);
@@ -1680,10 +1681,13 @@ body.embed #nf-bar[hidden] { display: none; }
 #sync-fine { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 6px; color: var(--dim); }
 #sync-fine button { min-width: 40px; padding: 5px 8px; font-size: 13px; }
 #sync-foot { display: flex; gap: 16px; margin-top: 4px; }
-#nf-sync { flex: none; }
+#sync-box #sync-other { align-self: flex-start; margin-top: 8px; text-align: left; white-space: normal; height: auto; }
+#nf-sync, #nf-subs { flex: none; }
+#nf-sync + #nf-subs { margin-left: -4px; }
 /* the line is seen beside it, or above it */
 @media (min-width: 761px) {
   #video-wrap:has(#sync-box:not([hidden])) #overlay-sub { left: 344px; right: 12px; }
+  body.embed:has(#embed-ask:not([hidden])) #overlay-sub { left: 372px; }
 }
 @media (max-width: 760px) {
   body:not(.embed) #sync-box { position: fixed; z-index: 60; top: auto; bottom: 12px; width: auto; right: 12px; max-width: none; max-height: calc(100% - 24px); }

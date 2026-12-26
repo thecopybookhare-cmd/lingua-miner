@@ -67,6 +67,7 @@ function toggleSync() { if ($("sync-box").hidden) openSync(); else closeSync(); 
 
 function openSync() {
   if (!SEGS.length) return;
+  if (EMBED && WEB_CHOOSING) webClose();        // they go in the same place
   $("sync-says").textContent = syncDeaf();
   $("sync-box").hidden = false;
   renderSync();
@@ -93,6 +94,7 @@ function renderSync() {
   for (const b of document.querySelectorAll("#sync-fine [data-d]")) b.textContent = (b.dataset.d > 0 ? "+" : "−") + syncNum(Math.abs(b.dataset.d));
   $("sync-undo").hidden = !SYNC_UNDO;
   $("sync-reset").hidden = OFFSET === 0 && RATE === 1;
+  $("sync-other").hidden = EMBED && EMBED_ID !== "web";    // Netflix, Disney+: only theirs can be had
   renderSyncLines();
 }
 
@@ -134,6 +136,12 @@ function syncUndo() {
   SYNC_UNDO = null;
   $("sync-says").textContent = "";
   moveSync(...was);
+}
+
+// They aren't the ones that suit: a transcription, or a file.
+function syncOther() {
+  closeSync();
+  if (EMBED) webChoose(); else $("retranscribe-btn").onclick();
 }
 
 // ---------- Whisper hears a bit of it ----------
@@ -187,6 +195,7 @@ function initSync() {
   $("sync-fine").onclick = (e) => { const b = e.target.closest("[data-d]"); if (b) bumpOffset(+b.dataset.d); };
   $("sync-open").onclick = openSync;
   $("nf-sync").onclick = openSync;
+  $("sync-other").onclick = syncOther;
   V.addEventListener("timeupdate", syncTick);
   V.addEventListener("seeked", syncTick);
 }

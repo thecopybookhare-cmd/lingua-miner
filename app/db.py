@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import threading
 import time
@@ -96,6 +97,9 @@ def connect(path: Path) -> "sqlshare.Locked":
         con.execute("ALTER TABLE sessions ADD COLUMN sub_offset REAL NOT NULL DEFAULT 0")
     if "sub_rate" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN sub_rate REAL NOT NULL DEFAULT 1")
+    # what Whisper wrote, while the film is watched with other lines (keep_whisper)
+    if "whisper_kept" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN whisper_kept TEXT NOT NULL DEFAULT ''")
     card_cols = {r["name"] for r in con.execute("PRAGMA table_info(cards)")}
     if "language" not in card_cols:
         con.execute("ALTER TABLE cards ADD COLUMN language TEXT NOT NULL "
@@ -169,6 +173,32 @@ def save_whisper(con, sid, transcript_json, model_size, done_json, tok_version=0
             "whisper_done=?, tok_version=?, updated_at=? WHERE id=?",
             (transcript_json, model_size, done_json, tok_version, _now(), sid))
         con.commit()
+
+
+def keep_whisper(con, sid):
+    """Other lines are about to replace those of Whisper, which may have taken it an
+    hour: they are kept, for whoever wants them again (whisper_back)."""
+    with LOCK:
+        s = get_session(con, sid)
+        if s["srt_source"] != "whisper" or s["transcript_json"] == "[]":
+            return
+        lines = [{k: v for k, v in x.items() if k not in ("audio_file", "image_file")}
+                 for x in json.loads(s["transcript_json"])]
+        con.execute("UPDATE sessions SET whisper_kept=? WHERE id=?", (json.dumps(
+            {"lines": lines, "model": s["model_size"], "done": s["whisper_done"], "tok": s["tok_version"]}), sid))
+        con.commit()
+
+
+def whisper_back(con, sid) -> bool:
+    """Puts back what keep_whisper kept. False: there was nothing."""
+    with LOCK:
+        kept = json.loads((get_session(con, sid) or {}).get("whisper_kept") or "null")
+        if not kept:
+            return False
+        save_whisper(con, sid, json.dumps(kept["lines"]), kept["model"], kept["done"], kept["tok"])
+        con.execute("UPDATE sessions SET whisper_kept='' WHERE id=?", (sid,))
+        con.commit()
+        return True
 
 
 def find_session_by_media(con, media_path: str, source_type: str, lang: str):
