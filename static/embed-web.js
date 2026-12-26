@@ -49,6 +49,9 @@ const WEB_OPTIONS = [
   { id: "transcribe", run: () => webTranscribe(),
     when: () => webCanHear() && !(WEB_CHOOSING && (webHearing() || SESSION?.srt_source === "whisper")),
     how: () => (WEB_CHOOSING ? "embed.web_transcribe_instead" : "embed.web_transcribe_how") },
+  // what was transcribed goes off now and then
+  { id: "again", run: () => webTranscribe("", true),
+    when: () => webCanHear() && WEB_CHOOSING && !webHearing() && SESSION?.srt_source === "whisper" },
   // the whole film can't be heard, but what plays in the tab can: enough for its lines
   { id: "sync", when: () => WEB_LOST && !!SEGS.length && EMBED_CAN.has("hear") && !syncDeaf(),
     run: () => { SYNC_DEAF = SESSION.id; openSync(); syncAuto(); } },
@@ -223,7 +226,7 @@ async function webOpenInApp() {
 // From where the film is, and it goes on playing meanwhile: the lines arrive in pieces,
 // and a jump makes it go on from there (sendFocus, in app.js). model: the one it was
 // being done with, if it was left halfway.
-async function webTranscribe(model) {
+async function webTranscribe(model, again = false) {
   if (WEB_BUSY) return;
   WEB_BUSY = true;
   const ep = EMBED_EP, own = WEB_OWN;
@@ -234,7 +237,7 @@ async function webTranscribe(model) {
     if (sid) {
       await embedShow(sid);
       r = await webPost(`/api/sessions/${sid}/transcribe`, { model: model || SETTINGS?.default_whisper || "small",
-        start: Math.max(0, V.currentTime || 0), kept: true });
+        start: Math.max(0, V.currentTime || 0), ...(again ? { again } : { kept: true }) });
     }
     if (EMBED_EP !== ep) return;
     if (!r || !(r.job_id || r.ready)) { toast(errMsg(r, t("err.net")), "err"); return; }

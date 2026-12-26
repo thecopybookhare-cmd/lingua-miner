@@ -106,7 +106,7 @@ Press **Y**, or move the mouse to the top of the video and press **Sync**. There
   in the tab instead: let the film play for 40 seconds, with the sound on. That puts that part
   on time; if they drift later on, press it again and it sets the speed too. The subtitles have
   to be in the language that is spoken. Netflix and Disney+ protect their sound, so it isn't
-  there.
+  there. With lines LinguaMiner transcribed, it always listens to the tab.
 - **Heard now**: press a line in the list just when you start to hear it. It works on any page.
 
 The buttons underneath are for the last touch. What you set is kept with that film. What was
@@ -122,7 +122,8 @@ your cards have voice and picture.
 - **It asks which lines you want.** The first time you open a film that comes with subtitles,
   they are put on and you choose: go on with the page's, let LinguaMiner transcribe the video,
   or use a file of yours. To change later, move the mouse to the top of the video and press
-  **Subtitles**. If you go back to the page's, what was transcribed is kept.
+  **Subtitles**. If you go back to the page's, what was transcribed is kept. If what was
+  transcribed goes off now and then, **Transcribe it again** starts from scratch.
 - **Chrome may ask about another site.** Many pages show a player that belongs to somebody
   else. Chrome names that site and asks whether LinguaMiner can read it: it needs to, to go
   over the video. It asks once for each site.

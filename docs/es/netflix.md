@@ -101,7 +101,7 @@ Pulsa **Y**, o lleva el ratón arriba del vídeo y pulsa **Sincronizar**. Hay do
   pestaña: deja la película en marcha 40 segundos, con el sonido puesto. Eso pone a tiempo esa
   parte; si más adelante se descuadran, vuelve a pulsar y ajusta también la velocidad. Los
   subtítulos tienen que estar en el idioma que se habla. Netflix y Disney+ protegen su sonido,
-  así que allí no sale.
+  así que allí no sale. Con lo que transcribió LinguaMiner, escucha siempre la pestaña.
 - **Suena ahora**: pulsa una línea de la lista justo cuando empieces a oírla. Sirve en cualquier
   página.
 
@@ -123,7 +123,8 @@ mismo clic las tarjetas ya pueden llevar voz e imagen.
 - **Te pregunta qué subtítulos quieres.** La primera vez que abres una película que trae
   subtítulos, salen puestos y tú eliges: seguir con los de la página, que LinguaMiner
   transcriba el vídeo o usar un archivo tuyo. Para cambiar después, lleva el ratón arriba del
-  vídeo y pulsa **Subtítulos**. Si vuelves a los de la página, lo transcrito se guarda.
+  vídeo y pulsa **Subtítulos**. Si vuelves a los de la página, lo transcrito se guarda. Si lo
+  transcrito se descuadra a ratos, **Transcribirlo de nuevo** empieza de cero.
 - **Las teclas son de LinguaMiner mientras usas el vídeo.** Haz clic en otro sitio de la
   página y vuelven a ser de la página.
 - **Sigue encendido** si pasas a otro vídeo de la misma web en esa pestaña. En otra web, hay

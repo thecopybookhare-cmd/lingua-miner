@@ -2004,6 +2004,7 @@ class TranscribeReq(BaseModel):
     use_sidecar: bool = False
     start: float | None = None   # video second to start from (without it, 0)
     kept: bool = False           # what was already transcribed will do, whatever its model
+    again: bool = False          # what was already transcribed won't do: from scratch
 
 
 class FocusReq(BaseModel):
@@ -2110,6 +2111,7 @@ def _transcribe_work(jid: str, s: dict, req: TranscribeReq, sid: str):
             _stop_if_replaced(sid)
             db.save_whisper(CON, sid, json.dumps(segs), req.model, "[]",
                             nlp.TOK_VERSION)
+            db.set_sync(CON, sid, 0.0, 1.0)
         return {"segments": len(segs)}
     return _transcribe_windows(jid, s, req, dur)
 
@@ -2131,7 +2133,7 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
     # carries on if it's the same model and there is work left; if not, it starts
     # from scratch and the first save replaces the transcript instead of mixing
     # with it
-    follows = (s["srt_source"] == "whisper" and s["model_size"] == req.model
+    follows = (not req.again and s["srt_source"] == "whisper" and s["model_size"] == req.model
                and bool(cov) and progressive.gap_at(cov, 0.0, dur) is not None)
     if not follows:
         cov = []
@@ -2161,6 +2163,7 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
                 # it. The rest of the film is worth more than a few seconds. Nor again if it
                 # comes slowly: it has been listened to already.
                 if not again or sound.slow:
+                    _log.info("%s: something is missing in the sound between %d and %d s", stream.web_host(s["page_url"]), a, w)
                     return None
 
     def fetch(a: float, w: float, out: Path, told, stop):
@@ -2195,6 +2198,8 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
                     "err.session_gone",
                     "La sesión se borró mientras se transcribía.")
             base = [] if fresh[0] else json.loads(cur["transcript_json"] or "[]")
+            if fresh[0]:          # what they were moved by was for the lines of before
+                db.set_sync(CON, sid, 0.0, 1.0)
             fresh[0] = False
             segs = sorted(base + kept, key=lambda g: g["start"])
             db.save_whisper(CON, sid, json.dumps(segs), req.model,
@@ -2258,9 +2263,9 @@ class AutosyncReq(BaseModel):
     t: float = Field(0.0, ge=0, le=1_000_000)      # where the film is: that part has to be right
 
 
-def _to_sync(sid: str):
+def _to_sync(sid: str, tab: bool = False):
     """(session, lines) of the one whose subtitles are going to be put on time, or the
-    answer that says why not."""
+    answer that says why not. tab: it is what the tab plays that is going to be heard."""
     s = db.get_session(CON, sid)
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -2269,7 +2274,9 @@ def _to_sync(sid: str):
         return _err("err.no_subs", "esta sesión no tiene subtítulos", 409)
     if s["source_type"] == "asbplayer" and _streaming_site(s) != "web":
         return _err("err.web_protected", "ese vídeo está protegido: LinguaMiner no puede escucharlo", 409)
-    if s["srt_source"] == "whisper":
+    # they came from the sound the site gives: hearing it again would say that all is well.
+    # What the tab plays is another matter, and it is what the person is watching
+    if s["srt_source"] == "whisper" and not (tab and _streaming_site(s) == "web"):
         return _err("err.sync_heard", "Estas líneas ya salieron de escuchar el vídeo", 409)
     return s, segs
 
@@ -2292,7 +2299,7 @@ def autosync_heard(sid: str, at: float = Form(ge=0, le=1_000_000), start: float 
     """The same, with what the extension heard in the tab: on a page that doesn't say
     where its sound is, that is all there is. The good part of `audio` goes from `start`
     to `end`, and begins at the second `at` of the film."""
-    found = _to_sync(sid)
+    found = _to_sync(sid, tab=True)
     if not isinstance(found, tuple):
         return found
     if end <= start:
@@ -2335,6 +2342,11 @@ def _autosync_heard(jid: str, s: dict, segs: list, raw: Path, at: float, start: 
                           for x in autosync.words(w["w"])], segs)
     if not here:
         raise jobs.JobError("err.sync_lost", "Lo que se oye no coincide con estos subtítulos.")
+    if s["srt_source"] == "whisper":
+        # it goes at the film's own speed; and if a part was out of place, the others needn't be
+        _log.info("lines transcribed from %s: at second %d, the tab says them %+.1f s from where they are",
+                  stream.web_host(s["page_url"]), at, here[1])
+        return {"offset": round(here[1], 2), "rate": 1.0, "whole": False}
     which = (len(segs), segs[0]["start"], segs[-1]["end"])
     known, before = _SYNC_HEARD.pop(s["id"], (which, []))
     before = before if known == which else []

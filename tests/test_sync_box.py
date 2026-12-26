@@ -161,6 +161,14 @@ def test_when_the_tab_can_not_be_heard_it_says_what_to_do(tmp_path, error, says)
     assert says in got[0] and got[1:] == [0, 0, False]
 
 
+def test_a_transcription_of_ours_is_put_right_by_the_tab(tmp_path):
+    """Asking the site for the sound again would say that all is well: it came from there."""
+    got = by_ear(tmp_path, """SESSION.srt_source = 'whisper'; openSync(); const offered = [!$('sync-auto').hidden, said()];
+      const p = syncAuto(); await wait(); ext('heard', heard); await p; await later();
+      return [offered, at('AUTO').length, OFFSET, at('SYNC').length];""".replace("AUTO", AUTO).replace("SYNC", SYNC))
+    assert got == [[True, ""], 0, -3.2, 1]
+
+
 def test_nothing_stops_the_film_while_it_is_heard(tmp_path):
     """Pausing after each line would leave it with a line."""
     got = by_ear(tmp_path, """AUTOPAUSE = true; now(20.5); const stops = () => sent.filter((m) => m.op === 'pause').length;

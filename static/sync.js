@@ -79,9 +79,12 @@ function closeSync() { $("sync-box").hidden = true; }
 // another film: what was done with the one before can't be undone here
 function resetSync() { closeSync(); SYNC_UNDO = null; }
 
+const syncOurs = () => SESSION?.srt_source === "whisper";
+
 // Why Whisper has nothing to do here, or "".
 function syncDeaf() {
-  if (SESSION?.srt_source === "whisper") return t("sync.heard");
+  // what LinguaMiner wrote goes by the sound the site gave: only the tab can say otherwise
+  if (syncOurs()) return EMBED_ID === "web" && !WEB.locked && EMBED_CAN.has("hear") ? "" : t("sync.heard");
   if (!EMBED) return "";
   if (EMBED_ID !== "web" || WEB.locked) return `${t("sync.protected", EMBED_SITE.name)} ${t("sync.else")}`;
   return webFree() || EMBED_CAN.has("hear") ? "" : `${t("err.web_audio", webHost())} ${t("sync.else")}`;
@@ -195,14 +198,16 @@ async function syncAuto() {
   say(t("job.sync"));
   let r = null;
   try {
-    if (SYNC_DEAF !== sid && (!EMBED || webFree())) {
+    let ear = SYNC_DEAF === sid || syncOurs() || (EMBED && !webFree());
+    if (!ear) {
       // over a page, its player says where the sound is
       if (EMBED && (await webFilm()) !== sid) { say(t("err.net")); return; }
       r = await syncJob(await api(`/api/sessions/${sid}/autosync`, { method: "POST",
         body: JSON.stringify({ t: Math.max(0, V.currentTime || 0) }) }).catch(() => null), say);
-      if (EMBED && syncKeyOf(r) === "err.web_audio") SYNC_DEAF = sid;
-    } else SYNC_DEAF = sid;
-    if (SYNC_DEAF === sid && SESSION?.id === sid) {
+      ear = EMBED && syncKeyOf(r) === "err.web_audio";
+      if (ear) SYNC_DEAF = sid;
+    }
+    if (ear && SESSION?.id === sid) {
       const site = r && jobMsg(r, "");
       r = await syncJob(await syncEar(sid, say), say);
       if (site && syncKeyOf(r) === "embed.ext_old") r = { error: `${site} ${t("embed.ext_old")}`, said: true };

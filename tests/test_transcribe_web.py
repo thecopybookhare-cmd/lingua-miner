@@ -72,6 +72,20 @@ def test_it_hears_what_the_page_was_playing(env, found, ytdlp, monkeypatch):
     assert ytdlp["asked"] == []
 
 
+@pytest.mark.parametrize("done", ["[[0, 700]]", "[[0, 300]]"], ids=["whole", "half"])
+def test_it_can_be_done_again_from_scratch(env, found, ytdlp, monkeypatch, done):
+    """What they had been moved by was for the lines of before."""
+    _Fake(monkeypatch)
+    sid = film(env)
+    old = [{"start": 1.0, "end": 2.0, "text": "Old.", "tokens": []}]
+    main.db.save_whisper(main.CON, sid, main.json.dumps(old), "small", done, 1)
+    env.post(f"/api/sessions/{sid}/sync", json={"offset": -9.9})
+    assert _run(env, sid, start=300.0, again=True)["status"] == "done"
+    s = _sess(sid)
+    assert "Old." not in [x["text"] for x in s["transcript"]] and s["sub_offset"] == 0
+    assert main.progressive.gap_at(main.json.loads(s["whisper_done"]), 0, 700) is None
+
+
 def test_what_the_page_does_not_say_is_left_to_ytdlp(env, found, ytdlp, monkeypatch):
     fake = _Fake(monkeypatch)
     found["gives"] = []

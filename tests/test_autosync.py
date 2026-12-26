@@ -328,6 +328,19 @@ def test_the_tab_heard_twice_says_how_fast_they_go(env, monkeypatch):
     assert tab(env, sid, at=300.0)["result"]["whole"] is False
 
 
+def test_a_transcription_of_ours_against_the_tab(env, monkeypatch):
+    """It goes by the sound the site gave, and the page can be playing it elsewhere. It isn't
+    asked for again: it would say that all is well. And it has no other speed."""
+    segs = script()
+    sid = session(segs, "web:1", "asbplayer", "whisper", page_url="https://films.example/1")
+    assert env.post(f"/api/sessions/{sid}/autosync", json={"t": 0}).json()["error_key"] == "err.sync_heard"
+    monkeypatch.setattr(main, "_SYNC_HEARD", {})
+    Ears(monkeypatch, lambda a: said(segs, a, -9.9 if a > 2000 else 0, secs=40))
+    got = [tab(env, sid, at=at)["result"] for at in (300.0, 3000.0, 3300.0)]
+    assert [g["offset"] for g in got] == pytest.approx([0, -9.9, -9.9], abs=.4)
+    assert [(g["rate"], g["whole"]) for g in got] == [(1.0, False)] * 3, "it was right somewhere else: only this part is known"
+
+
 def test_a_bit_of_the_tab_where_nobody_speaks(env, monkeypatch, tmp_path):
     sid = web(script())
     Ears(monkeypatch, lambda a: [])
@@ -355,7 +368,6 @@ def test_what_is_not_listened_to_from_the_tab(env, monkeypatch):
     segs = script(20)
     protected = session(segs, "netflix:1", "asbplayer", "netflix", page_url="https://www.netflix.com/watch/1")
     assert tab(env, protected)["error_key"] == "err.web_protected"
-    assert tab(env, session(segs, "web:1", "asbplayer", "whisper", page_url="https://films.example/1"))["error_key"] == "err.sync_heard"
     assert env.post(f"/api/sessions/{web(segs)}/autosync/heard", data={"at": 1, "start": 0, "end": 4000},
                     files={"audio": ("a.webm", b"x")}).status_code == 422
     assert tab(env, web(segs), start=5, end=5)["error_key"] == "err.hear_failed"

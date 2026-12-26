@@ -135,7 +135,14 @@ def test_transcribe_instead_of_the_pages(tmp_path):
     body, says, source, opened_, now, offers = got
     assert body[0]["kept"] is True and says == "" and source == "whisper"
     assert opened_ == 0, "the page no longer writes there"
-    assert "transcribed" in now and offers == ["page", "file"]
+    assert "transcribed" in now and offers == ["page", "again", "file"]
+
+
+@node
+def test_a_transcription_that_goes_off_is_done_again(tmp_path):
+    got = heard(tmp_path, SUBS + """await run('transcribe'); webChoose(); await run('again');
+      return at('/api/sessions/A/transcribe').map((b) => [!!b.kept, !!b.again]);""", GOOD)
+    assert got == [[True, False], [False, True]]
 
 
 @node
