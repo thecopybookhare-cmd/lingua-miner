@@ -1,4 +1,5 @@
-// The LinguaMiner extension: records one line of the tab, for a card.
+// The LinguaMiner extension: records one line of the tab, for a card, or a bit of its
+// sound, to put the subtitles on time (without crop: no picture).
 //
 // A page nobody sees (chrome.offscreen), because Chrome doesn't let the service
 // worker record. It exists only while a line is being recorded, a few seconds,
@@ -16,7 +17,7 @@ async function open({ streamId, crop }) {
   const tab = { chromeMediaSource: "tab", chromeMediaSourceId: streamId };
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { mandatory: tab },
-    video: { mandatory: { ...tab, maxWidth: 1280, maxHeight: 720, maxFrameRate: 25 } },
+    video: crop ? { mandatory: { ...tab, maxWidth: 1280, maxHeight: 720, maxFrameRate: 25 } } : false,
   });
   const r = rec = { stream, chunks: [], frames: [], at: 0, crop };
   r.timer = setTimeout(() => { if (rec === r) stop(); }, MAX_MS);

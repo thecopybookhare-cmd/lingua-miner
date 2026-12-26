@@ -121,11 +121,17 @@ var LMSite = LMSite || (() => {
   // The addresses that look like the film itself: the newest first, lists before files,
   // and no pieces. They stay here until the person asks for something with them.
   const seen = new Map(), alike = {}, kept = new Map();      // address → when; and by film
-  const kind = (u) => { try { return (/\.(m3u8|mpd|mp4|webm|m4a|mp3)$/i.exec(new URL(u).pathname) || [])[1] || ""; } catch (e) { return ""; } };
-  const isList = (u) => /m3u8|mpd/i.test(kind(u));
+  const isFile = (u) => { try { return /\.(mp4|webm|m4a|mp3)$/i.test(new URL(u).pathname); } catch (e) { return false; } };
+  // Many players give their lists a name of their own: it is known by what the browser
+  // says they are, by the ending somewhere in the address, or by the usual names.
+  const LISTS = /\.(?:m3u8|mpd)(?![a-z\d])|\/(?:manifest|playlist|master)(?:[/?(]|$)/i;
+  const typed = new Set();         // the ones only the browser says
+  const isList = (u) => LISTS.test(u) || typed.has(u);
   const shape = (u) => u.split("?")[0].replace(/\d+/g, "#");
-  function ask({ name: u, startTime }) {
-    if (!/^https?:/.test(u) || !kind(u)) return;
+  function ask({ name: u, startTime, contentType }) {
+    if (!/^https?:/.test(u)) return;
+    if (/mpegurl|dash\+xml/i.test(contentType) && typed.size < 400) typed.add(u);
+    if (!isFile(u) && !isList(u)) return;
     const s = shape(u);
     if (!seen.has(u) && !isList(u)) alike[s] = (alike[s] || 0) + 1;
     seen.delete(u);                // the last time it was asked for

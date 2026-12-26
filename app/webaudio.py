@@ -7,6 +7,7 @@ lightest thing that sounds; if there is nothing, yt-dlp's turn with the page's a
 ffmpeg does the asking, except for the films in pieces it can't follow (`Pieces`).
 
 A protected film (DRM) is not touched: `Protected`, and the app says so."""
+import logging
 import re
 import time
 from itertools import pairwise
@@ -16,6 +17,8 @@ from urllib.parse import urljoin, urlsplit
 from xml.etree import ElementTree
 
 from . import media
+
+_log = logging.getLogger("webaudio")
 
 MOST = 8                                  # addresses looked at per film
 MANY = 20_000                             # pieces: eleven hours, of two seconds
@@ -29,7 +32,9 @@ _SOUND = re.compile(r"mp4a|ac-3|ec-3|opus|flac|vorbis|mp3", re.I)
 
 # the boxes of a protected mp4: its size, that is never huge, and the name
 _LOCKED = re.compile(rb"\0[\0-\xff]{3}(pssh|enca|encv)")
-# ffmpeg refuses an HLS piece whose name ends in anything else
+_FILE = re.compile(r"\.(mp4|webm|m4a|mp3)$", re.I)
+# ffmpeg refuses an HLS list, or a piece of one, whose name ends in anything else
+_LIST = re.compile(r"\.m3u8?$", re.I)
 _ORDINARY = re.compile(r"\.(aac|ac3|ec3|mp3|m4a|m4s|m4v|mp4|cmfa|cmfv|fmp4|ts|mpegts|ogg|wav)$", re.I)
 
 
@@ -296,6 +301,8 @@ def _open(url: str, headers: dict, public, session):
 
 
 def _read(url: str, headers: dict, public, via: str, most: int) -> bytes | None:
+    # only the site: the rest of an address can carry the person's session there
+    where = urlsplit(url).hostname
     try:
         with _session(via) as session, _open(url, headers, public, session) as r:
             got, until = b"", time.monotonic() + 30
@@ -303,8 +310,11 @@ def _read(url: str, headers: dict, public, via: str, most: int) -> bytes | None:
                 if not (more := r.raw.read(min(65536, most - len(got)), decode_content=True)):
                     break
                 got += more
+            if not r.ok:
+                _log.warning("%s answered %s to what its page had asked for", where, r.status_code)
             return got if r.ok else None
-    except Exception:  # noqa: BLE001  (requests' own ones, and urllib3's while reading)
+    except Exception as e:  # noqa: BLE001  (requests' own ones, and urllib3's while reading)
+        _log.warning("%s didn't answer (%s)", where, type(e).__name__)
         return None
 
 
@@ -394,12 +404,28 @@ def sources(addresses: list, page: str, agent: str, lang: str, *, public, get=No
         if begins:
             size, _, at = begins[0][1].partition("@")
             check(begins[0][0], f"{int(at or 0)}-{int(at or 0) + int(size) - 1}" if _rate(size) and (not at or at == "0" or _rate(at)) else "")
-        odd = not all(_ORDINARY.search(urlsplit(u).path) for u in files)
+        odd = not all(_ORDINARY.search(urlsplit(u).path) for u in files) or not _LIST.search(urlsplit(heard).path)
         found = _hls_pieces(film, heard) if odd else None
         return [heard, by_hand(heard, found)] if found else [heard]
 
+    def kind(url: str) -> str:
+        """m3u8, mpd, file, or nothing for a page that isn't a film: by its name, or by
+        how it begins if the name doesn't say."""
+        end = urlsplit(url).path.lower().rsplit(".", 1)[-1]
+        if end in ("m3u8", "mpd"):
+            return end
+        if _FILE.search(urlsplit(url).path):
+            return "file"
+        begins = (head(url, headers(url), "") if head else _head(url, headers(url), "", public, via)).lstrip(b"\xef\xbb\xbf \r\n")
+        if begins.startswith(b"#EXTM3U"):
+            return "m3u8"
+        if b"<MPD" in begins[:4096]:
+            return "mpd"
+        return "file" if not begins or b"\0" in begins[:4096] else ""
+
     asked = list(dict.fromkeys(u for u in addresses if fine(u)))[:MOST]
-    kinds = {u: urlsplit(u).path.lower().rsplit(".", 1)[-1] for u in asked}
+    kinds = {u: kind(u) for u in asked}
+    asked = [u for u in asked if kinds[u]]
     texts = {u: read(u) for u in asked if kinds[u] in ("m3u8", "mpd")}
     # the versions inside a list that is also here: the list says which one sounds
     inside = {v for u, text in texts.items() if text and "#EXT-X-STREAM-INF" in text[:3_000_000]

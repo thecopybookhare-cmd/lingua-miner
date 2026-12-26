@@ -119,6 +119,21 @@ def places(segs: list[dict], t: float, length: float) -> list[float]:
     return _apart([a for a, _ in sorted(_enough(_talk(segs, length)), key=lambda x: abs(x[0] + LISTEN / 2 - t))])
 
 
+def again(here: tuple[float, float], before: list[tuple[float, float]], span: float,
+          rate: float = 1.0) -> tuple[float, float, bool]:
+    """With a single stretch heard, and what was found in others at other times (`before`):
+    (offset, rate, whether it is good for the whole film). rate: the one they had, which
+    stays if there is nothing better; span: how long the lines go on. It is always right
+    where it has just been heard."""
+    line, late = here
+    other = max(before, key=lambda x: abs(x[0] - line), default=here)
+    apart = abs(other[0] - line)
+    both = fit(other, here) if apart >= 2 * LISTEN else None
+    if both:
+        rate = both[1]
+    return line + late - line * rate, rate, both is not None and apart >= span * .3
+
+
 def far(segs: list[dict], a: float, length: float) -> list[float]:
     """The second place: far from `a`, for a drift to be told from the subtitles being a
     bit uneven, and where they talk most. The credits don't help."""

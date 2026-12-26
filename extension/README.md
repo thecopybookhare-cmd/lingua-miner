@@ -9,7 +9,8 @@ This folder works on both, and over the video of any other page when you click i
 Nothing here downloads or decrypts any video. The extension reads
 the `<video>` element's time, plays, pauses and seeks it, and shows LinguaMiner in a
 transparent layer over it. It reads the text of the site's subtitles, and when you make a
-card it records the tab while that sentence plays.
+card it records the tab while that sentence plays. On other pages, **Sync** can also listen to
+the tab, for up to 45 seconds, to put the subtitles on time.
 
 ## Install
 
@@ -49,7 +50,7 @@ them works.
 | `web-video.js` | On any other page, after a click on the icon: which `<video>` is being watched, in each frame of the tab. |
 | `web-site.js` | The same as `NETFLIX` and `DISNEY`, for any other page: which film it is, where the overlay goes, when the keys are LinguaMiner's. |
 | `page-web-subs.js` | Finds the subtitles of any other page. |
-| `record.js` | Takes the video to the line of a card, records it, and leaves the video as it was. |
+| `record.js` | Takes the video to the line of a card, records it, and leaves the video as it was. It also listens to a bit of what is playing, to put the subtitles on time. |
 | `recorder.html`, `recorder.js`, `webp.js` | The page nobody sees that does the recording, and the moving picture it makes. |
 | `overlay.html`, `overlay.js` | The extension page inside the layer. It loads LinguaMiner (`http://127.0.0.1:8977/?embed=netflix`) and passes the messages. |
 | `background.js` | The toolbar icon turns the layer on and off, and lets a card record its line. On any other page, it finds the frame with the video and asks for permission if it is another site's. |

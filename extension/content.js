@@ -97,6 +97,7 @@
     es: { offline: `Abre LinguaMiner para ver sus subtítulos sobre ${SITE.name}`,
           on: "LinguaMiner: subtítulos visibles", off: "LinguaMiner: subtítulos ocultos",
           click: "Para guardar la voz y la imagen de esta frase, pulsa el icono de LinguaMiner en la barra de Chrome, o {key} (en pantalla completa). Solo hace falta una vez cada vez que entras.",
+          hear: "Para escuchar un trozo de la película y poner a tiempo los subtítulos, pulsa el icono de LinguaMiner en la barra de Chrome, o {key}. Solo hace falta una vez cada vez que entras.",
           again: "Permiso dado. Pulsa el icono de LinguaMiner una vez más para empezar.",
           wait: "Dale al play: LinguaMiner aparecerá sobre el vídeo.",
           slow: "El vídeo aún no ha cargado. LinguaMiner aparecerá en cuanto empiece.",
@@ -108,6 +109,7 @@
     ca: { offline: `Obre LinguaMiner per veure'n els subtítols sobre ${SITE.name}`,
           on: "LinguaMiner: subtítols visibles", off: "LinguaMiner: subtítols amagats",
           click: "Per desar la veu i la imatge d'aquesta frase, prem la icona de LinguaMiner a la barra del Chrome, o {key} (a pantalla completa). Només cal una vegada cada cop que hi entres.",
+          hear: "Per escoltar un tros de la pel·lícula i posar a temps els subtítols, prem la icona de LinguaMiner a la barra del Chrome, o {key}. Només cal una vegada cada cop que hi entres.",
           again: "Permís donat. Prem la icona de LinguaMiner una vegada més per començar.",
           wait: "Prem play: LinguaMiner apareixerà sobre el vídeo.",
           slow: "El vídeo encara no s'ha carregat. LinguaMiner apareixerà quan comenci.",
@@ -119,6 +121,7 @@
     en: { offline: `Open LinguaMiner to see its subtitles on ${SITE.name}`,
           on: "LinguaMiner: subtitles shown", off: "LinguaMiner: subtitles hidden",
           click: "To save this line's voice and picture, click the LinguaMiner icon in Chrome's toolbar, or press {key} (in full screen). You only need to do it once per visit.",
+          hear: "To listen to a bit of the film and put the subtitles on time, click the LinguaMiner icon in Chrome's toolbar, or press {key}. You only need to do it once per visit.",
           again: "Allowed. Click the LinguaMiner icon once more to start.",
           wait: "Press play: LinguaMiner will appear over the video.",
           slow: "The video hasn't loaded yet. LinguaMiner will appear as soon as it starts.",
@@ -398,6 +401,9 @@
     if (WEB && frame) frame.style.opacity = on ? "0" : "";      // it isn't inside what holds the video
   }
 
+  // the shortcut in manifest.json, as each keyboard names it
+  const KEY = /Mac/.test(navigator.platform) ? "⌥⇧L" : "Alt+Shift+L";
+
   async function record(d) {
     const v = video;
     let sign = null;
@@ -413,9 +419,7 @@
       alone: (on) => alone(v, on),
       ask(state) {
         if (sign) sign.remove();
-        // the shortcut in manifest.json, as each keyboard names it
-        const key = /Mac/.test(navigator.platform) ? "⌥⇧L" : "Alt+Shift+L";
-        sign = state ? note(S[state].replace("{key}", key), 0) : null;
+        sign = state ? note(S[state].replace("{key}", KEY), 0) : null;
       },
     };
     recording = true;
@@ -427,9 +431,32 @@
     post({ type: "recorded", id: d.id, ...got });
   }
 
+  // What is playing, for the app to put the subtitles on time. Only on other pages, and
+  // only the sound: nothing is hidden and the film isn't moved.
+  async function hear(d) {
+    const v = video;
+    let sign = null;
+    const io = {
+      clock: () => (ad || video !== v ? null : SITE.clock(v)),
+      paused: () => v.paused,
+      play: () => SITE.play(v),
+      pause: () => SITE.pause(v),
+      rate(r) { const before = v.playbackRate; v.playbackRate = r; return before; },
+      quiet: () => v.muted || !v.volume,
+      left: (n) => post({ type: "hearing", id: d.id, left: n }),
+      ask(state) {
+        if (sign) sign.remove();
+        sign = state ? note(S[state === "click" ? "hear" : state].replace("{key}", KEY), 0) : null;
+      },
+    };
+    const got = v && !ad ? await LMRecord.hear(io, Math.min(40, Number(d.secs) || 40), true) : { error: "no-video" };
+    post({ type: "heard", id: d.id, ...got });
+  }
+
   let stopped = 0;              // when the app last asked for a pause
   function command(d) {
     if (d.op === "record") { record(d); return; }
+    if (d.op === "hear") { if (WEB) hear(d); return; }
     if (d.op === "fullscreen") { toggleFullscreen(); return; }
     if (d.op === "copy") { navigator.clipboard.writeText(String(d.text || "")).catch(() => {}); return; }
     if (!video) return;

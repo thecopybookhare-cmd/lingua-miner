@@ -226,6 +226,51 @@ def test_a_list_that_cannot_be_read_leaves_the_others():
     assert len(_heard([f"https://cdn.example/{i}.mp4" for i in range(30)])) == 8
 
 
+@pytest.mark.parametrize("url", ["https://films.example/playlist/77?t=1", "https://films.example/api/stream.php?id=7",
+                                 "https://films.example/hls/film.txt"])
+def test_a_list_with_a_name_of_its_own(url):
+    """It is known by how it begins. ffmpeg wants the usual name, so it goes also by hand."""
+    ours, by_hand = _heard([url], {url: FILM}, heads={url: FILM.encode()})
+    assert str(ours) == url and by_hand.pieces == [(url.rsplit("/", 1)[0] + "/s0.ts", None, 0.0, 6.0)]
+    # and it is looked at as any other
+    key = '#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://x",KEYFORMAT="com.apple.streamingkeydelivery"\n#EXTINF'
+    with pytest.raises(webaudio.Protected):
+        _heard([url], {url: FILM.replace("#EXTINF", key)}, heads={url: FILM.encode()})
+
+
+def test_a_dash_list_with_a_name_of_its_own():
+    url = "https://films.example/manifest/77"
+    text = MPD.replace("BODY", LISTED)
+    assert _heard([url], {url: text}, heads={url: text.encode()})[0].pieces
+
+
+def test_a_page_of_text_is_not_a_film():
+    a, b = "https://films.example/playlist/mine", "https://cdn.example/film/7"
+    got = _heard([a, b], {}, heads={a: b'{"songs": []}', b: b"\0\0\0 ftypisom"})
+    assert [str(s) for s in got] == [b]
+
+
+def test_what_a_site_answers_is_written_down(caplog):
+    """Without its address, which can carry the person's session there."""
+    import http.server
+    import threading
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(403)
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        assert webaudio.sources([f"http://127.0.0.1:{srv.server_port}/a.m3u8?key=secret"], PAGE, "UA", "en", public=lambda u: True) == []
+    finally:
+        srv.shutdown()
+    assert "127.0.0.1" in caplog.text and "403" in caplog.text and "secret" not in caplog.text
+
+
 # ---------- films in pieces ----------
 
 MPD = """<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT0H0M50.5S"><BaseURL>d/</BaseURL><Period>

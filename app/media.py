@@ -219,6 +219,15 @@ def listen_cmd(src, out: str, start: float = 0.0, length: float = 0.0) -> list[s
             "-progress", "pipe:1", "-nostats", "-flush_packets", "1", out]
 
 
+def silent(wav: str) -> bool:
+    """Whether nothing at all sounds in a wav of extract_audio (16 bits)."""
+    import array
+    import wave
+    with wave.open(wav, "rb") as w:
+        heard = array.array("h", w.readframes(w.getnframes()))
+    return not heard or max(max(heard), -min(heard)) < 33          # -60 dB
+
+
 def extract_audio(src, out: str, duration: float = 0, progress=None,
                   timeout: float = 3600, start: float = 0.0, length: float = 0.0, stop=None) -> None:
     """Downloads a stream's audio to a local wav for Whisper. stop: an Event that leaves

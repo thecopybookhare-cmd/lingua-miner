@@ -3,7 +3,8 @@
 // The ones found around are often a few seconds early or late, and some drift. Two ways
 // of putting that right, in the box that Y opens: Whisper hears a bit of the film and
 // compares it with the lines (app/autosync.py), or the person presses a line at the
-// moment they hear it. What comes out is kept with the film.
+// moment they hear it. What comes out is kept with the film. On a page that doesn't say
+// where its sound is, what Whisper hears is what plays in the tab: the extension's.
 //
 // Loaded before app.js; it uses its functions only when run.
 
@@ -83,7 +84,7 @@ function syncDeaf() {
   if (SESSION?.srt_source === "whisper") return t("sync.heard");
   if (!EMBED) return "";
   if (EMBED_ID !== "web" || WEB.locked) return `${t("sync.protected", EMBED_SITE.name)} ${t("sync.else")}`;
-  return /^https?:/.test(WEB.page) ? "" : `${t("err.web_audio", webHost())} ${t("sync.else")}`;
+  return webFree() || EMBED_CAN.has("hear") ? "" : `${t("err.web_audio", webHost())} ${t("sync.else")}`;
 }
 
 function renderSync() {
@@ -145,6 +146,46 @@ function syncOther() {
 }
 
 // ---------- Whisper hears a bit of it ----------
+const SYNC_SECS = 40;            // of what is playing in the tab
+let SYNC_EAR = null;             // {id, left, done}: the extension is hearing the tab
+let SYNC_DEAF = "";              // the film whose page doesn't say where its sound is
+
+const syncKeyOf = (r) => r?.key || r?.error_key || "";
+
+async function syncJob(r, say) {
+  const jid = r?.job_id;
+  while (jid) {
+    r = await api("/api/jobs/" + jid).catch(() => null);
+    if (!r || r.status !== "running") break;
+    say(jobMsg(r, t("job.sync")));
+    await new Promise((ok) => setTimeout(ok, 500));
+  }
+  return r;
+}
+
+// What is playing in the tab, as it goes: it works on any page that isn't protected, and
+// asks nothing of the site. It is one bit only: with another one further on, the app
+// also knows whether they drift.
+async function syncEar(sid, say) {
+  if (!EMBED_CAN.has("hear")) return { error_key: "embed.ext_old" };
+  const id = String(performance.now());
+  const got = await new Promise((done) => {
+    // two clicks and Chrome's question (25 s each), and the bit itself
+    const late = setTimeout(() => done({ error: "slow" }), 125000);
+    SYNC_EAR = { id, left: (n) => say(t("sync.hearing", n)), done: (r) => { clearTimeout(late); done(r); } };
+    SYNC_EAR.left(SYNC_SECS);
+    embedPost({ type: "cmd", op: "hear", id, secs: SYNC_SECS });
+  });
+  SYNC_EAR = null;
+  if (got.error)
+    return { error_key: { "not-allowed": "err.hear_allow", muted: "err.hear_muted", moved: "err.hear_moved" }[got.error] || "err.hear_failed" };
+  if (SESSION?.id !== sid) return null;
+  const form = new FormData();
+  for (const [k, v] of Object.entries({ at: got.at, start: got.from, end: got.until })) form.append(k, v);
+  form.append("audio", embedFile(got.audio, "audio/webm"), "tab.webm");
+  return api(`/api/sessions/${sid}/autosync/heard`, { method: "POST", body: form }).catch(() => null);
+}
+
 async function syncAuto() {
   if (SYNC_JOB || !SESSION) return;
   const { id: sid, srt_source: from } = SESSION;
@@ -154,16 +195,17 @@ async function syncAuto() {
   say(t("job.sync"));
   let r = null;
   try {
-    // over a page, its player says where the sound is
-    if (EMBED && (await webFilm()) !== sid) { say(t("err.net")); return; }
-    r = await api(`/api/sessions/${sid}/autosync`, { method: "POST",
-      body: JSON.stringify({ t: Math.max(0, V.currentTime || 0) }) }).catch(() => null);
-    const jid = r?.job_id;
-    while (jid) {
-      r = await api("/api/jobs/" + jid).catch(() => null);
-      if (!r || r.status !== "running") break;
-      say(jobMsg(r, t("job.sync")));
-      await new Promise((ok) => setTimeout(ok, 500));
+    if (SYNC_DEAF !== sid && (!EMBED || webFree())) {
+      // over a page, its player says where the sound is
+      if (EMBED && (await webFilm()) !== sid) { say(t("err.net")); return; }
+      r = await syncJob(await api(`/api/sessions/${sid}/autosync`, { method: "POST",
+        body: JSON.stringify({ t: Math.max(0, V.currentTime || 0) }) }).catch(() => null), say);
+      if (EMBED && syncKeyOf(r) === "err.web_audio") SYNC_DEAF = sid;
+    } else SYNC_DEAF = sid;
+    if (SYNC_DEAF === sid && SESSION?.id === sid) {
+      const site = r && jobMsg(r, "");
+      r = await syncJob(await syncEar(sid, say), say);
+      if (site && syncKeyOf(r) === "embed.ext_old") r = { error: `${site} ${t("embed.ext_old")}`, said: true };
     }
   } finally {
     SYNC_JOB = false;
@@ -176,12 +218,14 @@ async function syncAuto() {
   if (got) {
     const now = V.currentTime || 0, line = lineAt(now);
     const moved = line * got.rate + got.offset - now;
-    text = got.rate !== 1 ? "sync.done_rate" : !got.whole ? "sync.done_here" : "sync.done";
+    text = !got.whole ? "sync.done_here" : got.rate !== 1 ? "sync.done_rate" : "sync.done";
     if (Math.abs(moved) < 0.2 && got.rate === RATE) say(text = t("sync.fine"));
     else syncChange(got.offset, got.rate, text = t(text));
   } else {
     const why = r?.status ? jobMsg(r, t("job.failed")) : errMsg(r, t("err.net"));
-    say(text = (r?.key || r?.error_key) === "err.sync_lost" ? why : `${why} ${t("sync.else")}`);
+    // these already say what to do
+    const enough = r?.said || /^err\.(sync_lost|hear_(allow|muted|moved))$|^embed\.ext_old$/.test(syncKeyOf(r));
+    say(text = enough ? why : `${why} ${t("sync.else")}`);
   }
   if ($("sync-box").hidden) toast(text, got ? "ok" : "err");
 }

@@ -242,7 +242,7 @@ const box = { console, URL, Date: { now: () => now }, Math, Number, Set, WeakMap
   performance: { now: () => now - 100000 }, PerformanceObserver: class { constructor(f) { box.heard = f; } observe() {} },
   addEventListener: (t, f) => (on[t] ||= []).push(f), removeEventListener() {} };
 box.window = box.top = box.parent = box;
-const asks = (...names) => box.heard({ getEntries: () => names.map((name) => ({ name, startTime: now - 100000 })) });
+const asks = (...names) => box.heard({ getEntries: () => names.map((x) => ({ startTime: now - 100000, ...(x.name ? x : { name: x }) })) });
 const w = { El, asks, body, doc, video, shadow, box, on, go(url) { box.location = new URL(url); },
   ticks(n = 3) { let r; for (let i = 0; i < n; i++) { now += 500; r = box.LMSite.episode(); } return r; }, wait(ms) { now += ms; } };
 vm.createContext(box);
@@ -428,6 +428,18 @@ def test_what_the_page_asked_for(page):
     # what the video itself plays, the newest, and the first of all: the one with the versions
     assert got[1] == ["https://cdn.example/a.mp4", *(f"https://a.example/{x}.m3u8" for x in "tsrqpo"), "https://a.example/film/master.m3u8?key=1"]
     assert got[2] is False, "only when it is asked for"
+
+
+def test_lists_with_a_name_of_their_own(page):
+    """By what the browser says they are, or by the usual names without an ending."""
+    got = page("""
+      const v = video({ currentSrc: "blob:1" }); body.add(v); ticks();
+      asks({ name: "https://a.example/x7/stream", contentType: "application/vnd.apple.mpegurl" }, { name: "https://a.example/x8", contentType: "application/dash+xml" },
+        "https://a.example/film.mp4", "https://a.example/hls/playlist/77?t=1", "https://a.example/proxy?u=https://b.example/film.m3u8&k=1", "https://a.example/playlists.css",
+        "https://a.example/proxy?u=https://b.example/seg-1.ts", { name: "https://a.example/api/user", contentType: "application/json" });
+      return S.media();""")
+    assert got == ["https://a.example/proxy?u=https://b.example/film.m3u8&k=1", "https://a.example/hls/playlist/77?t=1", "https://a.example/x8",
+                   "https://a.example/x7/stream", "https://a.example/film.mp4"]
 
 
 def test_the_next_episode_does_not_bring_the_list_of_the_one_before(page):
@@ -762,6 +774,21 @@ def test_the_browsers_own_controls_are_not_in_the_picture(tmp_path):
       w.app({ type: "cmd", op: "record", id: 1, start: 1, end: 2 }); for (let i = 0; i < 9; i++) await null;
       return [css.includes("video::-webkit-media-controls"), w.css("linguaminer-only-video"), w.sent("recorded").length];""")
     assert got == [[True, "", 1]]
+
+
+@node
+def test_it_hears_what_is_playing_for_the_app(tmp_path):
+    got = over(tmp_path, """await w.on(); let io, was; w.win.LMRecord = { hear: async (x, secs, wait) => { io = x; was = [secs, wait]; io.left(12); return { audio: "QQ==", from: 1, until: 31, at: 13 }; } };
+      w.app({ type: "cmd", op: "hear", id: "7", secs: 40 }); for (let i = 0; i < 9; i++) await null;
+      w.v.volume = 1; const quiet = [io.quiet()]; w.v.muted = true; quiet.push(io.quiet()); w.v.muted = false; w.v.volume = 0; quiet.push(io.quiet());
+      const texts = (n) => [n.textContent, ...n.children.flatMap(texts)].filter(Boolean); io.ask("click"); const says = texts(w.doc.documentElement).filter((t) => /LinguaMiner/.test(t)); io.ask("");
+      const about = says.map((t) => /subtítulos|subtítols|subtitles/.test(t) && !/imagen|imatge|picture/.test(t));
+      return [was, w.sent("hearing"), w.sent("heard"), quiet, about];""")[0]
+    assert got[0] == [40, True]
+    assert got[1] == [{"type": "hearing", "id": "7", "left": 12}]
+    assert got[2] == [{"type": "heard", "id": "7", "audio": "QQ==", "from": 1, "until": 31, "at": 13}]
+    assert got[3] == [False, True, True]
+    assert got[4] == [True], "it says what the click is for, and it isn't a card"
 
 
 @node

@@ -1787,8 +1787,9 @@ V.addEventListener("timeupdate", () => {
   $("time-cur").textContent = fmtTime(t);
   const te = lineAt(t);                  // time on the subtitle clock
   let i = SegMap.at(SEGS, te, CUR);
-  // while asbplayer records a line (by playing it), no auto-pause
-  if (AUTOPAUSE && !NF_CAPTURING && !V.paused && CUR >= 0 && i !== CUR) {
+  // while a line is recorded (by playing it) or the tab is heard, no auto-pause
+  const busy = NF_CAPTURING || SYNC_EAR;
+  if (AUTOPAUSE && !busy && !V.paused && CUR >= 0 && i !== CUR) {
     V.pause();
     V.currentTime = Math.max(filmAt(SEGS[CUR].end) - 0.02, filmAt(SEGS[CUR].start));
     return;
@@ -1796,7 +1797,7 @@ V.addEventListener("timeupdate", () => {
   // condensed: in a gap with no dialogue, jump to the start of the next segment
   // (with transcription running, what isn't transcribed yet isn't silence)
   if (CONDENSED && SEGS.length && !(LIVE && LIVE.sid === SESSION?.id) &&
-      !NF_CAPTURING && !V.paused && !AUTOPAUSE && i < 0) {
+      !busy && !V.paused && !AUTOPAUSE && i < 0) {
     const nxt = SEGS.find((s) => s.start > te);
     if (nxt) { V.currentTime = filmAt(nxt.start); }
     else if (te > SEGS[SEGS.length - 1].end) { V.pause(); }

@@ -97,8 +97,11 @@ Con la línea encendida, estas teclas son de LinguaMiner. Las de la web vuelven 
 Pulsa **Y**, o lleva el ratón arriba del vídeo y pulsa **Sincronizar**. Hay dos formas:
 
 - **Sincronizar**: LinguaMiner escucha dos trozos de la película, los compara con las líneas y
-  las mueve. Tarda unos segundos. Los subtítulos tienen que estar en el idioma que se habla, y la
-  página tiene que dejar oír su sonido: Netflix y Disney+ lo protegen.
+  las mueve. Tarda unos segundos. Si la página no da su sonido, escucha lo que suena en la
+  pestaña: deja la película en marcha 40 segundos, con el sonido puesto. Eso pone a tiempo esa
+  parte; si más adelante se descuadran, vuelve a pulsar y ajusta también la velocidad. Los
+  subtítulos tienen que estar en el idioma que se habla. Netflix y Disney+ protegen su sonido,
+  así que allí no sale.
 - **Suena ahora**: pulsa una línea de la lista justo cuando empieces a oírla. Sirve en cualquier
   página.
 

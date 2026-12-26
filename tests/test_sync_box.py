@@ -107,9 +107,66 @@ def test_when_it_can_not_it_says_why_and_the_other_way_stays(tmp_path):
     got = page(tmp_path, OPEN + "now(20.5); openSync(); await syncAuto(); return [OFFSET, said(), at('" + SYNC + "').length];",
                **{"/api/jobs/J": lost})
     assert got[0] == 0 and got[2] == 0
-    assert "ok.example" in got[1] and "Heard now" in got[1]
+    assert "ok.example" in got[1] and "chrome://extensions" in got[1], "an extension from before can't hear the tab"
     got = page(tmp_path, OPEN + "now(20.5); openSync(); await syncAuto(); return said();", **{f"POST {AUTO}": {"error": "x", "error_key": "err.sync_lost"}})
     assert "match" in got
+
+
+# ---------- a page that doesn't say where its sound is ----------
+
+DEAF = {**OK, "status": "error", "result": None, "key": "err.web_audio", "args": ["ok.example"]}
+TAB = f"{AUTO}/heard"
+# the extension, which hears the tab: what the app asks it for, and its answer
+EAR = """
+  const form = {}; FormData = class { append(k, v) { form[k] = typeof v === 'object' ? 'file' : v; } };
+  atob = () => 'x'; EMBED_CAN = new Set(['subs', 'record', 'hear']);
+  const hears = () => sent.filter((m) => m.op === 'hear');
+  const ext = (type, d) => embedOnMessage({ source: window.parent, origin: 'x', data: { type, id: hears().at(-1).id, ...d } });
+  const heard = { audio: 'QQ==', from: 0.4, until: 40.4, at: 21 };
+"""
+
+
+def by_ear(tmp_path, code, **responses):
+    return page(tmp_path, OPEN + EAR + "now(20.5); openSync();" + code, **{"/api/jobs/J": DEAF, "/api/jobs/K": OK, f"POST {TAB}": {"job_id": "K"}} | responses)
+
+
+def test_it_hears_the_tab_when_the_page_does_not_say_where_its_sound_is(tmp_path):
+    got = by_ear(tmp_path, """const p = syncAuto(); await wait(); const wants = hears().map((m) => [m.type, m.secs]), says = [said()];
+      ext('hearing', { left: 12 }); says.push(said()); ext('heard', heard); await p; await later();
+      return [wants, says, form, OFFSET, at('SYNC'), said()];""".replace("SYNC", SYNC))
+    asked, says, form, offset, saved, end = got
+    assert asked == [["cmd", 40]] and "40" in says[0] and "12" in says[1]
+    assert form == {"audio": "file", "at": 21, "start": .4, "end": 40.4}
+    assert offset == -3.2 and saved == [{"offset": -3.2, "rate": 1}] and "Done" in end
+
+
+def test_the_next_time_it_goes_straight_to_the_tab(tmp_path):
+    """Without asking the site again for what it didn't give."""
+    got = by_ear(tmp_path, """let p = syncAuto(); await wait(); ext('heard', heard); await p; const films = at('/api/streaming/film').length;
+      p = syncAuto(); await wait(); ext('heard', heard); await p; return [films, at('/api/streaming/film').length, at('AUTO').length, at('TAB').length];"""
+                 .replace("AUTO", AUTO).replace("TAB", TAB))
+    assert got == [1, 1, 1, 2]
+
+
+def test_a_player_without_an_address_is_heard_from_the_tab(tmp_path):
+    got = by_ear(tmp_path, """WEB.page = 'about:srcdoc'; openSync(); const offered = !$('sync-auto').hidden; const p = syncAuto(); await wait();
+      ext('heard', heard); await p; return [offered, at('/api/streaming/film').length, OFFSET];""")
+    assert got == [True, 0, -3.2]
+
+
+@pytest.mark.parametrize(("error", "says"), [("muted", "No sound"), ("moved", "without pauses"), ("not-allowed", "icon"), ("x", "Heard now")])
+def test_when_the_tab_can_not_be_heard_it_says_what_to_do(tmp_path, error, says):
+    got = by_ear(tmp_path, f"""const p = syncAuto(); await wait(); ext('heard', {{ error: '{error}' }}); await p;
+      return [said(), OFFSET, at('{TAB}').length, $('sync-auto').disabled];""")
+    assert says in got[0] and got[1:] == [0, 0, False]
+
+
+def test_nothing_stops_the_film_while_it_is_heard(tmp_path):
+    """Pausing after each line would leave it with a line."""
+    got = by_ear(tmp_path, """AUTOPAUSE = true; now(20.5); const stops = () => sent.filter((m) => m.op === 'pause').length;
+      const p = syncAuto(); await wait(); now(25); const during = stops(); ext('heard', heard); await p;
+      setSync(0, 1); now(20.5); now(25); return [during, stops() > 0];""")
+    assert got == [0, True]
 
 
 def test_another_film_opened_meanwhile_is_left_alone(tmp_path):

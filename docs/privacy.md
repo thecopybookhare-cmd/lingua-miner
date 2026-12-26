@@ -51,8 +51,7 @@ tab, it reads:
 - the same keys and clicks as on Netflix, and only while you use the video;
 - a subtitle file, if you drop or choose one;
 - the addresses of the video files the page has loaded. They go to the app only if you
-  choose **Transcribe it here** in the note that says there are no subtitles, and the app
-  doesn't save them.
+  choose **Transcribe it here** or press **Sync**, and the app doesn't save them.
 
 It goes on if you open another page of the same site in that tab, and stops when you go to
 another site or close it. The app saves the title, the address and the subtitles with the
@@ -84,8 +83,11 @@ One setting, the app's port, in Chrome's storage on your computer.
 - It has no accounts, analytics, ads, cookies or tracking.
 - It doesn't sell or share data.
 - It doesn't download or decrypt the video or the sound of Netflix, Disney+ or any other
-  protected video. The sound of other pages is only asked for if you choose to transcribe it.
-- It records nothing but the sentence of a card, when you make it.
+  protected video. The sound of other pages is only asked for if you choose to transcribe it
+  or to sync its subtitles.
+- It records nothing but the sentence of a card, when you make it, and, if you press **Sync**
+  on a page that doesn't give its sound, up to 45 seconds of what is playing in that tab. The
+  app compares it with the subtitles on your computer and deletes it.
 
 ### The clipboard
 
@@ -173,7 +175,7 @@ pestaña, lee:
 - las mismas teclas y clics que en Netflix, y solo mientras usas el vídeo;
 - un archivo de subtítulos, si lo sueltas o lo eliges;
 - las direcciones de los archivos de vídeo que la página ha cargado. Solo llegan a la app si
-  eliges **Transcribirlo aquí** en el aviso de que no hay subtítulos, y la app no las guarda.
+  eliges **Transcribirlo aquí** o pulsas **Sincronizar**, y la app no las guarda.
 
 Sigue si abres otra página de la misma web en esa pestaña, y se para cuando vas a otra web o
 la cierras. La app guarda el título, la dirección y los subtítulos con el resto de tus
@@ -199,8 +201,11 @@ Un solo ajuste, el puerto de la app, en el almacenamiento de Chrome de tu ordena
 - No tiene cuentas, analítica, anuncios, cookies ni rastreo.
 - No vende ni comparte datos.
 - No descarga ni descifra el vídeo ni el sonido de Netflix, de Disney+ ni de ningún otro
-  vídeo protegido. El sonido de otras páginas solo se pide si eliges transcribirlo.
-- No graba nada más que la frase de una tarjeta, cuando la haces.
+  vídeo protegido. El sonido de otras páginas solo se pide si eliges transcribirlo o
+  sincronizar sus subtítulos.
+- No graba nada más que la frase de una tarjeta, cuando la haces, y, si pulsas **Sincronizar**
+  en una página que no da su sonido, hasta 45 segundos de lo que suena en esa pestaña. La app
+  lo compara con los subtítulos en tu ordenador y lo borra.
 
 ### El portapapeles
 

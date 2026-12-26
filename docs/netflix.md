@@ -102,8 +102,11 @@ icon. Typing in the site's search box works as usual.
 Press **Y**, or move the mouse to the top of the video and press **Sync**. There are two ways:
 
 - **Sync**: LinguaMiner listens to two bits of the film, compares them with the lines and moves
-  them. It takes some seconds. It needs the subtitles to be in the language that is spoken, and
-  a page that lets its sound be heard: Netflix and Disney+ protect theirs.
+  them. It takes some seconds. If the page doesn't give its sound, it listens to what is playing
+  in the tab instead: let the film play for 40 seconds, with the sound on. That puts that part
+  on time; if they drift later on, press it again and it sets the speed too. The subtitles have
+  to be in the language that is spoken. Netflix and Disney+ protect their sound, so it isn't
+  there.
 - **Heard now**: press a line in the list just when you start to hear it. It works on any page.
 
 The buttons underneath are for the last touch. What you set is kept with that film. What was

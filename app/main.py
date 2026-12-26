@@ -307,7 +307,7 @@ async def guest_gate(request, call_next):
                        # moving where the transcription jumps to is the host's business
                        or p.endswith("/transcribe/focus")
                        # his film's subtitles, on their time for everyone
-                       or p.endswith(("/sync", "/autosync"))
+                       or p.endswith(("/sync", "/autosync", "/autosync/heard"))
                        # replaces the transcript, and there is no way back
                        or p.endswith("/subtitles")))
                  or request.method == "DELETE")
@@ -2251,14 +2251,16 @@ class _Ears:
             self.sources, self.good = None, 0
 
 
+_CLIP_MAX = 60.0                    # seconds: the extension cuts itself off before
+
+
 class AutosyncReq(BaseModel):
     t: float = Field(0.0, ge=0, le=1_000_000)      # where the film is: that part has to be right
 
 
-@app.post("/api/sessions/{sid}/autosync")
-def autosync_session(sid: str, req: AutosyncReq):
-    """Whisper hears two stretches of the film and says how far its subtitles are
-    (app/autosync.py). It changes nothing: the browser, with the answer, does."""
+def _to_sync(sid: str):
+    """(session, lines) of the one whose subtitles are going to be put on time, or the
+    answer that says why not."""
     s = db.get_session(CON, sid)
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -2269,9 +2271,78 @@ def autosync_session(sid: str, req: AutosyncReq):
         return _err("err.web_protected", "ese vídeo está protegido: LinguaMiner no puede escucharlo", 409)
     if s["srt_source"] == "whisper":
         return _err("err.sync_heard", "Estas líneas ya salieron de escuchar el vídeo", 409)
+    return s, segs
+
+
+@app.post("/api/sessions/{sid}/autosync")
+def autosync_session(sid: str, req: AutosyncReq):
+    """Whisper hears two stretches of the film and says how far its subtitles are
+    (app/autosync.py). It changes nothing: the browser, with the answer, does."""
+    found = _to_sync(sid)
+    if not isinstance(found, tuple):
+        return found
     label = f"autosync:{sid}"
     running = jobs.running_with_label(label)
-    return {"job_id": running or jobs.start(_autosync_work, s, segs, req.t, label=label)}
+    return {"job_id": running or jobs.start(_autosync_work, *found, req.t, label=label)}
+
+
+@app.post("/api/sessions/{sid}/autosync/heard")
+def autosync_heard(sid: str, at: float = Form(ge=0, le=1_000_000), start: float = Form(0.0, ge=0),
+                   end: float = Form(le=_CLIP_MAX), audio: UploadFile = File()):
+    """The same, with what the extension heard in the tab: on a page that doesn't say
+    where its sound is, that is all there is. The good part of `audio` goes from `start`
+    to `end`, and begins at the second `at` of the film."""
+    found = _to_sync(sid)
+    if not isinstance(found, tuple):
+        return found
+    if end <= start:
+        return _err("err.hear_failed", "No se pudo escuchar lo que suena en la pestaña.", 400)
+    label = f"autosync:{sid}"
+    if running := jobs.running_with_label(label):
+        return {"job_id": running}
+    raw = config.DL_DIR / f"sync-{sid}-{uuid.uuid4().hex[:8]}.webm"
+    with raw.open("wb") as f:
+        shutil.copyfileobj(audio.file, f)
+    return {"job_id": jobs.start(_autosync_heard, *found, raw, at, start, end, label=label)}
+
+
+# What was found in each bit heard: (which lines, [(second of the lines, how late)]). Two
+# of them say whether the subtitles drift.
+_SYNC_HEARD: dict[str, tuple[tuple, list]] = {}
+
+
+def _autosync_heard(jid: str, s: dict, segs: list, raw: Path, at: float, start: float, end: float) -> dict:
+    from . import autosync
+    from . import transcribe as T
+    lang, wav = s.get("language") or None, raw.with_suffix(".wav")
+    try:
+        with T.in_use():
+            jobs.set_progress(jid, -1, "Cargando modelo… (la primera vez se descarga)", key="job.model")
+            T._model(config.DEFAULT_WHISPER, lang)
+            jobs.set_progress(jid, .5, "Comparando lo que se ha oído con los subtítulos…", key="job.sync_compare")
+            # from the start: it has no index, and it can't be jumped into
+            media.extract_audio(str(raw), str(wav), timeout=60, length=end)
+            if media.silent(str(wav)):         # Chrome can silence a tab, and its player doesn't know
+                raise jobs.JobError("err.hear_muted", "No llega ningún sonido.")
+            heard = T.transcribe_window(config.DEFAULT_WHISPER, str(wav), at - start, language=lang)
+    except (subprocess.CalledProcessError, OSError) as e:
+        _log.warning("lo que sonaba en la pestaña no se pudo leer: %s", str(getattr(e, "stderr", "") or e)[-400:])
+        raise jobs.JobError("err.hear_failed", "No se pudo escuchar lo que suena en la pestaña.") from e
+    finally:
+        raw.unlink(missing_ok=True)
+        wav.unlink(missing_ok=True)
+    here = autosync.find([(x, w["start"]) for g in heard for w in g["words"] if w["start"] >= at
+                          for x in autosync.words(w["w"])], segs)
+    if not here:
+        raise jobs.JobError("err.sync_lost", "Lo que se oye no coincide con estos subtítulos.")
+    which = (len(segs), segs[0]["start"], segs[-1]["end"])
+    known, before = _SYNC_HEARD.pop(s["id"], (which, []))
+    before = before if known == which else []
+    offset, rate, whole = autosync.again(here, before, segs[-1]["end"] - segs[0]["start"], s["sub_rate"] or 1.0)
+    while len(_SYNC_HEARD) >= 20:
+        del _SYNC_HEARD[next(iter(_SYNC_HEARD))]
+    _SYNC_HEARD[s["id"]] = (which, [*before[-9:], here])
+    return {"offset": round(offset, 2), "rate": rate, "whole": whole}
 
 
 def _autosync_work(jid: str, s: dict, segs: list, t: float) -> dict:
@@ -2322,7 +2393,7 @@ def _heard_remotely(s: dict) -> bool:
 def _unheard(s: dict) -> jobs.JobError:
     if _streaming_site(s) == "web":
         site = stream.web_host(s["page_url"]).removeprefix("www.")
-        return jobs.JobError("err.web_audio", f"{site} no deja que LinguaMiner escuche este vídeo.", (site,))
+        return jobs.JobError("err.web_audio", f"{site} no entrega a LinguaMiner el sonido de este vídeo.", (site,))
     return jobs.JobError(
         "err.audio_fetch",
         "No pude bajar el audio de este vídeo. Ábrelo otra vez y vuelve a probar.")
@@ -4413,7 +4484,6 @@ def asb_events(after: int = -1):
 # "asbplayer", from when there was no other way): everything that comes after,
 # the cards, the library, the statistics, doesn't care who brought it.
 
-_CLIP_MAX = 60.0                    # seconds: the extension cuts itself off before
 _SITE = Literal["netflix", "disney", "web"]      # web: any other page
 _EPISODE = r"^[\w-]{1,80}$"
 

@@ -79,14 +79,23 @@ listeners.push(["recorder", (m, _s, reply) => {
 
 // ---------- the page: a film that runs with the clock ----------
 const film = { t: plan.at ?? 50, paused: !!plan.paused, rate: plan.rate || 1, last: now(), stuck: !!plan.stuck };
-const tick = () => { const n = now(); if (!film.paused) film.t += ((n - film.last) / 1000) * film.rate; film.last = n; };
+const tick = () => { const n = now(); if (n < film.last) return; if (!film.paused) film.t += ((n - film.last) / 1000) * film.rate; film.last = n; };
 const io = {
   clock: () => { tick(); return { t: film.t }; }, ready: () => true,
-  paused: () => film.paused, play: () => { tick(); film.paused = false; }, pause: () => { tick(); film.paused = true; },
+  paused: () => film.paused, play: () => { tick(); film.paused = false; if (plan.slow) film.last += plan.slow; }, pause: () => { tick(); film.paused = true; },
   seek: (t) => { log.push("seek " + t.toFixed(1)); if (!film.stuck) later(() => { tick(); film.t = t; }, 200); },
   rate: (r) => { tick(); const b = film.rate; film.rate = r; return b; },
   crop: () => ({ x: 0, y: 0, w: 1, h: 1 }), alone: (on) => log.push(on ? "alone" : "with the rest"),
-  ask: (s) => log.push("sign " + s + (s ? (film.paused ? " paused" : " running") : "")) };
+  ask: (s) => log.push("sign " + s + (s ? (film.paused ? " paused" : " running") : "")),
+  quiet: () => !!plan.quiet, left: (n) => left.push(n) };
+const left = [];
+// what the person does with the film meanwhile: [ms, what, second]
+for (const [ms, what, t] of plan.does || []) later(() => {
+  tick();
+  if (what === "pause") film.paused = true;
+  if (what === "play") film.paused = false;
+  if (what === "jump") film.t = t;
+}, ms);
 // what tells the recorder that the page is still there: how many it opened and closed
 const links = [0, 0];
 const connect = () => { if (!recorder) throw new Error("nobody there"); links[0]++; return { disconnect: () => { links[1]++; } }; };
@@ -94,17 +103,21 @@ const page = run("page", ["record.js"], { chrome: { runtime: { ...runtime("page"
 page.io = io;
 (async () => {
   const out = [], took = [];
-  for (const [start, end, wait] of plan.lines) {
+  (plan.hearClicks || []).forEach((ms) => later(click, ms));
+  const hears = (plan.hears || []).map(([secs, wait]) => vm.runInContext(`LMRecord.hear(io, ${secs}, ${!!wait})`, page));
+  if (plan.lineAt) await new Promise((ok) => later(ok, plan.lineAt));
+  for (const [start, end, wait] of plan.lines || []) {
     const clicks = plan.clicks || [];
     (Array.isArray(clicks[0]) ? clicks[out.length] : clicks).forEach((ms) => later(click, ms));
     const at = now();
     out.push(await vm.runInContext(`LMRecord.line(io, ${start}, ${end}, ${!!wait})`, page));
     took.push((now() - at) / 1000);
   }
+  const heard = await Promise.all(hears);
   await new Promise((ok) => later(ok, plan.after));
   if (plan.last) await runtime("recorder").sendMessage(plan.last);
   tick();
-  console.log(JSON.stringify({ out, log, took, links, film: { ...film, last: 0 } }));
+  console.log(JSON.stringify({ out, heard, left, log, took, links, film: { ...film, last: 0 } }));
   process.exit(0);
 })();
 """
@@ -338,3 +351,81 @@ def test_if_the_page_goes_away_the_recording_ends(tmp_path):
     assert at and before == 0 and log[0] == "stopped"
     # it can't close itself: only background.js can
     assert record(tmp_path, granted=True, lines=[], last=log[1])["log"] == ["closed"]
+
+
+# ---------- what is playing, to put the subtitles on time ----------
+
+@needs_node
+def test_it_hears_what_is_playing_without_moving_it(tmp_path):
+    """The sound only, from where the film is: nothing is hidden and nothing jumps."""
+    r = record(tmp_path, granted=True, rate=1.5, hears=[[30]])
+    got = r["heard"][0]
+    assert "error" not in got, got
+    assert 29.5 < got["until"] - got["from"] < 32
+    assert abs(got["at"] - 50 - got["from"]) < 1.5, "the second of the film where it begins"
+    assert r["log"] == ["open", "open", "close", "closed"]
+    assert r["film"]["rate"] == 1.5 and not r["film"]["paused"]
+    assert r["left"][0] in (29, 30) and r["left"][-1] in (0, 1) and r["left"] == sorted(r["left"], reverse=True)
+
+
+@needs_node
+def test_it_plays_a_film_that_was_paused_and_pauses_it_again(tmp_path):
+    r = record(tmp_path, granted=True, paused=True, hears=[[20]])
+    assert "error" not in r["heard"][0] and r["film"]["paused"] and r["film"]["t"] > 69
+
+
+@needs_node
+def test_a_film_that_takes_a_moment_to_start(tmp_path):
+    """Said to be playing, and still loading: the seconds are counted from when it moves."""
+    r = record(tmp_path, granted=True, paused=True, slow=450, hears=[[20]])
+    got = r["heard"][0]
+    assert 49.3 < got["at"] - got["from"] < 49.75
+
+
+@needs_node
+def test_a_jump_starts_it_over_if_there_was_little(tmp_path):
+    r = record(tmp_path, granted=True, hears=[[30]], does=[[5000, "jump", 200]])
+    got = r["heard"][0]
+    assert got["at"] >= 200 and got["from"] > 4, "what came before the jump doesn't count"
+    assert got["until"] - got["from"] > 29
+
+
+@needs_node
+def test_a_pause_is_enough_if_it_had_heard_a_good_bit(tmp_path):
+    r = record(tmp_path, granted=True, hears=[[40]], does=[[25000, "pause"]])
+    got = r["heard"][0]
+    assert "error" not in got and 20 < got["until"] - got["from"] < 26 and got["at"] < 52
+    assert r["film"]["paused"], "the person paused it"
+
+
+@needs_node
+def test_a_pause_too_soon_says_so(tmp_path):
+    r = record(tmp_path, granted=True, hears=[[40]], does=[[4000, "pause"]])
+    assert r["heard"] == [{"error": "moved"}] and r["film"]["paused"]
+    assert r["log"][-2:] == ["close cancel", "closed"]
+
+
+@needs_node
+def test_a_video_without_sound_is_not_listened_to(tmp_path):
+    r = record(tmp_path, granted=True, quiet=True, hears=[[40]])
+    assert r["heard"] == [{"error": "muted"}] and r["log"] == []
+
+
+@needs_node
+def test_to_hear_it_needs_the_same_click(tmp_path):
+    r = record(tmp_path, hears=[[20, True]], hearClicks=[3000])
+    assert "error" not in r["heard"][0] and "sign click paused" in r["log"] and not r["film"]["paused"]
+    r = record(tmp_path, hears=[[20, True]])
+    assert r["heard"] == [{"error": "not-allowed"}] and not r["film"]["paused"]
+
+
+@needs_node
+def test_a_card_does_not_wait_for_it(tmp_path):
+    """It is half a minute: whoever wants a word meanwhile gets it, and what was heard
+    until then is used if it is enough."""
+    r = record(tmp_path, granted=True, hears=[[40]], lineAt=22000, lines=[[10, 12]])
+    assert "error" not in r["out"][0] and "error" not in r["heard"][0]
+    assert 18 < r["heard"][0]["until"] - r["heard"][0]["from"] < 23
+    r = record(tmp_path, granted=True, hears=[[40]], lineAt=4000, lines=[[10, 12]])
+    assert "error" not in r["out"][0] and r["heard"] == [{"error": "moved"}]
+    assert r["log"].count("closed") == 2

@@ -251,7 +251,7 @@ Browser half of LinguaMiner, a free open source desktop app. To test it: 1) inst
 Si la casilla deja escribir más, añade esto:
 
 ```text
-The interface is loaded from http://127.0.0.1 in an iframe inside overlay.html, with no access to the extension's APIs. It talks to the extension only through postMessage, with a fixed set of commands: play, pause, seek, rate, fullscreen, copy and record. The app also says which keys and areas of the screen it is using, and which language it wants the subtitles in. page.js does one thing: it seeks with Netflix's own player.
+The interface is loaded from http://127.0.0.1 in an iframe inside overlay.html, with no access to the extension's APIs. It talks to the extension only through postMessage, with a fixed set of commands: play, pause, seek, rate, fullscreen, copy, record and hear. The last one listens to a bit of the tab to put subtitles on time, and does nothing on Netflix. The app also says which keys and areas of the screen it is using, and which language it wants the subtitles in. page.js does one thing: it seeks with Netflix's own player.
 ```
 
 ## 8. Enviar a revisión

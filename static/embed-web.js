@@ -13,6 +13,7 @@ let WEB_CHOOSING = false;         // the note, with lines on screen: which ones 
 let WEB_NEW = false;              // a film never opened before: it is going to be asked
 let WEB_BUSY = false;             // an option on its way: a second click does nothing
 let WEB_DEAF = "";                // why its sound couldn't be heard, if it was tried
+let WEB_LOST = false;             // and it was because the page doesn't say where it is
 
 function webHost() {
   try { return new URL(WEB.page).hostname.replace(/^www\./, ""); } catch (e) { return t("src.web"); }
@@ -23,6 +24,7 @@ function webEpisode(d) {
   WEB_OWN = null;
   WEB_CLOSED = WEB_BUSY = WEB_NEW = false;
   WEB_DEAF = "";
+  WEB_LOST = false;
   webClose();
 }
 
@@ -47,8 +49,12 @@ const WEB_OPTIONS = [
   { id: "transcribe", run: () => webTranscribe(),
     when: () => webCanHear() && !(WEB_CHOOSING && (webHearing() || SESSION?.srt_source === "whisper")),
     how: () => (WEB_CHOOSING ? "embed.web_transcribe_instead" : "embed.web_transcribe_how") },
-  // with lines on screen, only if it can't be heard from here
-  { id: "open", when: () => webFree() && !(WEB_CHOOSING && !WEB_DEAF), run: webOpenInApp },
+  // the whole film can't be heard, but what plays in the tab can: enough for its lines
+  { id: "sync", when: () => WEB_LOST && !!SEGS.length && EMBED_CAN.has("hear") && !syncDeaf(),
+    run: () => { SYNC_DEAF = SESSION.id; openSync(); syncAuto(); } },
+  // with lines on screen, only if it can't be heard from here. If the page doesn't say
+  // where its sound is, the app wouldn't find it either
+  { id: "open", when: () => webFree() && !WEB_LOST && !(WEB_CHOOSING && !WEB_DEAF), run: webOpenInApp },
   { id: "file", when: () => true, run: () => $("ea-file").click() },
 ];
 const webOptions = () => WEB_OPTIONS.filter((o) => o.when())
@@ -247,6 +253,7 @@ async function webTranscribe(model) {
   // not a single line: what else can be done, again
   hideProgress();
   WEB_DEAF = jobMsg(j, t("job.failed"));
+  WEB_LOST = j.key === "err.web_audio";
   WEB_OWN = !!SEGS.length && own;
   if (EMBED_SUBS?.state === "ok") await webOpen();
   if (SEGS.length) webChoose(); else webAsk();

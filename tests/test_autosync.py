@@ -3,6 +3,7 @@
 The films are made up and Whisper is always faked: nothing is downloaded or listened to."""
 import random
 import subprocess
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -92,6 +93,25 @@ def test_two_places_say_whether_it_drifts(rate, shift):
 def test_another_cut_of_the_film_is_not_a_speed():
     """Half a minute more in the middle: it is neither the same delay nor another speed."""
     assert A.fit((400.0, 2.0), (2600.0, 32.0)) is None
+
+
+def test_heard_again_further_on_says_whether_it_drifts():
+    """What plays in the tab is heard one bit at a time, whenever the person asks."""
+    span, rate = 7000.0, 25 / (24000 / 1001)
+    late = lambda s, r=rate, o=-5.3: s * r + o - s                                       # noqa: E731
+    offset, r, whole = A.again((600.0, late(600.0)), [], span)
+    assert (offset, r, whole) == (pytest.approx(late(600.0)), 1.0, False), "one bit is only good for there"
+    # two minutes later: how fast it goes is known, and not yet to the second
+    offset, r, whole = A.again((720.0, late(720.0)), [(600.0, late(600.0))], span)
+    assert r == pytest.approx(rate, abs=.0011) and 720 * r + offset == pytest.approx(720 * rate - 5.3) and not whole
+    offset, r, whole = A.again((4000.0, late(4000.0)), [(3900.0, late(3900.0)), (600.0, late(600.0))], span)
+    assert (offset, r, whole) == (pytest.approx(-5.3), rate, True), "with the furthest one"
+    # the same bit twice says nothing new; and with other cuts, each part has its own
+    assert A.again((610.0, 3.0), [(600.0, 3.0)], span) == (3.0, 1.0, False)
+    assert A.again((4000.0, 40.0), [(600.0, 3.0)], span) == (40.0, 1.0, False)
+    # what was known of its speed stays
+    offset, r, whole = A.again((600.0, late(600.0)), [], span, rate)
+    assert (offset, r, whole) == (pytest.approx(-5.3), rate, False)
 
 
 def test_where_to_listen():
@@ -263,6 +283,84 @@ def test_a_page_that_does_not_let_it_hear(env, monkeypatch):
     assert j["status"] == "error" and j["key"] == "err.web_audio"
 
 
+# ---------- what plays in the tab ----------
+
+@pytest.fixture(autouse=True)
+def sounds(monkeypatch):
+    real = main.media.silent
+    # the wav of these tests is empty: only the one with something in it is looked at
+    monkeypatch.setattr(main.media, "silent", lambda wav: Path(wav).stat().st_size > 0 and real(wav))
+
+
+def tab(c, sid, at=1000.0, start=.4, end=40.4, **kw):
+    r = c.post(f"/api/sessions/{sid}/autosync/heard", data={"at": at, "start": start, "end": end},
+               files={"audio": ("a.webm", b"webm", "audio/webm")}, **kw)
+    return _wait(r.json()["job_id"]) if "job_id" in r.json() else r.json()
+
+
+def test_the_page_does_not_say_where_it_is_and_the_tab_is_heard(env, monkeypatch, tmp_path):
+    segs, asked = script(), []
+    sid = web(segs)
+    monkeypatch.setattr(main, "_page_sources", lambda s: asked.append(1) or [])
+    monkeypatch.setattr(main, "_whisper_sources", lambda s: asked.append(1) or [])
+    monkeypatch.setattr(main, "_SYNC_HEARD", {})
+    # what goes before the good part is of another place of the film: it had just jumped
+    ears = Ears(monkeypatch, lambda a: [(w, a + .1 * i) for i, w in enumerate(WORDS[:40])] + said(segs, 1000.0, 3.2, secs=40))
+    j = tab(env, sid, start=6.0, end=46.0)
+    assert j["status"] == "done", j
+    assert j["result"]["offset"] == pytest.approx(3.2, abs=.4) and (j["result"]["rate"], j["result"]["whole"]) == (1.0, False)
+    (src, start, length), = ears.cuts
+    assert src.endswith(".webm") and (start, length) == (0.0, 46.0), "a recording can't be jumped into"
+    assert not asked, "nothing is asked of the site"
+    assert not list(tmp_path.glob("sync-*")), "and nothing stays behind"
+
+
+def test_the_tab_heard_twice_says_how_fast_they_go(env, monkeypatch):
+    segs, rate = script(), 25 / 24
+    sid = web(segs)
+    monkeypatch.setattr(main, "_SYNC_HEARD", {})
+    Ears(monkeypatch, lambda a: said(segs, a, -5, rate=rate, secs=40))
+    assert tab(env, sid, at=300.0)["result"]["whole"] is False
+    got = tab(env, sid, at=3000.0)["result"]
+    assert got["rate"] == pytest.approx(rate) and got["whole"] is True and got["offset"] == pytest.approx(-5, abs=.6)
+    # with other lines, what was heard before is of the ones that were there
+    main.db.update_transcript(main.CON, sid, main.json.dumps(segs[3:]), "-", "web", main.nlp.TOK_VERSION)
+    assert tab(env, sid, at=300.0)["result"]["whole"] is False
+
+
+def test_a_bit_of_the_tab_where_nobody_speaks(env, monkeypatch, tmp_path):
+    sid = web(script())
+    Ears(monkeypatch, lambda a: [])
+    assert tab(env, sid)["key"] == "err.sync_lost"
+    Ears(monkeypatch, lambda a: [], fails=lambda src, a: True)
+    assert tab(env, sid)["key"] == "err.hear_failed"
+    assert not list(tmp_path.glob("sync-*"))
+
+
+@pytest.mark.parametrize(("peak", "key"), [(0, "err.hear_muted"), (9000, "err.sync_lost")])
+def test_a_silenced_tab_is_not_other_subtitles(env, monkeypatch, peak, key):
+    """Chrome can silence a tab by itself: the player doesn't know, and what arrives is silence."""
+    import wave
+    def sound(src, dst, **kw):
+        with wave.open(str(dst), "wb") as w:
+            w.setparams((1, 2, 16000, 0, "NONE", ""))
+            w.writeframes((0).to_bytes(2, "little") * 16000 + peak.to_bytes(2, "little") * 16000)
+    sid = web(script())
+    Ears(monkeypatch, lambda a: [])
+    monkeypatch.setattr(main.media, "extract_audio", sound)
+    assert tab(env, sid)["key"] == key
+
+
+def test_what_is_not_listened_to_from_the_tab(env, monkeypatch):
+    segs = script(20)
+    protected = session(segs, "netflix:1", "asbplayer", "netflix", page_url="https://www.netflix.com/watch/1")
+    assert tab(env, protected)["error_key"] == "err.web_protected"
+    assert tab(env, session(segs, "web:1", "asbplayer", "whisper", page_url="https://films.example/1"))["error_key"] == "err.sync_heard"
+    assert env.post(f"/api/sessions/{web(segs)}/autosync/heard", data={"at": 1, "start": 0, "end": 4000},
+                    files={"audio": ("a.webm", b"x")}).status_code == 422
+    assert tab(env, web(segs), start=5, end=5)["error_key"] == "err.hear_failed"
+
+
 # ---------- remembering it ----------
 
 def saved(c, sid):
@@ -345,7 +443,7 @@ def test_what_was_recorded_at_the_wrong_time_is_recorded_again(env):
 def test_a_guest_does_not_move_the_hosts(env, monkeypatch):
     sid = session(script(5))
     monkeypatch.setattr(main, "_is_local_client", lambda r: False)
-    for what in ("sync", "autosync"):
+    for what in ("sync", "autosync", "autosync/heard"):
         assert env.post(f"/api/sessions/{sid}/{what}", json={"offset": 1, "t": 1}).json()["error_key"] == "err.host_only"
 
 

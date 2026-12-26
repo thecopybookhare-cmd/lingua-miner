@@ -165,7 +165,7 @@ def test_if_it_cannot_be_heard_the_pages_stay(tmp_path):
     got = heard(tmp_path, SUBS + "await run('transcribe'); return [SEGS.length, WEB_OWN, asked(), offers()];", BAD, source="web")
     lines, own, says, offers = got
     assert (lines, own) == (1, False)
-    assert "listen" in says and offers == ["page", "open", "file"], "and says why"
+    assert "sound" in says and offers == ["page", "file"], "and says why"
 
 
 @node

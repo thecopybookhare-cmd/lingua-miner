@@ -185,7 +185,7 @@ let EMBED_RECTS = [], EMBED_LAST_ZONES = "", EMBED_LAST_KEYS = "", EMBED_RELEASE
 let EMBED_PX = -1, EMBED_PY = -1;      // last pointer position inside the overlay
 let EMBED_EP = "", EMBED_TITLE = "", EMBED_RETRY = null;
 let EMBED_OLD = null, EMBED_OLD_UNTIL = 0;   // previous episode's session
-let EMBED_CAN = new Set();             // what the extension does on its own: "subs", "record"
+let EMBED_CAN = new Set();             // what the extension does on its own: "subs", "record", "hear"
 let EMBED_SUBS = null, EMBED_SUBS_UNTIL = 0;  // the subtitles it read, and until when to wait for them
 let EMBED_LAST_LANG = "";
 let NF_RECORDING = null;               // {id, done}: the line it is recording
@@ -618,6 +618,12 @@ function embedOnMessage(e) {
       break;
     case "recorded":
       if (NF_RECORDING && d.id === NF_RECORDING.id) NF_RECORDING.done(d);
+      break;
+    case "hearing":
+      if (SYNC_EAR && d.id === SYNC_EAR.id) SYNC_EAR.left(Number(d.left) || 0);
+      break;
+    case "heard":
+      if (SYNC_EAR && d.id === SYNC_EAR.id) SYNC_EAR.done(d);
       break;
     case "click-at": {
       // a click that landed on Netflix but was on the line (see content.js)

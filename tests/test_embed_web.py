@@ -198,9 +198,18 @@ def test_the_page_does_not_take_over_what_is_being_transcribed(tmp_path):
 def test_if_it_cannot_be_heard_the_note_comes_back(tmp_path):
     got = heard(tmp_path, """await start(); await subs('none'); await run('transcribe');
       return [asked(), offers(), $('progress-pill').hidden];""", rounds=BAD)
-    assert "ok.example" in got[0] and "listen" in got[0], "and says why"
-    assert got[1] == ["open", "file"], "without what has just failed"
+    assert "ok.example" in got[0] and "sound" in got[0], "and says why"
+    assert got[1] == ["file"], "without what has just failed, nor opening it in the app, which would find the same"
     assert got[2] is True, "said once"
+
+
+def test_if_it_cannot_be_heard_the_ones_there_are_can_be_put_on_time(tmp_path):
+    """Whoever asks for a transcription because they are late gets what does work there."""
+    got = heard(tmp_path, """EMBED_CAN.add('hear'); await start(); await subs('ok', { format: 'vtt', text: 'x' }); SEGS = [{ start: 1, end: 2, text: 'x', tokens: [] }];
+      SESSION = { ...SESSION, srt_source: 'web' }; webChoose(); const before = offers(); await run('transcribe'); SEGS = [{ start: 1, end: 2, text: 'x', tokens: [] }]; webChoose(); const after = offers();
+      run('sync'); await wait(); return [before, after, $('sync-box').hidden, $('embed-ask').hidden, sent.filter((m) => m.op === 'hear').length];""", rounds=BAD)
+    assert "sync" not in got[0] and "sync" in got[1] and "open" not in got[1]
+    assert got[2:] == [False, True, 1]
 
 
 def test_a_page_that_brings_its_subtitles_after_a_failure(tmp_path):

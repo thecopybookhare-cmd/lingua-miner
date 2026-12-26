@@ -66,7 +66,8 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   countries; the app tells you so instead of opening a silent player.
 - ⏱️ **Subtitles early or late?** Press `Y`. **Sync** listens to two bits of the video,
   compares them with the lines and moves them into place, also when they drift because they
-  were made for the film at another speed. Where the sound can't be heard (Netflix, Disney+),
+  were made for the film at another speed. On a page that doesn't give its sound, it listens to
+  what is playing in the tab. Where the sound is protected (Netflix, Disney+),
   **Heard now** does it by hand: press a line just when you start to hear it. Each film
   remembers its own.
 - 📖 **Read books and articles too**: import a `.txt` or `.epub` and it
