@@ -38,6 +38,34 @@ jobs:
           path: dist/LinguaMiner-Setup.exe
           retention-days: 7
           if-no-files-found: error
+      - name: Build its pieces apart, for the Defender check
+        shell: pwsh
+        run: ./installer/windows/build-parts.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parts
+          path: dist/*.exe
+          retention-days: 1
+          if-no-files-found: error
+
+  defender:
+    # As a download on a home PC. If the installer is blocked, it says which piece
+    # is the reason and the name Defender gives it.
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Turn Microsoft Defender on, as on a normal PC
+        shell: powershell
+        run: ./installer/windows/defender-on.ps1
+      - uses: actions/download-artifact@v4
+        with:
+          name: parts
+          path: dist
+      - name: Run each piece as a file just downloaded
+        shell: powershell
+        run: ./installer/windows/defender-parts.ps1
 
   try-it:
     needs: build
@@ -51,13 +79,7 @@ jobs:
           path: dist
       - name: Turn Microsoft Defender on, as on a normal PC
         shell: powershell
-        run: |
-          Remove-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Advanced Threat Protection' -Name ForceDefenderPassiveMode -ErrorAction SilentlyContinue
-          (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
-          Set-MpPreference -DisableRealtimeMonitoring $false -DisableScriptScanning $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableBlockAtFirstSeen $false -MAPSReporting Advanced -SubmitSamplesConsent NeverSend
-          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -SignatureUpdate
-          if (-not (Get-MpComputerStatus).RealTimeProtectionEnabled) { Write-Host "Defender is still off"; exit 1 }
-          exit 0
+        run: ./installer/windows/defender-on.ps1
       - name: Install, open, update, use, uninstall
         shell: pwsh
         run: ./installer/windows/test.ps1 -Setup (Resolve-Path dist/LinguaMiner-Setup.exe).Path

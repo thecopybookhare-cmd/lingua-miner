@@ -76,13 +76,7 @@ jobs:
         # GitHub ships it turned off. With it on, the v1.41.0 installer was detected as
         # Trojan:Win32/Commando.B!ml and never got to run.
         shell: powershell
-        run: |
-          Remove-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Advanced Threat Protection' -Name ForceDefenderPassiveMode -ErrorAction SilentlyContinue
-          (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
-          Set-MpPreference -DisableRealtimeMonitoring $false -DisableScriptScanning $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableBlockAtFirstSeen $false -MAPSReporting Advanced -SubmitSamplesConsent NeverSend
-          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -SignatureUpdate
-          if (-not (Get-MpComputerStatus).RealTimeProtectionEnabled) { Write-Host "Defender is still off"; exit 1 }
-          exit 0
+        run: ./installer/windows/defender-on.ps1
       - name: Double-click LinguaMiner-Setup.cmd
         shell: cmd
         env:
