@@ -8,8 +8,12 @@
 // only the video shows, ask(state), quiet() → it has no sound, and left(seconds).
 var LMRecord = (() => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const tell = (type, more) => chrome.runtime.sendMessage({ ...more, dest: "background", type })
-    .then((r) => r || { error: "no-answer" }, (e) => ({ error: String((e && e.message) || e) }));
+  // async: if the extension was reloaded with the film open, sendMessage throws at once
+  const tell = async (type, more) => {
+    try {
+      return (await chrome.runtime.sendMessage({ ...more, dest: "background", type })) || { error: "no-answer" };
+    } catch (e) { return { error: String((e && e.message) || e) }; }
+  };
 
   const WAIT_MS = 25000;           // for each click on the icon
   const WAIT_AGAIN_MS = 8000;      // whoever knows it and let the last notice go by: don't insist as much
@@ -29,7 +33,7 @@ var LMRecord = (() => {
   // waits for the click on the icon; true if it can record now
   async function permission(io, wait) {
     const now = await tell("can", { wait });
-    if (now.ready || !wait) return !!now.ready;
+    if (now.ready || !wait || /invalidated/.test(now.error)) return !!now.ready;
     io.pause();                      // so that the line doesn't go by meanwhile
     io.ask("click");
     let limit = Date.now() + (ignored && now.known ? WAIT_AGAIN_MS : WAIT_MS);

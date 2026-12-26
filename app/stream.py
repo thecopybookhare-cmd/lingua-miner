@@ -5,12 +5,15 @@ file, http proto) that a <video> can play directly and ffmpeg can read for the
 cards. The URLs expire and are tied to the IP, so they are resolved again when
 the session is opened and when mining."""
 import ipaddress
+import logging
 import re
 import socket
 import time
 from urllib.parse import urlparse
 
 from . import door, failures, net, subs, ytdlp
+
+_log = logging.getLogger("stream")
 
 _DIRECT = re.compile(r"\.(mp4|m3u8|webm|mov|m4v)(\?|$)", re.I)
 _VIDEO_EXT = {"mp4", "webm", "mkv", "mov", "m4v", "flv", "ts"}
@@ -425,7 +428,8 @@ def resolve(url: str) -> dict:
             _CACHE[key] = (time.time(), r)      # successes only; failures retry
             return r
         fail = fail or r                        # the first failure that says something
-    if not fail and err is not None:
+    # a page yt-dlp doesn't know isn't something broken
+    if not fail and err is not None and "Unsupported URL" not in str(err):
         failures.warn_once("stream-resolve",
                            "yt-dlp no pudo resolver un enlace; «Ver online» "
                            "fallará hasta que se actualice o cambie el sitio", err)
@@ -472,7 +476,8 @@ def heard(page: str, lang: str, via: str = "") -> list[tuple[str, dict]]:
     try:
         info = _first_item(_extract(page, via=via))
     except Exception as e:  # noqa: BLE001
-        failures.warn_once("stream-heard", "yt-dlp no encontró qué escuchar en una página", e)
+        # whoever asked says so where it was asked for: it isn't something broken
+        _log.warning("yt-dlp found nothing to listen to in a page (%s: %s)", type(e).__name__, str(e)[:300])
         return []
     found = []
     alone = [f for f in info.get("formats", []) if "m3u8" in (f.get("protocol") or "") and f.get("url")

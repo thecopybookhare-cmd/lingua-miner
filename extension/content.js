@@ -147,7 +147,9 @@
   chrome.storage.local.get({ port: 8977 }, (v) => { lmPort = Number(v && v.port) || 8977; });
 
   // to background.js
-  const tell = (type, more) => chrome.runtime.sendMessage({ ...more, dest: "background", type }).catch(() => null);
+  const tell = async (type, more) => {
+    try { return await chrome.runtime.sendMessage({ ...more, dest: "background", type }); } catch (e) { return null; }
+  };
   // where a pointer is inside the overlay, which on other pages only covers the video
   function spot(e) {
     if (!WEB || !frame) return { x: e.clientX, y: e.clientY, in: true };

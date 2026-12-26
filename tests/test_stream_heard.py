@@ -1,7 +1,7 @@
 """What yt-dlp finds to listen to in a web page, without asking for anything else."""
 import pytest
 
-from app import stream
+from app import failures, stream
 
 HLS = {"protocol": "m3u8_native", "acodec": "mp4a", "http_headers": {"User-Agent": "X"}}
 MP4 = {"protocol": "https", "ext": "mp4", "vcodec": "avc1", "acodec": "mp4a", "http_headers": {"Referer": "https://p.example/"}}
@@ -46,3 +46,21 @@ def test_nothing_to_listen_to(heard, monkeypatch):
         raise ValueError("Unable to extract player")
     monkeypatch.setattr(stream, "_extract", fail)
     assert stream.heard("https://films.example/1", "en") == []
+
+
+def test_a_page_yt_dlp_does_not_know_is_not_a_breakdown(monkeypatch):
+    """The notice «yt-dlp found nothing to listen to» stayed over the next film, that had
+    its subtitles (26 Dec 2026). What was asked for already says why it couldn't be."""
+    said = "ERROR: Unsupported URL: https://films.example/1"
+
+    def fail(*a, **k):
+        raise ValueError(said)
+    monkeypatch.setattr(stream, "_extract", fail)
+    monkeypatch.setattr(stream.ytdlp, "youtube_attempts", lambda url: [None])
+    monkeypatch.setattr(stream, "_resolve_with", fail)
+    monkeypatch.setattr(failures, "_SEEN", {})
+    assert stream.heard("https://films.example/1", "en") == [] and stream.resolve("https://films.example/1") == {}
+    assert failures.active() == []
+    said = "Unable to extract player"            # yt-dlp has fallen behind: this one does matter
+    stream.resolve("https://films.example/1")
+    assert len(failures.active()) == 1

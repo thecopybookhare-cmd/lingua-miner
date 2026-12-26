@@ -99,7 +99,10 @@ for (const [ms, what, t] of plan.does || []) later(() => {
 // what tells the recorder that the page is still there: how many it opened and closed
 const links = [0, 0];
 const connect = () => { if (!recorder) throw new Error("nobody there"); links[0]++; return { disconnect: () => { links[1]++; } }; };
-const page = run("page", ["record.js"], { chrome: { runtime: { ...runtime("page"), connect } } });
+const mine = runtime("page");
+// the extension was reloaded: this script stays in the tab, and Chrome throws at once
+const gone = { ...mine, sendMessage: (m) => { if (now() - t0 >= plan.gone) throw new Error("Extension context invalidated."); return mine.sendMessage(m); } };
+const page = run("page", ["record.js"], { chrome: { runtime: { ...(plan.gone === undefined ? mine : gone), connect } } });
 page.io = io;
 (async () => {
   const out = [], took = [];
@@ -429,3 +432,12 @@ def test_a_card_does_not_wait_for_it(tmp_path):
     r = record(tmp_path, granted=True, hears=[[40]], lineAt=4000, lines=[[10, 12]])
     assert "error" not in r["out"][0] and r["heard"] == [{"error": "moved"}]
     assert r["log"].count("closed") == 2
+
+
+@needs_node
+@pytest.mark.parametrize("gone", [0, 2500])
+def test_the_extension_reloaded_with_the_film_open(tmp_path, gone):
+    """Chrome listed it as an error of the extension (26 Dec 2026)."""
+    got = record(tmp_path, granted=True, gone=gone, lines=[[60, 62, True]])
+    assert "error" in got["out"][0] and not got["film"]["paused"] and got["took"][0] < 15
+    assert not [x for x in got["log"] if x.startswith("sign click")], "nobody would hear the click"
