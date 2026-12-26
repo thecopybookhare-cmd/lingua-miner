@@ -226,6 +226,12 @@ def count_sessions(con, source_type: str) -> int:
                        (source_type,)).fetchone()[0]
 
 
+def has_media(con, kinds: list[str]) -> bool:
+    """Is there a session with any of these kinds of address ("netflix:…", "web:…")?"""
+    return any(con.execute("SELECT 1 FROM sessions WHERE media_path LIKE ? LIMIT 1", (f"{k}:%",)).fetchone()
+               for k in kinds)
+
+
 def create_card(con, *, session_id, segment_index, paraula, lema, pos,
                 paraula_es, frase, frase_es, freq_rank, audio_file,
                 image_file, font, language="ca", definicio="", exemples="",

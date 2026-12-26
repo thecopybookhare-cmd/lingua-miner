@@ -1165,7 +1165,7 @@ button.kv:hover span { text-decoration: underline; text-underline-offset: .2em; 
 .nfp-ready li + li { border-top: 1px solid var(--line); }
 .nfp-ready b { font-weight: 600; }
 /* one row per platform, with its button at the end */
-.nfp-sites li { grid-template-columns: 22px minmax(0, 220px) 1fr auto; }
+.nfp-sites li { grid-template-columns: minmax(0, 254px) 1fr auto; }
 /* what asbplayer has ready: with nothing to offer it takes no room */
 .nfp-offer.on { display: flex; align-items: center; gap: 12px 20px; margin: 14px 0; padding: 14px;
   background: var(--surf); border: 1px solid var(--line); border-radius: 10px; }
@@ -1188,7 +1188,8 @@ button.kv:hover span { text-decoration: underline; text-underline-offset: .2em; 
 @media (max-width: 640px) {
   .nfp-how { grid-template-columns: 1fr; }
   .nfp-ready li { grid-template-columns: 22px 1fr; }
-  .nfp-ready li > :not(.nfg-mark):not(b) { grid-column: 2; }
+  .nfp-ready:not(.nfp-sites) li > :not(.nfg-mark):not(b) { grid-column: 2; }
+  .nfp-sites li { grid-template-columns: 1fr; }
   .nfp-sites button { justify-self: start; margin-top: 6px; }
 }
 

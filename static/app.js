@@ -3584,21 +3584,17 @@ function nfMark(li, state) {      // "done" tick · "warn" warning · "" pending
 const nfWorks = (st, site) => !!st.sites?.includes(site);
 const nfAny = (st) => ["web", "netflix", "disney"].some((s) => nfWorks(st, s));
 
-// The top of the page. The extension is only seen when it opens an episode: if
-// there are some already, it's there; if not, it has to be loaded.
+// The top of the page. The extension is only seen when it opens a video, and the app
+// remembers it. The sites have no tick: there is nothing to do on them beforehand.
 function renderNfReady(st) {
-  const netflix = nfWorks(st, "netflix"), disney = nfWorks(st, "disney"), any = nfWorks(st, "web");
   // the store's asks for Netflix only (STORE_SITES); where the folder's has worked, it is that one
-  const folder = !!st.ext_store_url && !disney && !any;
+  const folder = !!st.ext_store_url && !nfWorks(st, "disney") && !nfWorks(st, "web");
   $("nfp-title").textContent = t(!st.ext ? "nfp.h" : folder ? "nfp.ready_h" : "nfp.ready_both");
   $("nfp-lead").textContent = t(st.ext ? "nfp.ready_p" : "nfp.p");
-  nfMark($("nfp-row-any"), any ? "done" : "");
-  $("nfp-any").textContent = t(any ? "nfp.site_on" : folder ? "nfp.disney_folder" : "nfp.any_wait");
+  $("nfp-any").textContent = t(folder ? "nfp.disney_folder" : "nfp.any_wait");
   $("nfp-any-how").hidden = !folder;
-  nfMark($("nfp-row-netflix"), netflix ? "done" : "");
-  nfMark($("nfp-row-disney"), disney ? "done" : "");
-  $("nfp-netflix").textContent = t(netflix ? "nfp.site_on" : "nfp.site_wait");
-  $("nfp-disney").textContent = t(disney ? "nfp.site_on" : folder ? "nfp.disney_folder" : "nfp.site_wait");
+  $("nfp-netflix").textContent = t("nfp.site_auto");
+  $("nfp-disney").textContent = t(folder ? "nfp.disney_folder" : "nfp.site_auto");
   $("nfp-disney-how").hidden = !folder;
   nfMark($("nfp-row-ext"), st.ext ? "done" : "");
   nfMark($("nfp-row-lang"), "done");

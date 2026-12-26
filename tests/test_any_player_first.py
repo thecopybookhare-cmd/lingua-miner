@@ -161,9 +161,9 @@ def test_every_language_has_where_to_look():
 @needs_node
 @pytest.mark.parametrize("state, says, how", [
     ({}, "nfp.any_wait", False),
-    ({"ext": True, "sites": ["web"]}, "nfp.site_on", False),
+    ({"ext": True, "sites": ["web"]}, "nfp.any_wait", False),
     ({"ext": True, "sites": ["netflix"], "ext_store_url": "https://x"}, "nfp.disney_folder", True),   # the store's asks for Netflix only
-    ({"ext": True, "sites": ["web"], "ext_store_url": "https://x"}, "nfp.site_on", False),
+    ({"ext": True, "sites": ["web"], "ext_store_url": "https://x"}, "nfp.any_wait", False),
 ])
 def test_any_page_is_the_first_row(tmp_path, state, says, how):
     seen, want, link = home(tmp_path, f'renderNfGuide({json.dumps({**_state(), **state})});'

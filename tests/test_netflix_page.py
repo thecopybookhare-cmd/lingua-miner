@@ -9,7 +9,7 @@ import pytest
 import app.main as main
 from tests.fakebrowser import needs_node, run_page
 from tests.test_netflix_guide import _anki_closed, _client, _guide, _hub
-from tests.test_shell import I18N_JS, _by_id
+from tests.test_shell import HTML, I18N_JS, _by_id
 
 URL = "https://www.netflix.com/browse"
 
@@ -126,10 +126,10 @@ def test_what_is_ready(tmp_path, state, title, ext, guide_open):
 
 @needs_node
 @pytest.mark.parametrize("state, says, how", [
-    (_state(ext=True, sites=["netflix"]), "nfp.site_wait", False),
-    (_state(ext=True, sites=["disney"]), "nfp.site_on", False),
+    (_state(), "nfp.site_auto", False),
+    (_state(ext=True, sites=["disney"]), "nfp.site_auto", False),
     (_state(ext=True, ext_store_url="https://x", sites=["netflix"]), "nfp.disney_folder", True),
-    (_state(ext=True, ext_store_url="https://x", sites=["disney"]), "nfp.site_on", False),
+    (_state(ext=True, ext_store_url="https://x", sites=["disney"]), "nfp.site_auto", False),
 ])
 def test_disney_needs_the_same_extension(tmp_path, state, says, how):
     """Since 25 Dec 2026 the extension reads its subtitles too. Only the store's copy
@@ -139,6 +139,15 @@ def test_disney_needs_the_same_extension(tmp_path, state, says, how):
     assert out["errors"] == [], out["errors"]
     seen, want, link = out["results"][0]
     assert seen == want and link is how
+
+
+def test_the_sites_are_not_a_list_of_things_to_do():
+    """An empty circle next to Netflix read as something missing. Only what it takes has one."""
+    sites = HTML[HTML.index('id="nfp-sites"'):HTML.index('id="nfp-nochrome"')]
+    needs = HTML[HTML.index('id="nfp-ready"'):HTML.index('class="nfp-go"')]
+    assert "nfg-mark" not in sites and needs.count("nfg-mark") == 2
+    for texts in _texts():
+        assert "nfp.site_wait" not in texts and "nfp.site_on" not in texts
 
 
 @needs_node

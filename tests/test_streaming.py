@@ -129,6 +129,36 @@ def test_the_guide_knows_the_extension_works(env):
     assert g["ext"] is True and g["sites"] == ["netflix"]
 
 
+def _close_and_open():
+    """What closing the app and opening it again leaves in memory."""
+    main._NF_STATE.clear()
+    main._NF_STATE.update(main._nf_fresh())
+
+
+def test_the_extension_is_still_there_after_closing_the_app(env):
+    """The Streaming page asked for it again each time the app was opened."""
+    env.get("/?embed=netflix")
+    _close_and_open()
+    assert env.get("/api/netflix/guide").json()["ext"] is True
+
+
+@pytest.mark.parametrize("path, there", [
+    ("netflix:80", True), ("disney:80", True), ("web:80", True), ("asbplayer:Episode 1", False)])
+def test_the_episodes_it_brought_show_it_is_there(env, path, there):
+    """From before the app remembered. asbplayer's came without it."""
+    main.db.create_session(main.CON, language="ca", title="x", source_type="asbplayer", media_path=path,
+                           srt_source="srt", model_size="-", duration_secs=1, transcript_json="[]")
+    assert env.get("/api/netflix/guide").json()["ext"] is there
+
+
+def test_not_being_able_to_note_it_down_does_not_stop_the_video(env, monkeypatch):
+    def full(_):
+        raise OSError("disk full")
+    monkeypatch.setattr(config, "write_settings", full)
+    assert env.get("/?embed=netflix").status_code == 200
+    assert env.get("/api/netflix/guide").json()["ext"] is True
+
+
 def test_guests_cannot_use_them():
     assert {"/api/streaming/open", "/api/streaming/clip"} <= main._ADMIN_POSTS
 

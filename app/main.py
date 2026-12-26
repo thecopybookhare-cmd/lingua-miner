@@ -1180,6 +1180,7 @@ DEFAULT_SETTINGS = {
     "update_notice": True,
     # "the Chrome extension is missing", at the top of the library, until it is closed
     "ext_notice": True,
+    "ext_seen": False,        # the extension has already opened the app once
     # "auto" = the browser decides (i18n.js); anyone who already has a saved
     # language keeps it, this only affects new installs
     # "auto" = the browser decides (i18n.js); anyone who already has a saved
@@ -3445,15 +3446,41 @@ _NF_STATE = _nf_fresh()
 
 def _nf_ext_seen(site: str) -> None:
     with _NF_LOCK:
+        first = not _NF_STATE["ext_seen"]
         _NF_STATE["ext_seen"] = time.time()
         _NF_STATE["sites"].add(site)
+    if first:
+        _note_ext(True)
+
+
+def _note_ext(seen: bool) -> None:
+    """Kept for the next time the app is opened: Chrome doesn't tell which extensions
+    it has, and the Streaming page asked again for one that was already there."""
+    with config.SETTINGS_LOCK:
+        saved = config.read_settings()
+        if bool(saved.get("ext_seen")) == seen:
+            return
+        try:
+            config.write_settings({**saved, "ext_seen": seen})
+        except OSError:                  # the video matters more: it is known until closing
+            _log.warning("could not note down that the extension works", exc_info=True)
+
+
+def _ext_known() -> bool:
+    """Whether the extension has worked here, today or another day. The episodes whose
+    subtitles it brought prove it too: they are from before it was noted down."""
+    with _NF_LOCK:
+        if _NF_STATE["ext_seen"]:
+            return True
+    return bool(_settings()["ext_seen"]) or db.has_media(CON, [*_EMBED_SITES, "web"])
 
 
 def _nf_reset():
-    """For the tests: the state of a freshly opened app."""
+    """For the tests: the state of a freshly installed app."""
     with _NF_LOCK:
         _NF_STATE.clear()
         _NF_STATE.update(_nf_fresh())
+    _note_ext(False)
 
 
 def _nf_image_seen(data: bytes, quiet: bool) -> int | None:
@@ -3985,20 +4012,21 @@ def asb_status():
 @app.get("/api/netflix/guide")
 def netflix_guide(request: Request):
     """What the «Streaming» guide (🍿) ticks off by itself, step by step, while it
-    is open. "Since the app was opened": the state lives in memory."""
+    is open. Except for the extension, "since the app was opened": the rest of the
+    state lives in memory."""
     asb = asbws.HUB.connected
     port = request.url.port or 8977
     code = _lang()
     with _NF_LOCK:
         image = dict(_NF_STATE["image"]) if _NF_STATE["image"] else None
-        ext, notes = _NF_STATE["ext_seen"] > 0, _NF_STATE["note_seen"] > 0
+        notes = _NF_STATE["note_seen"] > 0
         sites = sorted(_NF_STATE["sites"])
     media = _asb_bound_media() if asb else []
     return {
         "asb": asb,
         "subs": any(m["subtitles"] for m in media),
         "offer": _nf_offer(media),
-        "ext": ext,
+        "ext": _ext_known(),
         "here": _is_local_client(request),   # from the phone there is nothing to install
         "sites": sites,                  # on which ones the overlay has appeared
         "notes": notes,
@@ -4854,7 +4882,7 @@ _SETTING_TYPES = {
     "card_examples": int,
     "base_language": str, "rec_min_zipf": (int, float),
     "reader_mark_known": bool, "card_layout": str, "deck_by_lang": dict,
-    "language_chosen": bool, "update_notice": bool, "ext_notice": bool, "guide": str, "guide_where": str,
+    "language_chosen": bool, "update_notice": bool, "ext_notice": bool, "ext_seen": bool, "guide": str, "guide_where": str,
 }
 _SETTING_VALUES = {"guide": ("", "on", "done"), "guide_where": ("", "own", "netflix")}
 _SETTING_RANGES = {"sub_scale": (0.3, 3.0), "speed_default": (0.25, 3.0),
