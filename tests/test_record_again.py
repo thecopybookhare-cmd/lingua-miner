@@ -315,6 +315,15 @@ def test_a_local_video_is_cut_again(env, their, cuts):
     assert their.notes[1]["Imatge"].endswith('.gif">')
 
 
+def test_a_film_put_on_time_is_cut_where_the_line_is_said(env, cuts):
+    sid = _session("local", "/films/a.mp4", "srt")
+    cid = _mine(env, sid)["card_id"]
+    env.post(f"/api/sessions/{sid}/sync", json={"offset": 10, "rate": 1.5})
+    cuts["ok"] = True
+    assert _again(env, cid).json() == {"ok": True}
+    assert cuts["audio"] == [("/films/a.mp4", 16.0, 19.0)]
+
+
 def test_the_voice_covers_the_whole_sentence_of_the_card(env, cuts):
     """With the previous line added by hand, or by the setting."""
     sid = _session("local", "/films/a.mp4", "srt")

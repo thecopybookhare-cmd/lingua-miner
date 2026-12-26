@@ -3390,7 +3390,7 @@ def card_record_again(card_id: str):
     if s["source_type"] == "asbplayer":
         audio, image = segs[idx].get("audio_file", ""), segs[idx].get("image_file", "")
     else:
-        audio, still, clip = _cut_media(s, segs, idx, desde, hasta)
+        audio, still, clip = _cut_media(s, segs, idx, desde, hasta, s["sub_offset"], s["sub_rate"])
         image = clip or still
     if not audio:
         return _err("err.no_voice", "no se pudo sacar la voz de esa frase", 502)
