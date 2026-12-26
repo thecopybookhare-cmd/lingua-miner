@@ -110,23 +110,44 @@ def _remote(src) -> bool:
     return isinstance(src, Remote) or str(src).startswith(("http://", "https://"))
 
 
+_HOLE = 60           # a jump of the clock up to this long is a piece that didn't come
+_LEAD = 3.0          # seconds asked for before the stretch and thrown away: the first ones have no clock
+
+
 def _input(src) -> list[str]:
-    """«-i src», with the HTTP headers in front if src carries them."""
+    """«-i src», with the HTTP headers in front if src carries them.
+
+    From ten seconds on, ffmpeg takes a jump of the clock for a film that starts counting
+    again, and joins both sides. In a list it is a piece that didn't arrive, or the start
+    of a long one."""
+    clock = ["-dts_delta_threshold", str(_HOLE)] if _remote(src) else []
     headers = getattr(src, "headers", None)
     if not headers:
-        return ["-i", src]
-    return ["-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items()),
+        return [*clock, "-i", src]
+    return [*clock, "-headers", "".join(f"{k}: {v}\r\n" for k, v in headers.items()),
             "-i", str(src)]
 
 
+def _by_the_clock(start: float) -> tuple[list[str], str]:
+    """How to begin at `start` in a list of sound only (_sound_only): what goes before the
+    input, and the filter that throws away what comes before."""
+    return (["-copyts", "-start_at_zero", "-ss", f"{max(0.0, start - _LEAD):.3f}"],
+            f"asetpts=PTS-{start:.3f}/TB,atrim=start=0")
+
+
 def audio_cmd(src: str, start: float, end: float, out: str,
-              pad: float = 0.25, trim: bool = False) -> list[str]:
+              pad: float = 0.25, trim: bool = False, sound_only: bool = False) -> list[str]:
     s = max(0.0, start - pad)
     dur = round(end + pad - s, 3)
-    cmd = [_exe("ffmpeg"), "-y", "-ss", str(round(s, 3)), *_input(src), "-t", str(dur)]
-    if trim:
-        cmd += ["-af", _SILENCEREMOVE]
-    return cmd + ["-vn", "-c:a", "libmp3lame", "-q:a", "4", out]
+    # "-ss 0" isn't nothing: in a list it can leave out the first moment
+    seek, only = (["-ss", str(round(s, 3))] if s > 0 else []), []
+    if sound_only and s > 0:
+        seek, by_the_clock = _by_the_clock(s)
+        only = [by_the_clock]
+    if trim:                 # the end is measured before: if not, the next sentence would fill what was taken away
+        only += [f"atrim=end={dur}", _SILENCEREMOVE]
+    return [_exe("ffmpeg"), "-y", *seek, *_input(src), "-t", str(dur), *(["-af", ",".join(only)] if only else []),
+            "-vn", "-c:a", "libmp3lame", "-q:a", "4", out]
 
 
 def frame_cmd(src: str, ts: float, out: str) -> list[str]:
@@ -197,16 +218,17 @@ def download_window(src: str, start: float, dur: float, out: str,
     material on disk. Without this, the GIF (which decodes several seconds of
     HD video from the stream) took minutes and used up the timeout, falling
     back to image only.
-    -avoid_negative_ts make_zero: the window starts at t=0 (relative offsets).
+    Without re-encoding it has to begin at a whole picture, seconds before. ffmpeg writes in
+    the file that those don't count (an edit list), and its t=0 is `start`. That is why
+    there is no -avoid_negative_ts here: with make_zero they did count, and the card's
+    picture was that of a moment before.
     """
-    _run([_exe("ffmpeg"), "-y", "-ss", str(round(max(0.0, start), 3)),
+    ran = _run([_exe("ffmpeg"), "-y", "-ss", str(round(max(0.0, start), 3)),
           *_input(src), "-t", str(round(dur, 3)), "-c", "copy",
-          "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", out],
+          "-movflags", "+faststart", out],
          timeout=timeout)
-
-
-_LEAD = 3.0          # seconds asked for before the stretch and thrown away: the first ones have no clock
-_HOLE = 60           # a jump of the clock up to this long is a piece that didn't come
+    if ran and _in_pieces(src):        # what it carries, for cut_audio: already known here
+        _note_kinds(src, ran.stderr.decode("utf-8", "replace"))
 
 
 def listen_cmd(src, out: str, start: float = 0.0, length: float = 0.0, sound_only: bool = False,
@@ -216,19 +238,16 @@ def listen_cmd(src, out: str, start: float = 0.0, length: float = 0.0, sound_onl
     it gets listened to meanwhile (feed.py). sound_only: what _sound_only says. jump: False
     for a few pieces put together, whose clock may start again halfway: what goes before
     `start` is read and thrown away."""
-    # a piece that doesn't arrive is only a warning for ffmpeg, which joins what goes
-    # before it to what comes after: from there on, every line would be early
-    far = _remote(src)
-    clock, fill = ["-dts_delta_threshold", str(_HOLE)] if far else [], "aresample=async=1:first_pts=0"
-    begins = start
+    # a piece that doesn't arrive is only a warning for ffmpeg: async=1 leaves its hole in
+    # silence. If not, from there on every line would be early
+    far, fill = _remote(src), "aresample=async=1:first_pts=0"
+    seek = ["-ss", f"{start:.3f}"] if start > 0 else []
     if sound_only and start > 0:
-        begins = start - min(_LEAD, start)
-        clock = ["-copyts", "-start_at_zero"]
-        fill = f"asetpts=PTS-{start:.3f}/TB,atrim=start=0,{fill}"
-    seek = ["-ss", f"{begins:.3f}"] if start > 0 else []
+        seek, by_the_clock = _by_the_clock(start)
+        fill = f"{by_the_clock},{fill}"
     cut = ["-t", f"{length:.3f}"] if length > 0 else []
     return [_exe("ffmpeg"), "-y", "-nostdin", "-v", "warning" if far else "error",
-            *clock, *(seek if jump else []), *_input(src), *([] if jump else seek), *cut,
+            *(seek if jump else []), *_input(src), *([] if jump else seek), *cut,
             "-vn", *(["-af", fill] if far else []), "-ac", "1", "-ar", "16000",
             "-progress", "pipe:1", "-nostats", "-flush_packets", "1", out]
 
@@ -261,7 +280,7 @@ def extract_audio(src, out: str, duration: float = 0, progress=None,
         finally:
             part.unlink(missing_ok=True)
     until = time.monotonic() + timeout
-    only = bool(start > 0 and _remote(src) and ".m3u8" in str(src).lower() and _sound_only(src, until, stop))
+    only = start > 0 and _in_pieces(src) and _sound_only(src, until, stop)
     rc, err, last = _ffmpeg(listen_cmd(src, out, start, length, only), src, until, stop, duration, progress)
     if rc != 0:
         raise subprocess.CalledProcessError(rc, "ffmpeg", stderr=err[-4000:])
@@ -302,21 +321,31 @@ def _ffmpeg(cmd: list[str], src, until: float, stop=None, duration: float = 0, p
 _ONLY: dict[str, bool] = {}               # what was found out about each list
 
 
+def _in_pieces(src) -> bool:
+    return _remote(src) and ".m3u8" in str(src).lower()
+
+
 def _sound_only(src, until: float, stop=None) -> bool:
     """Whether a list of pieces carries sound and no picture. Jumping into one of those,
     ffmpeg is left without the film's clock and takes the start of the piece for the second
     it was asked for: everything would come late, up to a whole piece (ten seconds), and
-    each stretch by a different amount. It has to be told to go by the clock (listen_cmd).
+    each stretch by a different amount. It has to be told to go by the clock (_by_the_clock).
     With picture it knows, and it is better left alone: the sound may begin after it."""
-    if (key := str(src)) not in _ONLY:
+    if str(src) not in _ONLY:
         rc, said, _ = _ffmpeg([_exe("ffmpeg"), "-nostdin", "-v", "info", *_input(src)], src, until, stop)
-        kinds = set(_KIND.findall(said))
-        if not kinds:                     # the site doesn't give it: no need to ask again
+        if not _note_kinds(src, said):    # the site doesn't give it: no need to ask again
             raise subprocess.CalledProcessError(rc or 1, "ffmpeg", stderr=said[-4000:])
+    return _ONLY[str(src)]
+
+
+def _note_kinds(src, said: str) -> bool:
+    """Keeps what ffmpeg said that a list carries. False: it didn't say."""
+    if kinds := set(_KIND.findall(said)):
+        _ONLY.pop(str(src), None)
         while len(_ONLY) >= 50:
             del _ONLY[next(iter(_ONLY))]
-        _ONLY[key] = kinds == {"Audio"}
-    return _ONLY[key]
+        _ONLY[str(src)] = kinds == {"Audio"}
+    return bool(kinds)
 
 
 _KIND = re.compile(r"Stream #\S+: (Audio|Video)\b")
@@ -348,11 +377,12 @@ def _follow(lines, duration: float, progress) -> float:
 # Without a timeout, an expired stream URL leaves ffmpeg hung for minutes and
 # blocks the library (thumbnails) or the whole mining.
 def _run(cmd: list[str], timeout: float = 90):
-    subprocess.run(cmd, check=True, capture_output=True, timeout=timeout)
+    return subprocess.run(cmd, check=True, capture_output=True, timeout=timeout)
 
 
 def cut_audio(src, start, end, out, pad=0.25, trim=False):
-    _run(audio_cmd(src, start, end, out, pad, trim))
+    only = start > pad and _in_pieces(src) and _sound_only(src, time.monotonic() + 45)
+    _run(audio_cmd(src, start, end, out, pad, trim, only))
 
 
 def cut_recording(src, start, end, out, pad=0.25):
