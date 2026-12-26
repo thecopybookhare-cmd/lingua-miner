@@ -205,17 +205,31 @@ def download_window(src: str, start: float, dur: float, out: str,
          timeout=timeout)
 
 
-def listen_cmd(src, out: str, start: float = 0.0, length: float = 0.0) -> list[str]:
+_LEAD = 3.0          # seconds asked for before the stretch and thrown away: the first ones have no clock
+_HOLE = 60           # a jump of the clock up to this long is a piece that didn't come
+
+
+def listen_cmd(src, out: str, start: float = 0.0, length: float = 0.0, sound_only: bool = False,
+               jump: bool = True) -> list[str]:
     """Only the audio, as Whisper hears it (16 kHz, mono), reporting progress on
     standard output. With start/length, only that stretch. What comes is written at once:
-    it gets listened to meanwhile (feed.py)."""
-    seek = ["-ss", f"{start:.3f}"] if start > 0 else []
-    cut = ["-t", f"{length:.3f}"] if length > 0 else []
+    it gets listened to meanwhile (feed.py). sound_only: what _sound_only says. jump: False
+    for a few pieces put together, whose clock may start again halfway: what goes before
+    `start` is read and thrown away."""
     # a piece that doesn't arrive is only a warning for ffmpeg, which joins what goes
     # before it to what comes after: from there on, every line would be early
     far = _remote(src)
-    return [_exe("ffmpeg"), "-y", "-nostdin", "-v", "warning" if far else "error", *seek, *_input(src), *cut,
-            "-vn", *(["-af", "aresample=async=1:first_pts=0"] if far else []), "-ac", "1", "-ar", "16000",
+    clock, fill = ["-dts_delta_threshold", str(_HOLE)] if far else [], "aresample=async=1:first_pts=0"
+    begins = start
+    if sound_only and start > 0:
+        begins = start - min(_LEAD, start)
+        clock = ["-copyts", "-start_at_zero"]
+        fill = f"asetpts=PTS-{start:.3f}/TB,atrim=start=0,{fill}"
+    seek = ["-ss", f"{begins:.3f}"] if start > 0 else []
+    cut = ["-t", f"{length:.3f}"] if length > 0 else []
+    return [_exe("ffmpeg"), "-y", "-nostdin", "-v", "warning" if far else "error",
+            *clock, *(seek if jump else []), *_input(src), *([] if jump else seek), *cut,
+            "-vn", *(["-af", fill] if far else []), "-ac", "1", "-ar", "16000",
             "-progress", "pipe:1", "-nostats", "-flush_packets", "1", out]
 
 
@@ -235,24 +249,41 @@ def extract_audio(src, out: str, duration: float = 0, progress=None,
 
     progress(p) receives progress from 0 to 1. A film from ok.ru in its 240p
     version is 205 MB: a couple of minutes without notice would look hung."""
-    import tempfile
-    import threading
     if hasattr(src, "save"):              # in pieces: only those of the stretch (webaudio.Pieces)
         part = Path(out).with_suffix(".part")
         try:
             begins = src.save(part, start, length, timeout, told=progress or (lambda p: None), stop=stop)
-            return extract_audio(str(part), out, start=max(0.0, start - begins), length=length, timeout=timeout, stop=stop)
+            rc, err, _ = _ffmpeg(listen_cmd(str(part), out, max(0.0, start - begins), length, jump=False), part,
+                                 time.monotonic() + timeout, stop)
+            if rc != 0:
+                raise subprocess.CalledProcessError(rc, "ffmpeg", stderr=err[-4000:])
+            return
         finally:
             part.unlink(missing_ok=True)
+    until = time.monotonic() + timeout
+    only = bool(start > 0 and _remote(src) and ".m3u8" in str(src).lower() and _sound_only(src, until, stop))
+    rc, err, last = _ffmpeg(listen_cmd(src, out, start, length, only), src, until, stop, duration, progress)
+    if rc != 0:
+        raise subprocess.CalledProcessError(rc, "ffmpeg", stderr=err[-4000:])
+    if progress and last < 1.0:
+        progress(1.0)
+    if _remote(src) and length and (_LOST.search(err) or _wav_secs(out) < length - 3):
+        raise Gap("a stretch of the sound didn't come")
+
+
+def _ffmpeg(cmd: list[str], src, until: float, stop=None, duration: float = 0, progress=None) -> tuple[int, str, float]:
+    """Runs it to the end, to `until` or to `stop`. (how it ended, what it said, the last
+    thing told to progress)"""
+    import tempfile
+    import threading
     # by the environment and not with -http_proxy: this way it also reaches the pieces
     # of a list and its keys, in every version of ffmpeg
     via = getattr(src, "via", "")
     env = {**{k: v for k, v in os.environ.items() if k.lower() != "no_proxy"}, "http_proxy": via} if via else None
     said = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")  # noqa: SIM115
     with said:                            # not a pipe: with much to say, it would fill up
-        proc = subprocess.Popen(listen_cmd(src, out, start, length), stdout=subprocess.PIPE,
-                                stderr=said, text=True, env=env)
-        until, over = time.monotonic() + timeout, threading.Event()
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=said, text=True, env=env)
+        over = threading.Event()
 
         def watch():                      # ffmpeg waiting for a site says nothing and hears nothing
             while not over.wait(0.1):
@@ -265,15 +296,30 @@ def extract_audio(src, out: str, duration: float = 0, progress=None,
         finally:
             over.set()
         said.seek(0)
-        err = said.read(200_000)
-    if rc != 0:
-        raise subprocess.CalledProcessError(rc, "ffmpeg", stderr=err[-4000:])
-    if progress and last < 1.0:
-        progress(1.0)
-    if _remote(src) and length and (_LOST.search(err) or _wav_secs(out) < length - 3):
-        raise Gap("a stretch of the sound didn't come")
+        return rc, said.read(200_000), last
 
 
+_ONLY: dict[str, bool] = {}               # what was found out about each list
+
+
+def _sound_only(src, until: float, stop=None) -> bool:
+    """Whether a list of pieces carries sound and no picture. Jumping into one of those,
+    ffmpeg is left without the film's clock and takes the start of the piece for the second
+    it was asked for: everything would come late, up to a whole piece (ten seconds), and
+    each stretch by a different amount. It has to be told to go by the clock (listen_cmd).
+    With picture it knows, and it is better left alone: the sound may begin after it."""
+    if (key := str(src)) not in _ONLY:
+        rc, said, _ = _ffmpeg([_exe("ffmpeg"), "-nostdin", "-v", "info", *_input(src)], src, until, stop)
+        kinds = set(_KIND.findall(said))
+        if not kinds:                     # the site doesn't give it: no need to ask again
+            raise subprocess.CalledProcessError(rc or 1, "ffmpeg", stderr=said[-4000:])
+        while len(_ONLY) >= 50:
+            del _ONLY[next(iter(_ONLY))]
+        _ONLY[key] = kinds == {"Audio"}
+    return _ONLY[key]
+
+
+_KIND = re.compile(r"Stream #\S+: (Audio|Video)\b")
 _LOST = re.compile(r"Failed to open segment|Error when loading first segment|Stream ends prematurely", re.I)
 
 

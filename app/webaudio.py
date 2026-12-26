@@ -405,8 +405,11 @@ def sources(addresses: list, page: str, agent: str, lang: str, *, public, get=No
             size, _, at = begins[0][1].partition("@")
             check(begins[0][0], f"{int(at or 0)}-{int(at or 0) + int(size) - 1}" if _rate(size) and (not at or at == "0" or _rate(at)) else "")
         odd = not all(_ORDINARY.search(urlsplit(u).path) for u in files) or not _LIST.search(urlsplit(heard).path)
-        found = _hls_pieces(film, heard) if odd else None
-        return [heard, by_hand(heard, found)] if found else [heard]
+        # joined from parts, each with a clock of its own: ffmpeg can't jump beyond the first
+        joined = "#EXT-X-DISCONTINUITY" in film.splitlines()
+        found = _hls_pieces(film, heard) if odd or joined else None
+        both = [heard, by_hand(heard, found)] if found else [heard]
+        return both[::-1] if joined else both
 
     def kind(url: str) -> str:
         """m3u8, mpd, file, or nothing for a page that isn't a film: by its name, or by

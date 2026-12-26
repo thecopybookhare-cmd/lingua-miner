@@ -342,6 +342,15 @@ https://other.example/last?x=1
     assert len(_heard([url], {url: text.replace("#EXT-X-ENDLIST\n", "")})) == 1, "live"
 
 
+def test_a_film_joined_from_parts_is_followed_by_hand_first():
+    url = "https://cdn.example/f/film.m3u8"
+    text = "#EXTM3U\n#EXTINF:6.0,\na.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:4.0,\nb.ts\n#EXT-X-ENDLIST\n"
+    first, then = _heard([url], {url: text})
+    assert [p[2] for p in first.pieces] == [0.0, 6.0] and str(then) == url and not hasattr(then, "pieces")
+    (only,) = _heard([url], {url: text.replace("#EXT-X-DISCONTINUITY\n", "")})
+    assert not hasattr(only, "pieces")
+
+
 def test_the_description_for_the_blind_is_not_the_film():
     url = "https://cdn.example/f/master.m3u8"
     text = MIXED.replace("#EXT-X-STREAM-INF", """#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="AD",LANGUAGE="en",DEFAULT=YES,CHARACTERISTICS="public.accessibility.describes-video",URI="described.m3u8"
