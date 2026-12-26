@@ -18,6 +18,7 @@
 const EMBED_SITES = { netflix: { name: "Netflix", seekMs: 2500, subsMs: 12000 },
                       disney: { name: "Disney+", seekMs: 10000, subsMs: 30000, slow: true },
                       web: { name: "", seekMs: 6000, subsMs: 20000 } };      // name: the page's
+const EMBED_LOADING_MS = 10000;   // and if the film stands still meanwhile: it is loading
 const EMBED_ID = new URLSearchParams(location.search).get("embed");
 const EMBED = Object.hasOwn(EMBED_SITES, EMBED_ID || "");
 const EMBED_SITE = EMBED_SITES[EMBED ? EMBED_ID : "netflix"];
@@ -36,9 +37,12 @@ class RemoteVideo extends EventTarget {
     this._stamp = 0;
     this._confirmed = true;       // paused, per Netflix's latest state
     this._want = null;            // {paused, until}: a command still on its way
-    this._seekTo = null;
-    this._seekAt = 0;
-    this._from = 0;               // where that seek came from
+    this._seekTo = null;          // where the app wants it: what currentTime says meanwhile
+    this._going = null;           // the seek the site is doing now: on its way there, or to an earlier one
+    this._seekAt = -Infinity;     // when that one was asked for
+    this._from = 0;               // where the film was then
+    this._again = false;          // it can be asked for once more
+    this._was = null;             // what the last state said
     this._away = 0;               // states in a row at a third place
     this._hold = null;            // tiny seek skipped while paused: faked as done
     this._floor = null;           // where the last seek went: just before it is still it
@@ -71,12 +75,22 @@ class RemoteVideo extends EventTarget {
       return;
     }
     this._hold = this._floor = null;
-    this._from = this.currentTime;
-    this._away = 0;
+    const from = this.currentTime;
     this._seekTo = v;
-    this._seekAt = performance.now();
     this._t = v;
-    embedPost({ type: "cmd", op: "seek", t: v });
+    // One seek at a time. "Next" twice in a row asked for the second with the first half
+    // done: some players lose it, and the old line came back. The last one asked for
+    // goes when the film gets there.
+    if (this._going === null) this._go(from, performance.now() - this._seekAt < EMBED_SITE.seekMs);
+  }
+
+  _go(from, again) {
+    this._from = from;
+    this._again = again;            // right behind another, it may have been lost
+    this._away = 0;
+    this._going = this._seekTo;
+    this._seekAt = performance.now();
+    embedPost({ type: "cmd", op: "seek", t: this._going });
   }
 
   get playbackRate() { return this._rate; }
@@ -101,8 +115,14 @@ class RemoteVideo extends EventTarget {
     embedPost({ type: "cmd", op: "pause" });
   }
 
-  // the site couldn't seek: the video stays where it was
-  seekFailed() { this._seekTo = null; }
+  // The site couldn't seek: the video stays where it was, unless it was asked for another
+  // meanwhile. true: it stays.
+  seekFailed() {
+    const more = this._going !== null && this._going !== this._seekTo;
+    this._going = null;
+    if (more) this._go(this._from, false); else this._seekTo = null;
+    return !more;
+  }
 
   // what a <video> has and means nothing here
   removeAttribute() {}
@@ -123,16 +143,20 @@ class RemoteVideo extends EventTarget {
     }
     if (s.rate) this._rate = s.rate;
     let seeked = false;
-    if (this._seekTo !== null) {
+    if (this._going !== null) {
       // Where a seek may take a while: it neither stays where it was nor arrives, so
       // it was swapped for another (their bar). Three in a row, in case it's passing.
       const gone = (now - this._seekAt) / 1000 * Math.max(1, this._rate);
       const still = t > this._from - 1.5 && t < this._from + gone + 1.5;
       this._away = EMBED_SITE.slow && !still ? this._away + 1 : 0;
-      const near = Math.abs(t - this._seekTo) < 0.6;
-      if (near || this._away >= 3 || now - this._seekAt > EMBED_SITE.seekMs) {
+      const near = Math.abs(t - this._going) < 0.6, loading = !paused && t === this._was;
+      const late = now - this._seekAt > (loading ? Math.max(EMBED_LOADING_MS, EMBED_SITE.seekMs) : EMBED_SITE.seekMs);
+      const swapped = this._away >= 3, over = near || late;
+      if (!swapped && over && this._going !== this._seekTo) this._go(t, true);   // now, the last one asked for
+      else if (!swapped && over && !near && this._again) this._go(t, false);     // that one was lost
+      else if (swapped || over) {
         if (near) this._floor = this._seekTo;
-        this._seekTo = null;
+        this._seekTo = this._going = null;
         seeked = true;
       }
     } else if (Math.abs(t - this.currentTime) > 1.5) {
@@ -144,6 +168,7 @@ class RemoteVideo extends EventTarget {
     // past the target isn't the end of it: the film goes on until the seek lands.
     if (this._floor !== null && (t < this._floor - 1 || now - this._seekAt > EMBED_SITE.seekMs)) this._floor = null;
     if (this._seekTo === null) this._t = this._hold ?? Math.max(t, this._floor ?? 0);
+    this._was = t;
     this._stamp = now;
     if (this._want && (paused === this._want.paused || now > this._want.until)) this._want = null;
     const changed = paused !== this._confirmed;
@@ -608,8 +633,7 @@ function embedOnMessage(e) {
       document.getElementById("conj-view").hidden = true;
       break;
     case "seek-failed":
-      V.seekFailed();
-      toast(t("embed.no_seek", EMBED_SITE.name), "err");
+      if (V.seekFailed()) toast(t("embed.no_seek", EMBED_SITE.name), "err");
       break;
   }
 }
