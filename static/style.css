@@ -1653,6 +1653,42 @@ body.embed #nf-bar[hidden] { display: none; }
 #ea-options button { display: block; text-align: left; font-weight: 600; white-space: normal; height: auto; padding: 8px 12px; }
 #ea-options small { display: block; margin-top: 2px; font-weight: 400; color: var(--dim); }
 
+/* the subtitles, on their time (sync.js): over the video, away from the line itself */
+#sync-box {
+  position: absolute; top: 12px; left: 12px; z-index: 24;
+  display: flex; flex-direction: column; width: 320px; max-width: calc(100% - 24px); max-height: calc(100% - 24px); overflow: auto;
+  background: var(--pop); border: 1px solid var(--pop-line); color: var(--ink); color-scheme: dark;
+  font-size: 13px; line-height: 1.4; padding: 12px 14px; border-radius: 10px; box-shadow: var(--shadow-pop);
+  cursor: default;
+}
+#sync-box[hidden] { display: none; }
+#sync-box > * { flex: none; }
+#sync-close { position: absolute; top: 8px; right: 8px; }
+#sync-box h3 { margin: 0 32px 12px 0; font-size: 14px; font-weight: 600; }
+#sync-box h4 { margin: 12px 0 2px; font-size: 13px; font-weight: 600; }
+#sync-box p { margin: 0; }
+#sync-auto { display: block; width: 100%; height: auto; padding: 8px 12px; text-align: left; white-space: normal; font-weight: 600; }
+#sync-auto[hidden] { display: none; }
+#sync-auto small { display: block; margin-top: 2px; font-weight: 400; }
+#sync-box #sync-says:not(:empty) { margin-top: 8px; }
+/* in a short player the room is taken from here */
+#sync-box > #sync-lines { flex: 0 1 168px; min-height: 76px; margin: 6px 0 10px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--pop-line); border-radius: 8px; }
+#sync-lines button { display: block; width: 100%; height: auto; padding: 6px 10px; border: 0; border-radius: 0; background: transparent; color: var(--ink); text-align: left; white-space: normal; font-weight: 400; font-size: 13px; }
+#sync-lines button:hover { background: var(--sel); }
+#sync-lines button.now { background: var(--acc-soft); }
+#sync-box #sync-now { font-variant-numeric: tabular-nums; }
+#sync-fine { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 6px; color: var(--dim); }
+#sync-fine button { min-width: 40px; padding: 5px 8px; font-size: 13px; }
+#sync-foot { display: flex; gap: 16px; margin-top: 4px; }
+#nf-sync { flex: none; }
+/* the line is seen beside it, or above it */
+@media (min-width: 761px) {
+  #video-wrap:has(#sync-box:not([hidden])) #overlay-sub { left: 344px; right: 12px; }
+}
+@media (max-width: 760px) {
+  body:not(.embed) #sync-box { position: fixed; z-index: 60; top: auto; bottom: 12px; width: auto; right: 12px; max-width: none; max-height: calc(100% - 24px); }
+}
+
 /* digits that don't jitter when they change */
 .seg .time, #controls .tlabel, .scard .dur, .rd-ts, .search-ts, .fig-v, #nf-bar {
   font-variant-numeric: tabular-nums;

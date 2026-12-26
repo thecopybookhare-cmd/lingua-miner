@@ -211,6 +211,27 @@
           <div id="overlay-ca"></div>
           <div id="overlay-es" hidden></div>
         </div>
+        <!-- subtitles early or late: inside the player, to be seen in full screen too (sync.js) -->
+        <div id="sync-box" role="dialog" aria-labelledby="sync-title" hidden>
+          <button id="sync-close" type="button" class="close-btn" aria-label="Cerrar" data-i18n-aria="tip.close"><svg class="ic"><use href="#i-x"/></svg></button>
+          <h3 id="sync-title" data-i18n="sync.title">Sincronizar subtítulos</h3>
+          <button id="sync-auto" type="button" class="primary"><span data-i18n="sync.auto">Sincronizar</span><small data-i18n="sync.auto_how">LinguaMiner escucha dos trozos y los pone en su sitio</small></button>
+          <p id="sync-says" role="status"></p>
+          <h4 data-i18n="sync.here">Suena ahora</h4>
+          <p class="dim" data-i18n="sync.here_how">Pulsa una línea justo cuando empieces a oírla.</p>
+          <div id="sync-lines"></div>
+          <p id="sync-now"></p>
+          <div id="sync-fine" role="group" aria-labelledby="sync-now">
+            <span data-i18n="sync.before">Antes</span>
+            <button type="button" data-d="-1"></button><button type="button" data-d="-0.1"></button>
+            <button type="button" data-d="0.1"></button><button type="button" data-d="1"></button>
+            <span data-i18n="sync.after">Después</span>
+          </div>
+          <div id="sync-foot">
+            <button id="sync-undo" type="button" class="wp-link" data-i18n="sync.undo" hidden>Deshacer</button>
+            <button id="sync-reset" type="button" class="wp-link" data-i18n="sync.reset" hidden>Quitar el ajuste</button>
+          </div>
+        </div>
       </div>
       <div id="controls">
         <button class="icon" id="play-btn" title="Reproducir/Pausar (espacio)" data-i18n-title="tip.play">
@@ -256,6 +277,7 @@
               <span id="offset-val" class="tlabel">0.0s</span>
               <button class="icon" id="offset-plus" role="menuitem" data-keep title="Subtítulos después (])" data-i18n-title="tip.offset_plus">+</button>
             </div>
+            <button class="mi" id="sync-open" role="menuitem"><span data-i18n="sync.open">Sincronizar subtítulos…</span><kbd>Y</kbd></button>
             <button class="mi toggle" id="browser-btn" role="menuitemcheckbox" aria-checked="false" title="Navegador de subtítulos (G)" data-i18n-title="tip.browser"><span data-i18n="act.browser">Navegador de subtítulos</span><kbd>G</kbd></button>
             <hr>
             <button class="mi" id="retranscribe-btn" role="menuitem"><span data-i18n="pl.retranscribe">Volver a transcribir…</span></button>
@@ -790,6 +812,7 @@
 <div id="nf-bar" class="comp" hidden title="Palabras de este episodio que ya conoces (morado), que estás aprendiendo (amarillo) y nuevas (rojo). Las ignoradas no cuentan." data-i18n-title="tip.nf_bar">
   <div class="comp-track"><span class="comp-k"></span><span class="comp-l"></span><span class="comp-n"></span><i class="comp-mark" style="left:60%"></i><i class="comp-mark" style="left:75%"></i><i class="comp-mark" style="left:90%"></i></div>
   <span id="nf-bar-text" class="comp-text"></span>
+  <button id="nf-sync" type="button" class="small" title="¿Van antes o después de lo que dicen? (Y)" data-i18n-title="tip.sync" data-i18n="sync.auto">Sincronizar</button>
 </div>
 
 <div id="help-view" class="modal-view" hidden>
@@ -861,6 +884,7 @@
 <script src="/embed-web.js?v=1.46.0"></script>
 <script src="/nav.js?v=1.46.0"></script>
 <script src="/segmap.js?v=1.46.0"></script>
+<script src="/sync.js?v=1.46.0"></script>
 <script src="/charts.js?v=1.46.0"></script>
 <script src="/pages.js?v=1.46.0"></script>
 <script src="/guide.js?v=1.46.0"></script>

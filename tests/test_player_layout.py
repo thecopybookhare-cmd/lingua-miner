@@ -178,7 +178,7 @@ def test_more_menu_holds_the_rest():
     assert _contains(_by_id("controls"), menu)
     assert not _inside("more-menu", (
         "quality-wrap", "dual-btn", "autopause-btn", "condensed-btn", "offset-ctl",
-        "browser-btn", "retranscribe-btn", "attach-btn", "condensed-dl", "shortcuts-btn"))
+        "browser-btn", "retranscribe-btn", "attach-btn", "condensed-dl", "shortcuts-btn", "sync-open"))
     assert not [n for n in ROOT_NODE.walk() if n.attrs.get("id") == "player-top"]
     assert "player-top" not in _css()
 
@@ -186,7 +186,7 @@ def test_more_menu_holds_the_rest():
 def test_menu_items_are_menu_roles():
     toggles = ("dual-btn", "autopause-btn", "condensed-btn", "browser-btn")
     actions = ("retranscribe-btn", "attach-btn", "condensed-dl", "shortcuts-btn",
-               "offset-minus", "offset-plus", "quality-btn")
+               "offset-minus", "offset-plus", "quality-btn", "sync-open")
     for i in toggles:
         n = _by_id(i)
         assert n.tag == "button" and n.attrs.get("role") == "menuitemcheckbox", i
@@ -203,7 +203,7 @@ def test_menu_items_are_menu_roles():
 
 def test_menu_texts_are_translated():
     for i in ("dual-btn", "autopause-btn", "condensed-btn", "browser-btn", "retranscribe-btn",
-              "attach-btn", "condensed-dl", "shortcuts-btn"):
+              "attach-btn", "condensed-dl", "shortcuts-btn", "sync-open"):
         keys = [n.attrs["data-i18n"] for n in _by_id(i).walk() if n.attrs.get("data-i18n")]
         assert keys, i
     for key in ("pl.more", "pl.retranscribe", "pl.attach_menu", "pl.redo_title", "pl.redo_hint",

@@ -64,6 +64,11 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   and radio, free, no account needed, with the show's own Spanish subtitles
   when it has them). Some programmes can only be watched from some
   countries; the app tells you so instead of opening a silent player.
+- ⏱️ **Subtitles early or late?** Press `Y`. **Sync** listens to two bits of the video,
+  compares them with the lines and moves them into place, also when they drift because they
+  were made for the film at another speed. Where the sound can't be heard (Netflix, Disney+),
+  **Heard now** does it by hand: press a line just when you start to hear it. Each film
+  remembers its own.
 - 📖 **Read books and articles too**: import a `.txt` or `.epub` and it
   becomes a reading session with the same clickable words, the same popup and
   the same i+1 highlighting — a LingQ-style reader that sends cards to Anki

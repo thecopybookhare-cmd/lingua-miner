@@ -86,10 +86,24 @@ Son las del reproductor de LinguaMiner, con los cambios que hayas hecho en Ajust
 | G | Todas las líneas del episodio, a la derecha |
 | F | Pantalla completa |
 | [ / ] | Adelanta o atrasa los subtítulos 0,1 s |
+| Y | Sincroniza los subtítulos si van antes o después de las voces |
 | K | Salta los silencios |
 | ? | Todas las teclas |
 
 Con la línea encendida, estas teclas son de LinguaMiner. Las de la web vuelven al apagarla.
+
+## Si los subtítulos van antes o después
+
+Pulsa **Y**, o lleva el ratón arriba del vídeo y pulsa **Sincronizar**. Hay dos formas:
+
+- **Sincronizar**: LinguaMiner escucha dos trozos de la película, los compara con las líneas y
+  las mueve. Tarda unos segundos. Los subtítulos tienen que estar en el idioma que se habla, y la
+  página tiene que dejar oír su sonido: Netflix y Disney+ lo protegen.
+- **Suena ahora**: pulsa una línea de la lista justo cuando empieces a oírla. Sirve en cualquier
+  página.
+
+Los botones de debajo son para el último retoque. El ajuste se recuerda para esa película. Lo que
+se grabó con las líneas fuera de sitio se vuelve a grabar cuando haga falta.
 
 ## Cualquier otra página
 

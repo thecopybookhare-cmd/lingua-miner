@@ -58,7 +58,6 @@ let SESSION = null, SEGS = [], CARD = null, PAD = { b: 0, a: 0 };
 let STATUS = {};              // lemma -> learning|known|ignored|tracking (absent = unknown)
 let CUR = -1;
 let DUAL = false, AUTOPAUSE = false, HIDE_CA = false, HIDE_ES = false;
-let OFFSET = 0;               // subtitle↔media offset (s); + = subs later
 let CONDENSED = false;        // skip gaps with no dialogue while playing
 let POP = null, HOVER = null;
 // Transcription in progress for the open session ({sid, jid, rev}) or null.
@@ -690,8 +689,8 @@ function linesBehind() {
   if (CUR >= 0 || !SEGS.length) return "";
   let done = [];
   try { done = JSON.parse(SESSION.whisper_done || "[]"); } catch (e) { /* without it, nothing to say */ }
-  const now = V.currentTime - OFFSET, before = done.filter((c) => c[1] <= now).pop();
-  return !before || done.some((c) => c[0] <= now && now < c[1]) ? "" : fmtTime(before[1] + OFFSET);
+  const now = lineAt(V.currentTime), before = done.filter((c) => c[1] <= now).pop();
+  return !before || done.some((c) => c[0] <= now && now < c[1]) ? "" : fmtTime(filmAt(before[1]));
 }
 const backKey = () => ((SETTINGS?.keymap || DEFAULT_KEYMAP).prev || "←").toUpperCase();
 
@@ -728,7 +727,7 @@ async function followLive(sid, jid, label) {
   if (LIVE === me) {
     LIVE = null;
     if (!SEGS.length) renderSegs();
-    const now = V.currentTime - OFFSET;
+    const now = lineAt(V.currentTime);
     if (res && CUR < 0 && SEGS.length && SEGS.every((g) => g.end < now)) toast(t("job.live_done", backKey()));
   }
   return res;
@@ -748,7 +747,8 @@ async function refreshTranscript() {
   const map = SegMap.remap(SEGS, s.transcript);
   const cur = CUR >= 0 ? map(CUR) : -1;
   if (HOVER) { const h = map(HOVER.segIndex); HOVER = h < 0 ? null : { ...HOVER, segIndex: h }; }
-  if (s.srt_source !== SESSION.srt_source) setOffset(0);   // another timing source
+  // other lines come without the offset of the ones before; a change on its way stays
+  if (!SYNC_SAVE) setSync(s.sub_offset ?? OFFSET, s.sub_rate ?? RATE);
   for (const f of ["transcript", "srt_source", "model_size", "whisper_done", "live_job"])
     SESSION[f] = s[f];
   SEGS = s.transcript; CUR = cur; SEG_GEN++;
@@ -770,19 +770,20 @@ async function openSession(sid, opts = {}) {
   const s = await api("/api/sessions/" + sid);
   // Back can lead to an already deleted session
   if (!s || s.error) { toast(errMsg(s), "err"); return; }
+  if (s.id !== SESSION?.id) resetSync();
   if (s.id !== SESSION?.id) closeCard();   // another session: its card no longer applies (the same one, reloaded, keeps it)
   SESSION = s; SEGS = s.transcript; STATUS = s.word_statuses || {};
   CUR = -1; POP = null; HOVER = null; PINNED = false; $("word-pop").hidden = true;
   if (!opts.reload) HIDE_CA = false;       // another video starts with the line in view
   LIVE = null; SEG_GEN++;               // following of another session (or this one) is cut
-  setOffset(0);                         // the offset is per session
+  setSync(s.sub_offset || 0, s.sub_rate || 1);          // each film, as it was left
   // where to jump on load: searched line > resume where left off > start
   PENDING_SEEK = 0;
   if (opts.start != null && !isNaN(opts.start)) {
     // by the start: if a window arrived after the search, the number is no longer valid
     const hit = SEGS.find((g) => Math.abs(g.start - opts.start) <= 0.001);
-    PENDING_SEEK = hit ? hit.start : opts.start;
-  } else if (opts.seg != null && SEGS[opts.seg]) PENDING_SEEK = SEGS[opts.seg].start;
+    PENDING_SEEK = filmAt(hit ? hit.start : opts.start);
+  } else if (opts.seg != null && SEGS[opts.seg]) PENDING_SEEK = filmAt(SEGS[opts.seg].start);
   else {
     const rp = s.resume_pos || 0;
     if (rp > 5 && rp < (s.duration_secs || 0) - 15) PENDING_SEEK = rp;
@@ -860,7 +861,7 @@ function renderSeekMarks() {
   const step = Math.ceil(SEGS.length / 400);
   let html = "";
   for (let i = 0; i < SEGS.length; i += step) {
-    const left = Math.min(100, (SEGS[i].start / dur) * 100);
+    const left = Math.min(100, (filmAt(SEGS[i].start) / dur) * 100);
     html += `<i style="left:${left.toFixed(3)}%"></i>`;
   }
   el.innerHTML = html;
@@ -1028,6 +1029,7 @@ function openMoreMenu() {
   const top = inFullscreen() ? 0 : $("titlebar").getBoundingClientRect().bottom;
   $("more-menu").style.maxHeight =
     Math.max(120, $("more-btn").getBoundingClientRect().top - top - 14) + "px";
+  setSync(OFFSET, RATE);                 // if they drift, how much is another one by now
   $("more-menu").hidden = false;
   $("more-btn").setAttribute("aria-expanded", "true");
   menuItems()[0]?.focus();
@@ -1355,12 +1357,6 @@ function setCondensed(v) {
   $("condensed-btn").setAttribute("aria-checked", v);
   if (v) lineToast(t("ts.condensed_on"));
 }
-function setOffset(v) {
-  OFFSET = Math.round(v * 10) / 10;      // 0.1 s steps
-  $("offset-val").textContent = (OFFSET > 0 ? "+" : "") + OFFSET.toFixed(1) + "s";
-  $("offset-ctl").classList.toggle("on", OFFSET !== 0);
-}
-function bumpOffset(d) { setOffset(OFFSET + d); }
 // from 1100 px the column always shows and G hides it; below that it starts
 // hidden and G (or the editor) gives it #stage.col-open
 const WIDE = window.matchMedia("(min-width: 1100px)");
@@ -1687,7 +1683,7 @@ V.addEventListener("loadedmetadata", () => {
   if (PENDING_SEEK > 0) {
     const target = PENDING_SEEK; PENDING_SEEK = 0;
     V.currentTime = target;
-    setCur(SegMap.at(SEGS, target - OFFSET, -1));
+    setCur(SegMap.at(SEGS, lineAt(target), -1));
     if (target > 5) toast(t("ts.resumed", fmtTime(target)));
   }
 });
@@ -1726,7 +1722,7 @@ function setCur(i) {
 function gotoSeg(i) {
   if (!SEGS.length) return;
   const j = Math.min(SEGS.length - 1, Math.max(0, i));
-  V.currentTime = SEGS[j].start + OFFSET + 0.01;
+  V.currentTime = filmAt(SEGS[j].start) + 0.01;
   // update CUR now: otherwise the timeupdate with auto-pause thinks we "escaped"
   // the old segment and bounces back to the end of it.
   setCur(j);
@@ -1735,7 +1731,7 @@ function gotoSeg(i) {
 // In gaps between subtitles CUR = -1: navigate by time, never to segment 0.
 function nextSeg() {
   if (!SEGS.length) return;
-  const i = SegMap.next(SEGS, V.currentTime - OFFSET, CUR);
+  const i = SegMap.next(SEGS, lineAt(V.currentTime), CUR);
   if (i >= 0) { gotoSeg(i); return; }
   // on the last one, repeating it looked like the key failed
   lineToast(t(LIVE && LIVE.sid === SESSION?.id ? "ts.more_lines_soon" : "ts.last_line"));
@@ -1743,14 +1739,14 @@ function nextSeg() {
 function prevSeg() {
   if (!SEGS.length) return;
   if (CUR >= 0) { gotoSeg(CUR - 1); return; }
-  const t = V.currentTime - OFFSET;
+  const t = lineAt(V.currentTime);
   for (let i = SEGS.length - 1; i >= 0; i--)
     if (SEGS[i].end < t) { gotoSeg(i); return; }
   gotoSeg(0);
 }
 function replaySeg() {
   if (CUR < 0) return;
-  V.currentTime = SEGS[CUR].start + OFFSET + 0.01;
+  V.currentTime = filmAt(SEGS[CUR].start) + 0.01;
   V.play();
 }
 
@@ -1761,14 +1757,14 @@ $("seek").onchange = () => {
   seeking = false;
   // update CUR now: otherwise auto-pause thinks we "escaped" the old segment
   // and returns playback to the starting point.
-  setCur(SegMap.at(SEGS, V.currentTime - OFFSET, -1));
+  setCur(SegMap.at(SEGS, lineAt(V.currentTime), -1));
 };
 
 // Bounce-free auto-pause: on resuming while parked at the end of the segment
 // (where auto-pause leaves us), release CUR so the guard doesn't pause again
 // and playback goes on to the end of the NEXT sentence.
 V.addEventListener("play", () => {
-  if (CUR >= 0 && SEGS[CUR] && (V.currentTime - OFFSET) >= SEGS[CUR].end - 0.05)
+  if (CUR >= 0 && SEGS[CUR] && lineAt(V.currentTime) >= SEGS[CUR].end - 0.05)
     setCur(-1);
 });
 
@@ -1776,12 +1772,12 @@ V.addEventListener("timeupdate", () => {
   const t = V.currentTime;
   if (!seeking && V.duration) $("seek").value = Math.round((t / V.duration) * 1000);
   $("time-cur").textContent = fmtTime(t);
-  const te = t - OFFSET;                 // time on the subtitle clock
+  const te = lineAt(t);                  // time on the subtitle clock
   let i = SegMap.at(SEGS, te, CUR);
   // while asbplayer records a line (by playing it), no auto-pause
   if (AUTOPAUSE && !NF_CAPTURING && !V.paused && CUR >= 0 && i !== CUR) {
     V.pause();
-    V.currentTime = Math.max(SEGS[CUR].end + OFFSET - 0.02, SEGS[CUR].start + OFFSET);
+    V.currentTime = Math.max(filmAt(SEGS[CUR].end) - 0.02, filmAt(SEGS[CUR].start));
     return;
   }
   // condensed: in a gap with no dialogue, jump to the start of the next segment
@@ -1789,7 +1785,7 @@ V.addEventListener("timeupdate", () => {
   if (CONDENSED && SEGS.length && !(LIVE && LIVE.sid === SESSION?.id) &&
       !NF_CAPTURING && !V.paused && !AUTOPAUSE && i < 0) {
     const nxt = SEGS.find((s) => s.start > te);
-    if (nxt) { V.currentTime = nxt.start + OFFSET; }
+    if (nxt) { V.currentTime = filmAt(nxt.start); }
     else if (te > SEGS[SEGS.length - 1].end) { V.pause(); }
   }
   // With the popup of a word in the line open and the video paused, the line
@@ -2182,7 +2178,7 @@ async function mineQuick(segIndex, selection, paraula_es = "") {
     r = await api("/api/cards/mine", {
       method: "POST",
       body: JSON.stringify({ session_id: sid, segment_index: segIndex,
-        seg_start: segStart, selection, paraula_es, offset: OFFSET }),
+        seg_start: segStart, selection, paraula_es, offset: OFFSET, rate: RATE }),
     });
   } finally { MINING--; }
   if (r.error) { toast(errMsg(r), "err"); return; }
@@ -2212,7 +2208,7 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
     p = await api("/api/cards/preview", {
       method: "POST",
       body: JSON.stringify({ session_id: sid, segment_index: segIndex,
-        seg_start: segStart, selection, pad_before: padB, pad_after: padA, offset: OFFSET }),
+        seg_start: segStart, selection, pad_before: padB, pad_after: padA, offset: OFFSET, rate: RATE }),
     });
   } finally { MINING--; }
   if (p.error) { toast(errMsg(p), "err"); return; }   // e.g. the line is gone: no empty editor
@@ -2313,7 +2309,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") {
     // pages aren't closed with Esc: only what sits on top
-    closePopup(); closeCard();
+    closePopup(); closeCard(); closeSync();
     $("help-view").hidden = true; $("conj-view").hidden = true;
     if ($("video-col").classList.contains("fake-fs")) setFakeFs(false);
     sbStep("escape");                   // and the sidebar, if on top
@@ -2371,6 +2367,7 @@ document.addEventListener("keydown", (e) => {
   else if (act === "autopause") setAutopause(!AUTOPAUSE);
   else if (act === "fullscreen") toggleFullscreen();
   else if (act === "recommended") nextRec();
+  else if (!act && k === "y") toggleSync();
   // Cancel and Make card already respond to Enter by themselves
   else if (e.key === "Enter" && !$("card-panel").hidden && !e.target.closest?.("#c-cancel, #c-send")) sendCard();
 });
@@ -2523,6 +2520,7 @@ const helpFixed = () => [
   ["1 – 5", t("hf.states")],
   ["Q / ⇧Q", t("hf.card")],
   ["[  ]", t("hf.sync")],
+  ...(syncKey() ? [["Y", t("sync.title")]] : []),
   ["K", t("hf.condensed")],
   ["⏎", t("hf.send")],
   ["? ", t("hf.help")],
@@ -3323,7 +3321,7 @@ function updateRecs() {
 
 function nextRec() {
   if (!RECS.length) { lineToast(t("ts.no_recs"), "err"); return; }
-  const now = V.currentTime - OFFSET;
+  const now = lineAt(V.currentTime);
   const nxt = RECS.find((i) => SEGS[i].start > now + 0.05) ?? RECS[0];
   gotoSeg(nxt);
 }
@@ -3776,6 +3774,8 @@ if (!EMBED) {                           // embedded, overlay already follows the
   setInterval(pollNetflix, 1500);
   pollNetflix();
 }
+
+initSync();
 
 // navigation, last of all: a page opened on load (#netflix, #ajustes…) already
 // finds everything it uses defined

@@ -91,6 +91,11 @@ def connect(path: Path) -> "sqlshare.Locked":
     if "whisper_done" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN whisper_done TEXT NOT NULL "
                     "DEFAULT '[]'")
+    # subtitles off their time: a line at `s` is said at s * sub_rate + sub_offset
+    if "sub_offset" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN sub_offset REAL NOT NULL DEFAULT 0")
+    if "sub_rate" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN sub_rate REAL NOT NULL DEFAULT 1")
     card_cols = {r["name"] for r in con.execute("PRAGMA table_info(cards)")}
     if "language" not in card_cols:
         con.execute("ALTER TABLE cards ADD COLUMN language TEXT NOT NULL "
@@ -154,10 +159,13 @@ def update_transcript(con, sid, transcript_json, model_size, srt_source,
 
 
 def save_whisper(con, sid, transcript_json, model_size, done_json, tok_version=0):
-    """Saves a Whisper transcript and the spans of the video it covers."""
+    """Saves a Whisper transcript and the spans of the video it covers. Its lines come on
+    their time: how far the ones before were (sub_offset) is forgotten."""
     with LOCK:
         con.execute(
             "UPDATE sessions SET transcript_json=?, model_size=?, srt_source='whisper', "
+            "sub_offset=CASE srt_source WHEN 'whisper' THEN sub_offset ELSE 0 END, "
+            "sub_rate=CASE srt_source WHEN 'whisper' THEN sub_rate ELSE 1 END, "
             "whisper_done=?, tok_version=?, updated_at=? WHERE id=?",
             (transcript_json, model_size, done_json, tok_version, _now(), sid))
         con.commit()
@@ -206,6 +214,14 @@ def set_resume_pos(con, sid, pos: float):
     with LOCK:
         con.execute("UPDATE sessions SET resume_pos=?, resumed_at=? WHERE id=?",
                     (max(0.0, float(pos)), _now(), sid))
+        con.commit()
+
+
+def set_sync(con, sid, offset: float, rate: float = 1.0):
+    # leaves updated_at alone, like the position
+    with LOCK:
+        con.execute("UPDATE sessions SET sub_offset=?, sub_rate=? WHERE id=?",
+                    (float(offset), float(rate), sid))
         con.commit()
 
 

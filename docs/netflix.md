@@ -89,12 +89,25 @@ The same as in LinguaMiner's player, including any you changed under **Settings 
 | G | All the episode's lines, on the right |
 | F | Full screen |
 | [ / ] | Shift the subtitles 0.1 s |
+| Y | Subtitles early or late: sync them |
 | K | Condensed: skip the silences |
 | ? | All the keys |
 
 While the LinguaMiner line is on, these keys are LinguaMiner's. The site's own
 (←/→ to skip 10 s, for example) come back when you turn the line off with the
 icon. Typing in the site's search box works as usual.
+
+## If the subtitles are early or late
+
+Press **Y**, or move the mouse to the top of the video and press **Sync**. There are two ways:
+
+- **Sync**: LinguaMiner listens to two bits of the film, compares them with the lines and moves
+  them. It takes some seconds. It needs the subtitles to be in the language that is spoken, and
+  a page that lets its sound be heard: Netflix and Disney+ protect theirs.
+- **Heard now**: press a line in the list just when you start to hear it. It works on any page.
+
+The buttons underneath are for the last touch. What you set is kept with that film. What was
+recorded for lines that were in the wrong place is recorded again when you need it.
 
 ## Any other page
 

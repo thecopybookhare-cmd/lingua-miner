@@ -218,7 +218,7 @@ function nfOwn(seg, wait) {
     // past that, it isn't coming
     const late = setTimeout(() => done({ error: "slow" }), 95000 + (seg.end - seg.start) * 1000);
     NF_RECORDING = { id, done: (r) => { clearTimeout(late); done(r); } };
-    embedPost({ type: "cmd", op: "record", id, wait, start: seg.start + OFFSET, end: seg.end + OFFSET });
+    embedPost({ type: "cmd", op: "record", id, wait, start: filmAt(seg.start), end: filmAt(seg.end) });
   }).finally(() => { NF_RECORDING = null; });
 }
 
@@ -430,7 +430,7 @@ function embedEpisode(d) {
 }
 
 const EMBED_ZONES = ["overlay-ca", "overlay-es", "word-pop", "card-panel", "side-panel",
-  "help-view", "conj-view", "toast", "embed-note", "embed-ask", "nf-bar"];
+  "help-view", "conj-view", "toast", "embed-note", "embed-ask", "nf-bar", "sync-box"];
 
 // ---------- the comprehension bar: comes down when the mouse goes to the top ----------
 // content.js reports ("top") when the pointer enters or leaves the strip at the
@@ -496,6 +496,7 @@ function embedKeys() {
   const km = SETTINGS?.keymap || DEFAULT_KEYMAP;
   const list = new Set([...Object.values(km), " ", "ArrowLeft", "ArrowRight", "ArrowUp",
     "ArrowDown", "1", "2", "3", "4", "5", "[", "]", "k", "?", "Escape"]);
+  if (syncKey()) list.add(syncKey());
   if (!document.getElementById("card-panel").hidden) list.add("Enter");
   return { list: [...list], fsKey: km.fullscreen || "f" };
 }

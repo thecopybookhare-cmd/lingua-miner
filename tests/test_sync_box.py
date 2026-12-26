@@ -1,0 +1,189 @@
+"""The box that puts the subtitles on their time (static/sync.js), over a page and in the
+app's own player."""
+import json
+import shutil
+
+import pytest
+
+from tests.fakebrowser import run_page
+from tests.test_embed_web import SESSION, SETTINGS, START
+
+pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+
+LINES = [{"start": 10 * i, "end": 10 * i + 4, "text": f"Línia <{i}>.", "tokens": [], "para": i} for i in range(1, 9)]
+FILM = {**SESSION, "transcript": LINES, "sub_offset": 0, "sub_rate": 1}
+SYNC, AUTO = "/api/sessions/A/sync", "/api/sessions/A/autosync"
+OK = {"status": "done", "progress": 1, "key": "", "args": [], "message": "", "result": {"offset": -3.2, "rate": 1, "whole": True}}
+
+# the film, playing at that second; and what the box says
+MORE = """
+  const now = (t, paused = false) => V.onState({ t, paused, dur: 5400, rate: 1 });
+  $('sync-lines').matches = () => false;
+  // what waits, waits until later() is asked for
+  let timers = [];
+  setTimeout = (f, ms) => { const id = timers.length + 1; timers.push({ id, f, ms }); return id; };
+  clearTimeout = (id) => { timers = timers.filter((x) => x.id !== id); };
+  const later = async () => { const go = timers.filter((x) => x.ms === 400); timers = timers.filter((x) => x.ms !== 400); for (const x of go) await x.f(); };
+  const said = () => $('sync-says').textContent;
+"""
+
+
+def page(tmp_path, code, *, site="web", session=None, js=START + MORE, **responses):
+    answers = {"/api/settings": SETTINGS, "/api/sessions/A": session or FILM,
+               "/api/streaming/session": {"session_id": "A", "own": False},
+               "POST /api/streaming/open": {"session_id": "A"}, "POST /api/streaming/film": {"session_id": "A"},
+               "POST /api/streaming/title": {"ok": True}, f"POST {SYNC}": {"ok": True},
+               f"POST {AUTO}": {"job_id": "J"}, "/api/jobs/J": OK} | responses
+    r = run_page(tmp_path, [{"eval": js + code}], search=f"?embed={site}&ticket=t" if site else "", responses=answers)
+    assert not r["errors"], r["errors"]
+    return r["results"][0]
+
+
+OPEN = "await start(); await embedShow('A'); await wait(); sent.length = posts.length = 0;\n"
+
+
+def test_a_film_opens_as_it_was_left(tmp_path):
+    late = {**FILM, "sub_offset": 5, "sub_rate": 1.05}
+    assert page(tmp_path, OPEN + "now(26.5); return [OFFSET, RATE, CUR, at('" + SYNC + "').length];", session=late) == [5, 1.05, 1, 0]
+
+
+def test_everything_goes_by_the_time_of_the_film(tmp_path):
+    """Jumps, what is recorded for a card, and the marks: a line at 20 is said at 26."""
+    late = {**FILM, "sub_offset": 5, "sub_rate": 1.05}
+    got = page(tmp_path, OPEN + """now(1); gotoSeg(1); const jump = V.currentTime; now(jump);
+      nextSeg(); const next = V.currentTime;
+      nfOwn(SEGS[1], false); const rec = sent.find((m) => m.op === 'record');
+      return [jump, next, rec.start, rec.end];""", session=late)
+    assert got == pytest.approx([26.01, 36.51, 26, 30.2])
+
+
+def test_the_keys_move_it_and_it_is_remembered(tmp_path):
+    got = page(tmp_path, OPEN + """now(20.5, true); const a = CUR; for (let i = 0; i < 8; i++) bumpOffset(0.1);
+      const b = CUR, before = at('SYNC').length; await later(); return [a, b, OFFSET, before, at('SYNC')];""".replace("SYNC", SYNC))
+    assert got == [1, -1, 0.8, 0, [{"offset": 0.8, "rate": 1}]], "seen at once, and saved a single time"
+
+
+def test_pressing_a_line_when_it_is_heard(tmp_path):
+    got = page(tmp_path, OPEN + """openSync(); now(16.7); syncHere(1); const one = [OFFSET, CUR, $('sync-undo').hidden];
+      await later(); syncUndo(); const two = [OFFSET, $('sync-undo').hidden]; await later();
+      return [one, two, at('SYNC').map((b) => b.offset)];""".replace("SYNC", SYNC))
+    assert got == [[-3.5, 1, False], [0, True], [-3.5, 0]], "0.2 s is what it takes to press it"
+
+
+def test_pressing_a_line_keeps_the_speed(tmp_path):
+    got = page(tmp_path, OPEN + "now(30.2); syncHere(1); return [OFFSET, RATE];", session={**FILM, "sub_offset": 0, "sub_rate": 1.05})
+    assert got == [9, 1.05]
+
+
+def test_the_list_follows_the_film_but_not_under_the_pointer(tmp_path):
+    got = page(tmp_path, OPEN + """const on = () => ($('sync-lines').innerHTML.match(/class="now" data-i="(\\d+)"/) || [])[1];
+      now(21); openSync(); const a = on(); now(41); const b = on();
+      $('sync-lines').matches = () => true; now(61); const c = on();
+      return [a, b, c, $('sync-lines').innerHTML.includes('Línia &lt;2&gt;.')];""")
+    assert got == ["1", "3", "3", True]
+
+
+def test_whisper_puts_them_on_time(tmp_path):
+    got = page(tmp_path, OPEN + """now(20.5); openSync(); await syncAuto(); await later();
+      return [OFFSET, at('/api/streaming/film').map((b) => b.media), at("AUTO").map((b) => Math.floor(b.t)), at('SYNC'),
+        said(), $('sync-auto').disabled];""".replace("SYNC", SYNC).replace("AUTO", AUTO))
+    assert got[:4] == [-3.2, [["https://cdn.example/a.m3u8?k=secret"]], [20], [{"offset": -3.2, "rate": 1}]]
+    assert "Done" in got[4] and got[5] is False
+
+
+@pytest.mark.parametrize(("result", "says"), [
+    ({"offset": 0.1, "rate": 1, "whole": True}, "already"),
+    ({"offset": 4, "rate": 1, "whole": False}, "this part"),
+    ({"offset": 1, "rate": 1.0427, "whole": True}, "speed")])
+def test_what_it_did_is_said(tmp_path, result, says):
+    got = page(tmp_path, OPEN + "now(20.5); openSync(); await syncAuto(); return [OFFSET, RATE, said()];",
+               **{"/api/jobs/J": {**OK, "result": result}})
+    assert says in got[2]
+    assert got[:2] == ([0, 1] if says == "already" else [result["offset"], result["rate"]])
+
+
+def test_when_it_can_not_it_says_why_and_the_other_way_stays(tmp_path):
+    lost = {**OK, "status": "error", "result": None, "key": "err.web_audio", "args": ["ok.example"]}
+    got = page(tmp_path, OPEN + "now(20.5); openSync(); await syncAuto(); return [OFFSET, said(), at('" + SYNC + "').length];",
+               **{"/api/jobs/J": lost})
+    assert got[0] == 0 and got[2] == 0
+    assert "ok.example" in got[1] and "Heard now" in got[1]
+    got = page(tmp_path, OPEN + "now(20.5); openSync(); await syncAuto(); return said();", **{f"POST {AUTO}": {"error": "x", "error_key": "err.sync_lost"}})
+    assert "match" in got
+
+
+def test_another_film_opened_meanwhile_is_left_alone(tmp_path):
+    got = page(tmp_path, OPEN + """now(20.5); openSync(); const p = syncAuto(); SESSION = { ...SESSION, id: 'B' }; await p;
+      return [OFFSET, at('/api/sessions/B/sync').length, at('SYNC').length];""".replace("SYNC", SYNC))
+    assert got == [0, 0, 0]
+
+
+def test_lines_replaced_meanwhile_too(tmp_path):
+    got = page(tmp_path, OPEN + """now(20.5); openSync(); const p = syncAuto(); SESSION.srt_source = 'whisper'; await p; return OFFSET;""")
+    assert got == 0
+
+
+@pytest.mark.parametrize("site", ["netflix", "disney"])
+def test_a_protected_film_only_by_ear(tmp_path, site):
+    js = START.replace("EMBED_CAN = new Set(['subs', 'record']);", "EMBED_CAN = new Set();")
+    got = page(tmp_path, "await openSession('A'); openSync(); return [$('sync-auto').hidden, said(), $('sync-box').hidden];",
+               site=site, js=js + MORE)
+    assert got[0] is True and got[2] is False
+    assert {"netflix": "Netflix", "disney": "Disney+"}[site] in got[1] and "Heard now" in got[1]
+
+
+@pytest.mark.parametrize(("change", "why"), [("WEB.locked = true;", "ok.example"), ("SESSION.srt_source = 'whisper';", "listening")])
+def test_when_there_is_nothing_to_hear_the_button_is_not_offered(tmp_path, change, why):
+    got = page(tmp_path, OPEN + change + "openSync(); return [$('sync-auto').hidden, said()];")
+    assert got[0] is True and why in got[1]
+
+
+def test_over_a_page_it_has_its_key_and_its_place(tmp_path):
+    got = page(tmp_path, OPEN + """const has = () => embedKeys().list.includes('y'); $('sync-box').getBoundingClientRect = () => ({ left: 5, top: 6, width: 7, height: 8 });
+      getComputedStyle = () => ({ display: 'block', visibility: 'visible' });
+      const there = () => embedZones().rects.some((r) => r.x === 5 && r.w === 7);
+      const a = there(); toggleSync(); const b = there(), modal = embedZones().modal; toggleSync(); return [has(), a, b, modal, $('sync-box').hidden];""")
+    assert got == [True, False, True, False, True], "and the film's own controls go on working"
+
+
+def test_a_letter_the_person_chose_goes_first(tmp_path):
+    keys = {**SETTINGS, "keymap": {"prev": "y", "next": "d", "replay": "s", "mine": "q", "subs": "w", "browser": "g", "copy": "c",
+                                   "dual": "e", "autopause": "p", "fullscreen": "f", "recommended": "r"}}
+    got = page(tmp_path, OPEN + "return [syncKey(), helpFixed().some((r) => r[0] === 'Y')];", **{"/api/settings": keys})
+    assert got == ["", False]
+    assert page(tmp_path, OPEN + "return [syncKey(), helpFixed().some((r) => r[0] === 'Y')];") == ["y", True]
+
+
+def test_without_lines_there_is_nothing_to_move(tmp_path):
+    assert page(tmp_path, OPEN + "SEGS = []; toggleSync(); return $('sync-box').hidden;") is True
+
+
+def test_what_was_recorded_before_is_let_go(tmp_path):
+    done = {**FILM, "transcript": [{**s, "audio_file": "a.mp3", "image_file": "a.webp"} for s in LINES]}
+    got = page(tmp_path, OPEN + "now(25); syncHere(1); await later(); await wait(); return SEGS.map((s) => !!s.audio_file || !!s.image_file);",
+               session=done, **{f"POST {SYNC}": {"ok": True, "again": [20, 40]}})
+    assert got == [True, False, True, False] + [True] * 4
+
+
+def test_other_lines_bring_their_own(tmp_path):
+    """Loaded again with a transcription: the server put it back to zero."""
+    got = page(tmp_path, OPEN + """for (const id of ['card-panel', 'word-pop']) $(id).hidden = true; const a = OFFSET;
+      const before = fetch; fetch = (u, o) => (String(u).endsWith('/api/sessions/A') ? Promise.resolve({ ok: true, status: 200, json: async () => (NEW) }) : before(u, o));
+      const ok = await refreshTranscript(); return [a, ok, OFFSET, RATE];""".replace("NEW", json.dumps({**FILM, "srt_source": "whisper"})),
+               session={**FILM, "sub_offset": 5, "sub_rate": 1.05})
+    assert got == [5, True, 0, 1]
+
+
+def test_in_the_apps_own_player(tmp_path):
+    local = {**FILM, "source_type": "local", "media_url": "/media-file/A", "srt_source": "srt"}
+    got = page(tmp_path, """await openSession('A'); V.currentTime = 33; openSync(); await syncAuto();
+      return [OFFSET, $('sync-auto').hidden, posts.filter((p) => p[0].includes('streaming')).length];""", site="",
+               session=local, js=MORE + """const posts = []; const f = fetch;
+      fetch = (u, o) => { if (o && o.method === 'POST') posts.push([String(u), o.body]); return f(u, o); };""")
+    assert got == [-3.2, False, 0]
+
+
+def test_cards_are_cut_with_it(tmp_path):
+    from pathlib import Path
+    app = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text(encoding="utf-8")
+    assert app.count("offset: OFFSET, rate: RATE") == 2

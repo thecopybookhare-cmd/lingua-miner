@@ -324,6 +324,7 @@ Migaku's layout, all remappable under **Settings → Keyboard shortcuts**.
 | `F` | fullscreen |
 | `space` | play / pause |
 | `[` `]` | nudge subtitle timing |
+| `Y` | subtitles early or late: sync them |
 | `⏎` | send the card |
 | `Esc` | close whatever's open |
 | `?` | this list, in the app |

@@ -306,6 +306,8 @@ async def guest_gate(request, call_next):
                   and (p in _ADMIN_POSTS or p.endswith("/transcribe")
                        # moving where the transcription jumps to is the host's business
                        or p.endswith("/transcribe/focus")
+                       # his film's subtitles, on their time for everyone
+                       or p.endswith(("/sync", "/autosync"))
                        # replaces the transcript, and there is no way back
                        or p.endswith("/subtitles")))
                  or request.method == "DELETE")
@@ -1616,6 +1618,51 @@ def save_position(sid: str, req: PosReq):
     return {"ok": True}
 
 
+class SyncReq(BaseModel):
+    offset: float = Field(ge=-36_000, le=36_000)
+    rate: float = Field(1.0, ge=0.5, le=2)
+
+
+def _on_film(t: float, offset: float = 0.0, rate: float = 1.0) -> float:
+    """When what a line has at `t` is said in the film (sub_offset, sub_rate)."""
+    return max(0.0, t * rate + offset)
+
+
+@app.post("/api/sessions/{sid}/sync")
+def save_sync(sid: str, req: SyncReq):
+    """How far this film's subtitles are, for the next time too."""
+    with _ASB_LOCK:
+        s = db.get_session(CON, sid)
+        if not s:
+            return JSONResponse({"error": "not found"}, status_code=404)
+        db.set_sync(CON, sid, req.offset, req.rate)
+        if not _streaming_site(s):
+            return {"ok": True}
+        # What the extension recorded for a line while it was elsewhere is the voice of
+        # another one: it is recorded again when it is needed.
+        segs, again = json.loads(s["transcript_json"]), []
+        for seg in segs:
+            moved = _on_film(seg["start"], req.offset, req.rate) - _on_film(seg["start"], s["sub_offset"], s["sub_rate"])
+            if abs(moved) > 0.5 and (seg.get("audio_file") or seg.get("image_file")):
+                seg.pop("audio_file", None)
+                seg.pop("image_file", None)
+                again.append(seg["start"])
+        if not again:
+            return {"ok": True}
+        db.update_transcript(CON, sid, json.dumps(segs), s["model_size"], s["srt_source"], s["tok_version"])
+    return {"ok": True, "again": again}
+
+
+def _sync_follows(sid: str, old: list, new: list):
+    """The subtitles were loaded again. If they are other ones, how far the ones before
+    were says nothing about them."""
+    def lines(segs):
+        return {(round(x["start"], 1), x["text"]) for x in segs}
+    a, b = lines(old), lines(new)
+    if len(a & b) * 2 < min(len(a), len(b)) or not a:
+        db.set_sync(CON, sid, 0.0, 1.0)
+
+
 def _norm(s: str) -> str:
     """lowercase without accents, so searching 'cami' finds 'camí'."""
     import unicodedata
@@ -2041,6 +2088,7 @@ def _transcribe_work(jid: str, s: dict, req: TranscribeReq, sid: str):
                 sidecar.read_text(encoding="utf-8", errors="replace")))
         db.update_transcript(CON, sid, json.dumps(segs), "-", "srt",
                              nlp.TOK_VERSION)
+        _sync_follows(sid, json.loads(s["transcript_json"] or "[]"), segs)
         return {"segments": len(segs)}
     dur = s["duration_secs"] or 0
     if not dur:
@@ -2081,7 +2129,7 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
     if not follows:
         cov = []
     fresh = [not follows]
-    stat = {"sources": None, "good": 0, "refetched": False}
+    ears = _Ears(s)
     remote = _heard_remotely(s)
     lang = s.get("language") or None     # the session's, not the active one
     # the first time the model gets downloaded: let the message say so
@@ -2110,33 +2158,7 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
 
     def fetch(a: float, w: float, out: Path, told, stop):
         """Downloads [a, w] to the wav `out` from the first source that responds."""
-        failure = None
-        while True:
-            if stat["sources"] is None:
-                own = [] if stat["refetched"] else _page_sources(s)
-                stat["sources"] = own or _whisper_sources(s)
-                if not own and _streaming_site(s) == "web":
-                    stat["refetched"] = True         # a page is extracted a single time
-            srcs = stat["sources"]
-            order = list(range(stat["good"], len(srcs))) + list(range(stat["good"]))
-            for i in order:
-                try:
-                    cut(srcs[i], a, w, out, told, stop)
-                    stat["good"] = i
-                    return
-                except (subprocess.CalledProcessError, OSError) as e:
-                    out.unlink(missing_ok=True)
-                    if stop.is_set():
-                        return
-                    failure = e
-                    _log_unheard(s, srcs[i], e)
-            # ok.ru stops answering if extracted often: once more per job, for
-            # expired URLs, and no further attempts
-            if not remote or stat["refetched"]:
-                raise _unheard(s) from failure
-            stat["refetched"] = True
-            stream.forget(s["page_url"])
-            stat["sources"] = None
+        ears.hear(lambda src: cut(src, a, w, out, told, stop), out, stop)
 
     sound = feed.Feed(fetch, config.DL_DIR / f"whisper-{sid}")
 
@@ -2184,6 +2206,104 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
     last = db.get_session(CON, sid)
     return {"segments": len(json.loads(last["transcript_json"])) if last else 0,
             "done": final}
+
+
+class _Ears:
+    """Where a session's film is heard from, for one job."""
+
+    def __init__(self, s: dict):
+        self.s, self.sources, self.good, self.refetched = s, None, 0, False
+
+    def hear(self, cut, out: Path, stop=None):
+        """cut(source) writes a stretch of it to `out`: from the first source that
+        responds, beginning with the last one that did."""
+        s, failure = self.s, None
+        while True:
+            if self.sources is None:
+                own = [] if self.refetched else _page_sources(s)
+                self.sources = own or _whisper_sources(s)
+                if not own and _streaming_site(s) == "web":
+                    self.refetched = True            # a page is extracted a single time
+            for i in [*range(self.good, len(self.sources)), *range(self.good)]:
+                try:
+                    cut(self.sources[i])
+                    self.good = i
+                    return
+                except (subprocess.CalledProcessError, OSError) as e:
+                    out.unlink(missing_ok=True)
+                    if stop and stop.is_set():
+                        return
+                    failure = e
+                    _log_unheard(s, self.sources[i], e)
+            # ok.ru stops answering if extracted often: once more per job, for
+            # expired URLs, and no further attempts
+            if not _heard_remotely(s) or self.refetched:
+                raise _unheard(s) from failure
+            self.refetched = True
+            stream.forget(s["page_url"])
+            self.sources, self.good = None, 0
+
+
+class AutosyncReq(BaseModel):
+    t: float = Field(0.0, ge=0, le=1_000_000)      # where the film is: that part has to be right
+
+
+@app.post("/api/sessions/{sid}/autosync")
+def autosync_session(sid: str, req: AutosyncReq):
+    """Whisper hears two stretches of the film and says how far its subtitles are
+    (app/autosync.py). It changes nothing: the browser, with the answer, does."""
+    s = db.get_session(CON, sid)
+    if not s:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    segs = json.loads(s["transcript_json"] or "[]")
+    if s["source_type"] == "text" or not segs:
+        return _err("err.no_subs", "esta sesión no tiene subtítulos", 409)
+    if s["source_type"] == "asbplayer" and _streaming_site(s) != "web":
+        return _err("err.web_protected", "ese vídeo está protegido: LinguaMiner no puede escucharlo", 409)
+    if s["srt_source"] == "whisper":
+        return _err("err.sync_heard", "Estas líneas ya salieron de escuchar el vídeo", 409)
+    label = f"autosync:{sid}"
+    running = jobs.running_with_label(label)
+    return {"job_id": running or jobs.start(_autosync_work, s, segs, req.t, label=label)}
+
+
+def _autosync_work(jid: str, s: dict, segs: list, t: float) -> dict:
+    from . import autosync
+    from . import transcribe as T
+    lang = s.get("language") or None          # the session's, not the active one
+    length = s["duration_secs"] or segs[-1]["end"]
+    wav, ears, tried = config.DL_DIR / f"sync-{s['id']}-{jid}.wav", _Ears(s), 0
+
+    def found(places: list[float], until: int):
+        """The first of these stretches where what is heard is in the subtitles."""
+        nonlocal tried
+        for a in places:
+            if tried >= until:
+                return None
+            tried += 1
+            jobs.set_progress(jid, tried / (until + 2), "Escuchando un trozo del vídeo…", key="job.sync")
+            try:
+                ears.hear(lambda src, a=a: media.extract_audio(
+                    src, str(wav), timeout=240, start=a, length=autosync.LISTEN), wav)
+                heard = T.transcribe_window(config.DEFAULT_WHISPER, str(wav), a, language=lang)
+            finally:
+                wav.unlink(missing_ok=True)
+            got = autosync.find([(x, w["start"]) for g in heard for w in g["words"]
+                                 for x in autosync.words(w["w"])], segs)
+            if got:
+                return a, got
+        return None
+
+    with T.in_use():
+        jobs.set_progress(jid, -1, "Cargando modelo… (la primera vez se descarga)", key="job.model")
+        T._model(config.DEFAULT_WHISPER, lang)
+        here = found(autosync.places(segs, t, length), autosync.TRIES - 2)
+        if not here:
+            raise jobs.JobError("err.sync_lost", "Lo que se oye no coincide con estos subtítulos.")
+        there = found(autosync.far(segs, here[0], length), tried + 2)
+    both = autosync.fit(here[1], there[1]) if there else None
+    offset, rate = both or (here[1][1], 1.0)
+    return {"offset": round(offset, 2), "rate": rate, "whole": both is not None}
 
 
 def _heard_remotely(s: dict) -> bool:
@@ -2311,8 +2431,8 @@ def do_condensed(sid: str):
         jobs.set_progress(jid, 0.05, "Preparando audio condensado…",
                           key="job.condensing")
         src = _stream_src(s)
-        ranges = [(g["start"], g["end"]) for g in segs
-                  if g.get("end", 0) > g.get("start", 0)]
+        ranges = [tuple(_on_film(g[k], s["sub_offset"], s["sub_rate"]) for k in ("start", "end"))
+                  for g in segs if g.get("end", 0) > g.get("start", 0)]
         name = f"condensed-{sid}.mp3"
         jobs.set_progress(jid, 0.15, "Extrayendo el diálogo (puede tardar)…",
                           key="job.extracting")
@@ -2352,6 +2472,7 @@ def attach_subtitles(sid: str, file: UploadFile = File(...)):
             _TR_STOP.add(sid)
         db.update_transcript(CON, sid, json.dumps(segs), "-", "srt",
                              nlp.TOK_VERSION)
+        _sync_follows(sid, json.loads(s["transcript_json"] or "[]"), segs)
     return {"segments": len(segs)}
 
 
@@ -2734,22 +2855,23 @@ class PreviewReq(BaseModel):
     pad_before: int = 0   # extra lines before the context (⏪+)
     pad_after: int = 0
     offset: float = 0.0   # subtitle↔media offset in seconds (out-of-sync srt)
+    rate: float = Field(1.0, ge=0.5, le=2)      # and how much longer the film lasts
     seg_start: float | None = None
 
 
 def _cut_media(s: dict, segs: list, segment_index: int, desde: int, hasta: int,
-               offset: float = 0.0) -> tuple[str, str, str]:
+               offset: float = 0.0, rate: float = 1.0) -> tuple[str, str, str]:
     """The audio, the screenshot and the GIF of a card, cut from the video: the
     name of each file, or "" for whatever didn't come out."""
     seg = segs[segment_index]
     # the audio covers the whole context; the image and GIF, the word's line: if
     # not, with the previous sentence in front the screenshot showed another
     # scene
-    start = max(0.0, segs[desde]["start"] + offset)
-    end = max(0.0, segs[hasta]["end"] + offset)
-    vstart = max(0.0, seg["start"] + offset)
-    vend = max(vstart + 0.1, seg["end"] + offset)
-    mid = max(0.0, (seg["start"] + seg["end"]) / 2 + offset)
+    start = _on_film(segs[desde]["start"], offset, rate)
+    end = _on_film(segs[hasta]["end"], offset, rate)
+    vstart = _on_film(seg["start"], offset, rate)
+    vend = max(vstart + 0.1, _on_film(seg["end"], offset, rate))
+    mid = _on_film((seg["start"] + seg["end"]) / 2, offset, rate)
 
     src = _stream_src(s)
 
@@ -2814,7 +2936,7 @@ def _cut_media(s: dict, segs: list, segment_index: int, desde: int, hasta: int,
 
 def _build_preview(s: dict, segment_index: int, selection: str,
                    pad_before: int = 0, pad_after: int = 0,
-                   offset: float = 0.0) -> dict:
+                   offset: float = 0.0, rate: float = 1.0) -> dict:
     segs = json.loads(s["transcript_json"])
     seg = segs[segment_index]
 
@@ -2831,7 +2953,7 @@ def _build_preview(s: dict, segment_index: int, selection: str,
     desde, hasta = _context_range(segs, segment_index, _card_sentences(),
                                   pad_before, pad_after)
     frase = " ".join(x["text"] for x in segs[desde:hasta + 1])
-    audio_name, image_name, clip_name = _cut_media(s, segs, segment_index, desde, hasta, offset)
+    audio_name, image_name, clip_name = _cut_media(s, segs, segment_index, desde, hasta, offset, rate)
 
     info = _word_info(selection, seg["text"])
     info["sentence"] = frase             # the one frase_es translates: it can be several lines
@@ -2944,7 +3066,7 @@ def card_preview(req: PreviewReq):
     if bad:
         return bad
     return _build_preview(s, idx, req.selection,
-                          req.pad_before, req.pad_after, req.offset)
+                          req.pad_before, req.pad_after, req.offset, req.rate)
 
 
 class MineReq(BaseModel):
@@ -2953,6 +3075,7 @@ class MineReq(BaseModel):
     selection: str
     paraula_es: str = ""
     offset: float = 0.0
+    rate: float = Field(1.0, ge=0.5, le=2)
     seg_start: float | None = None
 
 
@@ -2966,7 +3089,7 @@ def card_mine(req: MineReq):
     bad = _bad_index(s, idx, req.seg_start)
     if bad:
         return bad
-    p = _build_preview(s, idx, req.selection, offset=req.offset)
+    p = _build_preview(s, idx, req.selection, offset=req.offset, rate=req.rate)
     active_es = (p["senses"][p["active"]]["es"]
                  if p["senses"] and p["active"] >= 0 else "")
     paraula_es = req.paraula_es or p["paraula_es"] or active_es
@@ -3701,9 +3824,11 @@ def _asb_open(name: str | None = None, site: str | None = None,
     with _ASB_LOCK:
         s = _asb_find(fname)
         if s:
-            _asb_merge_media(json.loads(s["transcript_json"]), segs)
+            old = json.loads(s["transcript_json"])
+            _asb_merge_media(old, segs)
             db.update_transcript(CON, s["id"], json.dumps(segs), "-", source,
                                  nlp.TOK_VERSION)
+            _sync_follows(s["id"], old, segs)
             return s["id"]
         return db.create_session(
             CON, title=_asb_title(fname, web), source_type="asbplayer",
@@ -4384,6 +4509,7 @@ def streaming_open(req: StreamingOpenReq):
             if jobs.running_with_label(f"transcribe:{sid}"):
                 _TR_STOP.add(sid)
             db.update_transcript(CON, sid, json.dumps(segs), "-", "srt" if req.own else req.site, nlp.TOK_VERSION)
+            _sync_follows(sid, old, segs)
     with _NF_LOCK:
         _NF_STATE["layer"].add(req.site)
     _nf_ext_seen(req.site)               # the guide: the extension works
