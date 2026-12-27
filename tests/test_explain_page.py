@@ -227,3 +227,34 @@ def test_with_the_editor_open_it_can_go_to_the_notes(tmp_path):
       await press(); const offered = $('wp-why-note').hidden; $('wp-why-note').onclick();
       return [without, before, offered, $('c-notes').value, $('wp-why-note').hidden];""")
     assert got == [True, True, False, "mío\n" + SAYS, True]
+
+
+def test_the_button_is_always_in_view_and_the_text_opens_over_it():
+    """In a low window the meaning scrolls and only «Make card» stays: the button was
+    behind it, and a click there made a card."""
+    css = (ROOT / "static" / "style.css").read_text(encoding="utf-8")
+    assert re.search(r"#wp-why \{\s*position: sticky; bottom: 54px;", css)
+    order = ["wp-userdefs", "wp-why-text", "wp-why-note", "wp-why", "wp-card"]
+    places = [HTML.index(f'id="{i}"') for i in order]
+    assert places == sorted(places)
+
+
+@pytest.mark.parametrize("top, bottom, moves", [
+    (300, 420, 120),        # it is behind the button: up, until its end is seen
+    (300, 700, 200),        # it doesn't fit: its beginning is what is seen
+    (150, 280, 0),          # all in view
+    (40, 160, -60),         # one had gone down past it
+])
+def test_the_text_is_brought_into_view(tmp_path, top, bottom, moves):
+    got = popup(tmp_path, f"""await open();
+      const box = (top, bottom) => () => ({{ top, bottom, left: 0, right: 0, width: 0, height: bottom - top }});
+      $('wp-body').getBoundingClientRect = box(100, 400); $('wp-why-text').getBoundingClientRect = box({top}, {bottom});
+      $('wp-why').getBoundingClientRect = box(300, 400);
+      $('wp-body').scrollTop = 500; seeWhy(); return $('wp-body').scrollTop - 500;""")
+    assert got == moves
+
+
+def test_putting_it_away_leaves_the_window_as_it_was(tmp_path):
+    got = popup(tmp_path, """await open(); const b = $('wp-body'); b.scrollTop = 30; await press();
+      b.scrollTop = 200; await press(); return b.scrollTop;""")
+    assert got == 30

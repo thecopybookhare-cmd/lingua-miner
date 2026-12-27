@@ -107,13 +107,18 @@ function paintWhy() {
   $("wp-why-note").hidden = !(open && why.st === "ok" && !$("card-panel").hidden && !notes.value.includes(why.text));
 }
 
-// The text goes under the button, and in a low window that is out of sight: the
-// button goes up to the top, and what fits is seen
+// The button is always in view, and the text opens over it. In a low window that is
+// out of sight: it is scrolled to, its beginning first
+function seeWhy() {
+  const body = $("wp-body"), at = (el) => el.getBoundingClientRect(), text = at($("wp-why-text"));
+  const last = $("wp-why-note").hidden ? text : at($("wp-why-note"));
+  const over = text.top - at(body).top, under = last.bottom - at($("wp-why")).top;
+  if (over < 0 || under > 0) body.scrollTop += Math.min(over, under > 0 ? under : over);
+}
+
 function showWhy() {
   if (POP?.anchor) positionPopup(POP.anchor);
-  const body = $("wp-body");
-  if (body.scrollHeight > body.clientHeight)
-    body.scrollTop += $("wp-why").getBoundingClientRect().top - body.getBoundingClientRect().top;
+  seeWhy();
 }
 
 async function pressWhy() {
@@ -123,10 +128,12 @@ async function pressWhy() {
   RESUME = false; PINNED = true; clearTimeout(CLOSE_TIMER);
   const failed = r.why?.st === "err";      // pressing again tries again
   pop.why = !pop.why || failed;
-  const ask = pop.why && (!r.why || failed);
+  const ask = pop.why && (!r.why || failed), body = $("wp-body");
   if (ask) r.why = { st: "wait", text: "" };
+  if (pop.why) pop.whyFrom ??= body.scrollTop;
   paintWhy();
   if (pop.why) showWhy();
+  else { body.scrollTop = pop.whyFrom; pop.whyFrom = null; }      // as it was before
   if (!ask) return;
   const got = await explainPost("/api/explain/word", { selection: popCard()[0], session_id: SESSION.id,
     segment_index: pop.segIndex, seg_start: SEGS[pop.segIndex].start });
