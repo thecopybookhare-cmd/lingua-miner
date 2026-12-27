@@ -270,6 +270,7 @@
               <div id="quality-menu" hidden></div>
             </div>
             <button class="mi toggle" id="dual-btn" role="menuitemcheckbox" aria-checked="false" title="Subtítulo dual en español (E)"><span data-i18n="act.dual">Subtítulo dual</span><kbd>E</kbd></button>
+            <button class="mi toggle" id="blur-btn" role="menuitemcheckbox" aria-checked="false"><span data-i18n="act.blur">Difuminar la traducción</span><kbd>⇧V</kbd></button>
             <button class="mi toggle" id="autopause-btn" role="menuitemcheckbox" aria-checked="false" title="Auto-pausa al final de cada frase (P)" data-i18n-title="tip.autopause"><span data-i18n="act.autopause">Auto-pausa</span><kbd>P</kbd></button>
             <button class="mi toggle" id="condensed-btn" role="menuitemcheckbox" aria-checked="false" title="Reproducción condensada: salta los silencios entre frases (K)" data-i18n-title="tip.condensed"><span data-i18n="hf.condensed">Reproducción condensada (saltar silencios)</span><kbd>K</kbd></button>
             <div id="offset-ctl" role="group" title="Desfase de subtítulos — teclas [ y ]" data-i18n-title="tip.offset" aria-labelledby="offset-lbl">
@@ -674,6 +675,9 @@
         <input id="set-sub-scale" type="range" min="60" max="160" step="5"></div>
       <div class="set-row"><label data-i18n="set.dual_open">Traducción debajo al abrir</label>
         <input id="set-dual" type="checkbox"></div>
+      <div class="set-row"><label data-i18n="act.blur">Difuminar la traducción</label>
+        <input id="set-blur" type="checkbox" aria-describedby="set-blur-note"></div>
+      <p id="set-blur-note" class="dim"></p>
     </section>
     <section>
       <h3 data-i18n="set.sec_play">Reproducción</h3>

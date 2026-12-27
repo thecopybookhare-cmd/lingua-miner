@@ -360,6 +360,17 @@ video { width: 100%; max-height: 56vh; background: var(--video-bg); display: blo
   display: block; margin: 7px auto 0; font-size: calc(16.5px * var(--sub-scale, 1));
 }
 #overlay-es.longtext { font-size: calc(13px * var(--sub-scale, 1)); }
+/* there, with its space, but unreadable (paintBlur): only its shadow is left, so the
+   pill stays sharp. Windows' high contrast paints any text: there, all of it is blurred.
+   It clears little by little and is covered at once, or the next line could be read. */
+#overlay-es.covered {
+  color: transparent; text-shadow: 0 0 .9em var(--on-video), 0 0 .9em var(--on-video);
+  user-select: none; -webkit-user-select: none;
+}
+@media (forced-colors: active) { #overlay-es.covered { filter: blur(.5em); } }
+@media (prefers-reduced-motion: no-preference) {
+  #overlay-es:not(.covered) { transition: color .15s ease, text-shadow .15s ease; }
+}
 #overlay-ca .t { cursor: pointer; border-radius: 5px; padding: 0 2px; }
 #overlay-ca .t:hover { background: var(--sel); }
 /* contractions split by the tokenizer («d»+«els»): no visual gap, in the

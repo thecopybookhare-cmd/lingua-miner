@@ -1,0 +1,209 @@
+"""The translation under the line, blurred until it is asked for: optional, off by
+default, with its switch in the player's menu and in Settings, and a key."""
+import json
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+import app.main as main
+from app import config
+from tests.fakebrowser import run_page
+from tests.test_embed_web import SESSION, SETTINGS
+from tests.test_player_layout import _base, _by_id
+from tests.test_style_tokens import _css, _rules
+
+ROOT = Path(__file__).resolve().parent.parent
+APP_JS = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+needs_node = pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+
+LINES = [{"start": 10 * i, "end": 10 * i + 4, "text": f"Línia {i}.", "tokens": [], "para": i,
+          "text_es": f"Línea {i}.", "es_b": "es"} for i in range(1, 5)]
+FILM = {**SESSION, "transcript": LINES, "source_type": "local", "media_url": "/media-file/A", "srt_source": "srt"}
+KEYS = dict(main.DEFAULT_SETTINGS["keymap"])
+
+# what the page would have in a real browser: classes and attributes that can be read
+MORE = """
+  const posts = [], notes = []; const f = fetch;
+  fetch = (u, o) => { if (o && o.method === 'POST' && String(u) === '/api/settings') posts.push(JSON.parse(o.body)); return f(u, o); };
+  const real = (el) => { const cls = new Set(), att = {};
+    el.classList = { toggle: (c, v = !cls.has(c)) => { cls[v ? 'add' : 'delete'](c); }, add: (c) => cls.add(c),
+      remove: (c) => cls.delete(c), contains: (c) => cls.has(c) };
+    el.setAttribute = (k, v) => { att[k] = String(v); }; el.removeAttribute = (k) => { delete att[k]; };
+    el.getAttribute = (k) => att[k] ?? null; return el; };
+  const es = real($('overlay-es')), sw = real($('blur-btn')), dual = real($('dual-btn'));
+  const covered = () => es.classList.contains('covered');
+  const mouse = (over, pointerType = 'mouse') => es[over ? 'onpointerenter' : 'onpointerleave']({ pointerType });
+  lineToast = (m) => notes.push(m);
+"""
+
+
+def page(tmp_path, code, *, settings=None, site="", session=FILM, **responses):
+    answers = {"/api/settings": {**SETTINGS, "keymap": KEYS, **(settings or {})}, "/api/sessions/A": session,
+               "POST /api/settings": {}} | responses
+    r = run_page(tmp_path, [{"eval": MORE + code}], search=f"?embed={site}&ticket=t" if site else "", responses=answers)
+    assert not r["errors"], r["errors"]
+    return r["results"][0]
+
+
+ON = {"dual_blur": True}
+OPEN = "await openSession('A'); setCur(0);\n"
+
+
+# ---------- the setting and the key ----------
+
+def client(tmp_path):
+    main.CON = main.db.connect(tmp_path / "t.db")
+    return TestClient(main.app)
+
+
+def test_off_until_asked_for_and_remembered(tmp_path):
+    c = client(tmp_path)
+    assert c.get("/api/settings").json()["dual_blur"] is False
+    assert c.post("/api/settings", json={"dual_blur": 1}).status_code == 400
+    try:
+        assert c.post("/api/settings", json={"dual_blur": True}).json()["dual_blur"] is True
+        assert c.get("/api/settings").json()["dual_blur"] is True
+    finally:
+        c.post("/api/settings", json={"dual_blur": False})
+
+
+def test_a_letter_already_taken_stays_with_its_owner(tmp_path):
+    """Whoever had put V on something else, before V meant this: two actions on one key,
+    and then no key could be changed (they can't repeat)."""
+    c = client(tmp_path)
+    before = config.read_settings()
+    try:
+        config.write_settings({**before, "keymap": {"next": "v", "prev": "x"}})
+        km = c.get("/api/settings").json()["keymap"]
+        assert km["next"] == "v" and km["prev"] == "x"
+        assert km["reveal"] not in ("k", "y"), "those two have a fixed use"
+        assert len(set(km.values())) == len(km)
+        r = c.post("/api/settings", json={"keymap": {"mine": "z"}})
+        assert r.status_code == 200 and r.json()["keymap"]["mine"] == "z"
+        # chosen by hand, it is like any other
+        assert c.post("/api/settings", json={"keymap": {"reveal": "h"}}).json()["keymap"]["reveal"] == "h"
+    finally:
+        config.write_settings(before)
+
+
+def test_the_same_keys_on_both_sides():
+    js = re.search(r"const DEFAULT_KEYMAP = (\{.*?\});", APP_JS, re.S).group(1)
+    assert dict(re.findall(r'(\w+): "(\w)"', js)) == KEYS
+    actions = re.search(r"const ACTIONS = \[(.*?)\]", APP_JS, re.S).group(1)
+    assert set(re.findall(r'"(\w+)"', actions)) == set(KEYS), "each one can be changed in Settings"
+
+
+# ---------- the switch ----------
+
+def test_the_switch_is_under_the_dual_one():
+    items = [n.attrs.get("id") for n in _by_id("more-menu").children]
+    assert items.index("blur-btn") == items.index("dual-btn") + 1
+    b = _by_id("blur-btn")
+    assert b.attrs.get("role") == "menuitemcheckbox" and b.attrs.get("aria-checked") == "false"
+    assert b.attrs.get("class") == _by_id("dual-btn").attrs.get("class")
+    assert _by_id("set-blur").attrs.get("type") == "checkbox"
+
+
+@needs_node
+def test_turning_it_on_brings_the_translation_and_off_leaves_it(tmp_path):
+    got = page(tmp_path, OPEN + """const seen = () => [DUAL, covered(), sw.getAttribute('aria-checked'), $('set-blur').checked];
+      const a = seen(); sw.onclick(); const b = seen(); sw.onclick(); const c = seen();
+      $('set-blur').checked = true; $('set-blur').onchange(); return [a, b, c, seen(), posts, es.textContent];""")
+    assert got == [[False, False, "false", False], [True, True, "true", True], [True, False, "false", False],
+                   [True, True, "true", True], [{"dual_blur": True}, {"dual_blur": False}, {"dual_blur": True}], "Línea 1."]
+
+
+@needs_node
+def test_a_translation_hidden_with_the_key_comes_back_too(tmp_path):
+    got = page(tmp_path, OPEN + "setDual(true); toggleHidden(true); setBlur(true); return [HIDE_ES, es.hidden, covered()];")
+    assert got == [False, False, True]
+
+
+@needs_node
+@pytest.mark.parametrize("site", ["", "netflix", "web"])
+def test_the_next_film_starts_the_same_way(tmp_path, site):
+    """Also with "translation underneath on open" off: blurred, but there."""
+    code = OPEN + "return [DUAL, es.hidden, covered(), es.getAttribute('aria-hidden')];"
+    assert page(tmp_path, code, settings=ON, site=site) == [True, False, True, "true"]
+    assert page(tmp_path, code, site=site) == [False, True, False, None]
+
+
+@needs_node
+def test_a_guest_can_use_it_without_an_error(tmp_path):
+    """On somebody else's LinguaMiner the settings can't be changed: it lasts the visit."""
+    code = OPEN + "$('toast').textContent = ''; await setBlur(true); return [covered(), $('toast').textContent];"
+    no = {"error": "x", "error_key": "err.host_only"}
+    assert page(tmp_path, code, **{"POST /api/settings": no}) == [True, ""]
+    assert page(tmp_path, code, **{"POST /api/settings": {"error": "disk full"}}) == [True, "disk full"]
+
+
+# ---------- seeing it ----------
+
+@needs_node
+def test_the_mouse_clears_it_only_while_it_is_there(tmp_path):
+    got = page(tmp_path, OPEN + """const out = []; mouse(true); out.push(covered(), es.getAttribute('aria-hidden'));
+      mouse(false); out.push(covered()); mouse(true, 'touch'); out.push(covered()); return out;""", settings=ON)
+    assert got == [False, None, True, True], "a finger is a tap, not a mouse left there"
+
+
+@needs_node
+def test_the_key_uncovers_this_line_and_not_the_next(tmp_path):
+    got = page(tmp_path, OPEN + """const out = []; revealEs(); out.push(covered()); renderOverlay(); out.push(covered());
+      setCur(-1); setCur(0); out.push(covered());          // a gap, and the same line again
+      revealEs(); out.push(covered()); revealEs();
+      setCur(1); out.push(covered()); setCur(0); out.push(covered()); return out;""", settings=ON)
+    assert got == [False, False, False, True, True, True]
+
+
+@needs_node
+def test_a_tap_uncovers_it(tmp_path):
+    assert page(tmp_path, OPEN + "es.onclick(); const a = covered(); es.onclick(); return [a, covered()];",
+                settings=ON) == [False, True]
+
+
+@needs_node
+def test_with_nothing_blurred_the_key_does_nothing(tmp_path):
+    got = page(tmp_path, OPEN + """setDual(true); revealEs(); await setBlur(true); const a = covered();
+      setDual(false); revealEs(); setDual(true); return [a, covered()];""")
+    assert got == [True, True], "what wasn't in sight doesn't come uncovered later"
+
+
+@needs_node
+def test_it_lets_the_film_and_the_words_be(tmp_path):
+    """Under a mouse left on the translation, the next line may be shorter and a word end
+    up there: it doesn't open by itself, nor stop the film."""
+    got = page(tmp_path, OPEN + """PTR.x = 5; PTR.y = 6; V.pause = () => { throw new Error('paused'); };
+      mouse(true); const pop = $('word-pop').hidden; setCur(1); const a = { ...HOVER_MUTE };
+      HOVER_MUTE = null; mouse(false); setCur(2); return [pop, a, HOVER_MUTE];""", settings=ON)
+    assert got == [True, {"x": 5, "y": 6}, None]
+
+
+@needs_node
+def test_the_controls_wait_for_the_mouse_and_do_not_come_by_themselves(tmp_path):
+    """In full screen the line goes up and down with them: hidden under a mouse left on the
+    translation, the line left the mouse, they came back, and so on for ever."""
+    code = OPEN + """const wrap = real($('video-wrap')); let n = 0; wakeControls = () => { n++; }; setDual(true);
+      mouse(true); mouse(false); const out = [n, esPeek()];
+      wrap.classList.add('hide-ctl'); mouse(true); out.push(esPeek()); mouse(false); out.push(n); return out;"""
+    assert page(tmp_path, code, settings=ON) == [1, False, True, 1]
+    assert page(tmp_path, code) == [0, False, False, 0], "without blurring, as always"
+
+
+def test_the_words_window_shows_its_own():
+    """Whoever clicks a word is asking: only the line under the subtitle is blurred. And
+    it's covered at once: on its way, the next line could be read."""
+    assert _base("#overlay-es.covered", "color") == "transparent"
+    rules = [(s, d) for sels, d in _rules(_css()) for s in sels if ".covered" in s]
+    assert {s for s, _d in rules} == {"#overlay-es.covered", "#overlay-es:not(.covered)"}
+    assert all("transition" not in d for s, d in rules if s == "#overlay-es.covered")
+    assert _base("#overlay-es", "transition") is None
+
+
+@needs_node
+def test_over_a_page_it_has_its_key(tmp_path):
+    keys = page(tmp_path, "return embedKeys().list;", site="netflix")
+    assert KEYS["reveal"] in keys
+    assert json.dumps(keys).count(f'"{KEYS["reveal"]}"') == 1
