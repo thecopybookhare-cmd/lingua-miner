@@ -1,6 +1,9 @@
-"""The library: where each video was left. The place in a film of a page (seconds, from the overlay) and the line
+"""The library: in which order the videos come, and where each one was left. The place in a film of a page (seconds, from the overlay) and the line
 its lines were read up to (the reader) are two different things."""
+import json
 import sqlite3
+
+import pytest
 
 import app.main as main
 from tests.fakebrowser import needs_node, run_page, server
@@ -29,6 +32,73 @@ def new_session(kind="asbplayer", media="netflix:81", **more):
     return main.db.create_session(main.CON, **{
         "title": "V", "source_type": kind, "media_path": media, "srt_source": "netflix", "model_size": "-",
         "language": "ca", "duration_secs": 2700, "transcript_json": "[]", **more})
+
+
+# ---------- the order ----------
+
+LIST = [video("a", comp_pct=40, new_words=90, created_at="2026-01-05"),
+        video("none", comp_pct=None, new_words=None, created_at="2026-01-04"),
+        video("b", comp_pct=90, new_words=0, created_at="2026-01-03"),
+        video("c", comp_pct=40, new_words=8, created_at="2026-01-06"),
+        video("zero", comp_pct=0, new_words=200, created_at="2026-01-01")]
+
+
+@needs_node
+@pytest.mark.parametrize("by, ids", [
+    ("recent", "c a none b zero"),
+    ("easy", "b c a zero none"),            # the same %: the most recent first
+    ("hard", "zero c a b none"),            # without a number, last whichever way
+    ("fresh", "b c a zero none"),
+])
+def test_the_order_of_the_videos(tmp_path, by, ids):
+    got, before = page(tmp_path, f"const l = {json.dumps(LIST)}; const s = sortVideos(l, '{by}');"
+                                 "return [s.map((x) => x.id).join(' '), l.map((x) => x.id).join(' ')];")
+    assert got == ids
+    assert before == "a none b c zero", "the list it was given stays as it was"
+
+
+ORDER = 'const order = () => [...$("session-list").innerHTML.matchAll(/data-id="(\\w+)"/g)].map((m) => m[1]).join(" ");'
+
+
+@needs_node
+def test_the_order_is_remembered(tmp_path):
+    got = page(tmp_path, ORDER + """await loadSessions(); const was = order();
+        $("lib-sort").value = "easy"; $("lib-sort").onchange();
+        const now = order(), kept = localStorage.getItem("lm.lib-sort"), mark = $("session-list").dataset.sort;
+        LIB_SORT = "recent"; initLibSort(); await loadSessions();
+        return [was, now, kept, mark, order(), $("lib-sort").value];""", LIST)
+    assert got == ["c a none b zero", "b c a zero none", "easy", "easy", "b c a zero none", "easy"]
+
+
+@needs_node
+def test_no_new_words_is_said_in_that_order(tmp_path):
+    """The first of the list, and its card said nothing of why."""
+    got = page(tmp_path, """await loadSessions(); const was = $("session-list").innerHTML;
+        $("lib-sort").value = "fresh"; $("lib-sort").onchange(); return [was, $("session-list").innerHTML];""", LIST)
+    assert ["0 nuevas</span>" in x.replace("90 ", "").replace("200 ", "") for x in got] == [False, True]
+
+
+@needs_node
+def test_an_order_that_does_not_exist_is_the_usual_one(tmp_path):
+    assert page(tmp_path, """localStorage.setItem("lm.lib-sort", "constructor"); initLibSort();
+        return [LIB_SORT, $("lib-sort").value];""") == ["recent", "recent"]
+
+
+@needs_node
+@pytest.mark.parametrize("n, hidden", [(0, True), (1, True), (2, False)])
+def test_with_one_video_there_is_nothing_to_order(tmp_path, n, hidden):
+    book = video("book", source_type="text")
+    assert page(tmp_path, 'await loadSessions(); return $("lib-sort-box").hidden;', [*LIST[:n], book]) is hidden
+
+
+@needs_node
+def test_it_says_that_the_lines_seen_are_the_only_ones_counted(tmp_path):
+    """The lines read as the film plays: the % is of those, not of the film."""
+    code = """await loadSessions(); const out = [$("lib-sort-note").hidden];
+        for (const by of ["easy", "fresh", "recent"]) { $("lib-sort").value = by; $("lib-sort").onchange(); out.push($("lib-sort-note").hidden); }
+        return out;"""
+    assert page(tmp_path, code, [film("w", srt_source="web"), video("a")]) == [True, False, False, True]
+    assert page(tmp_path, code, [video("a"), video("b")]) == [True, True, True, True]
 
 
 # ---------- the place in a film and the line it was read up to ----------

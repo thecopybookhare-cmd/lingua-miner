@@ -64,6 +64,9 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   and radio, free, no account needed, with the show's own Spanish subtitles
   when it has them). Some programmes can only be watched from some
   countries; the app tells you so instead of opening a silent player.
+- 🔢 **Your videos by how much you understand**: sort them by easiest, hardest or fewest new
+  words. It counts the subtitles LinguaMiner has so far, which for some pages is only the
+  part you have watched.
 - ⏱️ **Subtitles early or late?** Press `Y`. **Sync** listens to two bits of the video,
   compares them with the lines and moves them into place, also when they drift because they
   were made for the film at another speed. On a page that doesn't give its sound, it listens to

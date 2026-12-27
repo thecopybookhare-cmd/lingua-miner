@@ -268,8 +268,8 @@ function renderSessionCards(box, list) {
       <div class="scard-body">
         <div class="scard-title" title="${esc(s.title)}">${esc(s.title)}</div>
         <div class="scard-sub">${[
-          s.comp_pct !== null && s.comp_pct !== undefined ? t("pill.known", s.comp_pct) : "",
-          s.new_words ? t("pill.new", s.new_words) : "",
+          s.comp_pct !== null && s.comp_pct !== undefined ? `<span class="n-known">${t("pill.known", s.comp_pct)}</span>` : "",
+          s.new_words || (s.new_words === 0 && box.dataset.sort === "fresh") ? `<span class="n-new">${t("pill.new", s.new_words)}</span>` : "",
           SRC_LABEL()[s.srt_source] ?? s.srt_source,
         ].filter(Boolean).join(", ")}</div>
       </div>
@@ -287,8 +287,8 @@ function renderSessionCards(box, list) {
 async function loadSessions() {
   const all = await api("/api/sessions");
   renderBooks(all.filter((s) => s.source_type === "text"));      // in Reader
-  const list = all.filter((s) => s.source_type !== "text");
-  renderSessionCards($("session-list"), list);
+  const list = LIB = all.filter((s) => s.source_type !== "text");
+  renderVideos();
   const episodes = list.filter((s) => s.source_type === "asbplayer");   // on Netflix too
   renderSessionCards($("nf-episodes"), episodes);
   $("nf-episodes-sec").hidden = episodes.length === 0;
@@ -3792,6 +3792,7 @@ if (!EMBED) {                           // embedded, overlay already follows the
 }
 
 initSync();
+initLibSort();
 
 // navigation, last of all: a page opened on load (#netflix, #ajustes…) already
 // finds everything it uses defined

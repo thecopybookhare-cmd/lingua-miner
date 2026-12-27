@@ -188,7 +188,17 @@
   </div>
   <div id="search-results" hidden></div>
   <section id="yours">
-    <h3 class="sec-h" id="yours-h" data-i18n="lib.yours" hidden>Tus vídeos</h3>
+    <div id="yours-top">
+      <h3 class="sec-h" id="yours-h" data-i18n="lib.yours" hidden>Tus vídeos</h3>
+      <label class="wl-sort" id="lib-sort-box" hidden><span data-i18n="lib.sort">Ordenar</span>
+        <select id="lib-sort">
+          <option value="recent" data-i18n="lib.sort_recent">Recientes</option>
+          <option value="easy" data-i18n="lib.sort_easy">Más fáciles primero</option>
+          <option value="hard" data-i18n="lib.sort_hard">Más difíciles primero</option>
+          <option value="fresh" data-i18n="lib.sort_fresh">Menos palabras nuevas</option>
+        </select></label>
+    </div>
+    <p id="lib-sort-note" class="dim" data-i18n="lib.sort_note" hidden>Se cuenta con los subtítulos que hay hasta ahora. En algunos vídeos son solo los de la parte que ya has visto.</p>
     <div id="session-list" class="scard-grid"></div>
     <p id="sample-cta" hidden>
     <button id="sample-btn" class="primary"><svg class="ic"><use href="#i-star"/></svg><span data-i18n="sample.try">Probar con un ejemplo</span></button>

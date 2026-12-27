@@ -1,4 +1,5 @@
-// The pages of lists and numbers: Reader (the books), Words and Statistics.
+// The pages of lists and numbers: Library (its order), Reader (the
+// books), Words and Statistics.
 // app.js handles the rest (the video, the open book, the word window); this file
 // loads first and uses its helpers when painting ($, api, esc, t…).
 
@@ -10,6 +11,41 @@ function fmtDate(iso, opts = { day: "numeric", month: "short" }) {
   return new Intl.DateTimeFormat(UILANG, { ...opts, timeZone: "UTC" }).format(LMCharts.parse(iso));
 }
 const icon = (id) => `<svg class="ic"><use href="#i-${id}"/></svg>`;
+
+// ---------- Library: the order of the videos ----------
+// What each order looks at, and which way. "recent" looks at nothing: as they were added.
+const LIB_SORTS = { recent: [], easy: ["comp_pct", -1], hard: ["comp_pct", 1], fresh: ["new_words", 1] };
+let LIB = [], LIB_SORT = "recent";
+
+// Without subtitles there is no number: at the end, whichever way it goes.
+function sortVideos(list, by) {
+  const [field, way] = LIB_SORTS[by];
+  const newest = (a, b) => (b.created_at || "").localeCompare(a.created_at || "");
+  if (!field) return [...list].sort(newest);
+  const none = (s) => (s[field] == null ? 1 : 0);
+  return [...list].sort((a, b) => none(a) - none(b) || (a[field] - b[field]) * way || newest(a, b));
+}
+
+function renderVideos() {
+  const several = LIB.length > 1, by = several ? LIB_SORT : "recent";
+  $("session-list").dataset.sort = by;
+  renderSessionCards($("session-list"), sortVideos(LIB, by));
+  $("lib-sort-box").hidden = !several;
+  // lines read or heard as the film plays: the number is of those there are so far
+  $("lib-sort-note").hidden = by === "recent" || !LIB.some((s) => ["web", "whisper"].includes(s.srt_source));
+}
+
+function initLibSort() {
+  let kept = null;
+  try { kept = localStorage.getItem("lm.lib-sort"); } catch (e) {}
+  LIB_SORT = Object.hasOwn(LIB_SORTS, kept || "") ? kept : "recent";
+  $("lib-sort").value = LIB_SORT;
+  $("lib-sort").onchange = () => {
+    LIB_SORT = $("lib-sort").value;
+    try { localStorage.setItem("lm.lib-sort", LIB_SORT); } catch (e) {}
+    renderVideos();
+  };
+}
 
 // ---------- Library: where each video was left ----------
 // In seconds. In a film of a page, resume_pos is the

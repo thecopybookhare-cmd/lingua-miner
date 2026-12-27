@@ -307,6 +307,11 @@ button.primary:hover { background: var(--acc-fill); filter: brightness(.92); }
   font-size: 13px; color: var(--dim);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+#yours-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; column-gap: 16px; }
+#lib-sort-box { margin-top: 18px; }
+#lib-sort-note { margin: 0 0 12px; font-size: 13px; }
+/* the number the list is ordered by */
+:is([data-sort="easy"], [data-sort="hard"]) .n-known, [data-sort="fresh"] .n-new { font-size: 14px; font-weight: 600; color: var(--ink); }
 
 /* ---------- player ---------- */
 .sr-only { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
@@ -1382,16 +1387,16 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 /* gloss icon aligned with breathing room */
 
 /* themed form controls (the native white ones broke dark mode) */
-.modal-box select, #gd-body select, .modal-box input[type="number"], .modal-box input[type="text"],
+.modal-box select, #gd-body select, #lib-sort, .modal-box input[type="number"], .modal-box input[type="text"],
 .modal-box input[type="url"], .page-body select, .page-body input[type="number"],
 .page-body input[type="text"], .page-body input[type="url"], .page-body input[type="password"] {
   background: var(--bg); color: var(--ink); border: 1px solid var(--btn-line);
   border-radius: 6px; padding: 7px 11px; font: inherit; font-size: 13.5px;
   transition: border-color .15s ease;
 }
-.modal-box select:hover, #gd-body select:hover, .modal-box input:hover,
+.modal-box select:hover, #gd-body select:hover, #lib-sort:hover, .modal-box input:hover,
 .page-body select:hover, .page-body input:hover { border-color: var(--dim); }
-.modal-box select:focus, #gd-body select:focus, .modal-box input:focus,
+.modal-box select:focus, #gd-body select:focus, #lib-sort:focus, .modal-box input:focus,
 .page-body select:focus, .page-body input:focus { border-color: var(--acc); }
 .modal-box input[type="checkbox"], .page-body input[type="checkbox"] {
   accent-color: var(--acc); width: 17px; height: 17px; cursor: pointer;
