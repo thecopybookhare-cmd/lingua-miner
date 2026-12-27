@@ -133,3 +133,82 @@ def test_over_a_page_too(tmp_path):
       $('bn-go').onclick(); await wait(); return [a, PANEL_MODE, $('side-panel').hidden, EMBED_ZONES.includes('best-note')];""",
                session={**CLIP, "source_type": "asbplayer"}, **{HAVE: {"job_id": None, "words": []}, f"POST {BRIEF}": {"words": []}})
     assert got == ["12 words to save", "best", False, True]
+
+
+# ---------- the cards of the ticked ones ----------
+
+JOB = """
+  // the job as the server tells it, one answer each time it is asked; what waits doesn't
+  let told = [], asks = 0; const real = fetch;
+  let tell = () => Promise.resolve(told.length > 1 ? told.shift() : told[0]);
+  fetch = (u, o) => (String(u).startsWith('/api/jobs/J') ? (asks++, tell().then((j) => ({ ok: true, status: 200, json: async () => j }))) : real(u, o));
+  setTimeout = (f) => { Promise.resolve().then(f); return 0; };
+  const made = (w, more) => ({ lemma: w, word: w, lema: w, status: 'learning', voice: true, queued: false, ...more });
+  const job = (n, total, result, status = 'running') => ({ status, key: 'job.cards', args: [n, total], progress: n / total, result });
+  refreshAnki = () => {}; const toasts = () => ($('toast').textContent ? [$('toast').textContent, $('toast').className] : []);
+  const says = () => $('best-says').textContent;
+"""
+MAKE = f"POST {HAVE}"
+
+
+def _made(tmp_path, code, session=CLIP, **answers):
+    return app(tmp_path, JOB + "setPanelTab('best'); await wait(); posts.length = 0;\n" + code, session,
+               **{MAKE: {"job_id": "J"}, f"POST {HAVE}/J/stop": {"ok": True}, **answers})
+
+
+def test_the_button_says_how_many(tmp_path):
+    got = _made(tmp_path, """const b = () => [$('best-make').textContent, $('best-make').disabled]; const n = [b()];
+      bestAll(false); n.push(b()); bestTick('lampe', true); n.push(b()); return n;""")
+    assert got == [["Make 10 cards", False], ["Make cards", True], ["Make 1 card", False]]
+
+
+def test_one_job_with_the_ticked_words_and_the_time_of_the_film(tmp_path):
+    got = _made(tmp_path, f"""told = [job(1, 2, null), job(2, 2, {{ total: 2, made: [made('grenier')], missed: [], stopped: false }}),
+        job(2, 2, {{ total: 2, made: [made('grenier'), made('lampe')], missed: [], stopped: false }}, 'done')];
+      bestAll(false); bestTick('grenier', true); bestTick('lampe', true);
+      bestMake(); bestMake(); await wait();
+      return [at('{HAVE}'), rows().slice(0, 2), says(), toasts(), STATUS.grenier, $('best-make').disabled];""",
+                {**CLIP, "sub_offset": 5, "sub_rate": 1.05})
+    ask = [{"segment_index": i, "seg_start": 10 * i, "selection": WORDS[i], "lemma": WORDS[i]} for i in (0, 1)]
+    assert got == [[{"session_id": "A", "words": ask, "offset": 5, "rate": 1.05}], ["tapis", "porte"], "2 cards made.", [], "learning",
+                   True], "and no other word is ticked for a second go"
+
+
+def test_while_it_works_it_says_so_and_can_be_stopped(tmp_path):
+    got = _made(tmp_path, f"""told = [job(3, 10, {{ total: 10, made: [made('grenier'), made('lampe')], missed: [], stopped: false }})];
+      let go; const first = tell; tell = () => (asks > 1 ? new Promise((r) => {{ go = r; }}) : first());
+      bestMake(); await wait();
+      const during = [$('best-now').textContent, $('best-make').hidden, $('best-job').hidden, rows().length, ticked(),
+        $('best-list').innerHTML.split('disabled').length - 1];
+      await bestStop(); const stopping = [$('best-stop').disabled, at('{HAVE}/J/stop').length];
+      go(job(3, 10, {{ total: 10, made: ['grenier', 'lampe', 'tapis'].map((w) => made(w)), missed: [], stopped: true }}, 'done')); await wait();
+      return [during, stopping, says(), ticked(), $('best-make').hidden];""")
+    assert got[0] == ["Making cards: 3 of 10", True, False, 10, 8, 16], "what was sent can't be changed any more"
+    assert got[1:] == [[True, 1], "Stopped. 3 cards made.", 7, False], "the rest are still ticked, to go on"
+
+
+def test_at_the_end_it_says_which_were_not_made(tmp_path):
+    got = _made(tmp_path, """told = [job(5, 5, { total: 5, stopped: false, made: [made('grenier', { voice: false }), made('lampe', { queued: true })],
+        missed: [{ lemma: 'tapis', word: 'tapis', why: 'failed' }, { lemma: 'porte', word: 'porte', why: 'dup' }, { lemma: 'table', word: 'table', why: 'gone' }] }, 'done')];
+      await bestMake(); return [says(), rows().slice(0, 2), bestPicked().slice(0, 2).map((r) => r.lemma)];""")
+    assert got[0] == ("2 cards made. They will go to Anki when you open it. Without voice: grenier. "
+                      "Could not be made: tapis, table. Already had a card: porte.")
+    assert got[1:] == [["tapis", "table"], ["tapis", "table"]], "the ones that failed can be tried again"
+
+
+def test_with_the_list_closed_a_notice_says_it(tmp_path):
+    done = "told = [job(1, 1, { total: 1, made: [made('grenier')], missed: [], stopped: false }, 'done')];"
+    assert _made(tmp_path, done + "const p = bestMake(); hideColumn(); $('side-panel').hidden = true; await p; return toasts();") == ["1 card made.", "ok"]
+
+
+def test_when_it_can_not_start_or_is_lost(tmp_path):
+    got = _made(tmp_path, "await bestMake(); return [says() !== '', BEST_JOB, ticked()];", **{MAKE: {"error": "x"}})
+    assert got == [True, None, 10]
+    got = _made(tmp_path, "told = [{ error: 'not found' }]; await bestMake(); return [says(), BEST_JOB];")
+    assert got[0] and got[1] is None
+
+
+def test_the_page_reloaded_finds_the_job(tmp_path):
+    got = app(tmp_path, JOB + """told = [job(4, 4, { total: 4, made: [made('grenier')], missed: [], stopped: false }, 'done')];
+      setPanelTab('best'); await wait(); return [asks, says(), rows()[0]];""", **{HAVE: {"job_id": "J", "words": []}})
+    assert got == [1, "1 card made.", "lampe"]

@@ -873,6 +873,18 @@ button.small { font-size: 12px; padding: 6px 10px; }
 .bw-line mark { color: inherit; border-radius: 3px; padding: 0 2px; }
 .bw-line mark.rec-w1 { text-decoration: underline var(--w-rec); text-decoration-thickness: .17em; background: var(--w-rec-bg); }
 .bw-line mark.rec-w2 { text-decoration: underline dashed var(--w-rec2); text-decoration-thickness: .12em; background: var(--w-rec2-bg); }
+/* in view while the rows scroll, on what is under it: the column */
+#side-panel:has(> #best-view:not([hidden])) { padding-bottom: 0; }
+#best-foot { position: sticky; bottom: 0; padding: 8px 0; background: var(--surf); border-top: 1px solid var(--line); font-size: 13px; line-height: 1.4; }
+#best-foot[hidden] { display: none; }
+#best-says { margin: 0 4px 8px; }
+#best-says:empty { display: none; }
+#best-make { display: block; width: 100%; font-size: 13px; }
+#best-make[hidden] { display: none; }
+#best-job { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 4px; }
+#best-job[hidden] { display: none; }
+#best-now { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+#best-bar { width: 100%; height: 6px; accent-color: var(--acc-fill); }
 /* when the film ends. Over the video, like the rest of what floats there */
 #best-note {
   position: absolute; top: 12px; left: 12px; z-index: 23;

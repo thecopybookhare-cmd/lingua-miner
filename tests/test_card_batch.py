@@ -263,3 +263,5 @@ def test_a_card_can_be_made_without_playing_the_line_again(env, monkeypatch):
     assert (r["voice"], r["netflix"], played) == (False, "", [])
     r = env.post("/api/cards/mine", json={**body, "segment_index": 0, "selection": "molt"}).json()
     assert (r["netflix"], played) == ("requested", [0]), "with Q, as always"
+    r = _batch(env, sid, 2)["result"]
+    assert ([m["voice"] for m in r["made"]], played) == ([False], [0])

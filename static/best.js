@@ -21,7 +21,7 @@ function bestWhole(segs, i) {
 
 // The words worth learning, the most useful first: [{lemma, word (as it is said there), at
 // (its line), times, alone (the only new one in it)}]. stateOf(lemma): its state; floor: how
-// frequent it has to be; carded: the ones with a card.
+// frequent it has to be; carded: the ones with a card (as said there, or its lemma).
 // Each word once, in the line that teaches it best: where it is the only new one, or one of
 // two; whole, and neither short nor long. With three new words, the line teaches none.
 function bestWords(segs, { stateOf, floor, carded = new Set(), limit = BEST_MAX }) {
@@ -44,8 +44,8 @@ function bestWords(segs, { stateOf, floor, carded = new Set(), limit = BEST_MAX 
       Object.assign(w, { cost, alone, at: i, word: x.t, pos: x.pos });
     }
   });
-  const rows = [...words].filter(([lemma, w]) => w.at !== undefined && w.zipf >= floor && !carded.has(lemma)
-    && w.names * 2 < w.times && w.pos !== "NUM" && !/\d/.test(w.word));
+  const rows = [...words].filter(([lemma, w]) => w.at !== undefined && w.zipf >= floor
+    && !carded.has(lemma) && !carded.has(w.word.toLowerCase()) && w.names * 2 < w.times && w.pos !== "NUM" && !/\d/.test(w.word));
   // those of the grammar are the most frequent of all, and a card teaches little of them
   const last = (w) => (BEST_GRAMMAR.has(w.pos) ? 1 : 0);
   const use = (w) => w.zipf + BEST_AGAIN * Math.log2(w.times);
@@ -62,11 +62,13 @@ const bestNew = () => ({
   end: "",                                          // the notice at the end: "", "said" or "closed"
 });
 let BEST = bestNew();
+let BEST_JOB = null;              // {words, args, stopping, stop()}: cards being made, one lot at a time
 
 // another film, or the same one read again
 function resetBest() {
   BEST = bestNew();
   $("best-note").hidden = true;
+  $("best-says").textContent = "";
 }
 
 function bestReady() {
@@ -74,6 +76,7 @@ function bestReady() {
   me.ready ||= api("/api/cards/batch").catch(() => null).then((r) => {
     me.carded = new Set(r?.words || []);
     me.loaded = true;
+    if (r?.job_id && !BEST_JOB) bestFollow(r.job_id);       // started before the page was reloaded
   });
   return me.ready;
 }
@@ -97,10 +100,11 @@ function bestLine(r) {
 
 function bestRow(r) {
   const said = BEST.brief.get(bestKey(r)), on = BEST.ticks.has(r.lemma);
+  const sent = BEST_JOB?.words.has(r.lemma) ? " disabled" : "";     // its card is on the way
   return `<div class="bw" data-l="${esc(r.lemma)}">
-    <div class="bw-h"><label><input type="checkbox" data-k="tick"${on ? " checked" : ""}><span class="bw-w">${esc(said?.word || lemmaLabel(r.lemma))}</span></label>${
+    <div class="bw-h"><label><input type="checkbox" data-k="tick"${on ? " checked" : ""}${sent}><span class="bw-w">${esc(said?.word || lemmaLabel(r.lemma))}</span></label>${
       r.times > 1 ? `<span class="bw-n" title="${esc(t("best.times", r.times))}">×${r.times}</span>` : ""
-    }<button type="button" class="small" data-k="known">${esc(t("best.known"))}</button></div>
+    }<button type="button" class="small" data-k="known"${sent}>${esc(t("best.known"))}</button></div>
     <div class="bw-es">${esc(said?.es || "")}</div>
     <button type="button" class="bw-line" data-k="line" title="${esc(t("best.go"))}">${bestLine(r)}</button>
   </div>`;
@@ -113,6 +117,7 @@ function renderBest() {
     $("best-empty").hidden = false;
     $("best-head").hidden = true;
     $("best-list").innerHTML = "";
+    bestFoot();
     bestReady().then(() => { if (me === BEST) renderBest(); });
     return;
   }
@@ -133,6 +138,7 @@ function renderBest() {
     const now = [...box.children].find((x) => x.dataset.l === was.dataset.l) || box.children[Math.min(n, rows.length - 1)];
     now?.querySelector(`[data-k="${had.dataset.k}"]`).focus({ preventScroll: true });
   }
+  bestFoot();
   bestSay();
 }
 
@@ -166,11 +172,13 @@ async function bestSay() {
 function bestTick(lemma, on) {
   BEST.touched = true;
   if (on) BEST.ticks.add(lemma); else BEST.ticks.delete(lemma);
+  bestFoot();
 }
 
 function bestAll(on) {
   BEST.touched = true;
-  BEST.ticks = new Set(on ? BEST.rows.map((r) => r.lemma) : []);
+  // those being made stay as they are
+  BEST.ticks = new Set(BEST.rows.map((r) => r.lemma).filter((l) => (BEST_JOB?.words.has(l) ? BEST.ticks.has(l) : on)));
   renderBest();
 }
 
@@ -195,11 +203,97 @@ function openBest() {
   if (!EMBED && window.matchMedia("(max-width: 759.98px)").matches) $("side-panel").scrollIntoView({ block: "nearest" });
 }
 
+// ---------- their cards, all in one go ----------
+function bestFoot() {
+  const n = bestPicked().length, job = BEST_JOB;
+  $("best-foot").hidden = !job && !BEST.rows.length && !$("best-says").textContent;
+  $("best-make").hidden = !!job;
+  $("best-make").disabled = !n;
+  $("best-make").textContent = n ? tn("best.make", n) : t("best.make_none");
+  $("best-job").hidden = !job;
+  if (!job) return;
+  $("best-now").textContent = job.args ? t("job.cards", ...job.args) : t("best.start");
+  $("best-bar").value = job.args ? (job.args[0] - 1) / job.args[1] : 0;
+  $("best-stop").disabled = !!job.stopping;
+  $("best-stop").textContent = t(job.stopping ? "best.stopping" : "best.stop");
+}
+
+// What is ticked when it ends is what wasn't made: pressing again goes on with it.
+async function bestMake() {
+  const picked = bestPicked();
+  if (BEST_JOB || !SESSION || !picked.length) return;
+  BEST.touched = true;
+  $("best-says").textContent = "";
+  const job = BEST_JOB = { words: new Set(picked.map((r) => r.lemma)) };
+  renderBest();
+  const r = await api("/api/cards/batch", { method: "POST", body: JSON.stringify({ session_id: SESSION.id,
+    words: picked.map(bestAsk), offset: OFFSET, rate: RATE }) }).catch(() => null);
+  if (r?.job_id) await bestFollow(r.job_id, job);
+  else bestEnded(errMsg(r, t("err.net")), "err");
+}
+
+async function bestStop() {
+  if (!BEST_JOB?.stop || BEST_JOB.stopping) return;
+  BEST_JOB.stopping = true;
+  bestFoot();
+  await BEST_JOB.stop();
+}
+
+// The job in the server, until it ends; it goes on if this page is closed.
+async function bestFollow(jid, job = { words: new Set() }) {
+  BEST_JOB = job;
+  job.stop = () => api(`/api/cards/batch/${jid}/stop`, { method: "POST" }).catch(() => null);
+  const got = [0, 0];
+  for (;;) {
+    const j = await api("/api/jobs/" + jid).catch(() => null);
+    if (!j?.status) { bestEnded(t("job.lost"), "err"); return; }       // the server was started again
+    job.args = j.key === "job.cards" ? j.args : null;
+    bestGot(j.result, got);
+    if (j.status !== "running") {
+      if (j.status === "done") bestEnded(bestTells(j.result), j.result.made.length ? "ok" : "err");
+      else bestEnded(jobMsg(j, t("job.failed")), "err");
+      return;
+    }
+    bestFoot();
+    await new Promise((ok) => setTimeout(ok, 500));
+  }
+}
+
+// The words of the cards made since last time go off the list. got: how many it had seen.
+function bestGot(r, got) {
+  const made = (r?.made || []).slice(got[0]), dup = (r?.missed || []).slice(got[1]).filter((m) => m.why === "dup");
+  got[0] = r?.made.length || 0;
+  got[1] = r?.missed.length || 0;
+  if (!made.length && !dup.length) return;
+  for (const m of [...made, ...dup]) BEST.carded.add(m.lemma);
+  for (const m of made) if (m.status) STATUS[m.lema] = m.status;
+  if (SESSION) { renderSegs(); renderOverlay(); updateComp(); }
+  refreshAnki();
+}
+
+function bestTells({ made, missed, stopped }) {
+  const names = (list) => list.map((m) => m.word).join(", ");
+  const dup = missed.filter((m) => m.why === "dup"), not = missed.filter((m) => m.why !== "dup");
+  const mute = made.filter((m) => !m.voice);
+  return [stopped && t("best.stopped"),
+    made.length ? tn("best.made", made.length) : t("best.made_none"),
+    made.some((m) => m.queued) && t("best.queued"),
+    mute.length && t("best.mute", names(mute)),
+    not.length && t("best.missed", names(not)),
+    dup.length && t("best.dup", names(dup))].filter(Boolean).join(" ");
+}
+
+function bestEnded(text, cls) {
+  BEST_JOB = null;
+  $("best-says").textContent = text;
+  if (bestShown()) renderBest(); else { bestFoot(); toast(text, cls, null, 8000); }
+}
+
 // ---------- when the film ends ----------
 const BEST_REST = 0.15;           // of the film, after the last line: with more, the lines aren't all there
 
 function bestOver() {
-  if (!SESSION || !SEGS.length || VIEW !== "player" || !V.duration || NF_CAPTURING) return false;
+  if (!SESSION || !SEGS.length || VIEW !== "player" || !V.duration || NF_CAPTURING || BEST_JOB) return false;
   if (LIVE && LIVE.sid === SESSION.id) return false;
   if (V.ended) return true;
   const now = V.currentTime;
@@ -240,6 +334,8 @@ function initBest() {
     if (what.dataset.k === "known") bestKnown(lemma(e));
     if (what.dataset.k === "line") bestGo(lemma(e));
   };
+  $("best-make").onclick = bestMake;
+  $("best-stop").onclick = bestStop;
   $("bn-go").onclick = openBest;
   $("bn-close").onclick = () => { BEST.end = "closed"; $("best-note").hidden = true; };
   V.addEventListener("timeupdate", bestEnd);

@@ -3446,7 +3446,7 @@ def _batch_card(req: BatchReq, w: BatchWord) -> tuple[str, dict]:
     if {w.lemma.strip().lower(), w.selection.strip().lower()} & db.carded_words(CON, _lang()):
         return "missed", {"why": "dup"}
     try:
-        r = _mine(s, idx, w.selection, offset=req.offset, rate=req.rate)
+        r = _mine(s, idx, w.selection, offset=req.offset, rate=req.rate, replay=False)
     except Exception as e:                              # noqa: BLE001
         _log.warning("una tarjeta de varias (%s): %s", w.selection, e)
         return "missed", {"why": "failed"}

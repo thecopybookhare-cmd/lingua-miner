@@ -125,3 +125,12 @@ def test_no_more_than_asked_for():
     segs = [_line(f"Je et la maison avec w{c}x.", i) for i, c in enumerate("abcdefghijklmnopqrstuvwxyz")]
     assert len(_rank(segs, limit=10)) == 10
     assert _rank([]) == [] and _rank([{"start": 0, "end": 1, "text": "x"}]) == []
+
+
+@needs_node
+def test_nor_one_whose_card_goes_by_the_form_it_was_said_in():
+    """The card of a verb has its own dictionary form, not always the one of the line."""
+    line = _line("Je et la maison Débordait.", Débordait="VERB")
+    line["tokens"][4]["lemma"] = "débord"
+    assert _names(_rank([line])) == ["débord"]
+    assert _rank([line], carded=["déborder", "débordait"]) == []
