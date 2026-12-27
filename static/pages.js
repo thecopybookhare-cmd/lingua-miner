@@ -115,7 +115,7 @@ function renderBooks(list) {
     <div class="row">
       <button type="button" class="row-main" data-open="${s.id}">
         <span class="row-t">${esc(s.title)}</span><span class="row-s">${esc(bookFacts(s))}</span></button>
-      <span class="row-n">${bookPct(s) ? bookPct(s) + " %" : esc(t("books.unread"))}</span>
+      <span class="row-n">${bookPct(s) % 100 ? bookPct(s) + " %" : esc(t(bookPct(s) ? "books.read" : "books.unread"))}</span>
       <button type="button" class="row-x" data-del="${s.id}" title="${esc(t("lib.delete"))}" aria-label="${esc(t("books.delete", s.title))}">${icon("trash")}</button>
     </div>`).join("");
   for (const b of $("books").querySelectorAll("[data-open]")) b.onclick = () => openSession(b.dataset.open);

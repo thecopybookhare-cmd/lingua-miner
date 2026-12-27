@@ -790,7 +790,7 @@ async function openSession(sid, opts = {}) {
   const s = await api("/api/sessions/" + sid);
   // Back can lead to an already deleted session
   if (!s || s.error) { toast(errMsg(s), "err"); return; }
-  if (s.id !== SESSION?.id) { resetSync(); TRACKS = null; }
+  if (s.id !== SESSION?.id) { resetSync(); TRACKS = null; watchEnd(null); }
   if (s.id !== SESSION?.id) closeCard();   // another session: its card no longer applies (the same one, reloaded, keeps it)
   SESSION = s; SEGS = s.transcript; STATUS = s.word_statuses || {};
   CUR = -1; POP = null; HOVER = null; PINNED = false; $("word-pop").hidden = true;
@@ -1002,6 +1002,7 @@ function closeSession({ fromHistory = false } = {}) {
     $("session-list").hidden = false;   // back to a clean library
   } else if (VIEW === "reader") {
     $("reader").hidden = true;
+    watchEnd(null);
     if (RD_AUDIO) { RD_AUDIO.pause(); RD_AUDIO = null; }
   }
   $("home").hidden = false; $("books").hidden = false;
@@ -3333,8 +3334,33 @@ function renderReader() {
 // don't, and the place in the film goes apart (film_pos).
 function saveReadPos(idx) {
   if (!SESSION) return;
+  const end = SESSION.source_type === "text"
+    && (readerOne() ? READ_ONE >= SEGS.length - 1 : READ_PAGE >= readerPages() - 1);
+  if (end && SESSION.resume_pos >= SEGS.length) idx = SEGS.length;      // already read: it stays read
+  SESSION.resume_pos = idx;
+  watchEnd(end && idx < SEGS.length ? idx : null);
   api("/api/sessions/" + SESSION.id + "/position",
       { method: "POST", body: JSON.stringify({ pos: idx }) }).catch(() => {});
+}
+
+// A text is read when its last page has been in view for as long as it takes to read it,
+// not when it is only opened: its position is then the end, 100 %. With the first sentence
+// of the page, a text of a single page was at 0 % for ever.
+const WORD_MS = 150;              // 400 words a minute: nobody goes faster in a language they learn
+let READ_END = null;              // {at, timer}
+function watchEnd(idx) {          // null: the last page isn't in view
+  const at = idx === null ? undefined : `${SESSION.id} ${idx}`;
+  if (at === READ_END?.at) return;                 // painted again, because of a word
+  clearTimeout(READ_END?.timer);
+  READ_END = null;
+  if (idx === null) return;
+  const words = SEGS.slice(idx, idx + (readerOne() ? 1 : READ_PER_PAGE))
+    .reduce((n, seg) => n + (seg.tokens || []).filter((tk) => tk.is_word).length, 0);
+  READ_END = { at, timer: setTimeout(() => {
+    READ_END = null;
+    if (PAGE !== "lector" || document.hidden) { watchEnd(idx); return; }   // nobody is looking
+    saveReadPos(SEGS.length);
+  }, Math.max(5000, words * WORD_MS)) };
 }
 
 // Sentence mode: one sentence up front, large, with its audio. The same
