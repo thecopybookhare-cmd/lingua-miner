@@ -791,6 +791,7 @@ async function openSession(sid, opts = {}) {
   // Back can lead to an already deleted session
   if (!s || s.error) { toast(errMsg(s), "err"); return; }
   if (s.id !== SESSION?.id) { resetSync(); TRACKS = null; }
+  resetBest();
   if (s.id !== SESSION?.id) closeCard();   // another session: its card no longer applies (the same one, reloaded, keeps it)
   SESSION = s; SEGS = s.transcript; STATUS = s.word_statuses || {};
   CUR = -1; POP = null; HOVER = null; PINNED = false; $("word-pop").hidden = true;
@@ -1408,6 +1409,7 @@ function updateComp() {
   if (!s.total) return;
   updateRecs();
   if (!$("side-panel").hidden && PANEL_TAB === "words") renderWords();
+  if (!$("side-panel").hidden && PANEL_TAB === "best") renderBest();
 }
 
 // the top bar over Netflix (see nfBarHover in embed.js)
@@ -1454,7 +1456,7 @@ function toggleHidden(es) {
 function arrowsScrollList(e) {
   if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return false;
   const p = $("side-panel");
-  return p.matches(":hover") || (PANEL_MODE === "words" && p.contains(document.activeElement));
+  return p.matches(":hover") || (["words", "best"].includes(PANEL_MODE) && p.contains(document.activeElement));
 }
 
 function setDual(v) {
@@ -2506,8 +2508,9 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "?") { e.preventDefault(); toggleHelp(); return; }
-  // with focus on a menu item, Space and Enter activate it (they don't pause the video)
-  if ((e.key === " " || e.key === "Enter") && e.target.closest?.("#more-menu")) return;
+  // with focus on a menu item or on the list of words, Space and Enter activate it (they
+  // don't pause the video)
+  if ((e.key === " " || e.key === "Enter") && e.target.closest?.("#more-menu, #best-view")) return;
   // player and reader keys, only with it in view
   const target = LMNav.keysTarget({ page: PAGE, view: VIEW,
     blocked: CAPTURING || !!document.querySelector("dialog[open]") || !$("conj-view").hidden });
@@ -3083,21 +3086,22 @@ function setPanelMode(mode) {
   // (renderSegs: "empty" with no lines, PANEL_TAB on arrival) only fixes where it returns
   if (mode !== "card" && cardInColumn() && CARD_SAVE) {
     CARD_SAVE.mode = mode;
-    if (mode === "subs" || mode === "words") PANEL_TAB = mode;
+    if (["subs", "words", "best"].includes(mode)) PANEL_TAB = mode;
     return;
   }
   PANEL_MODE = mode;
   if (mode !== "empty") REDO = false;      // the "Transcribe again" offer ends when you leave
-  if (mode === "subs" || mode === "words") PANEL_TAB = mode;
-  $("tab-subs").classList.toggle("on", mode === "subs");
-  $("tab-words").classList.toggle("on", mode === "words");
+  if (["subs", "words", "best"].includes(mode)) PANEL_TAB = mode;
+  for (const tab of ["subs", "words", "best"]) $("tab-" + tab).classList.toggle("on", mode === tab);
   $("subs").hidden = mode !== "subs";
   $("words-view").hidden = mode !== "words";
+  $("best-view").hidden = mode !== "best";
   if (cardHome()) $("card-panel").hidden = mode !== "card";   // floating, it isn't the column's
   $("panel-tabs").hidden = mode === "card";                      // the editor closes with Cancel, Esc or creating
   $("subs-empty").hidden = mode !== "empty";
   $("subs-input").tabIndex = mode === "empty" ? 0 : -1;          // without the offer, Tab skips a control that can't be seen
   if (mode === "words") renderWords();
+  if (mode === "best") renderBest();       // best.js
 }
 function setPanelTab(t) {
   if (t === "subs" && !SEGS.length) {   // no lines, nothing to list: the offer (or the wait)
@@ -3559,7 +3563,7 @@ function nextRec() {
   const nxt = RECS.find((i) => SEGS[i].start > now + 0.05) ?? RECS[0];
   gotoSeg(nxt);
 }
-$("rec-chip").onclick = () => nextRec();
+$("rec-chip").onclick = openBest;
 
 // ---------- navigation: pages, history and sidebar ----------
 // The rules are in nav.js (LMNav, no DOM); here they are applied. Embedded over
@@ -4010,6 +4014,7 @@ if (!EMBED) {                           // embedded, overlay already follows the
 }
 
 initSync();
+initBest();
 initLibSort();
 
 // navigation, last of all: a page opened on load (#netflix, #ajustes…) already
