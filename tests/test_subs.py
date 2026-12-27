@@ -147,6 +147,14 @@ def test_the_entities_of_a_webvtt_are_what_they_stand_for():
         "Dance? Yeah, like...", "Q&A sofa <live>, AT&T &copy that; it's"]
 
 
+def test_a_bar_is_a_new_line():
+    """What came from a MicroDVD file parts its lines with «|», and two words came out as
+    one (27 Dec 2026). Alone or in front, it is an «I» that a scanner read wrong."""
+    srt = ("1\n00:00:01,000 --> 00:00:02,000\nSome are|like this.\n\n2\n00:00:03,000 --> 00:00:04,000\nGo on...|- What is it?\n\n"
+           "3\n00:00:05,000 --> 00:00:06,000\n| know. And |'m late.\n")
+    assert [s["text"] for s in parse_subtitles(srt)] == ["Some are like this.", "Go on... - What is it?", "| know. And |'m late."]
+
+
 def test_a_film_that_is_sung_keeps_its_words():
     """A music video, or a musical short: the songs are not something in the background."""
     from app.subs import parse_ttml

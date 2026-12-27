@@ -11,6 +11,9 @@ _TAG = re.compile(r"<[^>]+>")
 _ENTITY = re.compile(r"&(?:#\d+|#[xX][0-9a-fA-F]+|[A-Za-z]\w*);")
 # «{\an8}», «{\i1}»: how a line is shown, in an .ass and in some .srt
 _CODES = re.compile(r"\{\\[^{}]*\}")
+# «some|of you»: how MicroDVD parts the lines, left there by whoever converted it. In
+# front or alone it is an «I» that a scanner read wrong
+_BAR = re.compile(r"(?<=[^\s|])\|\s*")
 _MARKS = re.compile("[\u00ad\u200b\u200e\u200f\ufeff]")   # invisible: soft hyphen, text direction, zero width
 # Annotations in subtitles for the deaf: who is speaking or from where
 # («(Handy)», «(Lisa, rufend)»), sounds («* leises Schmatzen *», «[Musik]»,
@@ -62,7 +65,7 @@ def _plain(line: str) -> str:
     """A line of a subtitle file as it is read: without tags, and with the entities
     turned into what they stand for."""
     text = _ENTITY.sub(lambda m: html.unescape(m.group()), _TAG.sub("", _CODES.sub("", line)))
-    return _MARKS.sub("", text).strip()
+    return _BAR.sub(" ", _MARKS.sub("", text)).strip()
 
 
 # What files that aren't UTF-8 are written in, by the language they are in: the encoding
