@@ -1,4 +1,4 @@
-"""Import text (.txt, .epub) as a reading session.
+"""Import text (.txt, .epub, or pasted) as a reading session.
 
 A book is turned into the same segment structure as a subtitle, so everything
 that already exists (tokenising, word statuses, i+1 recommendation, dictionary
@@ -12,6 +12,7 @@ No new dependencies: an .epub is a zip of XHTML and the stdlib has both pieces
 import html
 import html.parser
 import re
+import unicodedata
 import zipfile
 from pathlib import Path
 
@@ -188,3 +189,59 @@ def title_from(path: Path, text: str, original: str | None = None) -> str:
             pass
     del text
     return Path(original or path.name).stem[:120]
+
+
+# ---------- a text that is pasted ----------
+
+# What isn't seen but splits a word for the dictionary: where a long word may be cut,
+# marks of the direction of the text, the place of a picture. The two joiners only go
+# between letters: an emoji may need them.
+_UNSEEN = re.compile(
+    "[\x00-\x08\x0e-\x1f\x7f\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufffc]"
+    r"|(?<=[^\W\d_])[\u200c\u200d](?=[^\W\d_])")
+_LOOSE_ACCENT = re.compile("\\w[\u0300-\u036f\u3099\u309a]+")
+# «[12]», «[1],[2]», «[note 3]». Only right after what they are about: with a space
+# before («in case [3]») it may be part of the sentence.
+_NOTE = r"\[(?:[^\W\d_]{1,5}\.?\s)?[1-9]\d{0,2}(?:[,–-]\s?\d{1,3})*\]"
+_NOTES = re.compile(rf"(?<=[^\s\[]){_NOTE}(?:[,\s]?{_NOTE})*")
+# Dashes stay: they are how somebody speaks in a novel. «*» may separate two scenes.
+_BULLET = re.compile(
+    r"^[^\S\n]*(?:[•‣⁃∙◦▪▫●○■□·](?:[^\S\n]+|$)|[•・][^\S\n]*|\*[^\S\n]+(?!\*))", re.M)
+_ENDS = re.compile("[.!?…。！？][»”’\"')\\]」』]*$")
+_CUT_CJK = re.compile("(?<=[\u3001-\u30ff\u3400-\u9fff])\n(?=[\u3001-\u30ff\u3400-\u9fff])")
+
+
+def clean_pasted(text: str) -> str:
+    """What is copied from a page or a document, without what gets in the way of reading
+    it, and with a blank line between paragraphs, like the files."""
+    text = _UNSEEN.sub("", re.sub("\r\n?|[\x0b\x0c\x85\u2028\u2029]", "\n", text))
+    text = _LOOSE_ACCENT.sub(lambda m: unicodedata.normalize("NFC", m[0]), text)
+    # what goes after a bullet is a paragraph of its own
+    return _paragraphs(_BULLET.sub("\n", _NOTES.sub("", text)))
+
+
+def _paragraphs(text: str) -> str:
+    """Which line breaks end a paragraph.
+
+    From Word or Google Docs each paragraph comes in one line, however long. From a PDF or
+    an e-mail the lines are cut to a width: there, one that is almost as long as the
+    longest and stops in mid sentence goes on in the next. Verses and headlines are like
+    that too, but they start with a capital.
+    """
+    lines = [x.strip() for x in text.split("\n")]
+    width = max(map(len, lines))
+    cut = {i for i, (x, after) in enumerate(zip(lines, lines[1:], strict=False))
+           if after and len(x) > width * 0.75 and not _ENDS.search(x)}
+    if not 40 <= width <= 120 or sum(lines[i + 1][0].isupper() for i in cut) * 2 > len(cut):
+        cut = set()
+    text = "".join(x + ("\n" if i in cut else "\n\n") for i, x in enumerate(lines))
+    return _CUT_CJK.sub("", re.sub("\n{3,}", "\n\n", text).strip())
+
+
+def title_of(text: str) -> str:
+    """For a text that comes without a title: its first sentence, cut between words."""
+    first = split_sentences(text[:1000])[0]
+    if len(first) <= 80:
+        return first
+    head = first[:81].rpartition(" ")[0]
+    return (head if len(head) > 40 else first[:80]).rstrip(" ,;:") + "…"

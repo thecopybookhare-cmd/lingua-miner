@@ -211,7 +211,7 @@ _ADMIN_POSTS = {
     "/api/anki/design", "/api/anki/design/own",
     "/api/setup/download", "/api/words/import", "/api/words/import-list",
     "/api/sessions/upload", "/api/sessions/youtube", "/api/sessions/stream",
-    "/api/sessions/text", "/api/sessions/url",
+    "/api/sessions/text", "/api/sessions/paste", "/api/sessions/url",
     "/api/sessions/sample",
     "/api/update/apply", "/api/words/seed-anki",
     # the asbplayer bridge reaches your entire Anki collection
@@ -1733,6 +1733,28 @@ async def upload_text(file: UploadFile = File(...)):
     with dest.open("wb") as f:
         shutil.copyfileobj(file.file, f)
 
+    return {"job_id": _read_job(dest, nombre)}
+
+
+class PasteReq(BaseModel):
+    text: str
+    title: str = ""
+
+
+@app.post("/api/sessions/paste")
+def paste_text(req: PasteReq):
+    """An article copied from somewhere. It is kept as a .txt, and from there on it is one."""
+    text = textimport.clean_pasted(req.text[:textimport.MAX_CHARS])
+    if not text:
+        return _err("err.paste_empty", "no hay texto que leer")
+    title = " ".join(textimport.clean_pasted(req.title[:500]).split())[:120]
+    dest = config.DL_DIR / (uuid.uuid4().hex[:6] + "-pasted.txt")
+    dest.write_bytes(text.encode())
+    return {"job_id": _read_job(dest, dest.name, title or textimport.title_of(text))}
+
+
+def _read_job(dest: Path, nombre: str, title: str = "") -> str:
+    """Makes the reading session of a file already in the downloads folder."""
     def work(jid):
         from .transcribe import tokens_for_existing
         jobs.set_progress(jid, 0.2, "Leyendo el texto…", key="job.reading")
@@ -1749,14 +1771,14 @@ async def upload_text(file: UploadFile = File(...)):
             CON, language=languages.active_code(),
             # the real name, not the temporary file's: dest has a random prefix so
             # as not to overwrite files, and it showed up in the library
-            title=textimport.title_from(dest, crudo, nombre),
+            title=title or textimport.title_from(dest, crudo, nombre),
             source_type="text", media_path=str(dest), srt_source="text",
             model_size="-", duration_secs=float(len(segs)),
             transcript_json=json.dumps(tokens_for_existing(segs)),
             tok_version=nlp.TOK_VERSION)
         return {"session_id": sid, "sentences": len(segs)}
 
-    return {"job_id": jobs.start(work, label="text")}
+    return jobs.start(work, label="text")
 
 
 @app.post("/api/sessions/upload")
