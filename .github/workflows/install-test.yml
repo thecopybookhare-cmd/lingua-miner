@@ -6,7 +6,7 @@ name: Install test
 # This runs the real installers and then the first minute of use.
 on:
   push:
-    branches: [main]
+    branches: [main, "prueba/windows"]
     paths:
       - "install.sh"
       - "install.ps1"
@@ -16,6 +16,8 @@ on:
       - "scripts/smoke_install.py"
       - "LinguaMiner-Setup.cmd"
       - "bootstrap.ps1"
+      - "docs/install-guide.md"
+      - "installer/windows/*.ps1"
       - ".github/workflows/install-test.yml"
   pull_request:
     paths:
@@ -27,6 +29,8 @@ on:
       - "scripts/smoke_install.py"
       - "LinguaMiner-Setup.cmd"
       - "bootstrap.ps1"
+      - "docs/install-guide.md"
+      - "installer/windows/*.ps1"
       - ".github/workflows/install-test.yml"
   schedule:
     - cron: "37 8 * * 1"
@@ -64,10 +68,43 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then PY=.venv/Scripts/python.exe; else PY=.venv/bin/python; fi
           "$PY" scripts/smoke_install.py
 
+  windows-line:
+    # What the guide tells people on Windows to do: paste one line in PowerShell.
+    # It clones this checkout: in a PR the PR is tested, not what is already on main.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2                  # the one before, to update from it
+      - name: Turn Microsoft Defender on, as on a normal PC
+        shell: powershell
+        run: ./installer/windows/defender-on.ps1
+      - name: Paste the line of the guide, open the app, paste it again
+        shell: powershell
+        run: |
+          git config --global --add safe.directory *
+          ./installer/windows/paste-line.ps1
+      - name: Defender found nothing
+        if: always()
+        shell: powershell
+        run: |
+          Start-Sleep 20
+          $found = Get-MpThreatDetection
+          if ($found) { Get-MpThreat | Format-List ThreatName,Resources; exit 1 }
+          Write-Host "No threats."
+      - name: First minute, in the copy it installed
+        shell: bash
+        env:
+          LINGUAMINER_DIR: ${{ runner.temp }}/lm-data
+          PYTHONUTF8: "1"
+        run: |
+          cd "$USERPROFILE/LinguaMiner"
+          .venv/Scripts/python.exe scripts/smoke_install.py
+
   windows-double-click:
-    # What someone on Windows does without touching PowerShell: double click on
-    # LinguaMiner-Setup.cmd. LINGUAMINER_REPO makes it clone this checkout: in a
-    # PR the PR is tested, not what is already on main.
+    # LinguaMiner-Setup.cmd on its own, as every release carries it: double click.
+    # LINGUAMINER_REPO makes it clone this checkout.
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -76,20 +113,15 @@ jobs:
         # GitHub ships it turned off. With it on, the v1.41.0 installer was detected as
         # Trojan:Win32/Commando.B!ml and never got to run.
         shell: powershell
-        run: |
-          Remove-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Advanced Threat Protection' -Name ForceDefenderPassiveMode -ErrorAction SilentlyContinue
-          (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
-          Set-MpPreference -DisableRealtimeMonitoring $false -DisableScriptScanning $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableBlockAtFirstSeen $false -MAPSReporting Advanced -SubmitSamplesConsent NeverSend
-          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -SignatureUpdate
-          if (-not (Get-MpComputerStatus).RealTimeProtectionEnabled) { Write-Host "Defender is still off"; exit 1 }
-          exit 0
+        run: ./installer/windows/defender-on.ps1
       - name: Double-click LinguaMiner-Setup.cmd
         shell: cmd
         env:
           LINGUAMINER_REPO: ${{ github.workspace }}
         run: |
           git config --global --add safe.directory *
-          echo.| LinguaMiner-Setup.cmd
+          copy LinguaMiner-Setup.cmd "%RUNNER_TEMP%"
+          echo.| "%RUNNER_TEMP%\LinguaMiner-Setup.cmd"
       - name: Defender found nothing
         if: always()
         shell: powershell

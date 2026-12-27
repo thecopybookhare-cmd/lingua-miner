@@ -2,10 +2,12 @@
 
 A signature tells Windows who made a file and that nobody changed it afterwards.
 
-**The installers aren't signed yet.** That is why Windows and macOS warn you the first
-time. We want to sign the Windows one with the free certificate that
-[SignPath Foundation](https://signpath.org) gives to open-source projects, and this page
-is the policy it will follow.
+**The installers aren't signed yet.** That is why macOS warns you the first time, and why
+the Windows installer, `LinguaMiner-Setup.exe`, isn't published for now: without a
+signature, an antivirus can take it for something it isn't. Meanwhile, on Windows you
+[paste one line](install-guide.md#windows). We want to sign it with the free certificate
+that [SignPath Foundation](https://signpath.org) gives to open-source projects, and this
+page is the policy it will follow.
 
 ## What gets signed
 

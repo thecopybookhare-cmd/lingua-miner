@@ -1,9 +1,9 @@
 name: Release assets
 
-# The installers are attached to every release, so
-# "releases/latest/download/LinguaMiner-Setup.exe" always points to the latest,
-# and bootstrap.sh finds the Mac app just the same. The .cmd is kept: there are
-# links to it, and whoever installed with it still uses it.
+# bootstrap.sh finds the Mac app in the latest release. The .cmd is kept: there are
+# links to it, and whoever installed with it still uses it. The Windows .exe is
+# built and tested in windows-exe.yml but not published while it isn't signed:
+# Defender takes it for a trojan. On Windows the guide gives a line to paste.
 on:
   release:
     types: [published]
@@ -26,25 +26,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: gh release upload "$TAG" LinguaMiner-Setup.cmd --clobber --repo "${{ github.repository }}"
-
-  windows-exe:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
-      - name: Build
-        shell: pwsh
-        run: ./installer/windows/build.ps1
-      # Installed copies update with this file, and only if its hash is the one
-      # GitHub computes on receiving it.
-      - name: Attach LinguaMiner-Setup.exe
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
-        run: gh release upload $env:TAG dist/LinguaMiner-Setup.exe --clobber --repo "${{ github.repository }}"
 
   mac-app:
     runs-on: macos-latest

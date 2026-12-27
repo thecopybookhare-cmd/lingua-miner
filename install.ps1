@@ -1,9 +1,10 @@
 # LinguaMiner - install on Windows (PowerShell).
 # No need to install Python or ffmpeg by hand: uv provides Python and
-# static-ffmpeg downloads ffmpeg by itself. Run with:
-#   powershell -ExecutionPolicy Bypass -File install.ps1
+# static-ffmpeg downloads ffmpeg by itself. LinguaMiner-Setup.cmd runs it, with
+# -Open: it opens the app at the end.
 # The texts the user sees are in ASCII: PowerShell 5.1 reads .ps1 files without
 # a BOM as ANSI and turned accents into garbage.
+param([switch]$Open)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 Write-Host "== LinguaMiner install (Windows) =="
@@ -19,6 +20,17 @@ function Assert-Ok([string]$What) {
     Write-Host "https://github.com/thecopybookhare-cmd/lingua-miner/issues"
     exit 1
   }
+}
+
+# 0) Windows locks the files of a program while it is open: updating with the app
+# open would leave the libraries half changed.
+function Test-AppOpen {
+  [bool](Get-Process python, pythonw -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and $_.Path.StartsWith("$PSScriptRoot\.venv", "OrdinalIgnoreCase") })
+}
+if (Test-AppOpen) {
+  Write-Host "LinguaMiner is open. Close it and this continues by itself..." -ForegroundColor Yellow
+  while (Test-AppOpen) { Start-Sleep 1 }
 }
 
 # 1) uv (Python manager; installed by itself if missing)
@@ -74,21 +86,25 @@ if ($LASTEXITCODE -ne 0) {
 }
 Write-Host "   ok"
 
-# 4) shortcut in the Start menu (with its own icon)
-try {
-  $StartDir = [Environment]::GetFolderPath('StartMenu')
-  $Lnk = Join-Path $StartDir "Programs\LinguaMiner.lnk"
-  $Shell = New-Object -ComObject WScript.Shell
-  $Sc = $Shell.CreateShortcut($Lnk)
-  $Sc.TargetPath = (Join-Path (Get-Location) "run.bat")
-  $Sc.WorkingDirectory = (Get-Location).Path
-  $Sc.IconLocation = (Join-Path (Get-Location) "assets\AppIcon.ico")
-  $Sc.Description = "LinguaMiner - mine languages from video"
-  $Sc.Save()
-  Write-Host "Shortcut created: Start menu > LinguaMiner"
-} catch { Write-Host "WARNING: could not create the shortcut ($_)" }
+# 4) icons in the Start menu and on the desktop, like any other program. pythonw
+# has no black window; run.bat is still there for whoever wants the browser.
+$Pythonw = Join-Path $PSScriptRoot ".venv\Scripts\pythonw.exe"
+$Shell = New-Object -ComObject WScript.Shell
+foreach ($Place in 'Programs', 'Desktop') {
+  try {
+    $Icon = $Shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath($Place)) "LinguaMiner.lnk"))
+    $Icon.TargetPath = $Pythonw
+    $Icon.Arguments = "-m app.desktop"
+    $Icon.WorkingDirectory = $PSScriptRoot
+    $Icon.IconLocation = (Join-Path $PSScriptRoot "assets\AppIcon.ico")
+    $Icon.Description = "LinguaMiner"
+    $Icon.Save()
+  } catch { Write-Host "WARNING: could not create the icon in $Place ($_)" }
+}
 
 Write-Host ""
-Write-Host "Done! Start it with:  .\run.bat   (or from the Start menu > LinguaMiner)"
-Write-Host "Optional: install Anki (https://apps.ankiweb.net) + the AnkiConnect add-on (2055492159)."
-Write-Host "When the app opens, pick the language you're learning: it downloads what that language needs."
+Write-Host "Done! LinguaMiner is on your desktop and in the Start menu." -ForegroundColor Green
+if ($Open) {
+  Write-Host "It is opening now."
+  Start-Process $Pythonw -ArgumentList "-m", "app.desktop" -WorkingDirectory $PSScriptRoot
+}

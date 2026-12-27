@@ -3,7 +3,7 @@
 Para quien nunca ha instalado algo así. Calcula unos 10 minutos, casi todo esperar.
 [In English](../install-guide.md)
 
-- [Windows](#windows): descargas un archivo y lo abres.
+- [Windows](#windows): pegas una línea.
 - [Mac](#mac): pegas una línea.
 - [Anki](#anki-donde-van-las-tarjetas): donde van tus tarjetas.
 - [Netflix y Disney+](netflix.md): solo si quieres usarlo ahí.
@@ -30,33 +30,47 @@ al menos otros 500.
 
 ## Windows
 
-### 1. Descarga el instalador
+### 1. Abre PowerShell
 
-[**LinguaMiner-Setup.exe**](https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download/LinguaMiner-Setup.exe)
+Pulsa la tecla `Windows`, escribe `powershell` y pulsa `Intro`. Sale una ventana con
+texto. Solo es un sitio donde pegar una línea, y solo te hará falta esta vez.
 
-El navegador puede avisarte de que el archivo «no se descarga habitualmente». Elige
-*Conservar*.
+### 2. Pega esta línea y pulsa Intro
 
-### 2. Ábrelo
+```powershell
+winget install --id Git.Git -e --source winget --accept-source-agreements --accept-package-agreements; $env:Path += ";$env:ProgramFiles\Git\cmd"; git clone --depth 1 https://github.com/thecopybookhare-cmd/lingua-miner "$HOME\LinguaMiner"; & "$HOME\LinguaMiner\LinguaMiner-Setup.cmd"
+```
 
-Puede salir una ventana azul que dice *Windows protegió su PC*. Pulsa *Más
-información* y después *Ejecutar de todas formas*.
+Cópiala entera, haz clic derecho dentro de la ventana para pegarla y pulsa `Intro`.
 
-Sale porque el instalador todavía no está firmado: la firma es un certificado que le
-dice a Windows quién hizo el archivo ([política de firma](../code-signing.md), en inglés). No significa que haya encontrado algo malo. El
-[código con el que se hace](https://github.com/thecopybookhare-cmd/lingua-miner/tree/main/installer/windows)
-es público, y lo compila GitHub, no el ordenador de nadie. Si tu antivirus da el
-nombre de una amenaza concreta, eso es distinto: déjalo activado y
-[cuéntanoslo](https://github.com/thecopybookhare-cmd/lingua-miner/issues).
+Si tu equipo no tiene Git, Windows te pide permiso para instalarlo: pulsa *Sí*. Después
+tarda unos minutos. Deja la ventana abierta hasta que diga *Done!* («listo»).
 
-### 3. Pulsa Instalar y espera
+Qué hace esa línea: instala [Git](https://git-scm.com), el programa que descarga el
+código, desde el catálogo de Microsoft; descarga LinguaMiner de la página del proyecto en
+GitHub a la carpeta `LinguaMiner`, dentro de tu carpeta de usuario; y ejecuta
+[el instalador que viene ahí](https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/install.ps1).
+No apaga ninguna protección. Si tu antivirus da el nombre de una amenaza, déjalo
+activado y [cuéntanoslo](https://github.com/thecopybookhare-cmd/lingua-miner/issues).
 
-Descarga lo que la app necesita, que tarda unos minutos. Al terminar abre LinguaMiner
-y deja un icono en el escritorio y otro en el menú Inicio. No hacen falta permisos de
-administrador.
+### 3. Ya está
 
-Para quitarla: *Configuración → Aplicaciones → LinguaMiner → Desinstalar*. Te pregunta
-antes de borrar tus palabras y tarjetas.
+LinguaMiner se abre sola. Para otro día tiene un icono en el escritorio y otro en el menú
+Inicio. La ventana de PowerShell se puede cerrar.
+
+### Para quitarla
+
+1. Cierra LinguaMiner y borra la carpeta `LinguaMiner` de tu carpeta de usuario, y el
+   icono del escritorio.
+2. Tus palabras y tarjetas se quedan. Para borrarlas también, pulsa `Windows + R`,
+   escribe `%APPDATA%`, pulsa `Intro` y borra la carpeta `LinguaMiner` que hay ahí.
+
+<details><summary>¿Ya tienes LinguaMiner?</summary>
+
+Ciérrala y pega la misma línea: actualiza tu copia y pone el icono nuevo. PowerShell dice
+que la carpeta ya existe, y sigue. Tus palabras, tarjetas y ajustes están en otro sitio y
+no se tocan.
+</details>
 
 ---
 
@@ -150,8 +164,10 @@ y entran la próxima vez que lo vea abierto. No se pierde nada.
 
 | Lo que ves | Qué hacer |
 |---|---|
-| La ventana de instalación dice que la descarga no terminó | Comprueba tu conexión y pulsa *Reintentar*, o ábrela más tarde: sigue donde se quedó |
-| Windows dice que el instalador es un troyano, o lo borra | Deja el antivirus activado y [dinos](https://github.com/thecopybookhare-cmd/lingua-miner/issues) el nombre que le da, en *Seguridad de Windows → Historial de protección* |
+| En el Mac, la ventana dice que la descarga no terminó | Comprueba tu conexión y pulsa *Reintentar*, o ábrela más tarde: sigue donde se quedó |
+| Windows da el nombre de una amenaza al instalar | Deja el antivirus activado y [dinos](https://github.com/thecopybookhare-cmd/lingua-miner/issues) el nombre que le da, en *Seguridad de Windows → Historial de protección* |
+| En Windows, PowerShell dice que no reconoce *winget* | Instala o actualiza [Instalador de aplicación](https://apps.microsoft.com/detail/9nblggh4nns1), de la Microsoft Store, y pega la línea otra vez |
+| En Windows, se para a la mitad | Comprueba tu conexión y pega la misma línea otra vez: sigue donde se quedó |
 | La app dice que Anki no responde | Abre Anki, comprueba que tiene AnkiConnect y pulsa el aviso para volver a mirar |
 | Las traducciones salen vacías | Ve a **Tutoriales → Abrir la guía de instalación**, al paso *Idioma*, y pulsa *Descargar* |
 | La transcripción parece parada | La barra dice qué está haciendo: pedir el sonido, pasarlo a texto. Mientras no hay nada que medir se mueve sin número; después dice cuánto falta. Pulsa *Transcribir* **una vez** y déjala |
@@ -165,5 +181,7 @@ en español si quieres, o escribe a
 
 ## Actualizarla
 
-Ve a **Ajustes → Actualizaciones → Buscar actualizaciones**. Se actualiza sola: se cierra
-unos minutos y vuelve a abrirse.
+Ve a **Ajustes → Actualizaciones → Buscar actualizaciones**. Se actualiza sola. En el Mac
+se cierra unos minutos y vuelve a abrirse. En Windows, ciérrala y ábrela otra vez; si dice
+que hace falta el instalador, ciérrala y pega de nuevo la línea del
+[paso 2](#windows).

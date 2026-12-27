@@ -1,5 +1,5 @@
 @echo off
-rem LinguaMiner - double-click installer for Windows.
+rem LinguaMiner - installer for Windows: the line in the guide ends here.
 rem
 rem Downloads the code with Git to your user folder and runs the install.ps1 that
 rem comes in that copy. Git and uv come from winget, Microsoft's program
@@ -11,6 +11,8 @@ rem ASCII only: cmd.exe reads this file with the OEM code page.
 setlocal
 title LinguaMiner setup
 set "DEST=%USERPROFILE%\LinguaMiner"
+rem In a copy of LinguaMiner, that copy: the line in the guide runs it from there.
+if exist "%~dp0.git" for %%I in ("%~dp0.") do set "DEST=%%~fI"
 if defined LINGUAMINER_HOME set "DEST=%LINGUAMINER_HOME%"
 set "REPO=https://github.com/thecopybookhare-cmd/lingua-miner.git"
 if defined LINGUAMINER_REPO set "REPO=%LINGUAMINER_REPO%"
@@ -54,7 +56,7 @@ rem parentheses.
     pause
     exit /b 1
   )
-  powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%DEST%\install.ps1"
+  powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%DEST%\install.ps1" -Open
   if errorlevel 1 (
     echo.
     pause
