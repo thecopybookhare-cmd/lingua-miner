@@ -207,6 +207,7 @@ _ADMIN_POSTS = {
     "/api/share/start", "/api/share/stop",
     "/api/deepl", "/api/deepl/remove",
     "/api/settings", "/api/anki/deck", "/api/anki/port",
+    "/api/anki/design", "/api/anki/design/own",
     "/api/setup/download", "/api/words/import", "/api/words/import-list",
     "/api/sessions/upload", "/api/sessions/youtube", "/api/sessions/stream",
     "/api/sessions/text", "/api/sessions/url",
@@ -5333,6 +5334,55 @@ def set_anki_port(req: PortReq):
         _save_settings(s)
     port, diag = anki.find_port(req.port)
     return {"ok": True, "port": port, "diag": diag}
+
+
+_DESIGN_OURS = {"cards": False, "css": False, "kept": False}
+
+
+@app.get("/api/anki/design")
+def anki_design(request: Request):
+    """What of the cards' design the person changed in Anki, or whether theirs is kept:
+    Settings says so and offers the other one. Only at this computer; a guest has
+    nothing to choose there."""
+    if not _is_local_client(request) or not anki.is_up(_settings().get("anki_port")):
+        return _DESIGN_OURS
+    return _guarded(anki.design, default=_DESIGN_OURS)
+
+
+def _change_design(change, *args):
+    if not anki.is_up(_settings().get("anki_port")):
+        return _err("err.anki_closed", "Anki no está abierto", 409)
+    try:
+        change(*args)
+        return anki.design()
+    except anki.DesignNotKept as e:
+        _log.warning("la copia del diseño de las tarjetas: %s", e)
+        return _err("err.anki_design_keep", "No se ha podido guardar una copia de tu diseño, "
+                    "así que sigue como estaba. Mira si queda espacio en el disco.", 500)
+    except anki.NoDesignKept:
+        return _err("err.anki_design_none", "No hay ningún diseño tuyo guardado.", 404)
+    except anki.NoteTypeGone as e:
+        return _err("err.anki_design_gone", f"El tipo de nota «{e}» ya no está en Anki. "
+                    "Tu diseño sigue guardado aquí.", 409, [str(e)])
+    except anki.FieldGone as e:
+        return _err("err.anki_design_field", f"Tu diseño usa el campo «{e}», que ya no está en "
+                    "Anki. Créalo allí y prueba otra vez.", 409, [str(e)])
+    except Exception as e:                              # noqa: BLE001
+        _log.warning("el diseño de las tarjetas: %s", e)
+        return _err("err.anki_design", "Anki no ha dejado cambiar el diseño. Cierra sus "
+                    "ventanas de edición y prueba otra vez.", 502)
+
+
+@app.post("/api/anki/design")
+def anki_design_ours():
+    """«Usar el diseño de LinguaMiner»: theirs is kept."""
+    return _change_design(anki.use_our_design, _settings()["card_layout"])
+
+
+@app.post("/api/anki/design/own")
+def anki_design_own():
+    """«Volver a mi diseño»."""
+    return _change_design(anki.use_own_design)
 
 
 @app.get("/api/words")

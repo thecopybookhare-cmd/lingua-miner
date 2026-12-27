@@ -3,6 +3,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app import anki, config
+from tests.test_card_design import FIRST, FIRST_CSS
+
+# the design an earlier version left there: one that isn't ours is not updated
+OLD = {"Front": FIRST[0], "Back": FIRST[1]}
 
 
 @pytest.fixture(autouse=True)
@@ -142,7 +146,7 @@ def test_unchanged_note_type_is_not_rewritten(monkeypatch):
 
 def test_old_note_type_gets_the_new_field(monkeypatch):
     invoke, calls = _fake_anki({"fields": config.NOTE_FIELDS[:-1],
-                                "tmpl": {"Front": "old", "Back": "old"}, "css": ""})
+                                "tmpl": OLD, "css": FIRST_CSS})
     monkeypatch.setattr(anki, "invoke", invoke)
     anki.ensure_note_type()
     assert calls.count("modelFieldAdd") == 1
@@ -166,7 +170,7 @@ def test_old_ankiconnect_without_field_add_still_gets_a_valid_template(monkeypat
             written.update(kw["model"]["templates"]["Card 1"])
         return {"modelNames": ["LinguaMiner"],
                 "modelFieldNames": config.NOTE_FIELDS[:config.NOTE_FIELDS.index("Definicio")],
-                "modelTemplates": {"Card 1": {"Front": "old", "Back": "old"}},
+                "modelTemplates": {"Card 1": OLD},
                 "modelStyling": {"css": ""}}.get(action)
     monkeypatch.setattr(anki, "invoke", invoke)
     assert anki.ensure_note_type() == "LinguaMiner"
@@ -186,7 +190,7 @@ def test_open_editor_does_not_stop_the_card(monkeypatch):
         if action == "updateModelTemplates":
             raise anki.AnkiError("Close the affected editor windows")
         return {"modelNames": ["LinguaMiner"], "modelFieldNames": config.NOTE_FIELDS,
-                "modelTemplates": {"Card 1": {"Front": "old", "Back": "old"}},
+                "modelTemplates": {"Card 1": OLD},
                 "modelStyling": {"css": anki.CARD_CSS}, "deckNames": ["D"],
                 "addNote": 42}.get(action)
     monkeypatch.setattr(anki, "invoke", invoke)

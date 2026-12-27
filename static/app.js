@@ -2786,7 +2786,7 @@ $("set-userdict-file").onchange = async () => {
 async function openSettings() {
   refreshShare();
   refreshUserdicts();
-  refreshDeepl(); refreshMacTranslator();
+  refreshDeepl(); refreshMacTranslator(); refreshCardDesign();
   const st = await api("/api/anki/status");
   // the active language's deck may not exist in Anki yet (it's created with the
   // first card): if it isn't added, the dropdown showed another one
@@ -2897,7 +2897,7 @@ $("set-port").onchange = async () => {
   const v = $("set-port").value.trim();
   const r = await api("/api/anki/port", { method: "POST", body: JSON.stringify({ port: v === "" ? null : parseInt(v, 10) }) });
   toast(r.port ? t("ts.anki_port", r.port) : t("ts.anki_none"), r.port ? "ok" : "err");
-  refreshAnki();
+  refreshAnki(); refreshCardDesign();
 };
 $("set-sub-scale").oninput = () => {
   const v = $("set-sub-scale").value;
@@ -2914,7 +2914,44 @@ $("set-ui-lang").onchange = async () => {
   await saveSettings({ ui_lang: $("set-ui-lang").value });
   refreshAnki(); loadSessions(); refreshOnboarding(); refreshShare();     // what isn't painted on entering its page
 };
-$("set-card-layout").onchange = () => saveSettings({ card_layout: $("set-card-layout").value });
+$("set-card-layout").onchange = async () => {
+  await saveSettings({ card_layout: $("set-card-layout").value });
+  await refreshCardDesign();
+};
+// The person's own design of the cards stays: it is said under the setting that
+// would have changed it, with a button for ours. Theirs is kept, and another
+// button puts it back.
+function renderCardDesign(d) {
+  const theirs = d.cards || d.css, msg = $("set-design-msg");
+  msg.dataset.i18n = d.cards ? "set.design_own" : d.css ? "set.design_own_css" : "set.design_kept";
+  msg.textContent = t(msg.dataset.i18n);
+  $("set-design-ours").hidden = !theirs;
+  $("set-design-own").hidden = theirs;
+  $("set-design").hidden = !(theirs || d.kept);
+  $("set-layout-note").hidden = d.cards;        // "it also changes the cards already in Anki"
+}
+async function refreshCardDesign() {
+  try { renderCardDesign(await api("/api/anki/design")); } catch { /* noop */ }
+}
+async function changeCardDesign(button, path) {
+  button.disabled = true;
+  const r = await api(path, { method: "POST" }).catch(() => null);
+  button.disabled = false;
+  if (!r || r.error) toast(errMsg(r, t("err.anki_design")), "err", null, 6000);
+  else renderCardDesign(r);
+  // it went with the button; the other one is there now
+  [button, $("set-design-ours"), $("set-design-own")].find((b) => !b.hidden).focus();
+  return r && !r.error ? r : null;
+}
+$("set-design-ours").onclick = async () => {
+  const r = await changeCardDesign($("set-design-ours"), "/api/anki/design");
+  if (!r) return;
+  const undo = r.kept ? { label: t("rd.undo"), fn: $("set-design-own").onclick } : null;
+  toast(t("ts.design_ours"), "ok", undo);
+};
+$("set-design-own").onclick = async () => {
+  if (await changeCardDesign($("set-design-own"), "/api/anki/design/own")) toast(t("ts.design_own"), "ok");
+};
 $("set-card-sentences").onchange = () => saveSettings({ card_sentences: parseInt($("set-card-sentences").value, 10) });
 $("set-card-examples").onchange = () => saveSettings({ card_examples: parseInt($("set-card-examples").value, 10) });
 $("set-audio-trim").onchange = () => saveSettings({ audio_trim: $("set-audio-trim").checked });

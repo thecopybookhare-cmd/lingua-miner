@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 import app.main as main
 from app import anki, db
+from tests.test_card_design import FIRST, FIRST_CSS
 
 
 def client(tmp_path):
@@ -172,8 +173,10 @@ def test_opening_the_app_keeps_each_word_in_its_language(tmp_path):
 
 @patch("app.anki.invoke")
 def test_ensure_note_type_updates_existing_model(invoke):
-    invoke.side_effect = lambda action, **kw: (
-        ["LinguaMiner"] if action == "modelNames" else None)
+    # what the first version left in Anki
+    invoke.side_effect = lambda action, **kw: {
+        "modelNames": ["LinguaMiner"], "modelStyling": {"css": FIRST_CSS},
+        "modelTemplates": {"Card 1": {"Front": FIRST[0], "Back": FIRST[1]}}}.get(action)
     anki.ensure_note_type()
     actions = [c.args[0] for c in invoke.call_args_list]
     assert "updateModelTemplates" in actions
