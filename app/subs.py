@@ -63,6 +63,33 @@ def _plain(line: str) -> str:
     return _MARKS.sub("", text).strip()
 
 
+# What files that aren't UTF-8 are written in, by the language they are in: the encoding
+# Windows used there. The others, the one of western Europe, like the layer over a page
+# (webText, in embed-web.js).
+_WINDOWS = {"ru": ("cp1251",), "ja": ("cp932",), "ko": ("cp949",),
+            "zh": ("gb18030", "big5hkscs"), "yue": ("big5hkscs", "gb18030")}
+# Mainland China and Taiwan each had their own, and what is in one can nearly always be
+# read in the other, as characters nobody uses: these are in any conversation.
+_EVERYDAY = "的是不我一有在人了他你這这個个們们來来說说會会嗎吗沒没好就係唔"
+
+
+def read_text(raw: bytes, lang: str) -> str:
+    """The text of a subtitle file, whatever its encoding. If it can't be told, the times
+    and the plain letters can still be read, as in any of them."""
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return raw.decode("utf-16", errors="replace")
+    text = raw.decode("utf-8-sig", errors="replace")
+    lost = text.count("\ufffd")
+    # with more letters that are right than wrong it is UTF-8, only damaged. Those of the
+    # East have three bytes there: two that fit are a coincidence
+    last = "\u07ff" if lang in ("zh", "yue", "ja", "ko") else "\x7f"
+    if lost <= sum(c > last for c in text) - lost:
+        return text
+    old = min((raw.decode(e, errors="replace") for e in _WINDOWS.get(lang, ("cp1252",))),
+              key=lambda t: (-sum(t.count(c) for c in _EVERYDAY), t.count("\ufffd")))
+    return old if old.count("\ufffd") < lost else text
+
+
 def _secs(h, m, s, ms) -> float:
     return int(h or 0) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000
 

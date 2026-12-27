@@ -2553,7 +2553,7 @@ def attach_subtitles(sid: str, file: UploadFile = File(...)):
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
     from .transcribe import tokens_for_existing
-    text = file.file.read().decode("utf-8", errors="replace")
+    text = subs.read_text(file.file.read(), s["language"])
     segs = tokens_for_existing(subs.parse_subtitles(text))
     if not segs:
         return _err("err.no_subs", "no se han encontrado subtítulos en el archivo")
