@@ -200,6 +200,9 @@ class Server(Provider):
 
     name = "server"
     _KEY = re.compile(r"[\x21-\x7e]{0,500}")
+    # what some services list beside the ones that answer in writing
+    _OTHER = re.compile(r"(?:^|[-_/.:])(?:tts|live|image|imagen|banana|video|veo|lyria|audio|transcribe|"
+                        r"whisper|embed|embedding|rerank|moderation|robotics)(?:$|[-_/.:\d])", re.I)
 
     def __init__(self, d: dict):
         self.key, self.model = d.get("key") or "", d.get("model") or ""
@@ -230,7 +233,8 @@ class Server(Provider):
     def models(self) -> list[str]:
         try:
             d = self._ask("GET", "/models").json()
-            return [str(m["id"]) for m in d["data"] or []]
+            every = [str(m["id"]).removeprefix("models/") for m in d["data"] or []]
+            return [m for m in every if not self._OTHER.search(m)] or every
         except (ValueError, KeyError, TypeError):
             raise Trouble("addr", self.who) from None
         except Trouble as e:

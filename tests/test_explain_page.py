@@ -98,14 +98,15 @@ def test_a_failure_is_said_there_and_what_was_typed_stays(tmp_path):
 
 
 def test_the_models_of_the_address_are_offered(tmp_path):
-    """Choosing it is enough: they are looked for there, and the first one is put."""
+    """Choosing it is enough: they are looked for there. With several, none is put: the first
+    of Google's list was one that only speaks, and nothing it was asked was answered."""
     got = page(tmp_path, FORM + """await refreshExplain(); $('set-explain-key').value = 'sk-ant-of-claude'; await by('server');
       return [form(), at('/api/explain/models'), $('set-explain-model').value, $('set-explain-models').innerHTML];""",
                **{"/api/explain": {"set": False}, "POST /api/explain/models": {"models": ["llama3.2:latest", "a\"<b"]}})
     assert got[0]["url"] and got[0]["model"] and not got[0]["claude"]
-    assert got[0]["status"] == 'Modelos en localhost:11434: llama3.2:latest, a"<b'
+    assert got[0]["status"] == 'Elige un modelo. En localhost:11434 hay: llama3.2:latest, a"<b'
     assert got[1] == [{"url": "http://localhost:11434/v1", "key": ""}], "a Claude key isn't sent there"
-    assert got[2] == "llama3.2:latest"
+    assert got[2] == ""
     assert got[3] == '<option value="llama3.2:latest"></option><option value="a&quot;&lt;b"></option>'
 
 
@@ -135,6 +136,25 @@ def test_saving_without_a_model_shows_the_ones_there_are(tmp_path):
       return [$('set-explain-model').value, at('/api/explain').length, form().status];""",
                **{"/api/explain": {"set": False}, "POST /api/explain/models": {"models": ["qwen3:8b"]}})
     assert got == ["qwen3:8b", 1, "Modelos en localhost:11434: qwen3:8b"]
+
+
+def test_with_several_nothing_is_saved_until_one_is_chosen(tmp_path):
+    got = page(tmp_path, FORM + """await refreshExplain(); $('set-explain-by').value = 'server';
+      await $('set-explain-save').onclick(); return [$('set-explain-model').value, at('/api/explain').length, form().status];""",
+               **{"/api/explain": {"set": False}, "POST /api/explain/models": {"models": ["a", "b"]}})
+    assert got == ["", 1, "Elige un modelo. En localhost:11434 hay: a, b"]
+
+
+def test_the_list_opens_whole_and_what_was_there_is_kept(tmp_path):
+    """A list of suggestions only shows those like what is written: with a model already
+    put, there was no other to be seen."""
+    own = {"set": True, "provider": "server", "model": "old", "url": "http://localhost:11434/v1", "key": False,
+           "who": "localhost:11434", "label": "old", "problem": ""}
+    got = page(tmp_path, FORM + """await refreshExplain(); const m = $('set-explain-model'), n = [], see = () => n.push([m.value, m.placeholder]);
+      m.onfocus(); see(); m.onblur(); see(); m.onfocus(); m.value = 'new'; m.onblur(); see();
+      m.onfocus(); m.onkeydown({ key: 'Enter' }); await Promise.resolve(); return [n, at('/api/explain').at(-1).model];""",
+               **{"/api/explain": own, "POST /api/explain": own})
+    assert got == [[["", "old"], ["old", ""], ["new", ""]], "new"], "Enter saves the one that was there"
 
 
 # ---------- the word popup ----------

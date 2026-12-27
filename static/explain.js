@@ -46,7 +46,7 @@ function paintExplain() {
     : t("set.explain_on", r.who, r.label), !!r.problem);
 }
 
-// The models of that address, to choose one. The first is put, if none was written.
+// The models of that address, to choose one. If there is only one, it is put.
 async function findExplainModels() {
   const me = ++EXPLAIN_ASK, url = $("set-explain-url").value.trim(), key = $("set-explain-key").value.trim();
   $("set-explain-models").innerHTML = "";
@@ -60,9 +60,27 @@ async function findExplainModels() {
     return;
   }
   $("set-explain-models").innerHTML = models.map((m) => `<option value="${esc(m)}"></option>`).join("");
-  if (!$("set-explain-model").value.trim() && models.length) $("set-explain-model").value = models[0];
-  explainSays(models.length ? t("set.explain_models", who, models.slice(0, 6).join(", ") + (models.length > 6 ? "…" : ""))
+  if (!explainModel() && models.length === 1) $("set-explain-model").value = models[0];
+  explainSays(models.length ? t(explainModel() ? "set.explain_models" : "set.explain_choose", who, models.slice(0, 6).join(", ") + (models.length > 6 ? "…" : ""))
     : t("set.explain_none", who));
+}
+
+// Suggestions are only those like what is written: while one is in the box what it had goes
+// behind, to see them all, and it comes back if nothing else is put.
+let EXPLAIN_HAD = "";
+
+const explainModel = () => $("set-explain-model").value.trim() || EXPLAIN_HAD;
+
+function openExplainModels() {
+  const box = $("set-explain-model");
+  EXPLAIN_HAD = box.placeholder = explainModel();
+  box.value = "";
+}
+
+function closeExplainModels() {
+  const box = $("set-explain-model");
+  box.value = explainModel();
+  EXPLAIN_HAD = box.placeholder = "";
 }
 
 async function changeExplain(path, body) {
@@ -81,7 +99,7 @@ async function changeExplain(path, body) {
 async function saveExplain() {
   const provider = explainBy(), own = provider === "server", key = $("set-explain-key").value.trim();
   const url = own ? $("set-explain-url").value.trim() : "";
-  const model = $(own ? "set-explain-model" : "set-explain-claude").value.trim();
+  const model = own ? explainModel() : $("set-explain-claude").value;
   const missing = own ? !url && "set-explain-url" : !key && EXPLAINER.provider !== "claude" && "set-explain-key";
   if (missing) { $(missing).focus(); return; }
   if (own && !model) return findExplainModels();     // to be seen before it is saved
@@ -160,6 +178,8 @@ function initExplain() {
   };
   $("set-explain-url").onchange = findExplainModels;
   $("set-explain-key").onchange = findExplainModels;
+  $("set-explain-model").onfocus = openExplainModels;
+  $("set-explain-model").onblur = closeExplainModels;
   $("set-explain-save").onclick = saveExplain;
   $("set-explain-remove").onclick = removeExplain;
   for (const id of ["set-explain-key", "set-explain-url", "set-explain-model"])

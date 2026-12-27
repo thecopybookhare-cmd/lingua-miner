@@ -452,6 +452,18 @@ def test_the_models_of_an_address_are_offered(fake, api):
     assert not config.EXPLAIN_PATH.exists()
 
 
+def test_only_those_that_answer_in_writing_are_offered(fake, api):
+    """Google's address has them all together, each with «models/» before its name."""
+    fake.good = ""
+    chat = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemma-4-e4b-it", "gpt-4o", "olive:7b", "deliverance-8b"]
+    other = ["gemini-2.5-flash-preview-tts", "gemini-live-1", "gemini-nano-banana-3", "gemini-embedding-2",
+             "gemini-transcribe-1", "lyria-4", "whisper-large-v3", "gpt-image-1", "imagen-4.0-generate", "nomic-embed-text"]
+    fake.models = {"data": [{"id": "models/" + m} for m in other + chat]}
+    assert api.post("/api/explain/models", json={"url": fake.url}).json() == {"models": chat}
+    fake.models = {"data": [{"id": "my-tts"}]}                    # better those than none
+    assert api.post("/api/explain/models", json={"url": fake.url}).json() == {"models": ["my-tts"]}
+
+
 def test_a_model_has_to_be_named(fake, api):
     fake.good = ""
     r = api.post("/api/explain", json={"provider": "server", "url": fake.url})
