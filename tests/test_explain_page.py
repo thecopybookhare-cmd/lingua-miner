@@ -13,6 +13,9 @@ CLAUDE = {"set": True, "provider": "claude", "model": "claude-haiku-5-5", "url":
           "who": "Claude", "label": "Haiku 5.5", "problem": ""}
 OLLAMA = {"set": True, "provider": "server", "model": "qwen3:8b", "url": "http://localhost:11434/v1",
           "key": False, "who": "localhost:11434", "label": "qwen3:8b", "problem": ""}
+GOOGLE = "https://generativelanguage.googleapis.com/v1beta/openai"
+GEMINI = {"set": True, "provider": "server", "model": "gemini-3.5-flash-lite", "url": GOOGLE, "key": True,
+          "who": "Gemini", "label": "gemini-3.5-flash-lite", "problem": ""}
 SAYS = "Aquí es pensar algo con calma. <b>Coloquial</b>."
 
 # what was asked of the server, with its body
@@ -121,6 +124,47 @@ def test_an_address_without_models(tmp_path, reply, says):
     got = page(tmp_path, FORM + "await refreshExplain(); await by('server'); return [form().status, $('set-explain-model').value];",
                **{"/api/explain": {"set": False}, "POST /api/explain/models": reply})
     assert got == [says, ""]
+
+
+def test_gemini_has_its_own_name(tmp_path):
+    """It is one more address, but nobody has to know it. And it says what Google may do with it."""
+    got = page(tmp_path, FORM + """await refreshExplain(); const a = form(); await by('server');
+      return [a, form(), $('set-explain-url').value, $('set-explain-model').value];""",
+               **{"/api/explain": GEMINI, "POST /api/explain/models": {"models": ["a", "b"]}})
+    assert (got[0]["by"], got[0]["url"], got[0]["model"], got[0]["claude"]) == ("gemini", False, True, False)
+    assert got[0]["status"] == "Activo: Gemini, gemini-3.5-flash-lite."
+    assert got[0]["key"] == "Guardada. Escribe otra para cambiarla"
+    assert got[1]["url"] and got[1]["key"] == "Solo si la pide"
+    assert got[2:] == ["http://localhost:11434/v1", ""], "Google's model isn't one of Ollama's"
+    says = page(tmp_path, FORM + "await refreshExplain(); await by('gemini'); const m = $('set-explain-model'); m.onfocus(); m.onblur(); return [$('set-explain-to').textContent, asked.length, form().key, m.placeholder];",
+                **{"/api/explain": {"set": False}})
+    assert "Google" in says[0] and "mejorar sus productos" in says[0]
+    assert says[1:] == [1, "Tu clave de Google AI Studio", "Se pone solo"], "without a key there is nothing to ask"
+
+
+def test_with_a_google_key_one_press_is_enough(tmp_path):
+    """The model is put by itself: the newest of the light ones, which have a free plan."""
+    models = ["gemini-2.5-flash-lite", "gemini-3.5-flash-lite", "gemini-3.10-flash-lite", "gemini-4-carbon",
+              "gemini-9-flash-lite-preview", "gemini-3.8-flash"]
+    got = page(tmp_path, FORM + """await refreshExplain(); await by('gemini'); $('set-explain-key').value = ' AQ.1 ';
+      await $('set-explain-save').onclick(); return [at('/api/explain/models'), at('/api/explain').at(-1), form().status];""",
+               **{"/api/explain": {"set": False}, "POST /api/explain/models": {"models": models}, "POST /api/explain": GEMINI})
+    assert got == [[{"url": GOOGLE, "key": "AQ.1"}],
+                   {"provider": "server", "key": "AQ.1", "model": "gemini-3.10-flash-lite", "url": GOOGLE},
+                   "Activo: Gemini, gemini-3.5-flash-lite."]
+
+
+@pytest.mark.parametrize("reply, says", [
+    ({"error": "x", "error_key": "err.explain_key", "error_args": ["Gemini", ""]},
+     "Gemini no acepta la clave. Cópiala entera y ponla otra vez en Ajustes."),
+    ({"models": ["gemini-4-carbon", "gemini-3.8-flash"]}, "Elige un modelo. En Gemini hay: gemini-4-carbon, gemini-3.8-flash"),
+])
+def test_a_google_key_that_does_not_work_is_not_saved(tmp_path, reply, says):
+    got = page(tmp_path, FORM + """await refreshExplain(); await by('gemini'); await $('set-explain-save').onclick();
+      const none = asked.length; $('set-explain-key').value = 'AQ.1'; await $('set-explain-save').onclick();
+      return [none, at('/api/explain').length, form().status];""",
+               **{"/api/explain": {"set": False}, "POST /api/explain/models": reply})
+    assert got == [1, 1, says]
 
 
 def test_removing_it(tmp_path):

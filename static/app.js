@@ -3670,6 +3670,8 @@ function showPage(page, { push = false, section = null } = {}) {
   // the window is what scrolls: a new page starts at the top, or at its section.
   // Back and Forward (no push) let the browser restore the position.
   const target = section && document.getElementById(`sec-${page}-${section}`);
+  const closed = target?.querySelector(":scope > details");      // a section that is a closed box
+  if (closed) closed.open = true;
   if (target) target.scrollIntoView({ block: "start" });
   else if (push && old !== page) window.scrollTo(0, 0);
   // the same address isn't stacked twice (the green Anki status, again)

@@ -701,6 +701,12 @@
     </div>
     <h3 data-i18n="tut.guide">La guía, paso a paso</h3>
     <div id="tut-chapters"></div>
+    <div id="sec-tutoriales-next">
+      <h3 data-i18n="tut.next_h">Lleva LinguaMiner al siguiente nivel</h3>
+      <p class="dim" data-i18n="tut.next_p">La app funciona entera sin esto. Con una clave de DeepL traduce mejor, y con la de una IA te explica por qué se dice así cada palabra. Las dos se pueden empezar gratis.</p>
+      <div id="tut-next"></div>
+      <a href="https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/es/next-level.md" target="_blank" rel="noopener" data-i18n="tut.next_more" data-i18n-href="tut.next_more_url">La guía completa, con imágenes</a>
+    </div>
     <h3 data-i18n="help.title">Atajos de teclado</h3>
     <div id="tut-keys"></div>
     <a href="https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/docs/tutorial.md" target="_blank" rel="noopener" data-i18n="tut.more">Más detalles en la guía (GitHub, en inglés)</a>
@@ -806,7 +812,7 @@
         <span id="set-deepl-status" class="dim"></span>
         <button id="set-deepl-remove" class="small" data-i18n="set.deepl_remove">Quitar la clave</button>
       </div>
-      <p class="dim"><a href="https://www.deepl.com/en/developers" target="_blank" rel="noopener" data-i18n="set.deepl_get">Conseguir una clave en DeepL</a></p>
+      <p class="dim"><a href="https://www.deepl.com/en/developers" target="_blank" rel="noopener" data-i18n="set.deepl_get">Conseguir una clave en DeepL</a> · <a href="#tutoriales/next" data-i18n="set.steps">Cómo se hace, paso a paso</a></p>
     </section>
     <!-- «Explícamelo», the button of the word popup (explain.js) -->
     <section id="sec-ajustes-explain">
@@ -815,6 +821,7 @@
       <p class="dim" data-i18n="set.explain_desc">Añade el botón «Explícamelo» a la ventana de cada palabra: una IA te cuenta qué significa en esa línea y por qué se dice así. Solo cuando lo pulsas se envían la palabra, su línea, la de antes, la de después y tus dos idiomas. Nada más. Mientras esté apagado no se envía nada.</p>
       <div class="set-row"><label for="set-explain-by" data-i18n="set.explain_by">Quién lo explica</label>
         <select id="set-explain-by">
+          <option value="gemini" data-i18n="set.explain_gemini">Gemini de Google, con plan gratis</option>
           <option value="claude" data-i18n="set.explain_claude">Claude, con tu clave</option>
           <option value="server" data-i18n="set.explain_server">Un modelo en tu ordenador u otro servicio</option>
         </select></div>
@@ -837,7 +844,7 @@
         <button id="set-explain-remove" class="small" data-i18n="set.explain_remove" hidden>Quitar</button>
         <button id="set-explain-save" class="small" data-i18n="set.explain_save">Guardar</button>
       </div>
-      <p class="dim"><a id="set-explain-get" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener" data-i18n="set.explain_get">Conseguir una clave de Claude</a><a id="set-explain-ollama" href="https://ollama.com/download" target="_blank" rel="noopener" data-i18n="set.explain_ollama" hidden>Descargar Ollama</a></p>
+      <p class="dim"><a id="set-explain-get" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener" data-i18n="set.explain_get">Conseguir una clave de Claude</a><a id="set-explain-google" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" data-i18n="set.explain_get_google" hidden>Conseguir una clave de Google</a><a id="set-explain-ollama" href="https://ollama.com/download" target="_blank" rel="noopener" data-i18n="set.explain_ollama" hidden>Descargar Ollama</a> · <a href="#tutoriales/next" data-i18n="set.steps">Cómo se hace, paso a paso</a></p>
       </details>
     </section>
     <section>

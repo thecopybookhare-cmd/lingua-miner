@@ -10,7 +10,14 @@
 let EXPLAINER = { set: false };          // what is saved, without the key: GET /api/explain
 let EXPLAIN_ASK = 0;                     // the last search for models: an older one isn't painted
 
+// Gemini is one more address of the server's kind: with its own name, nobody has to know it
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai";
 const explainBy = () => $("set-explain-by").value;
+const explainSaved = () => EXPLAINER.set && (EXPLAINER.url === GEMINI ? "gemini" : EXPLAINER.provider);
+const explainUrl = () => explainBy() === "gemini" ? GEMINI : $("set-explain-url").value.trim();
+// the newest of the light ones: they have a free plan and answer fast
+const geminiModel = (models) => models.filter((m) => /^gemini-[\d.]+-flash-lite$/.test(m))
+  .sort((a, b) => a.localeCompare(b, "en", { numeric: true })).pop() || "";
 const explainPost = (path, body) => api(path, { method: "POST", body: JSON.stringify(body) })
   .catch(() => ({ error: "net", error_key: "err.net" }));
 
@@ -27,40 +34,46 @@ async function refreshExplain() {
 function fillExplain(r) {
   EXPLAINER = r;
   if (r.set) {
-    $("set-explain-by").value = r.provider;
+    $("set-explain-by").value = explainSaved();
     if (r.provider === "claude") $("set-explain-claude").value = r.model;
-    else { $("set-explain-url").value = r.url; $("set-explain-model").value = r.model; }
+    else $("set-explain-model").value = r.model;
+    if (explainBy() === "server") $("set-explain-url").value = r.url;
   }
   $("set-explain-key").value = "";
   paintExplain();
 }
 
 function paintExplain() {
-  const r = EXPLAINER, own = explainBy() === "server", kept = r.set && r.provider === explainBy() && r.key;
-  $("set-explain-url-row").hidden = $("set-explain-model-row").hidden = $("set-explain-ollama").hidden = !own;
-  $("set-explain-claude-row").hidden = $("set-explain-get").hidden = own;
-  $("set-explain-key").placeholder = t(kept ? "set.explain_key_kept" : own ? "set.explain_key_opt" : "set.explain_key_ph");
-  $("set-explain-to").textContent = t(own ? "set.explain_to_server" : "set.explain_to_claude");
+  const r = EXPLAINER, by = explainBy(), kept = explainSaved() === by && r.key;
+  $("set-explain-url-row").hidden = $("set-explain-ollama").hidden = by !== "server";
+  $("set-explain-claude-row").hidden = $("set-explain-get").hidden = by !== "claude";
+  $("set-explain-model-row").hidden = by === "claude";
+  $("set-explain-google").hidden = by !== "gemini";
+  $("set-explain-model").placeholder = explainHint();
+  $("set-explain-key").placeholder = t(kept ? "set.explain_key_kept"
+    : { gemini: "set.explain_key_google", server: "set.explain_key_opt" }[by] || "set.explain_key_ph");
+  $("set-explain-to").textContent = t("set.explain_to_" + by);
   $("set-explain-remove").hidden = !r.set;
   explainSays(!r.set ? t("set.explain_off") : r.problem ? t("err.explain_" + r.problem, r.who, r.label)
     : t("set.explain_on", r.who, r.label), !!r.problem);
 }
 
-// The models of that address, to choose one. If there is only one, it is put.
+// The models of that address, to choose one. If there is only one, it is put; so is one of
+// Google's, whose list is long.
 async function findExplainModels() {
-  const me = ++EXPLAIN_ASK, url = $("set-explain-url").value.trim(), key = $("set-explain-key").value.trim();
+  const me = ++EXPLAIN_ASK, by = explainBy(), url = explainUrl(), key = $("set-explain-key").value.trim();
   $("set-explain-models").innerHTML = "";
-  if (explainBy() !== "server" || !url) return;
+  if (by === "claude" || !url || (by === "gemini" && !key && explainSaved() !== by)) return;
   explainSays(t("set.explain_looking"));
   const r = await explainPost("/api/explain/models", { url, key });
   if (me !== EXPLAIN_ASK) return;
-  const who = url.replace(/^\w+:\/\//, "").replace(/\/.*/, ""), models = r.models || [];
+  const who = by === "gemini" ? "Gemini" : url.replace(/^\w+:\/\//, "").replace(/\/.*/, ""), models = r.models || [];
   if (r.error) {
     explainSays(r.error_key === "err.explain_key" && !key ? t("set.explain_wants_key", who) : errMsg(r), true);
     return;
   }
   $("set-explain-models").innerHTML = models.map((m) => `<option value="${esc(m)}"></option>`).join("");
-  if (!explainModel() && models.length === 1) $("set-explain-model").value = models[0];
+  if (!explainModel()) $("set-explain-model").value = models.length === 1 ? models[0] : by === "gemini" ? geminiModel(models) : "";
   explainSays(models.length ? t(explainModel() ? "set.explain_models" : "set.explain_choose", who, models.slice(0, 6).join(", ") + (models.length > 6 ? "…" : ""))
     : t("set.explain_none", who));
 }
@@ -69,18 +82,22 @@ async function findExplainModels() {
 // behind, to see them all, and it comes back if nothing else is put.
 let EXPLAIN_HAD = "";
 
+// what the empty box says
+const explainHint = () => explainBy() === "gemini" ? t("set.explain_model_auto") : "";
 const explainModel = () => $("set-explain-model").value.trim() || EXPLAIN_HAD;
 
 function openExplainModels() {
   const box = $("set-explain-model");
-  EXPLAIN_HAD = box.placeholder = explainModel();
+  EXPLAIN_HAD = explainModel();
+  box.placeholder = EXPLAIN_HAD || explainHint();
   box.value = "";
 }
 
 function closeExplainModels() {
   const box = $("set-explain-model");
   box.value = explainModel();
-  EXPLAIN_HAD = box.placeholder = "";
+  EXPLAIN_HAD = "";
+  box.placeholder = explainHint();
 }
 
 async function changeExplain(path, body) {
@@ -97,14 +114,16 @@ async function changeExplain(path, body) {
 }
 
 async function saveExplain() {
-  const provider = explainBy(), own = provider === "server", key = $("set-explain-key").value.trim();
-  const url = own ? $("set-explain-url").value.trim() : "";
-  const model = own ? explainModel() : $("set-explain-claude").value;
-  const missing = own ? !url && "set-explain-url" : !key && EXPLAINER.provider !== "claude" && "set-explain-key";
+  const by = explainBy(), claude = by === "claude", key = $("set-explain-key").value.trim();
+  const url = claude ? "" : explainUrl(), model = () => claude ? $("set-explain-claude").value : explainModel();
+  const missing = by === "server" ? !url && "set-explain-url" : !key && explainSaved() !== by && "set-explain-key";
   if (missing) { $(missing).focus(); return; }
-  if (own && !model) return findExplainModels();     // to be seen before it is saved
+  if (!claude && !model()) {
+    await findExplainModels();
+    if (by !== "gemini" || !model()) return;         // another's is to be seen before it is saved
+  }
   explainSays(t("set.explain_checking"));
-  await changeExplain("/api/explain", { provider, key, model, url });
+  await changeExplain("/api/explain", { provider: claude ? by : "server", key, model: model(), url });
 }
 
 async function removeExplain() {
@@ -176,7 +195,8 @@ function initExplain() {
   $("wp-why").onclick = pressWhy;
   $("wp-why-note").onclick = noteWhy;
   $("set-explain-by").onchange = () => {
-    $("set-explain-key").value = "";     // one's key is never sent to the other
+    $("set-explain-key").value = "";     // one's key is never sent to the other, nor its model
+    $("set-explain-model").value = explainSaved() === explainBy() ? EXPLAINER.model : "";
     paintExplain();
     return findExplainModels();
   };

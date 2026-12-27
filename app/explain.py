@@ -1,8 +1,8 @@
 """«Explícamelo»: an AI model of the person's own explains a word in its line.
 
 Optional, and off until they set it up in Settings: with their Claude key, or with
-the address of a model that speaks like OpenAI's API (Ollama on this computer is
-free and works offline). Until then there is no button and nothing is sent. After
+the address of a model that speaks like OpenAI's API (Google's Gemini has a free plan,
+and Ollama on this computer is free and works offline). Until then there is no button and nothing is sent. After
 that, one press is one request: the word, its line, the line before and the one
 after, and the two languages. Nothing else, and nothing by itself.
 
@@ -111,7 +111,8 @@ def _why(r) -> str:
         said = str(error.get("message"))
     except (ValueError, LookupError, TypeError, AttributeError):
         code, said = "", ""
-    if (r.status_code == 402 or code in ("enforced_spend_limit_reached", "insufficient_quota")
+    if (r.status_code == 402 or code in ("enforced_spend_limit_reached", "insufficient_quota",
+                                          "credit_balance_exhausted")
             # the text is only read here and below: without it, no credit would look like a bad model
             or (r.status_code == 400 and "credit balance" in said)):
         return "credit"
@@ -221,7 +222,8 @@ class Server(Provider):
         self.key, self.model = d.get("key") or "", d.get("model") or ""
         self.label = self.model
         self.url = d.get("url") or ""
-        self.who = urlsplit(self.url).netloc
+        host = urlsplit(self.url).netloc
+        self.who = "Gemini" if host == "generativelanguage.googleapis.com" else host
 
     def ready(self) -> bool:
         return bool(self.url and self.model)

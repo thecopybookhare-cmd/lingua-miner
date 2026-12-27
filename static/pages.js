@@ -552,6 +552,13 @@ const CHAPTERS = [
   ["books", "i-book", "lector", "nav.reader"], ["known", "i-gauge", "nivel", "nav.level"],
 ];
 
+// What makes the app better and needs a key: where to get it, and where it goes.
+const NEXT_LEVEL = [
+  ["deepl", "i-globe", "ajustes/deepl", "nav.settings", "https://www.deepl.com/en/developers", "set.deepl_get"],
+  ["gemini", "i-speech", "ajustes/explain", "nav.settings", "https://aistudio.google.com/apikey", "set.explain_get_google"],
+  ["other", "i-puzzle", "ajustes/explain", "nav.settings"],
+];
+
 // Only rebuilt if the language or the keys change: repainting would close the
 // chapter being read.
 function renderChapters() {
@@ -560,9 +567,12 @@ function renderChapters() {
   const sig = [UILANG, ...keys].join();
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
-  box.innerHTML = CHAPTERS.map(([id, icon, page, name], i) => `
+  const chapter = ([id, icon, page, name, url, site], n) => `
     <details class="tut-ch"><summary><svg class="ic"><use href="#${icon}"/></svg>
-      <span><b>${i + 1}. ${esc(t(`tut.${id}_t`))}</b><span class="dim">${esc(t(`tut.${id}_d`))}</span></span></summary>
+      <span><b>${n}${esc(t(`tut.${id}_t`))}</b><span class="dim">${esc(t(`tut.${id}_d`))}</span></span></summary>
       <div class="tut-text">${t(`tut.${id}_p`, ...keys).split("\n").map((p) => `<p>${esc(p)}</p>`).join("")}
-      ${page ? `<a href="#${page}">${esc(t("tut.go", t(name)))}</a>` : ""}</div></details>`).join("");
+      ${url ? `<a href="${url}" target="_blank" rel="noopener">${esc(t(site))}</a> · ` : ""}${
+        page ? `<a href="#${page}">${esc(t("tut.go", t(name)))}</a>` : ""}</div></details>`;
+  box.innerHTML = CHAPTERS.map((c, i) => chapter(c, `${i + 1}. `)).join("");
+  $("tut-next").innerHTML = NEXT_LEVEL.map((c) => chapter(c, "")).join("");
 }

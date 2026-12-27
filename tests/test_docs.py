@@ -186,3 +186,18 @@ def test_the_privacy_policy_names_every_site_the_extension_runs_on():
     english, spanish = (ROOT / "docs" / "privacy.md").read_text(encoding="utf-8").split("## Español")
     for text in (english, spanish):
         assert hosts and all(h in text for h in hosts), hosts
+
+
+@pytest.mark.parametrize("doc, once", [("docs/next-level.md", "doesn't renew"), ("docs/es/next-level.md", "no se renueva")])
+def test_the_next_level_page_has_every_way(doc, once):
+    """With the addresses the app needs, and what each one does with what is sent."""
+    txt = (ROOT / doc).read_text(encoding="utf-8")
+    for must in ("deepl.com/en/developers", "aistudio.google.com/apikey", "https://api.openai.com/v1",
+                 "https://openrouter.ai/api/v1", "http://localhost:11434/v1", "http://localhost:1234/v1", "privacy.md"):
+        assert must in txt, must
+    assert once in " ".join(txt.split()), "DeepL's free amount is given once"
+
+
+def test_the_next_level_page_is_found():
+    for doc in ("README.md", "docs/index.md", "docs/tutorial.md", "docs/features.md"):
+        assert "next-level" in (ROOT / doc).read_text(encoding="utf-8"), doc

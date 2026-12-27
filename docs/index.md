@@ -71,6 +71,8 @@ and having words explained by an AI model are optional, and you set them up your
 
 - [Install it, step by step](install-guide.html) ([en español](es/install-guide.html))
 - [How to use it](tutorial.html), with a clip for each part
+- [Take it to the next level](next-level.html) ([en español](es/next-level.html)): better
+  translations with DeepL, and an AI that explains each word
 - [Everything it does](features.html)
 - [Netflix and Disney+](netflix.html) ([en español](es/netflix.html)), and
   [what the browser extension does](extension.html)

@@ -114,11 +114,15 @@ computer. It uses the internet only to:
 - translate with DeepL if you add your own DeepL key in Settings. It then sends DeepL the
   line of each word you open and the sentence of each card, with the lines next to them.
   Without a key it sends nothing. The key is stored only on your computer, and you can
-  remove it in Settings. DeepL has its own [privacy policy](https://www.deepl.com/en/privacy);
+  remove it in Settings. DeepL has its own [privacy policy](https://www.deepl.com/en/privacy),
+  and in [its terms](https://www.deepl.com/en/pro-license) it keeps the right to store what is
+  sent with a free key;
 - have a word explained by an AI model, if you set one up in Settings, and only each time you
   press "Explain it". It then sends the word or expression, its line, the line before, the
   line after, and which two languages you use, and nothing else. It goes to Anthropic, if
-  you use your own Claude key ([privacy policy](https://www.anthropic.com/legal/privacy)),
+  you use your own Claude key ([privacy policy](https://www.anthropic.com/legal/privacy)); to
+  Google, if you use your own Gemini key ([terms](https://ai.google.dev/gemini-api/terms): on
+  the free plan it may use what is sent to improve its products, and people may read it);
   or to the address you typed: if that is a model on your own computer, it doesn't leave it.
   Until you set it up it sends nothing. The key is stored only on your computer, and you can
   remove it in Settings. The answers are stored there too, and in the notes of that word's
@@ -239,12 +243,16 @@ ordenador. Usa internet solo para:
 - traducir con DeepL, si pones tu propia clave de DeepL en Ajustes. Entonces envía a DeepL
   la línea de cada palabra que abres y la frase de cada tarjeta, con las líneas de al lado.
   Sin clave no envía nada. La clave se guarda solo en tu ordenador y puedes quitarla en
-  Ajustes. DeepL tiene su propia [política de privacidad](https://www.deepl.com/es/privacy);
+  Ajustes. DeepL tiene su propia [política de privacidad](https://www.deepl.com/es/privacy), y
+  en [sus condiciones](https://www.deepl.com/es/pro-license) se reserva el derecho de guardar lo
+  que se envía con una clave gratis;
 - que un modelo de IA te explique una palabra, si pones uno en Ajustes, y solo cada vez que
   pulsas «Explícamelo». Entonces envía la palabra o la expresión, su línea, la de antes, la
   de después y qué dos idiomas usas, y nada más. Va a Anthropic, si usas tu propia clave de
-  Claude ([política de privacidad](https://www.anthropic.com/legal/privacy)), o a la
-  dirección que escribiste: si es un modelo en tu ordenador, no sale de él. Mientras no lo
+  Claude ([política de privacidad](https://www.anthropic.com/legal/privacy)); a Google, si
+  usas tu propia clave de Gemini ([condiciones](https://ai.google.dev/gemini-api/terms): en el
+  plan gratis puede usar lo que se envía para mejorar sus productos, y pueden leerlo
+  personas); o a la dirección que escribiste: si es un modelo en tu ordenador, no sale de él. Mientras no lo
   pongas no envía nada. La clave se guarda solo en tu ordenador, y puedes quitarla en
   Ajustes. Las respuestas también se guardan ahí, y en las notas de la tarjeta de esa palabra
   en Anki: si sincronizas Anki, van con tus tarjetas.

@@ -1948,11 +1948,11 @@ body.embed:has(#nf-bar.show) #toast { top: calc(var(--nf-end, 103px) + 10px); }
 #tut-first[hidden] { display: none; }
 #tut-first p { margin: 0 0 12px; }
 #page-tutoriales h3 { font-size: 14px; margin: 18px 0 8px; }
-#page-tutoriales .page-body > a { display: inline-block; margin-top: 16px; color: var(--ink);
+#page-tutoriales .page-body > a, #sec-tutoriales-next > a { display: inline-block; margin-top: 16px; color: var(--ink);
   text-decoration: underline; text-underline-offset: .2em; }
 
 /* The Tutorials chapters: a grouped list that expands */
-#tut-chapters { background: var(--surf); border: 1px solid var(--line); border-radius: 10px; }
+#tut-chapters, #tut-next { background: var(--surf); border: 1px solid var(--line); border-radius: 10px; }
 .tut-ch + .tut-ch { border-top: 1px solid var(--line); }
 .tut-ch summary { display: flex; align-items: center; gap: 12px; padding: 11px 14px; cursor: pointer; list-style: none; }
 .tut-ch summary::-webkit-details-marker { display: none; }
@@ -1962,4 +1962,4 @@ body.embed:has(#nf-bar.show) #toast { top: calc(var(--nf-end, 103px) + 10px); }
 .tut-ch summary span { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 14px; }
 .tut-text { padding: 0 14px 14px 46px; max-width: 68ch; font-size: 14px; line-height: 1.5; }
 .tut-text p { margin: 0 0 8px; }
-.tut-text a { color: var(--acc); }
+.tut-text a, #settings-box p a { color: var(--acc); }

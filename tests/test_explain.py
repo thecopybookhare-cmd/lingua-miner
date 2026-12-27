@@ -338,6 +338,12 @@ def test_claudes_reply_is_read_by_blocks(fake, claude, reply, shown):
     assert r == {"text": shown} if shown else r["error_key"] == "err.explain_refused"
 
 
+def test_google_is_called_by_its_name():
+    """«generativelanguage.googleapis.com is full» said nothing to anybody."""
+    assert explain.Server({"url": "https://generativelanguage.googleapis.com/v1beta/openai"}).who == "Gemini"
+    assert explain.Server({"url": "http://localhost:11434/v1"}).who == "localhost:11434"
+
+
 # ---------- when it can't ----------
 
 @pytest.mark.parametrize("status, error, why", [
@@ -362,7 +368,8 @@ def test_claudes_errors_say_what_to_do(fake, claude, status, error, why):
 
 @pytest.mark.parametrize("status, error, why", [
     (401, {}, "key"), (404, {"message": "model not found"}, "model"), (500, {}, "busy"), (402, {}, "credit"),
-    (429, {"code": "insufficient_quota"}, "credit"), (429, {}, "limit"), (503, {}, "busy"),
+    (429, {"code": "insufficient_quota"}, "credit"), (429, {}, "limit"),
+    (429, {"code": "credit_balance_exhausted"}, "credit"), (503, {}, "busy"),
     (400, {"code": 400, "message": "API key not valid. Please pass a valid API key."}, "key"),
 ])
 @pytest.mark.parametrize("listed", [False, True], ids=["", "listed"])

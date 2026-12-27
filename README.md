@@ -59,6 +59,11 @@ First time doing something like this? The
 - **Your words, wherever they come from:** import what you already know from
   Migaku, jpdb, LingQ or an Anki deck.
 
+**Want more from it?** With a DeepL key it translates better, and with an AI of your choice
+(Gemini, Claude, OpenAI, one on your own computer…) it explains why each word is said that
+way. You can start free: [take it to the next level](docs/next-level.md)
+([en español](docs/es/next-level.md)).
+
 [Everything it does](docs/features.md) · [Guide with clips](docs/tutorial.md) ·
 [3-minute video](https://youtu.be/_Iu7WcnNXAo)
 

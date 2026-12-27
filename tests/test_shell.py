@@ -916,7 +916,9 @@ def test_tutorials_page():
     kids = body.children
     assert [n.attrs.get("id") for n in kids[:3]] == ["tut-first", None, "tut-chapters"]
     assert kids[1].tag == "h3" and kids[1].attrs.get("data-i18n") == "tut.guide"
-    kids = [first := kids[0], *kids[3:]]
+    # what makes it better comes after the guide, with its own name
+    assert kids[3].attrs.get("id") == "sec-tutoriales-next" and "tut.next_h" in _keys_inside(kids[3])
+    kids = [first := kids[0], *kids[4:]]
     h2 = [n for n in first.walk() if n.tag == "h2"][0]
     assert "page-h" in h2.classes and h2.attrs.get("data-i18n") == "tut.first_h"
     p = _by_id("tut-first-p")

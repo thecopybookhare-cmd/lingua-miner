@@ -304,6 +304,11 @@ whoever connects full access, so only turn it on for people you trust.
 
 **Updates** pulls the latest version without touching a terminal.
 
+**Translation with DeepL** and **Explain it, with AI** are what takes the app to the next
+level: better translations, and an AI that tells you why a word is said that way. Each one
+needs a key of your own, and you can start free. [How to get them, step by
+step](next-level.md).
+
 ## 11. Keyboard shortcuts
 
 Migaku's layout, all remappable under **Settings → Keyboard shortcuts**.
