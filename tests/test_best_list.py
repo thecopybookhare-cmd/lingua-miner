@@ -293,6 +293,13 @@ def test_over_a_page_each_line_is_recorded_and_the_film_goes_back(tmp_path):
     assert got[4:] == [False, "2 cards made.", 0, True]
 
 
+def test_over_a_page_it_leaves_the_dictation_first(tmp_path):
+    """Both move the film line by line: the one that was on would take it back to its own."""
+    got = over(tmp_path, """document.hasFocus = () => false; startDict(); const on = !!DICT; site.t = 100; state(); sent.length = 0;
+      pick('grenier', 'tapis'); await bestMake(true); return [on, DICT, recorded(), says(), $('dict-box').hidden];""")
+    assert got == [True, None, [0, 20], "2 cards made.", True]
+
+
 def test_over_a_page_a_paused_film_stays_paused(tmp_path):
     got = over(tmp_path, "site.paused = true; state(); pick('grenier'); await bestMake(true); return [site.t, site.paused];")
     assert got == [100, True]

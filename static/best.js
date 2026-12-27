@@ -313,6 +313,7 @@ async function bestTape(rows, job) {
   Object.assign(job, { tape: moves, stop: () => {} });
   MINING++;                               // the lines aren't changed for others meanwhile
   if (moves) {
+    stopDict();                           // it moves the film too, to its own line
     closePopup(); closeSync(); hideColumn();
     document.documentElement.classList.add("best-tape");
     $("best-tape").hidden = false;

@@ -10,7 +10,7 @@ import pytest
 import app.main as main
 from tests.fakebrowser import run_page
 from tests.test_embed_web import SESSION, SETTINGS, START
-from tests.test_player_layout import _by_id
+from tests.test_player_layout import _base, _by_id
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
@@ -232,6 +232,11 @@ def test_lines_that_arrive_meanwhile_dont_move_it(tmp_path):
     got = page(tmp_path, ON + "write('il ne'); fetch = async () => ({ json: async () => (MORE_LINES) }); await refreshTranscript(); return [now(), CUR, box.value];"
                .replace("MORE_LINES", json.dumps(more)))
     assert got == [[1, "write", False], 1, "il ne"]
+
+
+def test_the_best_words_do_not_show_their_lines():
+    """The list of best words (best.js) quotes lines that may still have to be written."""
+    assert _base("#player[data-dict] .bw-line", "display") == "none"
 
 
 # ---------- over a page ----------

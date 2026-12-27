@@ -1846,6 +1846,7 @@ body.embed:has(#nf-bar.show) #toast { top: calc(var(--nf-end, 103px) + 10px); }
 #player[data-dict="seen"] #overlay-ca { display: inline-block !important; }
 #player[data-dict="write"] .seg.active, #player[data-dict] .seg.active ~ .seg { visibility: hidden; }
 #player[data-dict] .seg .time { visibility: visible; }
+#player[data-dict] .bw-line { display: none; }          /* the best words quote lines too (best.js) */
 /* corrected, the only marks are those of what was written */
 #player[data-dict="seen"] #overlay-ca .t { color: inherit; background: none; text-decoration: none; opacity: 1; }
 #player[data-dict="seen"] #overlay-ca .t:hover { background: var(--sel); }
