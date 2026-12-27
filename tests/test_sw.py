@@ -1,5 +1,6 @@
 """The service worker, run in node with a cache and a network that are not real."""
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -38,3 +39,12 @@ def test_what_is_shown_is_also_kept_for_offline(path, mode, key):
                        text=True, encoding="utf-8", timeout=30)
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout) == {"read": "fresh", "kept": [[key, "fresh"]], "lost": []}
+
+
+def test_every_script_of_the_page_is_there_without_the_server():
+    """One that is missing leaves the page half started: the rest use what it defines."""
+    page = (SW.parent / "index.html").read_text(encoding="utf-8")
+    shell = re.search(r"const SHELL = \[(.*?)\];", SW.read_text(encoding="utf-8"), re.S)[1]
+    scripts = re.findall(r'<script src="([^"?]+)', page)
+    assert len(scripts) > 5
+    assert [x for x in scripts if f'"{x}"' not in shell] == []
