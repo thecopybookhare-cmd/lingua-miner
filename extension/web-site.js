@@ -28,8 +28,12 @@ var LMSite = LMSite || (() => {
   function clean(href) {
     let u;
     try { u = new URL(href); } catch (e) { return href; }
-    const kept = [...u.searchParams].filter(([k, v]) => !NOISE.test(k)
-      && !(/^(t|start)$/.test(k) && /^(\d+h)?(\d+m)?(\d+s)?$/.test(v) && v));
+    const some = [...u.searchParams].filter(([k]) => !NOISE.test(k));
+    // «t=94»: the second to begin at or, in a forum, which conversation it is. It is the
+    // second if something else says which film: another number, or a name in the path
+    const named = !/\.\w{2,5}$/.test(u.pathname) && (/\d|[^/-]-[^/-]/.test(u.pathname) || some.some(([k]) => !/^(t|start)$/.test(k)));
+    const second = named ? /^(\d+h)?(\d+m)?(\d+(\.\d+)?s?)?$/ : /^(\d+h)?(\d+m)?(\d+s)?$/;
+    const kept = some.filter(([k, v]) => !(/^(t|start)$/.test(k) && second.test(v) && v));
     const route = /^#[!/]/.test(u.hash) ? u.hash : "";
     return u.origin + u.pathname.replace(/;(?:threadId|jsessionid)=[^/]*$/i, "").replace(/\/$/, "") + "?" + kept.map((p) => p.join("=")).sort().join("&") + route;
   }
@@ -166,7 +170,7 @@ var LMSite = LMSite || (() => {
   const CSS = `.vjs-text-track-display, .jw-captions, .jw-text-track-container, .plyr__captions, .shaka-text-container,
     .mejs__captions-layer, .mejs-captions-layer, .bmpui-ui-subtitle-overlay, .vp-captions, .ytp-caption-window-container,
     .fp-captions, .fp-subtitle, .art-subtitle, .dplayer-subtitle, .vds-captions, .clappr-subtitle, .oo-tts-layer, .ttml-rendering-div,
-    .flowplayer .fp-cue, .html5-captions, .player-timedtext { opacity: 0 !important; }`;
+    .flowplayer .fp-cue, .html5-captions, .player-timedtext, [data-linguaminer-line] { opacity: 0 !important; }`;
   const shown = new Set();         // the tracks that were showing
   function hideTracks(v, on) {
     if (on) {

@@ -338,6 +338,19 @@ def test_the_same_film_by_another_way_in(page):
     assert a != b and not {a, b} & ids
 
 
+def test_the_second_it_opens_at_is_not_another_film(page):
+    """A player in a frame says where it was left, and each time it was a new film, with its
+    subtitles off their time again. Where nothing else says which film it is, that number may."""
+    def same(a, b):
+        one, two = (page(f"go({json.dumps('https://films.example/' + x)}); body.add(video()); return ticks();") for x in (a, b))
+        return one == two
+    assert same("embed/movie/604?back=close&t=94", "embed/movie/604?back=close&t=115.5")
+    assert same("embed/movie/604?back=close&t=94", "embed/movie/604?back=close")
+    assert same("watch?v=abc&start=94", "watch?v=abc") and same("the-long-film?t=94", "the-long-film?t=8")
+    assert not same("embed/movie/604?t=94", "embed/movie/605?t=94")
+    assert not same("watch?t=94", "watch?t=115") and not same("viewtopic.php?f=5&t=94", "viewtopic.php?f=5&t=115")
+
+
 def test_what_an_address_adds_to_its_path_is_not_another_film(page):
     """PeerTube adds the comment that is open; others, the number of the visit."""
     plain, comment, visit, other = (page(f"go('https://films.example/w/{x}'); body.add(video()); return ticks();")
@@ -766,6 +779,7 @@ def test_the_pages_line_goes_away_without_leaving_the_page(tmp_path):
     """page-web-subs.js may be reading it from there."""
     css = (EXT / "web-site.js").read_text(encoding="utf-8").split("const CSS = `")[1].split("`")[0]
     assert "opacity: 0 !important" in css and "display" not in css.split("{")[1]
+    assert "[data-linguaminer-line]" in css.split("{")[0], "what page-web-subs.js finds out by itself"
 
 
 @node

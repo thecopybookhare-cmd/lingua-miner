@@ -949,7 +949,8 @@
     + "[role=log],[role=tooltip],[role=dialog],[role=alert],[role=progressbar],[role=heading]";
   const CALLED = /sub(?:title|s(?![a-z]))|caption|\bcues?\b|text[-_]?track|timed[-_]?text/i;
   const ODD = /(?<!sub)title|chat|comment|danmaku|tooltip|control|toast|notif|\bads?\b|advert|menu|clock|time(?!d)|volume|chapter|logo|linguaminer/i;
-  let watch = null;               // {film, eye, places, boxes: element → {called, text, cues}}
+  // Where the page draws them is marked, for web-site.js to hide it while ours are there.
+  let watch = null;               // {film, eye, places, boxes: element → {name, called, text, cues, ours}}
 
   const drawn = (el) => (el.host ? list(el.children).filter((x) => !/^(?:style|script)$/i.test(x.tagName)).map((x) => x.innerText).join("\n")
     : el.innerText || "").trim();
@@ -972,14 +973,59 @@
     const called = CALLED.test([...chain, chain.length && chain[chain.length - 1].host].map(nameOfBox).join(" "));
     while (chain.length && !lineOf(chain[chain.length - 1], v, called)) chain.pop();
     if (!chain.length || ODD.test(chain.map(nameOfBox).join(" "))) return null;
-    return { el: chain[chain.length - 1], called };
+    const el = chain[chain.length - 1];
+    return { el, called, name: `${el.localName} ${nameOfBox(el)}` };
   }
   const nameOfBox = (el) => (el && el.getAttribute ? `${el.id} ${el.getAttribute("class") || ""}` : "");
 
+  // whether that is in the lines read for this film: one of them, or a row of one
+  const letters = (s) => s.toLowerCase().replace(/<[^>]*>|[^\p{L}\p{N}]+/gu, "");
+  function read(film, text) {
+    const has = film.has = film.has || { from: new Set(), lines: new Set() };
+    for (const t of Object.values(film.given)) {
+      if (has.from.has(t)) continue;
+      has.from.add(t);
+      for (const cue of t.text.split(/\n\s*\n/)) {
+        const rows = cue.split("\n"), said = rows.slice(rows.findIndex((r) => r.includes("-->")) + 1);
+        for (const x of [said.join(""), ...said]) has.lines.add(letters(x));
+      }
+    }
+    return has.lines.has(letters(text)) || text.split("\n").every((r) => has.lines.has(letters(r)));
+  }
+  // its lines, if what it has shown behaves like subtitles
+  function talks(box) {
+    const cues = tidy(box.cues.filter((c) => c.end !== null).map((c) => ({ ...c })));
+    const kinds = new Set(cues.map((c) => c.text.toLowerCase().replace(/[^\p{L}]+/gu, ""))).size;       // a countdown is one
+    return kinds < (box.called ? 3 : 6) || kinds * 2 < cues.length || cues.filter((c) => c.end - c.start > 10).length * 4 > cues.length ? null : cues;
+  }
+  function mark(film, el, box) {
+    if (!box.ours && box.text && read(film, box.text)) box.ours = true;
+    const n = box.cues.length;
+    if (!box.ours && n !== box.asked && n < 100) { box.asked = n; const cues = talks(box); box.ours = !!(cues && heard(cues)); }
+    const at = box.ours && place(el, film.v);
+    if (at && !at.hasAttribute("data-linguaminer-line")) at.setAttribute("data-linguaminer-line", "");
+  }
+  // The line itself, with what gives it its background: what is around it may be the
+  // layer where the controls show later on.
+  function place(el, v) {
+    let x = el, r;
+    for (let kid = el; kid; kid = list(x.children).find((k) => k.innerText && drawn(k) === drawn(x))) x = kid;
+    const size = (k) => k.getBoundingClientRect(), small = size(x.host || x);
+    while (x !== el && x.parentNode && !x.parentNode.host && size(x.parentNode).width <= small.width + 80 && size(x.parentNode).height <= small.height + 60) x = x.parentNode;
+    // inside a component of its own, where the style of web-site.js doesn't get
+    for (r = x; r.parentNode;) r = r.parentNode;
+    if (r.host && !around(v).includes(r)) return r.querySelector(CONTROLS) ? null : r.host;
+    return x.host || x;
+  }
+
   function follow(v, el, box) {
     const t = v.currentTime, text = el.isConnected ? lineOf(el, v, box.called) : "", before = box.text;
-    if (text === before) return;
+    if (text === before) { if (text) mark(watch.film, el, box); return; }       // made again, or its file has just come
     box.text = text;
+    write(v, box, t, text, before);
+    if (text) mark(watch.film, el, box);
+  }
+  function write(v, box, t, text, before) {
     const last = box.cues[box.cues.length - 1];
     if (last && last.end === null) {
       if (before && text.startsWith(before)) { last.text += text.slice(before.length); return; }      // word by word
@@ -997,20 +1043,26 @@
     const { v } = film;
     if (!watch) {
       const boxes = new Map();
-      const eye = new MutationObserver((changes) => {
+      const see = (nodes) => {
         try {
-          for (const node of [...new Set(changes.map((c) => (c.target.nodeType === 3 ? c.target.parentNode : c.target)))].slice(0, 50)) {
+          for (const node of nodes.slice(0, 50)) {
             let el = node;
             while (el && !boxes.has(el)) el = el.parentNode;
-            const found = !el && boxes.size < 50 && boxOf(node, v);
-            if (found) boxes.set(el = found.el, { called: found.called, text: "", cues: [] });
+            const found = !el && boxOf(node, v);
+            if (found) {
+              // one that is made again with each line goes on where the one before was
+              const [gone, was] = [...boxes].find(([x, b]) => !x.isConnected && b.name === found.name) || [];
+              if (gone) boxes.delete(gone);
+              if (boxes.size < 50) boxes.set(el = found.el, was || { name: found.name, called: found.called, text: "", cues: [] });
+            }
             if (el) follow(v, el, boxes.get(el));
           }
         } catch (e) {
           // the page changed under it: the next one
         }
-      });
-      watch = { film, eye, boxes, places: new Set() };
+      };
+      const eye = new MutationObserver((changes) => see([...new Set(changes.map((c) => (c.target.nodeType === 3 ? c.target.parentNode : c.target)))]));
+      watch = { film, eye, see, boxes, places: new Set() };
     }
     for (const [el, box] of watch.boxes) follow(v, el, box);          // one may be hidden without changing
     // the player: what is about the size of the video, or two steps from it
@@ -1023,6 +1075,9 @@
       if (watch.places.has(places[i])) continue;
       watch.places.add(places[i]);
       watch.eye.observe(places[i], { subtree: true, childList: true, characterData: true });
+      // a line of the film that is there already
+      watch.see(list(places[i].querySelectorAll("*")).slice(0, 3000).filter((x) => list(x.children).every((k) => k.localName === "br")
+        && x.innerText && read(film, x.innerText.trim())));
     }
   }
   function stopWatching() {
@@ -1042,10 +1097,8 @@
       if (isTalk(cues)) add(t.lang || heard(cues), cues, t.label || t.lang);
     }
     for (const box of watch ? watch.boxes.values() : []) {
-      const cues = tidy(box.cues.filter((c) => c.end !== null).map((c) => ({ ...c })));
-      const kinds = new Set(cues.map((c) => c.text.toLowerCase().replace(/[^\p{L}]+/gu, ""))).size;       // a countdown is one
-      if (kinds < (box.called ? 3 : 6) || kinds * 2 < cues.length || cues.filter((c) => c.end - c.start > 10).length * 4 > cues.length) continue;
-      add(heard(cues), cues, "the lines as they show");
+      const cues = talks(box);
+      if (cues) add(heard(cues), cues, "the lines as they show");
     }
     return found;
   }
@@ -1176,10 +1229,10 @@
       const v = typeof lang === "string" && lang ? asker || theVideo() : null;
       if (!v) return;
       const film = filmOf(v);
-      if (watch && (watch.film !== film || film.given[lang])) stopWatching();
+      if (watch && watch.film !== film) stopWatching();
       const t = film.given[lang] || find(film, lang);
       if (!t) return;
-      if (t.text && !t.partial) film.given[lang] = t;
+      if (t.text && !t.partial) { film.given[lang] = t; watchScreen(film); }       // the player goes on drawing its own
       const key = [film.id, lang, t.state || "ok", t.n || (t.langs || []).join("+")].join("/");
       if (key === have) return;
       question.have = key;

@@ -138,7 +138,8 @@ doc.addEventListener("linguaminer:subs", (e) => { const d = JSON.parse(e.detail)
     try { doc.dispatchEvent({ type: "linguaminer:want-subs", composedPath: () => [page.asker || doc], detail: plan.detail || JSON.stringify({ lang: plan.lang = (plan.langs || {})[i] || plan.lang || "en", have }) });
     } catch (e) { errors.push(String(e && e.stack)); }
     await until(time + 500); }
-  console.log(JSON.stringify({ answers, fetched, most, early, modes, errors, calls: page.calls, watching: sights.some((s) => s.on.length), took: Date.now() - t0 }));
+  console.log(JSON.stringify({ answers, fetched, most, early, modes, errors, calls: page.calls,
+    hidden: body.all().filter((k) => "data-linguaminer-line" in k.attrs).map((k) => k.getAttribute("class") || k.tag), notes: page.notes, watching: sights.some((s) => s.on.length), took: Date.now() - t0 }));
   process.exit(0);
 })();
 """
@@ -1381,7 +1382,67 @@ def test_the_lines_a_player_draws(attrs, most):
 def test_a_file_is_better_than_the_lines_on_the_screen():
     r = ask({HOST + "en.vtt": WHOLE}, screen(), each=EACH, asks=80, then={"60": "track(page.v, 'en.vtt', {srclang: 'en'})"})
     assert r["answers"][-1].get("partial") is None and len(lines(r["answers"][-1])) == 60
-    assert r["watching"] is False
+
+
+# Its lines are read from a file, and the player goes on drawing them in a box of its own
+FILE = "track(page.v, 'en.vtt', {srclang: 'en'});"
+OWN = vtt(*[(4 * k, 4 * k + 3, SAID[k % 10]) for k in range(150)])
+
+
+def test_the_line_a_player_draws_is_found_to_hide_it():
+    """It has no name that says so: it is known by what it says (27 Dec 2026, a page where
+    its line and ours were both there)."""
+    r = ask({HOST + "en.vtt": OWN}, screen("{class: 'x9'}") + FILE, each=EACH, asks=24)
+    assert [a.get("partial") for a in r["answers"]] == [None] and r["hidden"] == ["x9"]
+    # with the bars its file has, and a row at a time
+    odd = [s.replace("\n", "|") for s in SAID]
+    r = ask({HOST + "en.vtt": OWN.replace("thought\nyou", "thought|you")}, screen("{class: 'x9'}", odd) + FILE, each=EACH, asks=24)
+    assert r["hidden"] == ["x9"]
+
+
+def test_the_line_that_was_already_there_is_hidden_too():
+    r = ask({HOST + "en.vtt": OWN}, screen("{class: 'x9'}") + "page.el.own = page.said[3]; page.v.paused = true;" + FILE, asks=8)
+    assert r["hidden"] == ["x9"]
+    # also if the file comes when it was already looking at the screen
+    r = ask({HOST + "en.vtt": OWN}, screen("{class: 'x9'}"), asks=60, then={"30": "say(page.el, page.said[3])", "40": FILE})
+    assert r["answers"][-1]["state"] == "ok" and r["hidden"] == ["x9"]
+
+
+def test_a_box_that_is_new_with_each_line_is_hidden_from_the_first():
+    """As React does: the one before is gone. A long film has more than a thousand."""
+    each = """page.v.currentTime = i / 2; const n = Math.floor(i / 2);
+      if (i % 2 === 0) { const el = new El('div', {class: 'z' }, [440, 620, 400, 60]); el.own = page.said[n % 10]; page.over.add(el); say(page.over, ''); page.el = el; }
+      else page.el.drop();
+      (page.notes = page.notes || []).push(i % 2 ? null : 'data-linguaminer-line' in page.el.attrs);"""
+    setup = screen("{class: 'x9'}") + "page.el.drop();" + FILE
+    # what changes is what it is in: the browser says so of the place, and here of the new one
+    each = each.replace("say(page.over, '')", "say(el, el.own)")
+    r = ask({HOST + "en.vtt": OWN}, setup, each=each, asks=240)
+    marks = [x for x in r["notes"] if x is not None]
+    assert len(marks) == 120 and marks[10:] == [True] * 110
+
+
+def test_only_the_line_is_hidden_and_not_the_layer_it_is_in():
+    """The controls may show later on in that same layer. Its background goes with it."""
+    setup = screen("{class: 'line'}") + """page.el.drop(); const wide = new El('div', {class: 'wide'}, [0, 600, 1280, 100]), back = new El('div', {class: 'back'}, [420, 610, 440, 80]);
+      page.over.add(wide.add(back.add(page.el)));""" + FILE
+    assert ask({HOST + "en.vtt": OWN}, setup, each=EACH, asks=24)["hidden"] == ["back"]
+    # in a component of its own, where a style of the page has no say: all of it
+    setup = screen("{class: 'line'}") + "page.el.drop(); const own = new El('my-lines', {class: 'own'}, [0, 0, 1280, 720]); page.over.add(own); own.shadow().add(page.el);" + FILE
+    assert ask({HOST + "en.vtt": OWN}, setup, each=EACH, asks=24)["hidden"] == ["own"]
+
+
+def test_lines_of_the_page_in_another_language_are_hidden_too():
+    r = ask({HOST + "en.vtt": OWN}, screen("{class: 'x9'}", DICHO) + FILE, each=EACH, asks=80)
+    assert r["hidden"] == ["x9"], "after a few: nothing read says that"
+
+
+@pytest.mark.parametrize("attrs,rect,said", [
+    ("{class: 'x9'}", (440, 60, 400, 60), ["Film: the second part"]), ("{role: 'button'}", (440, 620, 400, 60), SAID),
+    ("{class: 'x9'}", (440, 620, 400, 60), ["Skip the intro", ""]), ("{class: 'subtitles-menu'}", (440, 620, 400, 60), ["English", "Español"]),
+    ("{class: 'x9'}", (440, 620, 400, 60), [f"0:{i:02d} / 10:00" for i in range(10)])], ids=["title", "button", "notice", "menu", "clock"])
+def test_the_rest_of_the_player_stays(attrs, rect, said):
+    assert ask({HOST + "en.vtt": OWN}, screen(attrs, said, rect) + FILE, each=EACH, asks=90)["hidden"] == []
 
 
 def test_a_line_that_is_hidden_and_not_taken_away():
