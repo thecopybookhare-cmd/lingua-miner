@@ -182,11 +182,11 @@ def popup(tmp_path, code, reply=None, word=None, hold=(), steps=None):
 
 
 def test_the_button_is_only_there_when_it_is_set_up(tmp_path):
-    code = "await open(); return [$('wp-why').hidden, seen(), at('" + ASK + "').length];"
+    code = "await open(); return [$('wp-why-bar').hidden, seen(), at('" + ASK + "').length];"
     assert popup(tmp_path, code) == [False, None, 0], "and nothing is asked by itself"
     assert popup(tmp_path, code, word={"explain": False}) == [True, None, 0]
     # an app that hasn't been restarted since it was updated doesn't say
-    assert popup(tmp_path, "await open(); return $('wp-why').hidden;", word={"explain": None}) is True
+    assert popup(tmp_path, "await open(); return $('wp-why-bar').hidden;", word={"explain": None}) is True
 
 
 def test_one_press_one_question_and_another_puts_it_away(tmp_path):
@@ -241,20 +241,31 @@ def test_a_failure_says_what_to_do_and_can_be_tried_again(tmp_path):
     assert got == [["err", "En localhost:11434 no responde nadie. Si usas Ollama, ábrelo y prueba otra vez."], 2, True]
 
 
-def test_with_the_editor_open_it_can_go_to_the_notes(tmp_path):
-    got = popup(tmp_path, """await open(); await press(); const without = $('wp-why-note').hidden;
-      closePopup(); $('card-panel').hidden = false; $('c-notes').value = 'mío '; await open(); const before = $('wp-why-note').hidden;
-      await press(); const offered = $('wp-why-note').hidden; $('wp-why-note').onclick();
-      return [without, before, offered, $('c-notes').value, $('wp-why-note').hidden];""")
-    assert got == [True, True, False, "mío\n" + SAYS, True]
+def test_with_the_editor_open_it_goes_to_the_notes(tmp_path):
+    """By itself when it comes. Taken out of them, it can be put back."""
+    got = popup(tmp_path, """$('card-panel').hidden = false; $('c-notes').value = 'mío '; await open(); const n = [];
+      const see = () => n.push([$('c-notes').value, $('wp-why-note').hidden, $('wp-why-kept').hidden]);
+      see(); await press(); see(); $('c-notes').value = ''; await press(); await press(); see(); $('wp-why-note').onclick(); see(); return n;""")
+    assert got == [["mío ", True, True], ["mío\n" + SAYS, True, True], ["", False, True], [SAYS, True, True]]
+
+
+def test_it_says_that_it_is_kept_in_the_card(tmp_path):
+    got = popup(tmp_path, """await open(); const n = [$('wp-why-kept').hidden]; const p = press(); n.push($('wp-why-kept').hidden);
+      await p; n.push($('wp-why-kept').hidden); await press(); n.push($('wp-why-kept').hidden); return n;""")
+    assert got == [True, True, False, True]
+
+
+def test_the_button_says_what_it_will_do(tmp_path):
+    got = popup(tmp_path, "await open(); const b = () => $('wp-why-label').textContent, n = [b()]; await press(); n.push(b()); await press(); return [...n, b()];")
+    assert got == ["Explícamelo", "Ocultar la explicación", "Explícamelo"]
 
 
 def test_the_button_is_always_in_view_and_the_text_opens_over_it():
     """In a low window the meaning scrolls and only «Make card» stays: the button was
     behind it, and a click there made a card."""
     css = (ROOT / "static" / "style.css").read_text(encoding="utf-8")
-    assert re.search(r"#wp-why \{\s*position: sticky; bottom: 54px;", css)
-    order = ["wp-userdefs", "wp-why-text", "wp-why-note", "wp-why", "wp-card"]
+    assert re.search(r"#wp-why-bar \{\s*position: sticky; bottom: 54px;", css)
+    order = ["wp-userdefs", "wp-why-text", "wp-why-kept", "wp-why-note", "wp-why-bar", "wp-why", "wp-card"]
     places = [HTML.index(f'id="{i}"') for i in order]
     assert places == sorted(places)
 
@@ -269,7 +280,7 @@ def test_the_text_is_brought_into_view(tmp_path, top, bottom, moves):
     got = popup(tmp_path, f"""await open();
       const box = (top, bottom) => () => ({{ top, bottom, left: 0, right: 0, width: 0, height: bottom - top }});
       $('wp-body').getBoundingClientRect = box(100, 400); $('wp-why-text').getBoundingClientRect = box({top}, {bottom});
-      $('wp-why').getBoundingClientRect = box(300, 400);
+      $('wp-why-bar').getBoundingClientRect = box(300, 400);
       $('wp-body').scrollTop = 500; seeWhy(); return $('wp-body').scrollTop - 500;""")
     assert got == moves
 

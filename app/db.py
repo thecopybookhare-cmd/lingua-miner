@@ -361,6 +361,19 @@ def set_card_media(con, cid, audio_file: str, image_file: str):
         con.commit()
 
 
+def cards_without_notes(con, sid: str, segment_index: int, paraula: str) -> list[dict]:
+    """The cards of a word in a line that say nothing in their notes."""
+    return [dict(r) for r in con.execute(
+        _CARDS + "c.session_id=? AND c.segment_index=? AND c.paraula=? AND c.notes='' AND c.status!='duplicate'",
+        (sid, segment_index, paraula)).fetchall()]
+
+
+def set_card_notes(con, cid, notes: str):
+    with LOCK:
+        con.execute("UPDATE cards SET notes=? WHERE id=?", (notes, cid))
+        con.commit()
+
+
 def delete_card(con, cid):
     with LOCK:
         con.execute("DELETE FROM cards WHERE id=?", (cid,))

@@ -2427,7 +2427,7 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   if (!padB && !padA) {
     $("c-definicio").value = p.definicio || "";
     $("c-exemples").value = p.exemples || "";
-    $("c-notes").value = "";
+    $("c-notes").value = p.notes || "";         // what was explained of it (explain.js)
   }
   $("c-meta").textContent = [p.headword || p.lema, posLabel(p.pos),
     `${freqLabel(p.freq_rank)} (zipf ${p.freq_zipf.toFixed(1)})`, p.font].filter(Boolean).join(" · ");

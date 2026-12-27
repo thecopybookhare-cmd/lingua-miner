@@ -2929,7 +2929,37 @@ def explain_word(req: ExplainReq):
             db.keep_explanation(CON, key, req.session_id, text)
     except explain.Trouble as e:
         return _explain_err(e)
-    return {"text": text}
+    if _explain_cards(req.session_id, i, word, text):
+        return {"text": text}
+    return {"text": text, "kept": False}
+
+
+def _explained(line: str, word: str) -> str:
+    """What the AI has already said of that word in that line, or nothing. It never asks."""
+    try:
+        return db.explanation(CON, explain.memo(word.strip(), line)) or ""
+    except explain.Trouble:
+        return ""
+
+
+def _explain_cards(sid: str, i: int, word: str, text: str) -> bool:
+    """The explanation into the cards of that word already made without notes. Those made
+    later take it by themselves (_mine). False if one of them was left without it."""
+    kept, notes = True, _html_lines(text)
+    if not db.cards_without_notes(CON, sid, i, word):
+        return True
+    with _FLUSH_LOCK:                 # one on its way to Anki would arrive without it
+        for c in db.cards_without_notes(CON, sid, i, word):
+            try:
+                if c["anki_note_id"] and not anki.add_notes(c["anki_note_id"], notes):
+                    kept = False
+                    continue
+            except Exception as e:                      # noqa: BLE001
+                _log.warning("explanation for the card already made: %s", e)
+                kept = False
+                continue
+            db.set_card_notes(CON, c["id"], notes)
+    return kept
 
 
 class UserDictReq(BaseModel):
@@ -3330,7 +3360,7 @@ def _bad_index(s: dict, idx: int, start: float | None = None):
 
 
 @app.post("/api/cards/preview")
-def card_preview(req: PreviewReq):
+def card_preview(req: PreviewReq, request: Request):
     s = db.get_session(CON, req.session_id)
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -3338,8 +3368,9 @@ def card_preview(req: PreviewReq):
     bad = _bad_index(s, idx, req.seg_start)
     if bad:
         return bad
-    return _build_preview(s, idx, req.selection,
-                          req.pad_before, req.pad_after, req.offset, req.rate)
+    p = _build_preview(s, idx, req.selection, req.pad_before, req.pad_after, req.offset, req.rate)
+    line = json.loads(s["transcript_json"])[idx]["text"]
+    return {**p, "notes": _explained(line, req.selection) if _is_local_client(request) else ""}
 
 
 class MineReq(BaseModel):
@@ -3382,7 +3413,9 @@ def _mine(s: dict, idx: int, selection: str, paraula_es: str = "", offset: float
         image_file=p["clip_file"] or p["image_file"], font=p["font"],
         language=_lang(),
         definicio=_html_lines(p["definicio"]),
-        exemples=_html_lines(p["exemples"]))
+        exemples=_html_lines(p["exemples"]),
+        # looked up now and not before: the audio takes a while, and it may have come meanwhile
+        notes=_html_lines(_explained(json.loads(s["transcript_json"])[idx]["text"], selection)))
     if p["lema"]:
         db.mark_learning_if_new(CON, p["lema"], _lang())
     _flush()

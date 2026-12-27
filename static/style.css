@@ -620,7 +620,7 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 #wp-senses .sense.active { font-weight: 600; }
 #wp-senses .sense.expr b { font-weight: 600; margin-right: 6px; }
 #wp-senses p { margin: 0; padding: 0 8px; font-size: 13px; }
-/* "Make card" (button.primary) is the only violet action; "Edit first" is
+/* "Make card" (button.primary) is the only solid violet action; "Edit first" is
    secondary, with a border. Each one shows its key */
 /* stuck to the bottom: with a short video, the senses scroll and the buttons
    stay in view */
@@ -814,11 +814,21 @@ button.small { font-size: 12px; padding: 6px 10px; }
 }
 /* «Explícamelo» (explain.js): always in view too, right over .wp-icons (54 px high).
    The text has room for a usual answer from the start: the window doesn't jump when it comes */
-#wp-why {
-  position: sticky; bottom: 54px; z-index: 1; width: calc(100% + 16px);
-  margin: 6px -8px -6px; padding: 6px 8px 2px; background: var(--pop); border-radius: 6px; text-align: left;
+#wp-why-bar {
+  position: sticky; bottom: 54px; z-index: 1;
+  margin: 8px -8px -8px; padding: 8px 8px 2px; background: var(--pop);
 }
+#wp-why-bar[hidden] { display: none; }
+#wp-why {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 38px; padding: 0 8px;
+  font-size: 14px; font-weight: 600; color: var(--ink);
+  background: color-mix(in srgb, var(--acc) 24%, var(--pop)); border: 1px solid var(--acc);
+}
+#wp-why:hover { background: color-mix(in srgb, var(--acc) 40%, var(--pop)); border-color: var(--acc); }
 #wp-why:focus-visible { outline-offset: -2px; }      /* outside, its neighbours cover it */
+#wp-why-kept { font-size: 12.5px; color: var(--dim); }
+#wp-why-kept[hidden] { display: none; }
+#c-notes { field-sizing: content; min-height: 58px; max-height: 190px; }      /* an explanation is several lines */
 #wp-why-text { min-height: 102px; margin: 10px 0 4px; font-size: 14px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
 #wp-why-text[data-st="err"] { min-height: 0; color: var(--err); }
 #wp-why-text[data-st="wait"] { color: var(--dim); animation: wp-pulse 1.1s ease-in-out infinite; }

@@ -499,6 +499,17 @@ def notes_without_audio(note_ids: list[int]) -> set[int]:
             if n and "Audio" in n["fields"] and not n["fields"]["Audio"]["value"].strip()}
 
 
+def add_notes(note_id: int, notes: str) -> bool:
+    """Puts the notes of a card into the note it already has, if it says nothing there:
+    what the person wrote in Anki stays. True if they are in it."""
+    info = (invoke("notesInfo", notes=[note_id]) or [{}])[0]
+    now = ((info or {}).get("fields") or {}).get("Notes")
+    if now is None or now["value"].strip():
+        return False
+    invoke("updateNoteFields", note={"id": note_id, "fields": {"Notes": notes}})
+    return True
+
+
 def ensure_deck(deck: str) -> None:
     """Creates the deck if it isn't there yet: AnkiConnect does not on adding a note."""
     if deck not in (invoke("deckNames") or []):

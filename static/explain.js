@@ -117,20 +117,23 @@ async function removeExplain() {
 
 function paintWhy() {
   const r = POP?.lookup, why = r?.why, open = !!(why && POP.why), notes = $("c-notes");
-  $("wp-why").hidden = r?.explain !== true;
+  $("wp-why-bar").hidden = r?.explain !== true;
   $("wp-why").setAttribute("aria-expanded", String(open));
+  $("wp-why-label").textContent = t(open ? "wp.why_hide" : "wp.why");
   $("wp-why-text").hidden = !open;
   $("wp-why-text").dataset.st = open ? why.st : "";
   $("wp-why-text").textContent = !open ? "" : why.st === "wait" ? t("wp.why_wait") : why.text;
-  $("wp-why-note").hidden = !(open && why.st === "ok" && !$("card-panel").hidden && !notes.value.includes(why.text));
+  const said = open && why.st === "ok", editing = !$("card-panel").hidden;
+  $("wp-why-note").hidden = !(said && editing && !notes.value.includes(why.text));
+  $("wp-why-kept").hidden = !(said && !editing && why.kept);
 }
 
 // The button is always in view, and the text opens over it. In a low window that is
 // out of sight: it is scrolled to, its beginning first
 function seeWhy() {
   const body = $("wp-body"), at = (el) => el.getBoundingClientRect(), text = at($("wp-why-text"));
-  const last = $("wp-why-note").hidden ? text : at($("wp-why-note"));
-  const over = text.top - at(body).top, under = last.bottom - at($("wp-why")).top;
+  const last = ["wp-why-note", "wp-why-kept"].map($).find((el) => !el.hidden);
+  const over = text.top - at(body).top, under = (last ? at(last) : text).bottom - at($("wp-why-bar")).top;
   if (over < 0 || under > 0) body.scrollTop += Math.min(over, under > 0 ? under : over);
 }
 
@@ -155,8 +158,9 @@ async function pressWhy() {
   if (!ask) return;
   const got = await explainPost("/api/explain/word", { selection: popCard()[0], session_id: SESSION.id,
     segment_index: pop.segIndex, seg_start: SEGS[pop.segIndex].start });
-  r.why = got.error ? { st: "err", text: errMsg(got) } : { st: "ok", text: got.text };
+  r.why = got.error ? { st: "err", text: errMsg(got) } : { st: "ok", text: got.text, kept: got.kept !== false };
   if (POP?.lookup !== r) return;           // another word by now: it is there on coming back
+  if (!got.error && !$("card-panel").hidden) noteWhy();
   paintWhy();
   if (POP.why) showWhy();
 }

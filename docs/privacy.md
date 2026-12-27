@@ -117,8 +117,9 @@ computer. It uses the internet only to:
   line after, and which two languages you use, and nothing else. It goes to Anthropic, if
   you use your own Claude key ([privacy policy](https://www.anthropic.com/legal/privacy)),
   or to the address you typed: if that is a model on your own computer, it doesn't leave it.
-  Until you set it up it sends nothing. The key and the answers are stored only on your
-  computer, and you can remove the key in Settings.
+  Until you set it up it sends nothing. The key is stored only on your computer, and you can
+  remove it in Settings. The answers are stored there too, and in the notes of that word's
+  card in Anki: if you sync Anki, they go with your cards.
 
 Apart from that, it doesn't send what you watch, your words or your cards anywhere.
 
@@ -241,8 +242,9 @@ ordenador. Usa internet solo para:
   de después y qué dos idiomas usas, y nada más. Va a Anthropic, si usas tu propia clave de
   Claude ([política de privacidad](https://www.anthropic.com/legal/privacy)), o a la
   dirección que escribiste: si es un modelo en tu ordenador, no sale de él. Mientras no lo
-  pongas no envía nada. La clave y las respuestas se guardan solo en tu ordenador, y puedes
-  quitar la clave en Ajustes.
+  pongas no envía nada. La clave se guarda solo en tu ordenador, y puedes quitarla en
+  Ajustes. Las respuestas también se guardan ahí, y en las notas de la tarjeta de esa palabra
+  en Anki: si sincronizas Anki, van con tus tarjetas.
 
 Fuera de eso, no envía a ningún sitio lo que ves, tus palabras ni tus tarjetas.
 
