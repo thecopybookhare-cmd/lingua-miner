@@ -29,6 +29,9 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
 - 👂 **Listening cards**: under **Settings → Anki → Card front** you can put only the
   image and the audio on the front, so you answer by ear instead of by
   reading; the text waits on the back.
+- 🖌️ **Your own card design**: change the front, the back or the styling of the
+  *LinguaMiner* note type in Anki and it stays that way. **Settings → Anki** puts
+  LinguaMiner's back if you want it.
 - 🌍 **Thirteen languages**: Catalan, **Spanish**, French, English, German,
   European Portuguese, Italian, Dutch, Russian, Mandarin Chinese, Cantonese,
   **Japanese** and **Korean**. Neural

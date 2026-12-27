@@ -206,7 +206,7 @@ _ADMIN_POSTS = {
     "/api/userdict/import", "/api/userdict/upload", "/api/userdict/remove",
     "/api/share/start", "/api/share/stop",
     "/api/deepl", "/api/deepl/remove",
-    "/api/settings", "/api/anki/deck", "/api/anki/port",
+    "/api/settings", "/api/anki/deck", "/api/anki/port", "/api/anki/design",
     "/api/setup/download", "/api/words/import", "/api/words/import-list",
     "/api/sessions/upload", "/api/sessions/youtube", "/api/sessions/stream",
     "/api/sessions/text", "/api/sessions/url",
@@ -5224,6 +5224,32 @@ def set_anki_port(req: PortReq):
         _save_settings(s)
     port, diag = anki.find_port(req.port)
     return {"ok": True, "port": port, "diag": diag}
+
+
+_DESIGN_OURS = {"cards": False, "css": False}
+
+
+@app.get("/api/anki/design")
+def anki_design(request: Request):
+    """What of the cards' design the person changed in Anki: Settings says so and offers
+    ours back. Only at this computer; a guest has nothing to choose there."""
+    if not _is_local_client(request) or not anki.is_up(_settings().get("anki_port")):
+        return _DESIGN_OURS
+    return _guarded(anki.own_design, default=_DESIGN_OURS)
+
+
+@app.post("/api/anki/design")
+def anki_design_ours():
+    """The button in Settings: our design in place of theirs."""
+    if not anki.is_up(_settings().get("anki_port")):
+        return _err("err.anki_closed", "Anki no está abierto", 409)
+    try:
+        anki.use_our_design(_settings()["card_layout"])
+        return anki.own_design()
+    except Exception as e:                              # noqa: BLE001
+        _log.warning("el diseño de las tarjetas: %s", e)
+        return _err("err.anki_design", "Anki no ha dejado cambiar el diseño. Cierra sus "
+                    "ventanas de edición y prueba otra vez.", 502)
 
 
 @app.get("/api/words")

@@ -212,10 +212,10 @@ def _in_anki(model: str) -> tuple[str, dict[str, str]]:
                   "css": anki_designs.fingerprint(css or "")}
 
 
-def _put_design(model: str, front: str, back: str) -> None:
-    """Our design in the note type, except what the person changed in Anki. Front
-    and back go together, as the back repeats the front or not; the styling goes
-    apart, so changing one doesn't leave the other without improvements.
+def _put_design(model: str, front: str, back: str, replace: bool = False) -> None:
+    """Our design in the note type, except what the person changed in Anki (`replace`:
+    that too). Front and back go together, as the back repeats the front or not; the
+    styling goes apart, so changing one doesn't leave the other without improvements.
 
     It writes only if it changes: with an edit window open in Anki, AnkiConnect
     rejects the write ("Close the affected editor…") and, as this runs before
@@ -225,9 +225,25 @@ def _put_design(model: str, front: str, back: str) -> None:
             ("cards", anki_designs.fingerprint(front, back), "updateModelTemplates",
              {"templates": {name: {"Front": front, "Back": back}}}),
             ("css", anki_designs.fingerprint(CARD_CSS), "updateModelStyling", {"css": CARD_CSS})):
-        if now[part] != ours and _is_ours(model, part, now[part]):
+        if now[part] != ours and (replace or _is_ours(model, part, now[part])):
             invoke(action, model={"name": model, **what})
             _remember(model, **{part: ours})
+
+
+def own_design() -> dict[str, bool]:
+    """What of the design is the person's, for Settings to say so."""
+    model = model_in_use()
+    if model not in (invoke("modelNames") or []):
+        return {"cards": False, "css": False}
+    return {part: not _is_ours(model, part, found) for part, found in _in_anki(model)[1].items()}
+
+
+def use_our_design(layout: str = "reading") -> None:
+    """Our design in place of the person's, who asked for it in Settings. AnkiError if
+    Anki doesn't let it."""
+    model = ensure_note_type(layout)
+    _put_design(model, *templates(layout, invoke("modelFieldNames", modelName=model) or []),
+                replace=True)
 
 
 def ensure_note_type(layout: str = "reading") -> str:
