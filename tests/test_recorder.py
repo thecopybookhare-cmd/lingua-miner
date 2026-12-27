@@ -389,7 +389,9 @@ def test_a_film_that_takes_a_moment_to_start(tmp_path):
 def test_a_jump_starts_it_over_if_there_was_little(tmp_path):
     r = record(tmp_path, granted=True, hears=[[30]], does=[[5000, "jump", 200]])
     got = r["heard"][0]
-    assert got["at"] >= 200 and got["from"] > 4, "what came before the jump doesn't count"
+    # not 200 to the last decimal: heard right at the jump, the sums give 199.9999999999997,
+    # and a millisecond between two looks at the clock is 0.02 s here (FAST)
+    assert got["at"] > 199.9 and got["from"] > 4, "what came before the jump doesn't count"
     assert got["until"] - got["from"] > 29
 
 
