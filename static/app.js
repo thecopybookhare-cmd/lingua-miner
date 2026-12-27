@@ -59,6 +59,7 @@ let STATUS = {};              // lemma -> learning|known|ignored|tracking (absen
 let CUR = -1;
 let DUAL = false, AUTOPAUSE = false, HIDE_CA = false, HIDE_ES = false;
 let ES_SHOWN = "", ES_OVER = false;   // blurred translation: the line uncovered by hand; the mouse is on it
+let ES_BROUGHT = null;        // {dual, hide} from before the blurring brought it; null, it was already asked for
 let CONDENSED = false;        // skip gaps with no dialogue while playing
 let POP = null, HOVER = null;
 // Transcription in progress for the open session ({sid, jid, rev}) or null.
@@ -836,7 +837,9 @@ async function openSession(sid, opts = {}) {
     await setVideoSrc(s.media_url, s.is_hls);   // direct link (mp4 or HLS)
   }
   // default preferences from the settings
-  setDual(blurOn() || (SETTINGS?.dual_default ?? DUAL));   // blurred, it's there to be asked for
+  const under = SETTINGS?.dual_default ?? DUAL;
+  setDual(blurOn() || under);             // blurred, it's there to be asked for
+  if (blurOn() && !under) ES_BROUGHT = { dual: false, hide: false };
   setAutopause(SETTINGS?.autopause_default ?? AUTOPAUSE);
   if (!EMBED) {                         // Netflix's speed is left alone
     const sp = SETTINGS?.speed_default ?? 1;
@@ -1355,6 +1358,7 @@ function arrowsScrollList(e) {
 
 function setDual(v) {
   DUAL = v;
+  ES_BROUGHT = null;
   if (v) HIDE_ES = false;                // asking for it = wanting to see it
   $("dual-btn").classList.toggle("on", v);
   $("dual-btn").setAttribute("aria-checked", v);
@@ -1381,9 +1385,19 @@ function paintBlur() {
 async function setBlur(v, say) {
   SETTINGS.dual_blur = v;
   ES_SHOWN = "";
-  if (v && (!DUAL || HIDE_ES)) setDual(true);      // with nothing to blur it seemed to do nothing
+  const was = v ? { dual: DUAL, hide: HIDE_ES } : ES_BROUGHT;
+  if (v && (!DUAL || HIDE_ES)) {         // with nothing to blur it seemed to do nothing
+    setDual(true);
+    ES_BROUGHT = was;
+  } else if (!v && was) {                // it only came to be blurred: it goes too
+    setDual(was.dual);
+    HIDE_ES = was.hide;
+    $("overlay-es").hidden = !DUAL || HIDE_ES;
+  }
   paintBlur();
-  if (say) lineToast(v ? t("ts.blur_on", revealKey()) : t("ts.blur_off"));
+  const km = SETTINGS.keymap || DEFAULT_KEYMAP;
+  if (say) lineToast(v ? t("ts.blur_on", revealKey()) : !was ? t("ts.blur_off")
+    : t("ts.blur_gone", (was.dual ? "⇧" + km.subs : km.dual).toUpperCase()));
   // not saveSettings: it paints every text again, also what the open menu says
   const r = await api("/api/settings", { method: "POST", body: JSON.stringify({ dual_blur: v }) });
   // a guest can't change the settings: for them it lasts until they leave

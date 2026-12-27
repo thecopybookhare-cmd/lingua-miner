@@ -108,12 +108,27 @@ def test_the_switch_is_under_the_dual_one():
 
 
 @needs_node
-def test_turning_it_on_brings_the_translation_and_off_leaves_it(tmp_path):
+def test_turning_it_on_brings_the_translation_and_off_takes_it_away(tmp_path):
     got = page(tmp_path, OPEN + """const seen = () => [DUAL, covered(), sw.getAttribute('aria-checked'), $('set-blur').checked];
       const a = seen(); sw.onclick(); const b = seen(); sw.onclick(); const c = seen();
-      $('set-blur').checked = true; $('set-blur').onchange(); return [a, b, c, seen(), posts, es.textContent];""")
-    assert got == [[False, False, "false", False], [True, True, "true", True], [True, False, "false", False],
-                   [True, True, "true", True], [{"dual_blur": True}, {"dual_blur": False}, {"dual_blur": True}], "Línea 1."]
+      $('set-blur').checked = true; $('set-blur').onchange(); const d = seen();
+      $('set-blur').checked = false; $('set-blur').onchange(); return [a, b, c, d, seen(), posts];""")
+    off, on = [False, False, "false", False], [True, True, "true", True]
+    assert got == [off, on, off, on, off, [{"dual_blur": v} for v in (True, False, True, False)]]
+
+
+@needs_node
+def test_turning_it_off_leaves_the_translation_as_it_was(tmp_path):
+    """What the person had, or asked for meanwhile, stays; what the blurring brought, goes."""
+    flip = "await setBlur(true); await setBlur(false); "
+    seen = "return [DUAL, HIDE_ES, es.hidden];"
+    assert page(tmp_path, OPEN + "setDual(true); " + flip + seen) == [True, False, False]
+    assert page(tmp_path, OPEN + "setDual(true); toggleHidden(true); " + flip + seen) == [True, True, True]
+    assert page(tmp_path, OPEN + "await setBlur(true); setDual(false); setDual(true); await setBlur(false); " + seen) == [True, False, False]
+    assert page(tmp_path, OPEN + "await setBlur(true); setDual(false); await setBlur(false); " + seen) == [False, False, True]
+    # a film opened with it on: without the setting, the translation was only there blurred
+    assert page(tmp_path, OPEN + "await setBlur(false); " + seen, settings=ON) == [False, False, True]
+    assert page(tmp_path, OPEN + "await setBlur(false); " + seen, settings={**ON, "dual_default": True}) == [True, False, False]
 
 
 @needs_node
@@ -138,6 +153,18 @@ def test_a_guest_can_use_it_without_an_error(tmp_path):
     no = {"error": "x", "error_key": "err.host_only"}
     assert page(tmp_path, code, **{"POST /api/settings": no}) == [True, ""]
     assert page(tmp_path, code, **{"POST /api/settings": {"error": "disk full"}}) == [True, "disk full"]
+
+
+@needs_node
+def test_it_says_how_to_see_it(tmp_path):
+    """Also when the translation goes with the blurring: it might look like the wrong thing."""
+    keys = {"keymap": {**KEYS, "dual": "h"}}
+    code = OPEN + "await setBlur(true, true); await setBlur(false, true); return notes;"
+    on = "Translation blurred: hover it or press V to see it"
+    assert page(tmp_path, code, settings=keys) == [on, "Translation removed: press H to show it"]
+    assert page(tmp_path, OPEN + "setDual(true); " + code.removeprefix(OPEN)) == [on, "Translation no longer blurred"]
+    hidden = OPEN + "setDual(true); toggleHidden(true); notes.length = 0; " + code.removeprefix(OPEN)
+    assert page(tmp_path, hidden)[1] == "Translation removed: press ⇧W to show it"
 
 
 # ---------- seeing it ----------
