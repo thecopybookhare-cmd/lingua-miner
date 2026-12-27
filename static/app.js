@@ -3485,11 +3485,7 @@ $("text-input").onchange = async (e) => {
   const r = await uploadWithProgress("/api/sessions/text", fd).catch(() => null);
   e.target.value = "";
   if (!r?.job_id) return;
-  const res = await pollJob(r.job_id, t("hero.text"));
-  if (res?.session_id) {
-    toast(t("rd.imported", res.sentences), "ok");
-    openSession(res.session_id);
-  }
+  openRead(r.job_id, t("hero.text"));
 };
 
 $("reader-prev").onclick = () => readerGo(-1);
@@ -4011,6 +4007,7 @@ if (!EMBED) {                           // embedded, overlay already follows the
 
 initSync();
 initLibSort();
+initPaste();
 
 // navigation, last of all: a page opened on load (#netflix, #ajustes…) already
 // finds everything it uses defined

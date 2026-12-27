@@ -513,15 +513,18 @@
 <main id="books">
   <div class="page-top">
     <p class="dim" data-i18n="books.intro">Libros y textos para leer con las palabras de colores, igual que en los vídeos.</p>
-    <label class="filebtn primary" id="book-open"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="hero.text">Abrir libro</span>
-      <input type="file" id="text-input" accept=".txt,.epub,text/plain,application/epub+zip">
-    </label>
+    <div class="page-acts">
+      <button id="paste-open" type="button" data-i18n="paste.btn">Pegar un texto</button>
+      <label class="filebtn primary" id="book-open"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="hero.text">Abrir libro</span>
+        <input type="file" id="text-input" accept=".txt,.epub,text/plain,application/epub+zip">
+      </label>
+    </div>
   </div>
   <section id="book-now" hidden></section>
   <div id="book-list" class="rows"></div>
   <div id="books-empty" class="empty" hidden>
     <h3 data-i18n="books.empty_t">Aún no tienes libros</h3>
-    <p class="dim" data-i18n="books.empty">Abre un .epub o un .txt. Cada palabra se puede tocar para ver qué significa, y la app recuerda por dónde vas.</p>
+    <p class="dim" data-i18n="books.empty">Abre un .epub o un .txt, o pega un texto. Cada palabra se puede tocar para ver qué significa, y la app recuerda por dónde vas.</p>
   </div>
 </main>
 
@@ -895,6 +898,21 @@
         <button id="lv-cancel" type="button" data-i18n="btn.cancel">Cancelar</button>
         <button id="lv-save" type="button"></button>
       </div>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="paste-dlg" aria-labelledby="paste-title">
+  <form method="dialog">
+    <h3 id="paste-title" data-i18n="paste.btn">Pegar un texto</h3>
+    <label for="paste-name" data-i18n="paste.name">Título (opcional)</label>
+    <input id="paste-name" type="text" maxlength="120" autocomplete="off">
+    <label for="paste-text" data-i18n="paste.text">Texto</label>
+    <textarea id="paste-text" autofocus aria-describedby="paste-note"></textarea>
+    <p id="paste-note" role="status"></p>
+    <div class="actions">
+      <button id="paste-cancel" type="button" data-i18n="btn.cancel">Cancelar</button>
+      <button id="paste-read" type="submit" class="primary" data-i18n="paste.read">Leer</button>
     </div>
   </form>
 </dialog>

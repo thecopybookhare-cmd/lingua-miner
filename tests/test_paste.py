@@ -5,13 +5,17 @@ test_textimport.py. Here goes what only happens when copying from another place:
 that aren't seen and split a word, footnote numbers, bullets, and paragraphs that come
 with a single line break.
 """
+import re
 import time
+from pathlib import Path
 
 import pytest
 
 import app.main as main
 from app import textimport as T
-from tests.fakebrowser import server
+from tests.fakebrowser import needs_node, run_page, server
+
+PAGES_JS = (Path(__file__).resolve().parent.parent / "static" / "pages.js").read_text(encoding="utf-8")
 
 
 def _wait(jid, timeout=30):
@@ -212,3 +216,110 @@ def test_deleting_it_removes_its_file(tmp_path, monkeypatch):
 
 def test_guests_cannot_paste():
     assert "/api/sessions/paste" in main._ADMIN_POSTS
+
+
+# ---------- the box ----------
+
+# The box is a <dialog>: here it only counts how many times it opens and closes.
+BOX = """
+  setUILang("es"); showPage("lector");
+  globalThis.SEEN = [];
+  $("paste-dlg").showModal = () => SEEN.push("open");
+  $("paste-dlg").close = () => SEEN.push("close");
+  globalThis.openSession = (id) => SEEN.push(id);
+  globalThis.write = (text) => { $("paste-text").value = text; $("paste-text").oninput(); };
+  globalThis.state = () => ({ seen: SEEN, name: $("paste-name").value, text: $("paste-text").value,
+    note: $("paste-note").textContent, off: $("paste-read").disabled });
+"""
+
+
+def _box(tmp_path, *steps, **responses):
+    out = run_page(tmp_path, responses={k.replace("__", " "): v for k, v in responses.items()} | {
+        "POST /api/sessions/paste": responses.get("answer", {"job_id": "j1"}),
+        "/api/jobs/j1": {"status": "done", "progress": 1, "result": {"session_id": "s1", "sentences": 1}}},
+        steps=[{"eval": BOX}, *({"eval": s} for s in steps)])
+    assert out["errors"] == [], out["errors"]
+    return out["results"][1:]
+
+
+@needs_node
+def test_the_box_waits_for_some_text(tmp_path):
+    empty, spaces, some = _box(
+        tmp_path, '$("paste-open").onclick(); return state();',
+        r'write(" \n\u00a0 "); return state();', 'write("Fa fred."); return state();')
+    assert empty["seen"] == ["open"] and empty["off"] is True
+    assert spaces["off"] is True and some["off"] is False
+
+
+@needs_node
+def test_reading_opens_the_session_and_leaves_the_box_empty(tmp_path):
+    _, end = _box(tmp_path,
+                  '$("paste-open").onclick(); $("paste-name").value = "El temps"; write("Fa fred.");'
+                  ' await $("paste-dlg").onsubmit({ preventDefault() {} });', "return [state(), $('toast').textContent];")
+    assert end[0] == {"seen": ["open", "close", "s1"], "name": "", "text": "", "note": "", "off": True}
+    assert "1 frase lista" in end[1]
+
+
+@needs_node
+def test_what_was_pasted_is_kept_if_it_could_not_be_read(tmp_path):
+    [end] = _box(tmp_path,
+                 '$("paste-open").onclick(); write("Fa fred."); await $("paste-dlg").onsubmit({ preventDefault() {} });'
+                 " return state();",
+                 answer={"error": "x", "error_key": "err.host_only"})
+    assert end["seen"] == ["open"] and end["text"] == "Fa fred." and end["off"] is False
+    assert "anfitri" in end["note"]
+
+
+@needs_node
+def test_a_text_that_does_not_fit_says_so_before_reading(tmp_path):
+    long, short = _box(tmp_path, 'write("a ".repeat(PASTE_MAX / 2 + 1)); return state().note;',
+                       'write("a"); return state().note;')
+    assert "2.000.000" in long and short == ""
+
+
+def test_the_page_and_the_server_cut_at_the_same_place():
+    assert int(re.search(r"PASTE_MAX = (\d+)", PAGES_JS)[1]) == T.MAX_CHARS
+
+
+PARAGRAPH = "La plaza se llenó de gente antes de las nueve. " * 5
+
+
+@needs_node
+@pytest.mark.parametrize("text,opens", [
+    (PARAGRAPH, True),
+    ("Título\n\nUna línea.\nY otra.", True),
+    ("昨日は雨でした。" * 30, True),
+    ("Una frase suelta.", False),
+    ("dos\nlíneas\n\n", False),
+    ("https://example.org/" + "a" * 300, False),
+    ("", False),
+])
+def test_pasting_on_the_page_opens_the_box_with_a_text_worth_reading(tmp_path, text, opens):
+    [end] = _box(tmp_path, f"""
+      const e = {{ target: {{ closest: () => null }}, stopped: 0, preventDefault() {{ this.stopped++; }},
+        clipboardData: {{ getData: () => {text!r} }} }};
+      pasteOnPage(e); return [state(), e.stopped];""")
+    assert end[0]["seen"] == (["open"] if opens else [])
+    assert end[0]["text"] == (text if opens else "") and end[1] == int(opens)
+
+
+@needs_node
+@pytest.mark.parametrize("before", [
+    'showPage("palabras");',
+    '$("books").hidden = true;',                                   # a book is open
+    'document.querySelector = (q) => q === "dialog[open]" ? {} : null;',
+    '$("help-view").hidden = false;',
+    'target.closest = () => target;',                              # writing in a field
+])
+def test_pasting_is_left_alone_anywhere_else(tmp_path, before):
+    [end] = _box(tmp_path, f"""
+      const target = {{ closest: () => null }}; {before}
+      pasteOnPage({{ target, preventDefault() {{}}, clipboardData: {{ getData: () => {PARAGRAPH!r} }} }});
+      return state();""")
+    assert end["seen"] == [] and end["text"] == ""
+
+
+@needs_node
+def test_a_text_of_one_sentence_is_counted_right_in_the_list(tmp_path):
+    [facts] = _box(tmp_path, "return [bookFacts({ duration_secs: 1 }), bookFacts({ duration_secs: 1200 })];")
+    assert facts == ["1 frase", "1.200 frases"]

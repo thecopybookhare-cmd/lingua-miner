@@ -96,7 +96,7 @@ const bookPct = (s) => s.duration_secs
 const bookFacts = (s) => [
   s.comp_pct != null ? t("books.know", s.comp_pct) : "",
   s.new_words ? tn("books.new", s.new_words) : "",
-  s.duration_secs ? t("lib.sentences", fmtInt(Math.round(s.duration_secs))) : "",
+  s.duration_secs ? t(s.duration_secs === 1 ? "lib.sentences.one" : "lib.sentences", fmtInt(Math.round(s.duration_secs))) : "",
 ].filter(Boolean).join(", ");
 
 // `list`, the text sessions. On top, the last one read and not finished.
@@ -121,6 +121,68 @@ function renderBooks(list) {
   for (const b of $("books").querySelectorAll("[data-open]")) b.onclick = () => openSession(b.dataset.open);
   for (const b of $("books").querySelectorAll("[data-del]"))
     b.onclick = () => deleteSession(b.dataset.del, list.find((s) => s.id === b.dataset.del).title);
+}
+
+// ---------- Reader: a text that is pasted ----------
+const PASTE_MAX = 2000000;       // the server cuts there (textimport.MAX_CHARS)
+
+function checkPaste() {
+  const text = $("paste-text").value;
+  $("paste-read").disabled = !/\S/.test(text);
+  $("paste-note").textContent = text.length > PASTE_MAX ? t("paste.long", fmtInt(PASTE_MAX)) : "";
+}
+
+// Without `text`, as it was left: closing it by accident loses nothing.
+function openPaste(text = null) {
+  if (text !== null) { $("paste-name").value = ""; $("paste-text").value = text; }
+  checkPaste();
+  $("paste-dlg").showModal();
+  $("paste-text").setSelectionRange(0, 0);
+  $("paste-text").scrollTop = 0;
+}
+
+async function readPaste() {
+  const text = $("paste-text").value;
+  $("paste-read").disabled = true;            // two clicks don't make two
+  const r = await api("/api/sessions/paste", { method: "POST",
+    body: JSON.stringify({ title: $("paste-name").value, text }) }).catch(() => null);
+  if (!r?.job_id) {
+    checkPaste();
+    $("paste-note").textContent = errMsg(r, t("err.net"));
+    return;
+  }
+  $("paste-dlg").close();
+  if (await openRead(r.job_id, t("paste.btn")) && $("paste-text").value === text)
+    $("paste-name").value = $("paste-text").value = "";
+}
+
+// The job that makes the session, of a file or of what was pasted; then, to read.
+async function openRead(jid, label) {
+  const res = await pollJob(jid, label);
+  if (!res?.session_id) return false;
+  toast(tn("rd.imported", res.sentences), "ok");
+  openSession(res.session_id);
+  return true;
+}
+
+// Ctrl/⌘+V with the list of books in view and nowhere to write: only with a text to
+// read, more than a couple of lines. An address or a loose word opens nothing.
+function pasteOnPage(e) {
+  if (PAGE !== "lector" || $("books").hidden || !$("help-view").hidden || !$("conj-view").hidden
+    || document.querySelector("dialog[open]")
+    || e.target.closest?.('input:not([type="file"]), textarea, select, [contenteditable]')) return;
+  const text = e.clipboardData?.getData("text/plain") || "", trimmed = text.trim();
+  if (/^\w+:\/\/\S+$/.test(trimmed) || (trimmed.length < 200 && trimmed.split(/\s*\n\s*/).length < 3)) return;
+  e.preventDefault();
+  openPaste(text);
+}
+
+function initPaste() {
+  $("paste-open").onclick = () => openPaste();
+  $("paste-text").oninput = checkPaste;
+  $("paste-cancel").onclick = () => $("paste-dlg").close();
+  $("paste-dlg").onsubmit = (e) => { e.preventDefault(); return readPaste(); };
+  document.addEventListener("paste", pasteOnPage);
 }
 
 // ---------- Words ----------

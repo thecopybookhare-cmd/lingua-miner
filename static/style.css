@@ -708,6 +708,17 @@ dialog::backdrop { background: var(--video-shade); }
 dialog h3 { margin: 0 0 8px; }
 dialog input { width: 100%; margin: 10px 0; }
 
+/* ---------- a pasted text, for the reader ---------- */
+#paste-dlg { width: min(640px, 94vw); }
+#paste-dlg label { display: block; margin: 12px 0 4px; font-size: 13px; font-weight: 600; color: var(--dim); }
+#paste-dlg :is(input, textarea) {
+  display: block; width: 100%; margin: 0; padding: 8px 10px; background: var(--bg); color: var(--ink);
+  border: 1px solid var(--btn-line); border-radius: 6px; font: inherit;
+}
+#paste-dlg textarea { height: min(300px, 40vh); resize: vertical; overscroll-behavior: contain; }
+#paste-dlg textarea:focus-visible { outline-offset: 0; }
+#paste-note { min-height: 1.5em; margin: 6px 0 10px; font-size: 13px; }
+
 /* ---------- tu nivel, lista a lista ---------- */
 #level-dlg { width: min(640px, 94vw); }
 #level-dlg p.dim { margin: 0 0 14px; font-size: 13.5px; }
@@ -963,7 +974,11 @@ body.embed:has(#progress-pill:not([hidden])) :is(#embed-ask, #sync-box) { top: 7
 /* Reader */
 .page-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
 .page-top p { margin: 0; max-width: 60ch; }
-.page-top .filebtn { flex: none; }
+.page-acts { display: flex; flex: none; gap: 8px; }
+@media (max-width: 640px) {
+  /* the two buttons go below the text */
+  .page-top { flex-wrap: wrap; }
+}
 #book-now { display: flex; align-items: center; gap: 20px; padding: 18px; margin-bottom: 20px;
   border: 1px solid var(--line); border-radius: 10px; background: var(--surf); }
 #book-now[hidden] { display: none; }

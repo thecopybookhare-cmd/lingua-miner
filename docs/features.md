@@ -93,6 +93,8 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   **sentence mode** puts one sentence in front of you with its audio, and
   turning the page can mark whatever you didn't touch as known — off by
   default, always telling you how many, always undoable.
+- 📋 **Paste an article**: **Reader → Paste a text** (or `Ctrl`/`⌘`+`V` on that page) reads what
+  you copied from a page or a document like one more book, without its footnote numbers and bullets.
 - 🎧 **Condensed audio**: export an MP3 with *only* the dialogue of an
   episode (a 50-min show becomes ~20 min) for passive listening on your
   phone — the immersion-method staple.
