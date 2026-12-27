@@ -57,6 +57,9 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   unknown *and* frequent enough to be worth your time *and* not a proper noun —
   the frequency floor follows your vocabulary level, so you get the words that
   pay off, not every name you happen not to recognise.
+- 🏅 **Best words of a video**: the ones most worth a card, each with its meaning
+  and the line that teaches it best; tick them and all their cards are made in one
+  go. When the film ends, a small notice says how many there are.
 - 🌱 **Bring the vocabulary you already have**: coming from Migaku, jpdb,
   LingQ or an Anki deck? Upload their export (txt, csv, tsv or json) or point
   at a deck, and those words start out known instead of red. It never
