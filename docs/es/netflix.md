@@ -22,7 +22,8 @@ tendrá un botón para añadirla. Mientras tanto:
 1. En Chrome, abre `chrome://extensions` y activa **Modo de desarrollador**, arriba a la
    derecha.
 2. Pulsa **Cargar descomprimida** y elige la carpeta `extension` de LinguaMiner. El botón
-   **Abrir la carpeta** de la página Streaming te la enseña.
+   **Abrir la carpeta** de la página Streaming te la enseña. Si no se abre, ahí mismo está
+   su ruta para copiarla y pegarla en esa ventana (en un Mac, pulsa antes `⇧ ⌘ G`).
 3. Deja su icono a la vista: pulsa la pieza de puzle, arriba a la derecha de Chrome, y luego
    la chincheta de LinguaMiner. Te hará falta para las tarjetas.
 

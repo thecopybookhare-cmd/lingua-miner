@@ -546,10 +546,11 @@ async function cardVoice(c, btn) {
 // ---------- Tutorials ----------
 // Each chapter: its icon and the page it leads to, if it leads to one.
 const CHAPTERS = [
-  ["anki", "i-link", "ajustes/anki", "set.sec_anki"], ["netflix", "i-tv", "netflix", "nav.netflix"],
+  ["anki", "i-link", "ajustes/anki", "set.sec_anki", "https://apps.ankiweb.net", "need.anki_do"], ["netflix", "i-tv", "netflix", "nav.netflix"],
   ["video", "i-folder", "biblioteca", "nav.library"],
   ["subs", "i-captions"], ["colors", "i-words"], ["card", "i-star"],
   ["books", "i-book", "lector", "nav.reader"], ["known", "i-gauge", "nivel", "nav.level"],
+  ["trouble", "i-alert", "ajustes/reporte", "nav.settings"],
 ];
 
 // What makes the app better and needs a key: where to get it, and where it goes.

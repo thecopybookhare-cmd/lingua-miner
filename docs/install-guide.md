@@ -3,6 +3,7 @@
 For people who have never installed anything like this. Allow about 10 minutes,
 most of it waiting. [En español](es/install-guide.md)
 
+- [Checklist](#checklist): what there is to have, with its links.
 - [Windows](#windows): paste one line.
 - [Mac](#macos): paste one line.
 - [Anki](#anki-where-the-flashcards-go): where your cards go.
@@ -18,13 +19,19 @@ most of it waiting. [En español](es/install-guide.md)
 Each language takes a few hundred MB more, and transcribing videos that have no
 subtitles, at least another 500.
 
-## How the pieces fit
+## Checklist
 
-| Piece | What it does | Do you need it? |
+What there is to have before you start. The app shows this same list, in **Tutorials**, and
+ticks each thing once it's there.
+
+| | What it does | Do you need it? |
 |---|---|---|
-| **LinguaMiner** | Plays the video, shows the words and makes the cards. It runs on your own computer, with no account. | Yes |
-| **Anki** | Keeps the cards and decides when you review them. | Yes, but it can wait until you have cards |
-| **The browser extension** | Puts LinguaMiner's subtitles on top of the video, and records the voice and the picture of each card. | Only for Netflix and Disney+ |
+| **LinguaMiner** ([Windows](#windows), [Mac](#macos)) | Plays the video, shows the words and makes the cards. It runs on your own computer, with no account. | Yes |
+| **[Anki](https://apps.ankiweb.net)** | Keeps the cards and decides when you review them. | Yes, but it can wait until you have cards |
+| **AnkiConnect**, an Anki add-on: code `2055492159` | Lets the cards into Anki by themselves. [How to add it](#anki-where-the-flashcards-go) | Recommended |
+| **[Chrome](https://www.google.com/chrome/)**, Edge or Brave | Where you watch Netflix, Disney+ and any other site. | Only for videos on the web |
+| **The LinguaMiner extension** | Puts the subtitles on top of the video, and records the voice and the picture of each card. [How to add it](netflix.md) | Only for videos on the web |
+| **DeepL and an AI** | Better translations, and each word explained. [How to get them](next-level.md) | Optional |
 
 ---
 
@@ -185,6 +192,7 @@ is lost.
 | Windows names a threat while installing | Leave your antivirus on and [tell us](https://github.com/thecopybookhare-cmd/lingua-miner/issues) the name it gives, from *Windows Security → Protection history* |
 | On Windows, PowerShell says *winget* isn't recognized | Install or update [App Installer](https://apps.microsoft.com/detail/9nblggh4nns1), from the Microsoft Store, and paste the line again |
 | On Windows, it stops halfway | Check your connection and paste the same line again: it continues where it left off |
+| It opens in the browser, on a page that starts with `localhost`, and the buttons stop working | The black window that keeps it running was closed. Use the LinguaMiner icon on your desktop: it opens it in its own window, with no browser |
 | The app says *Anki is not responding* | Open Anki, check AnkiConnect is installed, then click that message to check again |
 | Translations are empty | Open **Tutorials → Open the setup guide**, go to *Language* and press *Download* |
 | Transcription seems stuck | The bar says what it's doing: asking for the sound, turning it into text. While there is nothing to measure yet it moves without a figure; then it shows how long is left. Press *Transcribe* **once** and let it work |

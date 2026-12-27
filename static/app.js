@@ -8,9 +8,27 @@ const api = async (path, opts = {}) => {
   const r = await fetch(path, {
     ...(json ? { headers: { "Content-Type": "application/json" } } : {}),
     ...opts,
+  }).catch((e) => {
+    if (e?.name !== "AbortError") appGone();
+    throw e;
   });
   return r.json();
 };
+
+// The page stays in the browser when the app is closed, and each button failed with the
+// reason it usually fails for: "I can't find the folder". Over a video, the layer has its
+// own notice (embed.js).
+let APP_GONE = false;
+function appGone() {
+  if (EMBED || APP_GONE) return;
+  APP_GONE = true;
+  setTimeout(goneCheck, 800);       // leaving the page cuts its requests: it asks again first
+}
+async function goneCheck() {
+  APP_GONE = !await fetch("/api/health", { cache: "no-store" }).then(() => true, () => false);
+  $("app-gone").hidden = !APP_GONE;
+  if (APP_GONE) setTimeout(goneCheck, 2000);
+}
 let TOAST_T = null;
 // the third argument draws a button inside the notice. The reader's "undo"
 // asks for it: giving a count with no way back is what makes people
@@ -544,7 +562,7 @@ $("gp-close").onclick = hideProgress;
 // error_key + error_args as well as the Spanish text. With no key (an internal
 // failure) the text is shown, which is better than nothing.
 function errMsg(r, porDefecto = "") {
-  if (!r) return porDefecto;
+  if (!r) return APP_GONE ? t("err.app_gone") : porDefecto;
   if (r.error_key) return t(r.error_key, ...(r.error_args || []));
   return r.error || porDefecto;
 }
@@ -2760,11 +2778,12 @@ function renderHelp(target = $("help-body")) {
      <p class="dim">${t("help.remap_note")}</p>
      <p class="dim">${t("help.reader_note")}</p>`;
 }
-function loadTutorials() {
+async function loadTutorials() {
   renderChapters();
   renderHelp($("tut-keys"));
   $("tut-first").hidden = !SETTINGS?.has_sample;
   $("tut-first-p").textContent = t("tut.first_p", activeLangName());
+  await refreshNeeds();
 }
 function toggleHelp() {
   const v = $("help-view");
@@ -3941,6 +3960,9 @@ function renderNfGuide(st) {
   $("nfg-ext-store").hidden = !st.ext_store_url;       // from the store, without developer mode
   $("nfg-ext-folder").hidden = $("nfg-ext-update").hidden = !!st.ext_store_url;
   $("nfg-ext-link").href = st.ext_store_url || "";
+  $("nfg-ext-where").hidden = !st.ext_dir;              // from the phone there is nothing to choose
+  $("nfg-ext-path").textContent = st.ext_dir || "";
+  if (st.ext_dir) $("nfg-ext-how").textContent = pathHow(st.ext_dir);
   $("nfg-ext-disney").hidden = !st.ext_store_url;
   $("nfg-big").hidden = !st.big_image;
   if (st.big_image) $("nfg-big").textContent = t("nfg.big_image", st.image.width);
@@ -3977,8 +3999,13 @@ $("nfg-anki-copy").onclick = () => copyText($("nfg-anki").textContent);
 $("nfg-model-copy").onclick = () => copyText($("nfg-model").textContent);
 $("nfg-reveal").onclick = $("nfg-reveal-disney").onclick = async () => {
   const r = await api("/api/netflix/reveal-extension", { method: "POST" }).catch(() => null);
-  if (!r || r.error) toast(errMsg(r, t("err.no_extension")), "err");
+  if (!r || r.error) toast(errMsg(r, t("err.net")), "err");
 };
+$("nfg-path-copy").onclick = () => copyText($("nfg-ext-path").textContent);
+
+// How to choose the folder by its path: in the window of the Mac there is nowhere to paste
+// it until ⇧⌘G, and ~/Library isn't even shown.
+const pathHow = (path) => t(path.startsWith("/Users/") ? "nfg.path_mac" : "nfg.path");
 
 // The guide is the "Streaming" page (#netflix: its old name): opening and closing
 // only start and stop polling.

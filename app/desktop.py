@@ -401,7 +401,7 @@ def main(browser: bool = False):
     threading.Thread(target=lambda: _wait_ready(config.PORT) and webbrowser.open(url),
                      daemon=True).start()
     if browser:
-        print(f"LinguaMiner: {url}  (Ctrl+C to quit)", flush=True)
+        print(f"LinguaMiner: {url}\nKeep this window open while you use it (Ctrl+C to quit).", flush=True)
     try:
         if serving:
             threading.Event().wait()      # the server is already running in its thread

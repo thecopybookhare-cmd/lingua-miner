@@ -22,7 +22,8 @@ will have a button to add it. Until then:
 
 1. In Chrome, open `chrome://extensions` and turn on **Developer mode**, at the top right.
 2. Click **Load unpacked** and pick the `extension` folder inside your LinguaMiner folder.
-   **Open the folder**, on the Streaming page, shows you where it is.
+   **Open the folder**, on the Streaming page, shows you where it is. If it doesn't open, its
+   path is right there to copy and paste in that window (on a Mac, press `⇧ ⌘ G` first).
 3. Keep its icon in view: click the puzzle piece at the top right of Chrome, then the pin
    next to LinguaMiner. You'll need it for your cards.
 

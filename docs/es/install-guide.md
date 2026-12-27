@@ -3,6 +3,7 @@
 Para quien nunca ha instalado algo así. Calcula unos 10 minutos, casi todo esperar.
 [In English](../install-guide.md)
 
+- [Lista antes de empezar](#lista-antes-de-empezar): lo que hace falta, con sus enlaces.
 - [Windows](#windows): pegas una línea.
 - [Mac](#mac): pegas una línea.
 - [Anki](#anki-donde-van-las-tarjetas): donde van tus tarjetas.
@@ -18,13 +19,19 @@ Para quien nunca ha instalado algo así. Calcula unos 10 minutos, casi todo espe
 Aparte, cada idioma ocupa unos cientos de MB, y transcribir vídeos sin subtítulos,
 al menos otros 500.
 
-## Qué hace cada pieza
+## Lista antes de empezar
 
-| Pieza | Qué hace | ¿Te hace falta? |
+Lo que hace falta. La app enseña esta misma lista en **Tutoriales** y marca cada cosa cuando
+ya la tienes.
+
+| | Qué hace | ¿Te hace falta? |
 |---|---|---|
-| **LinguaMiner** | Pone el vídeo, te enseña las palabras y hace las tarjetas. Funciona en tu ordenador, sin cuenta. | Sí |
-| **Anki** | Guarda las tarjetas y decide cuándo te toca repasarlas. | Sí, pero puede esperar a que tengas tarjetas |
-| **La extensión del navegador** | Pone los subtítulos de LinguaMiner encima del vídeo y graba la voz y la imagen de cada tarjeta. | Solo para Netflix y Disney+ |
+| **LinguaMiner** ([Windows](#windows), [Mac](#mac)) | Pone el vídeo, te enseña las palabras y hace las tarjetas. Funciona en tu ordenador, sin cuenta. | Sí |
+| **[Anki](https://apps.ankiweb.net)** | Guarda las tarjetas y decide cuándo te toca repasarlas. | Sí, pero puede esperar a que tengas tarjetas |
+| **AnkiConnect**, un complemento de Anki: código `2055492159` | Hace que las tarjetas entren solas en Anki. [Cómo se pone](#anki-donde-van-las-tarjetas) | Recomendado |
+| **[Chrome](https://www.google.com/chrome/)**, Edge o Brave | Donde ves Netflix, Disney+ y las demás webs. | Solo para vídeos de internet |
+| **La extensión de LinguaMiner** | Pone los subtítulos encima del vídeo y graba la voz y la imagen de cada tarjeta. [Cómo se pone](netflix.md) | Solo para vídeos de internet |
+| **DeepL y una IA** | Mejores traducciones, y cada palabra explicada. [Cómo se consiguen](next-level.md) | Opcional |
 
 ---
 
@@ -168,6 +175,7 @@ y entran la próxima vez que lo vea abierto. No se pierde nada.
 | Windows da el nombre de una amenaza al instalar | Deja el antivirus activado y [dinos](https://github.com/thecopybookhare-cmd/lingua-miner/issues) el nombre que le da, en *Seguridad de Windows → Historial de protección* |
 | En Windows, PowerShell dice que no reconoce *winget* | Instala o actualiza [Instalador de aplicación](https://apps.microsoft.com/detail/9nblggh4nns1), de la Microsoft Store, y pega la línea otra vez |
 | En Windows, se para a la mitad | Comprueba tu conexión y pega la misma línea otra vez: sigue donde se quedó |
+| Se abre en el navegador, en una página que empieza por `localhost`, y los botones dejan de funcionar | Se cerró la ventana negra que la mantiene abierta. Usa el icono de LinguaMiner del escritorio: la abre en su propia ventana, sin navegador |
 | La app dice que Anki no responde | Abre Anki, comprueba que tiene AnkiConnect y pulsa el aviso para volver a mirar |
 | Las traducciones salen vacías | Ve a **Tutoriales → Abrir la guía de instalación**, al paso *Idioma*, y pulsa *Descargar* |
 | La transcripción parece parada | La barra dice qué está haciendo: pedir el sonido, pasarlo a texto. Mientras no hay nada que medir se mueve sin número; después dice cuánto falta. Pulsa *Transcribir* **una vez** y déjala |

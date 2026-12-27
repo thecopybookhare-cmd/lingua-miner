@@ -74,6 +74,43 @@ const GUIDE_PICS = {
 
 const guideKey = () => (SETTINGS?.keymap?.mine || "q").toUpperCase();
 
+// ---------- before starting: what there is to have ----------
+// In the first step of the guide and in Tutorials: what each thing is, what is already
+// there and where to get what isn't.
+const NEEDS = [
+  ["lang", () => langReady()], ["anki", (st) => st?.apps?.anki || st?.checks.anki], ["connect", (st) => st?.checks.anki],
+  ["chrome", (st) => st?.apps?.chrome], ["ext", () => GUIDE.nf?.ext], ["next", () => false],
+];
+const NEED_LINK = { anki: "https://apps.ankiweb.net", chrome: "https://www.google.com/chrome/" };
+const NEED_STEP = { lang: "lang", connect: "anki", ext: "ext" };      // its step in the guide
+
+function needsHtml(all) {
+  return `<ul class="needs">${NEEDS.filter(([id]) => all || id !== "next").map(([id, there]) => {
+    const done = !!there(GUIDE.st), label = esc(t(`need.${id}_do`));
+    const act = done ? "" : NEED_LINK[id] ? gdLink(NEED_LINK[id], t(`need.${id}_do`))
+      : NEED_STEP[id] ? `<button type="button" class="small" data-need-go="${NEED_STEP[id]}">${label}</button>`
+      : `<a class="gd-link" href="#tutoriales/next">${label}</a>`;
+    const name = id === "lang" && done ? activeLangName() : t(`need.${id}`);
+    return `<li data-need="${id}" class="${done ? "done" : ""}"><span class="nfg-mark" aria-hidden="true">${
+      done ? icon("check") : ""}</span><div><b>${esc(name)}</b><small>${esc(t(done ? "need.ok" : `need.${id}_p`))}</small></div>${act}</li>`;
+  }).join("")}</ul>`;
+}
+
+async function refreshNeeds() {
+  const [st, nf] = await Promise.all(["/api/setup-status", "/api/netflix/guide"].map((p) => api(p).catch(() => null)));
+  if (st) GUIDE.st = st;
+  if (nf && !nf.error) GUIDE.nf = nf;
+  gdSet("tut-ready", "innerHTML", needsHtml(true));
+}
+
+async function needGo(step) {
+  if (step === "ext" && GUIDE.where !== "netflix") {      // its step is only there for the web's videos
+    GUIDE.where = "netflix";
+    guideSave({ guide_where: "netflix" });
+  }
+  if (PAGE === "biblioteca" && !$("guide").hidden) guideGo(step); else await openGuide(step);
+}
+
 // ---------- what needs doing ----------
 const gdBtn = (act, label, cls = "") =>
   `<button type="button" class="${cls || "small"}" data-gd="${act}">${esc(label)}</button>`;
@@ -107,7 +144,7 @@ function firstButtons() {
 }
 
 const GUIDE_BODY = {
-  how: () => "",
+  how: () => `<p><b>${esc(t("need.h"))}</b></p>${needsHtml(false)}`,
   lang: () => `<select data-gd="lang" aria-label="${esc(t("gd.lang_t"))}"${GUIDE.busy ? " disabled" : ""}>${langOptions()}</select>${
     langReady() ? "" : `<button type="button" class="primary" data-gd="download"${GUIDE.busy || !langChosen() ? " disabled" : ""}>${icon("download")}<span>${
       esc(t(GUIDE.busy ? "gd.lang_busy" : "gd.lang_get"))}</span></button><p class="dim">${esc(t("gd.lang_size"))}</p>`}`,
@@ -122,7 +159,8 @@ const GUIDE_BODY = {
     ? [`${esc(t("gd.ext_s1"))} ${gdLink(GUIDE.nf.ext_store_url, t("nfg.store"), "extension")}`]
     : [`${esc(t("gd.ext_1"))} <code>chrome://extensions</code> ${gdBtn("copy-ext", t("set.asb_copy"))}`,
       esc(t("gd.ext_2")),
-      `${esc(t("gd.ext_3"))} ${gdBtn("reveal", t("nfg.reveal"))}`]),
+      `${esc(t("gd.ext_3"))} ${gdBtn("reveal", t("nfg.reveal"))}${GUIDE.nf?.ext_dir
+        ? `<p class="dim nfg-path">${esc(pathHow(GUIDE.nf.ext_dir))} <code>${esc(GUIDE.nf.ext_dir)}</code> ${gdBtn("copy-path", t("set.asb_copy"))}</p>` : ""}`]),
     esc(t("nfg.s3_pin")),
     `${esc(t("gd.ext_open"))} ${siteButtons()}`)
     + (GUIDE.nf?.ext_store_url
@@ -137,7 +175,7 @@ const GUIDE_STATE = {          // [while missing, when it's there]
   ext: ["gd.ext_wait", "gd.ext_ok"],
 };
 // the ones that tick themselves: while missing, ask again
-const GUIDE_WAITS = ["lang", "anki", "ext", "first"];
+const GUIDE_WAITS = ["how", "lang", "anki", "ext", "first"];
 
 // ---------- painting ----------
 // The state arrives every 2.5 s: only what changed is changed, so as not to take
@@ -277,6 +315,7 @@ const GUIDE_DO = {
   find: () => { leaveGuide(); $("sources-sec").scrollIntoView({ block: "start" }); },
   "copy-code": () => copyText(ANKICONNECT),
   "copy-ext": () => copyText("chrome://extensions"),
+  "copy-path": () => copyText(GUIDE.nf.ext_dir),
   reveal: () => $("nfg-reveal").onclick(),
   sample: (el) => startSample(el),
   netflix: () => openSite("netflix"),
@@ -299,5 +338,11 @@ function initGuide() {
     if (i === s.length - 1) $("onb-dismiss").onclick(); else guideGo(s[i + 1]);
   };
   $("tut-setup").onclick = () => openGuide();
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest?.("[data-need-go]");
+    if (el) needGo(el.dataset.needGo);
+  });
+  // back from installing Anki or Chrome: what is there now is ticked
+  window.addEventListener("focus", () => { if (PAGE === "tutoriales") refreshNeeds(); });
   $("onb-resume-do").onclick = () => openGuide();
 }

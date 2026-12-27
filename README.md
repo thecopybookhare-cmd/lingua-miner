@@ -36,6 +36,9 @@ winget install --id Git.Git -e --source winget --accept-source-agreements --acce
 curl -LsSf https://raw.githubusercontent.com/thecopybookhare-cmd/lingua-miner/main/bootstrap.sh | bash
 ```
 
+You will also want [Anki](https://apps.ankiweb.net), which is free, and Chrome for videos on
+the web: the [checklist](docs/install-guide.md#checklist) has everything, with its links.
+
 First time doing something like this? The
 [illustrated guide](docs/install-guide.md) goes one step at a time, and it is also
 [in Spanish](docs/es/install-guide.md).

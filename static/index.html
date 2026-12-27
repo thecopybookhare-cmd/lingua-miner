@@ -513,6 +513,7 @@
           <p data-i18n="nfg.s3">En Chrome, abre chrome://extensions, activa el «Modo de desarrollador» (arriba a la derecha), pulsa «Cargar descomprimida» y elige la carpeta extension de LinguaMiner.</p>
           <div class="nfg-btns"><button class="small" id="nfg-copy-ext" data-i18n="nfg.copy_ext">Copiar chrome://extensions</button><button class="small" id="nfg-reveal" data-i18n="nfg.reveal">Abrir la carpeta</button></div>
         </div>
+        <p class="dim nfg-path" id="nfg-ext-where" hidden><span id="nfg-ext-how"></span> <code id="nfg-ext-path"></code> <button class="small" id="nfg-path-copy" data-i18n="set.asb_copy">Copiar</button></p>
         <!-- the store's copy asks for Netflix only (STORE_SITES) -->
         <div id="nfg-ext-disney" hidden>
           <p data-i18n="nfg.s3_disney_store">La de la tienda, de momento, solo funciona en Netflix. Para Disney+ y las demás webs, quítala, activa el «Modo de desarrollador» en chrome://extensions, pulsa «Cargar descomprimida» y elige la carpeta extension de LinguaMiner. Esa funciona en todas.</p>
@@ -693,11 +694,16 @@
 
 <section id="page-tutoriales" class="page" hidden>
   <div class="page-body">
+    <div id="sec-tutoriales-ready">
+      <h2 class="page-h" data-i18n="need.h">Antes de empezar</h2>
+      <p class="dim" data-i18n="need.p">Lo que hace falta y dónde conseguirlo. Se marca solo cuando ya lo tienes.</p>
+      <div id="tut-ready"></div>
+      <button id="tut-setup" type="button" data-i18n="gd.open">Abrir la guía de instalación</button>
+    </div>
     <div id="tut-first">
       <h2 class="page-h" data-i18n="tut.first_h">Haz tu primera tarjeta en un minuto</h2>
       <p class="dim" id="tut-first-p"></p>
       <button id="tut-sample" class="primary"><svg class="ic"><use href="#i-star"/></svg><span data-i18n="tut.try">Probar el ejemplo</span></button>
-      <button id="tut-setup" type="button" data-i18n="gd.open">Abrir la guía de instalación</button>
     </div>
     <h3 data-i18n="tut.guide">La guía, paso a paso</h3>
     <div id="tut-chapters"></div>
@@ -911,7 +917,7 @@
       <p id="set-update-notice-hint" class="dim" data-i18n="set.upd_notice_hint">La app lo mira en GitHub una vez por semana. No envía nada tuyo.</p>
     </section>
     <section id="report-section">
-      <h3 data-i18n="set.sec_report">Reportar un problema</h3>
+      <h3 id="sec-ajustes-reporte" data-i18n="set.sec_report">Reportar un problema</h3>
       <p class="dim" data-i18n="set.report_desc">Prepara un informe con la versión, tu sistema y las últimas líneas del registro, y abre GitHub con todo escrito. Nada se envía solo: lo lees, lo editas si quieres y decides tú si lo mandas.</p>
       <div class="set-row">
         <input id="report-what" type="text" placeholder="¿Qué pasó? (opcional)" data-i18n-ph="set.report_ph">
@@ -933,6 +939,8 @@
 <!-- outside #app: notices have to look the same on any page, in the player and
      in the reader -->
 <div id="toast" hidden></div>
+<!-- in the browser, with the app closed: the page is still there and nothing in it works -->
+<div id="app-gone" role="alert" hidden><svg class="ic"><use href="#i-alert"/></svg><span><b data-i18n="gone.h">LinguaMiner no responde.</b> <span data-i18n="gone.p">Si lo cerraste, ábrelo otra vez desde su icono. Esta página sigue sola.</span></span></div>
 <!-- only embedded over Netflix: "waiting for subtitles", "connect asbplayer"… -->
 <div id="embed-note" hidden></div>
 <!-- only over the video of any other page: which lines to use, or what can be done when it

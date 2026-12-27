@@ -1311,6 +1311,23 @@ def _setup_checks() -> dict:
     }
 
 
+def _apps_there() -> dict:
+    """Anki and a browser of Chrome's family, for the list of what there is to have. Only
+    where they are usually installed: not finding one means offering its page, nothing else."""
+    if sys.platform == "darwin":
+        def there(*names):
+            return any((root / f"{n}.app").exists() for n in names
+                       for root in (Path("/Applications"), Path.home() / "Applications"))
+        return {"anki": there("Anki"), "chrome": there(*MAC_CHROMES)}
+    if sys.platform == "win32":
+        found = any((Path(r) / p).is_file()
+                    for k, p in (("LOCALAPPDATA", "Programs/Anki/anki.exe"), ("ProgramFiles", "Anki/anki.exe"))
+                    if (r := os.environ.get(k)))
+    else:
+        found = bool(shutil.which("anki"))
+    return {"anki": found, "chrome": bool(_chrome_commands())}
+
+
 @app.get("/api/diagnostics")
 def diagnostics_report(request: Request, extra: str = ""):
     """Report for reporting a problem. NOTHING is sent: it returns the text and
@@ -1329,7 +1346,7 @@ def setup_status():
     # "ready to mine" = the essentials (media + translation); Anki and espeak
     # are desirable but the app works with a queue / without IPA.
     ready = c["ffmpeg"] and c["translator"] and c["dictionary"]
-    return {"checks": c, "ready": ready,
+    return {"checks": c, "ready": ready, "apps": _apps_there(),
             "has_sessions": len(db.list_sessions(CON)) > 0,
             "has_cards": db.has_cards(CON),
             "job": jobs.running_with_label("setup")}
@@ -4634,6 +4651,7 @@ def netflix_guide(request: Request):
         "anki_url": f"http://127.0.0.1:{port}/ankiconnect",
         "note_type": _asb_note_type(),
         "ext_store_url": config.EXTENSION_STORE_URL,     # "" until there is a listing
+        "ext_dir": str(config.EXTENSION_DIR) if _is_local_client(request) else "",
     }
 
 
@@ -4654,7 +4672,7 @@ def netflix_reveal_extension():
     try:
         subprocess.Popen(cmd)
     except OSError as e:
-        return _err("err.no_extension", f"no pude abrir la carpeta: {e}", 500)
+        return _err("err.open_folder", f"no pude abrir la carpeta: {e}", 500, (str(folder),))
     return {"ok": True, "path": str(folder)}
 
 
@@ -4663,12 +4681,14 @@ STREAMING_URLS = {"netflix": "https://www.netflix.com/browse",
                   "disney": "https://www.disneyplus.com/"}
 
 
+MAC_CHROMES = ("Google Chrome", "Brave Browser", "Microsoft Edge", "Chromium")
+
+
 def _chrome_commands() -> list[list[str]]:
     """How to open an address in Chrome or, if it isn't there, in another browser
     of its family: the default one may be Safari, and it has no extensions."""
     if sys.platform == "darwin":
-        return [["open", "-a", name] for name in
-                ("Google Chrome", "Brave Browser", "Microsoft Edge", "Chromium")]
+        return [["open", "-a", name] for name in MAC_CHROMES]
     if sys.platform == "win32":
         roots = [Path(r) for k in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")
                  if (r := os.environ.get(k))]

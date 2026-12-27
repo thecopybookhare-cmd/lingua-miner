@@ -29,6 +29,9 @@ pasting, click *Paste Anyway* ([why it appears](install-guide.html#macos)).
 curl -LsSf https://raw.githubusercontent.com/thecopybookhare-cmd/lingua-miner/main/bootstrap.sh | bash
 ```
 
+You will also want [Anki](https://apps.ankiweb.net), which is free, and Chrome for videos on
+the web: the [checklist](install-guide.html#checklist) has everything, with its links.
+
 The [step-by-step guide](install-guide.html) is written for people who have never
 done this ([en español](es/install-guide.html)). There is also [Docker](docker.html).
 

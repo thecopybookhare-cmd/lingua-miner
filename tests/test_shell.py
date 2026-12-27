@@ -914,6 +914,9 @@ def test_tutorials_page():
     page = _by_id("page-tutoriales")
     body = [n for n in page.walk() if "page-body" in n.classes][0]
     kids = body.children
+    # first of all, what there is to have
+    ready, *kids = kids
+    assert ready.attrs.get("id") == "sec-tutoriales-ready" and "need.h" in _keys_inside(ready)
     assert [n.attrs.get("id") for n in kids[:3]] == ["tut-first", None, "tut-chapters"]
     assert kids[1].tag == "h3" and kids[1].attrs.get("data-i18n") == "tut.guide"
     # what makes it better comes after the guide, with its own name

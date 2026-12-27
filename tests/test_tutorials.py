@@ -6,7 +6,7 @@ from tests.fakebrowser import needs_node, run_page
 
 STATIC = Path(__file__).parent.parent / "static"
 I18N, PAGES, HTML = ((STATIC / f).read_text(encoding="utf-8") for f in ("i18n.js", "pages.js", "index.html"))
-CHAPTERS = ["anki", "netflix", "video", "subs", "colors", "card", "books", "known"]
+CHAPTERS = ["anki", "netflix", "video", "subs", "colors", "card", "books", "known", "trouble"]
 NEXT = ["deepl", "gemini", "other"]         # what makes it better, and can be left for later
 
 
