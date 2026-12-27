@@ -1,4 +1,5 @@
 """ffmpeg helpers: card audio cut, video frame, browser-safe remux."""
+import json
 import logging
 import os
 import re
@@ -409,19 +410,131 @@ def duration(src: str) -> float:
         return 0.0
 
 
-def ensure_browser_playable(src: Path, out_dir: Path) -> Path:
-    """Remux (or transcode) into mp4 if the browser can't play `src`."""
+# ---------- what a video carries inside ----------
+# Subtitles that are text, and the file each kind goes to. They are taken as they come: the
+# encoding and the commands of an .ass are for subs.py. Those of an mp4 aren't a file by
+# themselves, and ffmpeg has to make one.
+_LINES = {"subrip": ".srt", "ass": ".ass", "ssa": ".ass", "webvtt": ".vtt", "mov_text": ".srt", "text": ".srt"}
+_REWRITTEN = ("mov_text", "text")
+_PICTURES = {"hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"}
+# sound that every browser plays inside an mp4
+_HEARD = {"aac", "mp3", "opus", "flac"}
+# what isn't marked in the file, but said in the track's title
+_TITLED = {"forced": re.compile(r"\b(forced|forc[eé]e?s?|for[çz]a[dt]\w+|signs)\b", re.I),
+           "deaf": re.compile(r"\b(sdh|cc|hearing|sourds|malentendants|s[ou]rdos|sords|udenti|hörgesch\w+)\b", re.I),
+           "comment": re.compile(r"comm?ent|audio ?descri", re.I)}
+
+
+def inside(src: Path) -> tuple[list[dict], float]:
+    """(the tracks of a file, the seconds it lasts). Nothing if it can't be told: a file
+    opens all the same without knowing it."""
+    try:
+        p = subprocess.run(
+            [_exe("ffprobe"), "-v", "error", "-show_entries",
+             "stream=index,codec_type,codec_name:stream_tags=language,title,name:stream_disposition:format=duration",
+             "-of", "json", str(src)], capture_output=True, timeout=30)
+        found = json.loads(p.stdout.decode("utf-8", "replace"))
+        return [_track(x) for x in found.get("streams", [])], float(found.get("format", {}).get("duration") or 0)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        logging.getLogger("media").warning("no se pudo mirar dentro del vídeo: %s", e)
+        return [], 0.0
+
+
+def _track(x: dict) -> dict:
+    tags, marks = x.get("tags", {}), x.get("disposition", {})
+    lang = tags.get("language", "").strip().lower()
+    title = " ".join((tags.get("title") or tags.get("name") or "").split())[:80]
+    marked = {"forced": marks.get("forced"), "deaf": marks.get("hearing_impaired"),
+              "comment": marks.get("comment") or marks.get("visual_impaired")}
+    return {"index": x["index"], "type": x.get("codec_type", ""), "codec": x.get("codec_name", ""),
+            "lang": "" if lang in ("und", "mis", "zxx") else lang, "title": title, "default": bool(marks.get("default")),
+            **{k: bool(on or _TITLED[k].search(title)) for k, on in marked.items()}}
+
+
+def in_language(track: dict, tags: list[str]) -> bool:
+    """tags: languages.sub_tags. «fr-CA» counts as «fr»."""
+    return re.split("[-_]", track["lang"])[0] in tags
+
+
+def readable(tracks: list[dict]) -> list[dict]:
+    return [t for t in tracks if t["type"] == "subtitle" and t["codec"] in _LINES]
+
+
+def only_pictures(tracks: list[dict]) -> bool:
+    """Its subtitles are images, like those of a DVD or a Blu-ray: there is no text to read."""
+    return not readable(tracks) and any(t["codec"] in _PICTURES for t in tracks)
+
+
+def lines_in(tracks: list[dict], tags: list[str]) -> list[dict]:
+    """The subtitles that can be put on without asking, the best first: in the language
+    studied, and of the whole film. The forced ones are only its signs, and with those on it
+    would look as if it already had subtitles."""
+    good = [t for t in readable(tracks) if in_language(t, tags) and not t["forced"] and not t["comment"]]
+    return sorted(good, key=lambda t: (t["deaf"], not t["default"]))[:4]
+
+
+def sound_in(tracks: list[dict], tags: list[str]) -> dict | None:
+    """The sound track to keep when converting: the one in the language studied. None, and
+    ffmpeg takes one by its own rule: there is a single one, or none says so."""
+    heard = [t for t in tracks if t["type"] == "audio"]
+    good = sorted((t for t in heard if in_language(t, tags)), key=lambda t: (t["comment"], t["deaf"], not t["default"]))
+    if len(heard) < 2 or not good:
+        return None
+    # what the browser can't play would leave in silence a film that now sounds, only dubbed
+    recode = good[0]["codec"] not in _HEARD and any(t["codec"] in _HEARD for t in heard)
+    return {**good[0], "recode": recode}
+
+
+def lines_files(tracks: list[dict], base: Path) -> dict[Path, dict]:
+    """Where to write each of these tracks."""
+    return {base.with_name(f"{base.name}-{t['index']}{_LINES[t['codec']]}"): t for t in tracks}
+
+
+def _lines_args(files: dict[Path, dict]) -> list[str]:
+    return [x for path, t in files.items() for x in (
+        "-map", f"0:{t['index']}", "-c:s", "srt" if t["codec"] in _REWRITTEN else "copy", str(path))]
+
+
+def _ask(src: Path) -> list[str]:
+    return [_exe("ffmpeg"), "-y", "-nostdin", "-progress", "pipe:1", "-nostats", "-i", str(src)]
+
+
+def read_lines(src: Path, files: dict[Path, dict], secs: float = 0, progress=None) -> None:
+    """Writes these tracks (lines_files). To find them the whole file has to be read. What a
+    damaged one gives is good up to where it gets, and none is no reason to stop."""
+    try:
+        rc, err, _ = _ffmpeg([*_ask(src), *_lines_args(files)], src, time.monotonic() + 1800, None, secs, progress)
+    except OSError as e:
+        rc, err = 1, str(e)
+    if rc != 0:
+        logging.getLogger("media").warning("subtítulos del vídeo a medias: %s", err[-400:])
+
+
+def ensure_browser_playable(src: Path, out_dir: Path, sound: dict | None = None,
+                            files: dict[Path, dict] | None = None, secs: float = 0, progress=None) -> Path:
+    """Remux (or transcode) into mp4 if the browser can't play `src`.
+
+    sound: the track to keep (sound_in). files: the subtitles to write on the way
+    (lines_files), because each reading of a film of several gigabytes counts."""
     if src.suffix.lower() in BROWSER_OK:
+        if files:
+            read_lines(src, files, secs, progress)
         return src
     out = out_dir / (src.stem + ".mp4")
     if out.exists():
         return out
+    # V: a picture, and not the cover some files bring as if it were one
+    maps = ["-map", "0:V:0?", "-map", f"0:{sound['index']}"] if sound else []
+    copy = ["-c", "copy", *(["-c:a", "aac"] if sound and sound["recode"] else [])]
+    encode = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-c:a", "aac"]
     # remux/transcode of large local files: legitimately slow
-    try:
-        _run([_exe("ffmpeg"), "-y", "-i", str(src), "-c", "copy",
-              "-movflags", "+faststart", str(out)], timeout=1800)
-    except subprocess.CalledProcessError:
-        _run([_exe("ffmpeg"), "-y", "-i", str(src), "-c:v", "libx264", "-preset",
-              "veryfast", "-crf", "23", "-c:a", "aac",
-              "-movflags", "+faststart", str(out)], timeout=3600)
-    return out
+    for how, limit in ((copy, 1800), (encode, 3600)):
+        for lines in ([_lines_args(files), []] if files else [[]]):     # the video matters more than its lines
+            until = time.monotonic() + limit
+            rc, err, _ = _ffmpeg([*_ask(src), *maps, *how, "-movflags", "+faststart", str(out), *lines],
+                                 src, until, None, secs, progress)
+            if rc == 0:
+                return out
+            if time.monotonic() > until:
+                raise subprocess.TimeoutExpired("ffmpeg", limit)
+    raise subprocess.CalledProcessError(rc, "ffmpeg", stderr=err[-4000:])

@@ -309,7 +309,7 @@ async def guest_gate(request, call_next):
                        # his film's subtitles, on their time for everyone
                        or p.endswith(("/sync", "/autosync", "/autosync/heard"))
                        # replaces the transcript, and there is no way back
-                       or p.endswith("/subtitles")))
+                       or p.endswith(("/subtitles", "/track"))))
                  or request.method == "DELETE")
         if gated:
             return _err("err.host_only",
@@ -1512,9 +1512,9 @@ def session_detail(sid: str):
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
     s["transcript"] = json.loads(s.pop("transcript_json"))
-    s.pop("whisper_kept")
+    s["kept"] = bool(s.pop("whisper_kept"))       # what was transcribed can come back
     if s["transcript"] and (s.get("tok_version") or 0) < nlp.TOK_VERSION:
-        from_subs = s.get("srt_source") in ("youtube_subs", "youtube_auto", "srt")
+        from_subs = s.get("srt_source") in ("youtube_subs", "youtube_auto", "srt", "track")
         for seg in s["transcript"]:
             if from_subs:
                 # Sessions opened before the fix: «… gegrillt!" sub9» and «(Handy)».
@@ -1755,19 +1755,112 @@ def upload(file: UploadFile = File(...)):
     fname = safe_name
 
     def work(jid):
-        jobs.set_progress(jid, 0.3, "Convirtiendo el video si hace falta…",
-                          key="job.converting")
-        playable = media.ensure_browser_playable(dest, config.DL_DIR)
-        jobs.set_progress(jid, 0.8, "Analizando el video…", key="job.analysing")
+        def told(p: float):
+            jobs.set_progress(jid, 0.05 + 0.75 * p, "Convirtiendo el video si hace falta…", key="job.converting")
+        told(0)
+        lang = languages.active_code()
+        tags = languages.sub_tags(lang)
+        tracks, secs = media.inside(dest)
+        files = media.lines_files(media.lines_in(tracks, tags), config.DL_DIR / f"lines-{jid}")
+        try:
+            playable = media.ensure_browser_playable(dest, config.DL_DIR, media.sound_in(tracks, tags), files, secs, told)
+            jobs.set_progress(jid, 0.8, "Analizando el video…", key="job.analysing")
+            track, segs = _best_lines(files, lang)
+        finally:
+            for f in files:
+                f.unlink(missing_ok=True)
+        # lines of a track have in model_size its number, to know which one is on
         sid = db.create_session(
-            CON, language=languages.active_code(), title=fname, source_type="local",
-            media_path=str(playable), srt_source="none", model_size="-",
+            CON, language=lang, title=fname, source_type="local",
+            media_path=str(playable), srt_source="track" if segs else "none",
+            model_size=str(track["index"]) if segs else "-",
             duration_secs=media.duration(str(playable)),
-            transcript_json="[]")
+            transcript_json=json.dumps(segs), tok_version=nlp.TOK_VERSION if segs else 0)
         sidecar = _find_sidecar_subs(dest)
         return {"session_id": sid, "has_sidecar_subs": bool(sidecar)}
 
     return {"job_id": jobs.start(work, label="upload")}
+
+
+def _best_lines(files: dict[Path, dict], lang: str) -> tuple[dict | None, list]:
+    """The first of these tracks with the whole film in it, and its lines. Many files carry
+    the signs apart without saying so, and next to the dialogue it shows: they are few."""
+    from .transcribe import tokens_for_existing
+    read = []
+    for path, track in files.items():
+        try:
+            read.append((track, subs.read_track(path, lang)))
+        except Exception as e:                          # noqa: BLE001 - the video opens without them
+            _log.warning("los subtítulos %s del vídeo no se pudieron leer: %s", track["index"], e)
+    most = max((len(segs) for _, segs in read), default=0)
+    for track, segs in read:
+        if segs and len(segs) * 3 >= most:
+            return track, tokens_for_existing(segs)
+    return None, []
+
+
+def _original(s: dict) -> Path | None:
+    """The file a person opened, which stays in the downloads folder next to the one it was
+    converted to. None: it isn't there, or the session has none."""
+    mp = Path(s["media_path"])
+    if s["source_type"] != "local" or mp.parent.resolve() != config.DL_DIR.resolve():
+        return None
+    return next((f for f in mp.parent.iterdir()
+                 if f.stem == mp.stem and f.suffix.lower() not in (*media.BROWSER_OK, ".srt", ".vtt")),
+                mp if mp.is_file() else None)
+
+
+@app.get("/api/sessions/{sid}/tracks")
+def session_tracks(sid: str):
+    """The subtitles the video carries inside, those in the language studied first."""
+    s = db.get_session(CON, sid)
+    if not s:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    src = _original(s)
+    tracks = media.inside(src)[0] if src else []
+    tags = languages.sub_tags(s["language"])
+    return {"tracks": [{k: t[k] for k in ("index", "lang", "title", "forced", "deaf")}
+                       for t in sorted(media.readable(tracks), key=lambda t: not media.in_language(t, tags))],
+            "pictures": media.only_pictures(tracks)}
+
+
+class TrackReq(BaseModel):
+    index: int
+
+
+@app.post("/api/sessions/{sid}/track")
+def choose_track(sid: str, req: TrackReq):
+    """Puts on another of them. In a job: the whole film has to be read to find its lines."""
+    s = db.get_session(CON, sid)
+    if not s:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    src = _original(s)
+    tracks, secs = media.inside(src) if src else ([], 0.0)
+    track = next((t for t in media.readable(tracks) if t["index"] == req.index), None)
+    if not track:
+        return _err("err.track_gone", "el archivo original ya no está, o no trae esos subtítulos", 404)
+
+    def work(jid):
+        from .transcribe import tokens_for_existing
+
+        def told(p: float):
+            pct = round(p * 100)
+            jobs.set_progress(jid, p, f"Leyendo los subtítulos… {pct} %", key="job.track", args=(pct,))
+        told(0)
+        files = media.lines_files([track], config.DL_DIR / f"lines-{jid}")
+        try:
+            media.read_lines(src, files, secs, told)
+            segs = [x for f in files if f.exists() for x in subs.read_track(f, s["language"])]
+        finally:
+            for f in files:
+                f.unlink(missing_ok=True)
+        if not segs:
+            raise jobs.JobError("err.track_empty", "Esos subtítulos están vacíos o no se pueden leer.")
+        _replace_lines(sid, tokens_for_existing(segs), "track", str(req.index))
+        return {"segments": len(segs)}
+
+    label = f"track:{sid}:{req.index}"
+    return {"job_id": jobs.running_with_label(label) or jobs.start(work, label=label)}
 
 
 class UrlReq(BaseModel):
@@ -2557,13 +2650,22 @@ def attach_subtitles(sid: str, file: UploadFile = File(...)):
     segs = tokens_for_existing(subs.parse_subtitles(text))
     if not segs:
         return _err("err.no_subs", "no se han encontrado subtítulos en el archivo")
+    _replace_lines(sid, segs, "srt")
+    return {"segments": len(segs)}
+
+
+def _replace_lines(sid: str, segs: list, source: str, which: str = "-"):
+    """Other subtitles instead of the ones there. What was transcribed is kept."""
     with db.LOCK:                 # the Whisper job sees it before saving
+        s = db.get_session(CON, sid)
+        if not s:                 # deleted while they were being read
+            return
         if jobs.running_with_label(f"transcribe:{sid}"):
             _TR_STOP.add(sid)
-        db.update_transcript(CON, sid, json.dumps(segs), "-", "srt",
+        db.keep_whisper(CON, sid)
+        db.update_transcript(CON, sid, json.dumps(segs), which, source,
                              nlp.TOK_VERSION)
         _sync_follows(sid, json.loads(s["transcript_json"] or "[]"), segs)
-    return {"segments": len(segs)}
 
 
 # ---------- word statuses (Migaku-style) ----------
