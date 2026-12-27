@@ -4329,11 +4329,13 @@ def _streaming_site(s: dict) -> str:
     return site if s.get("source_type") == "asbplayer" and site in STREAMING_NAMES else ""
 
 
-def _episode_url(s: dict, start: float) -> str:
+def _episode_url(s: dict, start: float | None = None) -> str:
     """The address of a session's episode, on Netflix at that second (for the others no
-    way to say it is known). "" if the session isn't an episode the extension read."""
+    way to say it is known; without one, where the site left it). "" if the session isn't
+    an episode the extension read."""
     episode = s["media_path"].partition(":")[2]
-    return {"netflix": f"https://www.netflix.com/watch/{episode}?t={int(start)}",
+    at = "" if start is None else f"?t={int(start)}"
+    return {"netflix": f"https://www.netflix.com/watch/{episode}{at}",
             "disney": f"https://www.disneyplus.com/play/{episode}",
             "web": s["page_url"]}.get(_streaming_site(s), "")
 
@@ -4341,19 +4343,23 @@ def _episode_url(s: dict, start: float) -> str:
 class StreamingReq(BaseModel):
     site: str = "netflix"
     card: str = ""                       # to the line of this card
+    session: str = ""                    # or to the film of this session
 
 
 @app.post("/api/netflix/open")
 def netflix_open(req: StreamingReq | None = None):
     """The "Open Netflix" and "Open Disney+" buttons, in Chrome. Only from the
-    computer itself (_ADMIN_POSTS), and the client sends a name from the list, or
-    the card whose line it wants to go back to, not an address."""
+    computer itself (_ADMIN_POSTS), and the client sends a name from the list, the
+    card whose line it wants to go back to, or the session of a film, not an address."""
     url = STREAMING_URLS.get(req.site if req else "netflix")
     if req and req.card:
         c = db.get_card(CON, req.card)
         start = _line_start(c) if c else None
         url = None if start is None else _episode_url(
             db.get_session(CON, c["session_id"]), start)
+    elif req and req.session:
+        s = db.get_session(CON, req.session)
+        url = _episode_url(s) if s else None
     return _open_in_chrome(url) if url else _err("err.no_page", "esa página no existe", 404)
 
 

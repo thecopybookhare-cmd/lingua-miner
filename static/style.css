@@ -313,6 +313,21 @@ button.primary:hover { background: var(--acc-fill); filter: brightness(.92); }
 /* the number the list is ordered by */
 :is([data-sort="easy"], [data-sort="hard"]) .n-known, [data-sort="fresh"] .n-new { font-size: 14px; font-weight: 600; color: var(--ink); }
 
+/* what was left half-way: compact, what is below stays in sight */
+#keep { margin-bottom: 22px; }
+#keep .sec-h { margin-top: 0; }
+#keep-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.keep-one { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px; text-align: left;
+  background: var(--surf); border-color: var(--line); border-radius: 10px; font-weight: 400; }
+.keep-pic { flex: none; display: flex; align-items: center; justify-content: center; width: 96px; aspect-ratio: 16/9;
+  border-radius: 6px; background: var(--tile) center/cover no-repeat; }
+.keep-pic .ic { width: 22px; height: 22px; color: var(--dim); }
+.keep-txt { flex: 1; min-width: 0; }
+.keep-t, .keep-at { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.keep-t { font-size: 14px; font-weight: 600; }
+.keep-at { font-size: 13px; color: var(--dim); }
+.keep-one .bar { display: block; height: 3px; margin-top: 7px; }
+
 /* ---------- player ---------- */
 .sr-only { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
 #subs-empty { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 16px 14px; }

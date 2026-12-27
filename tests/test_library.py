@@ -1,4 +1,5 @@
-"""The library: in which order the videos come, and where each one was left. The place in a film of a page (seconds, from the overlay) and the line
+"""The library: in which order the videos come, and "Keep watching", the way back to what
+was left half-way. The place in a film of a page (seconds, from the overlay) and the line
 its lines were read up to (the reader) are two different things."""
 import json
 import sqlite3
@@ -140,7 +141,8 @@ def test_a_line_left_by_an_older_version_is_not_taken_for_seconds(tmp_path):
     old.close()
     row = server(tmp_path).get("/api/sessions").json()[0]
     assert (row["id"], row["resume_pos"], row["film_pos"], row["film_at"]) == (sid, 1200, 0, None)
-    assert "resume-bar" not in page(tmp_path, 'await loadSessions(); return $("session-list").innerHTML;', [row])
+    cards, hidden = page(tmp_path, 'await loadSessions(); return [$("session-list").innerHTML, $("keep").hidden];', [row])
+    assert "resume-bar" not in cards and hidden
 
 
 @needs_node
@@ -148,6 +150,98 @@ def test_the_bar_on_the_card_is_the_place_in_the_film(tmp_path):
     cards = page(tmp_path, 'await loadSessions(); return $("session-list").innerHTML;',
                  [film("f", film_pos=1350, resume_pos=12), video("v", resume_pos=270)])
     assert cards.count("resume-bar") == 2 and "width:50.0%" in cards and "width:10.0%" in cards
+
+
+# ---------- keep watching ----------
+
+@needs_node
+@pytest.mark.parametrize("s, there", [
+    (video("x", resume_pos=1200, resumed_at="2026-01-02"), True),
+    (film("x", film_pos=1200, film_at="2026-01-02"), True),
+    (film("x", resume_pos=1200, resumed_at="2026-01-02"), False),        # that is a line
+    (video("x", resume_pos=4, resumed_at="2026-01-02"), False),          # hardly begun
+    (video("x", resume_pos=2600, resumed_at="2026-01-02"), False),       # 96 %
+    (video("x", resume_pos=1150, duration_secs=1200, resumed_at="2026-01-02"), False),     # the last minute
+    (video("x", resume_pos=30, duration_secs=57, resumed_at="2026-01-02"), True),          # all of it is the last minute
+    (video("x", resume_pos=45, duration_secs=57, resumed_at="2026-01-02"), False),         # it would start again
+    (video("x", resume_pos=1200, duration_secs=0, resumed_at="2026-01-02"), False),
+    (video("x", source_type="text", resume_pos=1200, resumed_at="2026-01-02"), False),     # Reader has its own
+])
+def test_what_counts_as_left_half_way(tmp_path, s, there):
+    assert page(tmp_path, 'await loadSessions(); return [$("keep").hidden, $("keep-list").innerHTML.includes("T-x")];',
+                [s]) == [not there, there]
+
+
+@needs_node
+def test_the_last_three_the_latest_first(tmp_path):
+    rows = [video("a", resume_pos=600, resumed_at="2026-01-02T10:00:00"),
+            film("b", film_pos=2040, film_at="2026-01-04T10:00:00", duration_secs=3480, page_url="https://www.arte.tv/x"),
+            video("c", resume_pos=600, resumed_at="2026-01-01T10:00:00"),
+            video("d", resume_pos=24, duration_secs=57, resumed_at="2026-01-03T10:00:00")]
+    html = page(tmp_path, 'await loadSessions(); return $("keep-list").innerHTML;', rows)
+    at = [html.index(f"T-{x}") for x in "bda"]
+    assert at == sorted(at) and "T-c" not in html
+    assert "Min 34 de 58" in html and "arte.tv" in html and "0:24 de 0:57" in html
+
+
+@needs_node
+def test_a_title_is_text(tmp_path):
+    html = page(tmp_path, 'await loadSessions(); return $("keep-list").innerHTML;',
+                [video("a", title="<img src=x>", resume_pos=600, resumed_at="2026-01-02")])
+    assert "<img" not in html
+
+
+GO = """const posts = []; const f = fetch; fetch = (u, o) => { if (o?.method === "POST") posts.push([String(u), JSON.parse(o.body)]); return f(u, o); };
+    let opened = []; openSession = async (id) => { opened.push(id); }; await loadSessions(); posts.length = 0;"""
+
+
+@needs_node
+def test_one_click_goes_on_with_it(tmp_path):
+    rows = [video("a", resume_pos=600, resumed_at="2026-01-02"), film("b", film_pos=600, film_at="2026-01-02")]
+    code = GO + 'await keepGo("a"); await keepGo("b"); return [opened, posts];'
+    assert page(tmp_path, code, rows, answers={"POST /api/netflix/open": {"ok": True}}) == [
+        ["a"], [["/api/netflix/open", {"session": "b"}]]]
+
+
+@needs_node
+@pytest.mark.parametrize("key, opens", [("err.no_page", ["b"]), ("err.host_only", ["b"]), ("err.no_chrome", [])])
+def test_a_film_without_an_address_opens_its_lines(tmp_path, key, opens):
+    """asbplayer's have none, and somebody else on the network can't open this Chrome."""
+    code = GO + '$("toast").hidden = true; await keepGo("b"); return [opened, $("toast").hidden];'
+    assert page(tmp_path, code, [film("b", film_pos=600, film_at="2026-01-02")],
+                answers={"POST /api/netflix/open": {"error": "x", "error_key": key, "error_args": ["u"]}}) == [opens, bool(opens)]
+
+
+def test_the_film_of_a_session_opens_in_chrome(tmp_path, monkeypatch):
+    c, went = server(tmp_path), []
+    monkeypatch.setattr(main, "_in_chrome", lambda u: went.append(u) or True)
+    page_url = "https://www.youtube.com/watch?v=x"
+    for media, url in (("netflix:81", ""), ("disney:ab-1", ""), ("web:h1", page_url)):
+        sid = new_session(media=media, page_url=url)
+        main.db.set_film_pos(main.CON, sid, 600)
+        assert c.post("/api/netflix/open", json={"session": sid}).json() == {"ok": True}
+    # the site keeps its own place: it isn't told any
+    assert went == ["https://www.netflix.com/watch/81", "https://www.disneyplus.com/play/ab-1", page_url]
+
+
+def test_a_session_without_a_page_opens_nothing(tmp_path, monkeypatch):
+    c = server(tmp_path)
+    monkeypatch.setattr(main, "_in_chrome", lambda u: pytest.fail(u))
+    for sid in (new_session(media="Serie S01E01.srt"), new_session("local", "/x.mp4"), "nope"):
+        r = c.post("/api/netflix/open", json={"session": sid})
+        assert (r.status_code, r.json()["error_key"]) == (404, "err.no_page")
+
+
+@needs_node
+def test_coming_back_from_chrome_brings_what_was_watched(tmp_path):
+    """The films watched over a page change while the window of the app is behind. Nothing is
+    painted again if nothing changed: it would take away what is being clicked."""
+    row = film("f", film_pos=1200, film_at="2026-01-02")
+    got = page(tmp_path, """await loadSessions(); const html = $("keep-list").innerHTML;
+        $("keep-list").innerHTML = "same"; await refreshLibrary(); const same = $("keep-list").innerHTML;
+        LIB_SEEN = ""; VIEW = "player"; await refreshLibrary(); const busy = $("keep-list").innerHTML;
+        VIEW = "list"; await refreshLibrary(); return [same, busy, $("keep-list").innerHTML === html];""", [row])
+    assert got == ["same", "same", True]
 
 
 # ---------- over a page, the place is saved too ----------

@@ -1,4 +1,4 @@
-// The pages of lists and numbers: Library (its order), Reader (the
+// The pages of lists and numbers: Library (its order and "Keep watching"), Reader (the
 // books), Words and Statistics.
 // app.js handles the rest (the video, the open book, the word window); this file
 // loads first and uses its helpers when painting ($, api, esc, t…).
@@ -16,6 +16,7 @@ const icon = (id) => `<svg class="ic"><use href="#i-${id}"/></svg>`;
 // What each order looks at, and which way. "recent" looks at nothing: as they were added.
 const LIB_SORTS = { recent: [], easy: ["comp_pct", -1], hard: ["comp_pct", 1], fresh: ["new_words", 1] };
 let LIB = [], LIB_SORT = "recent";
+let LIB_SEEN = "";                // what the server said last: the same isn't painted again
 
 // Without subtitles there is no number: at the end, whichever way it goes.
 function sortVideos(list, by) {
@@ -47,11 +48,46 @@ function initLibSort() {
   };
 }
 
-// ---------- Library: where each video was left ----------
-// In seconds. In a film of a page, resume_pos is the
+// ---------- Library: "Keep watching" ----------
+// Where a video was left, in seconds, and when. In a film of a page, resume_pos is the
 // line its lines were read up to (saveReadPos); the place in the film goes apart.
 const onSite = (s) => s.source_type === "asbplayer";
 const videoPos = (s) => (onSite(s) ? s.film_pos : s.resume_pos) || 0;
+const videoAt = (s) => (onSite(s) ? s.film_at : s.resumed_at) || "";
+
+// Neither just opened nor finished: the last 5 %, or the last minute if that is more (of a
+// short one, its last tenth). With 15 s left or less, openSession() starts it again.
+function halfWay(s) {
+  const dur = s.duration_secs || 0, pos = videoPos(s);
+  return !!videoAt(s) && pos >= 15 && dur - pos > Math.max(15, dur * 0.05, Math.min(60, dur * 0.1));
+}
+
+function keepAt(s) {
+  const pos = videoPos(s), dur = s.duration_secs, min = (x) => Math.max(1, Math.floor(x / 60));
+  return dur < 600 ? t("lib.keep_at", fmtTime(pos), fmtTime(dur)) : t("lib.keep_min", min(pos), min(dur));
+}
+
+function renderKeep() {
+  const list = LIB.filter(halfWay).sort((a, b) => videoAt(b).localeCompare(videoAt(a))).slice(0, 3);
+  $("keep").hidden = !list.length;
+  $("keep-list").innerHTML = list.map((s) => `
+    <button type="button" class="keep-one" data-keep="${s.id}" title="${esc(s.title)}">
+      <span class="keep-pic" style="${s.thumb ? `background-image:url('${s.thumb}')` : ""}">${s.thumb ? "" : icon(onSite(s) ? "tv" : "folder")}</span>
+      <span class="keep-txt"><span class="keep-t">${esc(s.title)}</span>
+        <span class="keep-at">${esc([keepAt(s), onSite(s) ? sourceBadge(s).t : ""].filter(Boolean).join(", "))}</span>
+        <span class="bar"><i style="width:${(videoPos(s) / s.duration_secs * 100).toFixed(1)}%"></i></span></span>
+    </button>`).join("");
+  for (const b of $("keep-list").querySelectorAll("[data-keep]")) b.onclick = () => keepGo(b.dataset.keep);
+}
+
+// A film of a page goes on in its page, in Chrome. The lines of asbplayer don't say which
+// one it is, and from another computer this Chrome can't be opened: then, its lines here.
+async function keepGo(id) {
+  if (!onSite(LIB.find((s) => s.id === id))) { await openSession(id); return; }
+  const r = await api("/api/netflix/open", { method: "POST", body: JSON.stringify({ session: id }) }).catch(() => null);
+  if (["err.no_page", "err.host_only"].includes(r?.error_key)) await openSession(id);
+  else if (!r || r.error) toast(errMsg(r, t("err.net")), "err");
+}
 
 // ---------- Reader: the books ----------
 const bookPct = (s) => s.duration_secs

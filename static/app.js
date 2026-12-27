@@ -285,19 +285,35 @@ function renderSessionCards(box, list) {
 }
 
 async function loadSessions() {
-  const all = await api("/api/sessions");
+  renderLibrary(await api("/api/sessions"));
+  refreshWatch();
+  syncSampleCta();
+  refreshOnboarding();
+}
+
+// The films over a page go on in Chrome: on coming back to this window, where they are now.
+// A moment later, so as not to take away what is being clicked.
+async function refreshLibrary() {
+  if (VIEW !== "list") return;            // closing the session brings it
+  const all = await api("/api/sessions").catch(() => null);
+  if (VIEW !== "list" || !Array.isArray(all) || JSON.stringify(all) === LIB_SEEN) return;
+  renderLibrary(all);
+  syncSampleCta();
+}
+if (!EMBED) window.addEventListener("focus", () => setTimeout(refreshLibrary, 300));
+
+function renderLibrary(all) {
+  LIB_SEEN = JSON.stringify(all);
   renderBooks(all.filter((s) => s.source_type === "text"));      // in Reader
   const list = LIB = all.filter((s) => s.source_type !== "text");
   renderVideos();
+  renderKeep();
   const episodes = list.filter((s) => s.source_type === "asbplayer");   // on Netflix too
   renderSessionCards($("nf-episodes"), episodes);
   $("nf-episodes-sec").hidden = episodes.length === 0;
   $("library-empty").hidden = list.length > 0;
   $("yours-h").hidden = list.length === 0;
-  refreshWatch();
-  syncSampleCta();
   $("lib-search-sec").hidden = all.length === 0;        // search the books too
-  refreshOnboarding();
 }
 
 // the sample only makes sense with an empty library, and only where there are

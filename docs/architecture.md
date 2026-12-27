@@ -92,7 +92,7 @@ scope:
 | `embed.js` | What changes when the page is on top of Netflix, Disney+ or another page's video |
 | `embed-web.js` | Only for any other page: its subtitles, a file of one's own, or opening the video in LinguaMiner |
 | `nav.js`, `segmap.js`, `charts.js` | Calculations that don't touch the page, so they are easy to test |
-| `pages.js` | The order of the library, and the Reader, Words and Statistics pages |
+| `pages.js` | The order of the library and its "Keep watching", and the Reader, Words and Statistics pages |
 | `guide.js` | The setup guide |
 | `app.js` | The rest: the library, the player, the word popup, the card editor, the settings |
 
