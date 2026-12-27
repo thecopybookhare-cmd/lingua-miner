@@ -2494,8 +2494,8 @@ def _autosync_heard(jid: str, s: dict, segs: list, raw: Path, at: float, start: 
     finally:
         raw.unlink(missing_ok=True)
         wav.unlink(missing_ok=True)
-    here = autosync.find([(x, w["start"]) for g in heard for w in g["words"] if w["start"] >= at
-                          for x in autosync.words(w["w"])], segs)
+    words = [(x, w["start"]) for g in heard for w in g["words"] if w["start"] >= at for x in autosync.words(w["w"])]
+    here = autosync.find(words, segs)
     if not here:
         raise jobs.JobError("err.sync_lost", "Lo que se oye no coincide con estos subtítulos.")
     if s["srt_source"] == "whisper":
@@ -2506,7 +2506,8 @@ def _autosync_heard(jid: str, s: dict, segs: list, raw: Path, at: float, start: 
     which = (len(segs), segs[0]["start"], segs[-1]["end"])
     known, before = _SYNC_HEARD.pop(s["id"], (which, []))
     before = before if known == which else []
-    offset, rate, whole = autosync.again(here, before, segs[-1]["end"] - segs[0]["start"], s["sub_rate"] or 1.0)
+    offset, rate, whole = autosync.again(here, before, segs[-1]["end"] - segs[0]["start"], s["sub_rate"] or 1.0,
+                                         autosync.pace(words, segs, here))
     while len(_SYNC_HEARD) >= 20:
         del _SYNC_HEARD[next(iter(_SYNC_HEARD))]
     _SYNC_HEARD[s["id"]] = (which, [*before[-9:], here])
@@ -2534,10 +2535,9 @@ def _autosync_work(jid: str, s: dict, segs: list, t: float) -> dict:
                 heard = T.transcribe_window(config.DEFAULT_WHISPER, str(wav), a, language=lang)
             finally:
                 wav.unlink(missing_ok=True)
-            got = autosync.find([(x, w["start"]) for g in heard for w in g["words"]
-                                 for x in autosync.words(w["w"])], segs)
-            if got:
-                return a, got
+            words = [(x, w["start"]) for g in heard for w in g["words"] for x in autosync.words(w["w"])]
+            if got := autosync.find(words, segs):
+                return a, got, autosync.pace(words, segs, got)
         return None
 
     with T.in_use():
@@ -2548,7 +2548,7 @@ def _autosync_work(jid: str, s: dict, segs: list, t: float) -> dict:
             raise jobs.JobError("err.sync_lost", "Lo que se oye no coincide con estos subtítulos.")
         there = found(autosync.far(segs, here[0], length), tried + 2)
     both = autosync.fit(here[1], there[1]) if there else None
-    offset, rate = both or (here[1][1], 1.0)
+    offset, rate = both or autosync.again(here[1], [], 0, pace=here[2])[:2]
     return {"offset": round(offset, 2), "rate": rate, "whole": both is not None}
 
 

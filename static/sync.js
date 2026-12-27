@@ -18,6 +18,10 @@ let SYNC_SAVE = null;            // {sid, timer}: a change that isn't saved yet
 let SYNC_UNDO = null;            // [offset, rate] before the last big change
 let SYNC_JOB = false;            // Whisper is listening
 let SYNC_AT = -1;                // the line of now, as the list has it
+let SYNC_PRESSED = null;         // [line, film]: the last line that was pressed, and when it was heard
+
+// how much longer the film lasts than the one the lines were made for, as in app/autosync.py
+const SYNC_RATES = [25 * 1.001 / 24, 24 / 25 / 1.001, 25 / 24, 24 / 25, 1.001, 1 / 1.001];
 
 const syncNum = (n) => new Intl.NumberFormat(UILANG, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(n);
 
@@ -78,7 +82,7 @@ function openSync() {
 function closeSync() { $("sync-box").hidden = true; }
 
 // another film: what was done with the one before can't be undone here
-function resetSync() { closeSync(); SYNC_UNDO = null; }
+function resetSync() { closeSync(); SYNC_UNDO = SYNC_PRESSED = null; }
 
 const syncOurs = () => SESSION?.srt_source === "whisper";
 
@@ -130,15 +134,27 @@ function syncChange(offset, rate, says) {
   moveSync(offset, rate);
 }
 
-// "that line is being said now"
+// "that line is being said now". With another one pressed a minute or more away, it is also
+// known how fast they go; if no speed explains both, only this one counts.
 function syncHere(i) {
-  if (SEGS[i]) syncChange(V.currentTime - SYNC_LATE - SEGS[i].start * RATE, RATE, t("sync.moved"));
+  if (!SEGS[i]) return;
+  const line = SEGS[i].start, film = V.currentTime - SYNC_LATE, was = SYNC_PRESSED;
+  let rate = RATE;
+  if (was && Math.abs(line - was[0]) >= 60) {
+    const off = (r) => Math.abs(film - was[1] - (line - was[0]) * r);
+    // the first two are the usual ones, and close by they can't be told from the next
+    const best = off(1) <= 1 ? 1 : SYNC_RATES.reduce((a, b) => (off(b) < off(a) - 0.3 ? b : a));
+    if (off(best) <= 1) rate = best;
+  }
+  const other = rate !== RATE && rate !== 1;
+  syncChange(film - line * rate, rate, t(other ? "sync.rate" : "sync.moved"));
+  SYNC_PRESSED = [line, film];
 }
 
 function syncUndo() {
   const was = SYNC_UNDO;
   if (!was) return;
-  SYNC_UNDO = null;
+  SYNC_UNDO = SYNC_PRESSED = null;
   $("sync-says").textContent = "";
   moveSync(...was);
 }
@@ -224,7 +240,7 @@ async function syncAuto() {
   if (got) {
     const now = V.currentTime || 0, line = lineAt(now);
     const moved = line * got.rate + got.offset - now;
-    text = !got.whole ? "sync.done_here" : got.rate !== 1 ? "sync.done_rate" : "sync.done";
+    text = !got.whole ? (got.rate !== 1 ? "sync.rate" : "sync.done_here") : got.rate !== 1 ? "sync.done_rate" : "sync.done";
     if (Math.abs(moved) < 0.2 && got.rate === RATE) say(text = t("sync.fine"));
     else syncChange(got.offset, got.rate, text = t(text));
   } else {

@@ -21,6 +21,10 @@ _EVEN = 1.0          # seconds between two places that are still the same delay
 # American television (23.976) and European (25 frames per second).
 _FPS = (24000 / 1001, 24.0, 25.0)
 RATES = sorted({a / b for a in _FPS for b in _FPS})
+# The ones that are nearly always behind a drift: between 23.976 and 24 there are four
+# seconds an hour, and what is heard in a minute or two can't tell one from the other.
+_USUAL = (_FPS[0] / _FPS[2], 1.0, _FPS[2] / _FPS[0])
+_TELLS = 0.028       # two speeds further apart than this aren't the same, in a single stretch
 
 # scripts written without spaces: Chinese, Japanese, Thai, Lao, Khmer, Burmese
 _SIGN = r"[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]"
@@ -76,13 +80,39 @@ def find(heard: list[tuple[str, float]], segs: list[dict]) -> tuple[float, float
     return float(median(lines[j][1] for _, _, j in good)), float(median(d for d, _, _ in good))
 
 
+def pace(heard: list[tuple[str, float]], segs: list[dict], here: tuple[float, float]) -> float | None:
+    """How fast what is heard goes against the lines, within one stretch: 1.04 is a film
+    that lasts 4 % longer than theirs. here: what `find` said of it. None if there is too
+    little to tell. Good to about a hundredth."""
+    lines, at = _said(segs), {}
+    for i in range(len(lines) - 1):
+        at.setdefault((lines[i][0], lines[i + 1][0]), []).append(lines[i][1])
+    both = []                           # (second of the line, second of the film)
+    for i in range(len(heard) - 1):
+        near = [s for s in at.get((heard[i][0], heard[i + 1][0]), []) if abs(heard[i][1] - s - here[1]) < 2]
+        if len(near) == 1:
+            both.append((near[0], heard[i][1]))
+    if not both or max(both)[0] - min(both)[0] < LISTEN * .45:
+        return None
+    slopes = [(d - b) / (c - a) for k, (a, b) in enumerate(both) for c, d in both[k + 1:] if c - a >= 10]
+    return float(median(slopes)) if len(slopes) >= 30 else None
+
+
+def usual(pace: float | None) -> float | None:
+    """The speed that explains what was heard in one stretch, if there is one."""
+    if pace is None:
+        return None
+    rate = min(_USUAL, key=lambda r: abs(pace - r) if r != 1 else abs(pace - r) - .014)
+    return rate if abs(pace - rate) <= _TELLS else None
+
+
 def fit(one: tuple[float, float], two: tuple[float, float]) -> tuple[float, float] | None:
     """What was found in two places → (offset, rate): a line at `s` is said at
     s * rate + offset. None if no speed explains both: the film has other cuts."""
     def apart(rate: float) -> float:
         a, b = (s + late - s * rate for s, late in (one, two))
         return abs(a - b)
-    rate = 1.0 if apart(1.0) <= _EVEN else min(RATES, key=apart)
+    rate = 1.0 if apart(1.0) <= _EVEN else min(RATES, key=lambda r: apart(r) + (0 if r in _USUAL else .3))
     if apart(rate) > _EVEN:
         return None
     return sum(s + late - s * rate for s, late in (one, two)) / 2, rate
@@ -120,17 +150,22 @@ def places(segs: list[dict], t: float, length: float) -> list[float]:
 
 
 def again(here: tuple[float, float], before: list[tuple[float, float]], span: float,
-          rate: float = 1.0) -> tuple[float, float, bool]:
+          rate: float = 1.0, pace: float | None = None) -> tuple[float, float, bool]:
     """With a single stretch heard, and what was found in others at other times (`before`):
     (offset, rate, whether it is good for the whole film). rate: the one they had, which
-    stays if there is nothing better; span: how long the lines go on. It is always right
-    where it has just been heard."""
+    stays if there is nothing better; span: how long the lines go on; pace: what the
+    stretch itself says of the speed. It is always right where it has just been heard."""
     line, late = here
     other = max(before, key=lambda x: abs(x[0] - line), default=here)
     apart = abs(other[0] - line)
-    both = fit(other, here) if apart >= 2 * LISTEN else None
+    both = fit(other, here) if apart >= LISTEN else None
+    # so close, a couple of seconds may also be a cut
+    if both and apart < 2 * LISTEN and pace is not None and abs(pace - both[1]) > _TELLS:
+        both = None
     if both:
         rate = both[1]
+    elif pace is not None and abs(pace - rate) > _TELLS:
+        rate = usual(pace) or rate
     return line + late - line * rate, rate, both is not None and apart >= span * .3
 
 

@@ -114,6 +114,38 @@ def test_heard_again_further_on_says_whether_it_drifts():
     assert (offset, r, whole) == (pytest.approx(-5.3), rate, False)
 
 
+@pytest.mark.parametrize("rate", [25 / TV, TV / 25])
+def test_one_place_is_enough_to_see_that_they_drift(rate):
+    """A film of 24 frames per second with the lines of the European one: in forty seconds
+    they are already almost two apart (27 Dec 2026: 14 s right at minute 7, 5 min at the end)."""
+    segs = script()
+    for a in (400.0, 1500.0, 2600.0):
+        heard = said(segs, a, -2.7, rate, secs=40)
+        here = A.find(heard, segs)
+        assert A.usual(A.pace(heard, segs, here)) == pytest.approx(rate)
+        heard = said(segs, a, -2.7, 1.0, secs=40)
+        assert A.usual(A.pace(heard, segs, A.find(heard, segs))) == 1.0, "and that they don't"
+
+
+def test_a_short_bit_does_not_say_how_fast_they_go():
+    segs = script()
+    heard = said(segs, 400.0, 3.0, 25 / TV, secs=14)
+    assert A.pace(heard, segs, (381.0, 19.3)) is None and A.pace([], segs, (381.0, 19.3)) is None and A.usual(None) is None
+
+
+def test_what_one_bit_says_of_their_speed_counts():
+    span, rate = 7000.0, 25 / TV
+    late = lambda s: s * rate - 2.7 - s                                                  # noqa: E731
+    offset, r, whole = A.again((400.0, late(400.0)), [], span, pace=1.041)
+    assert (offset, r, whole) == (pytest.approx(-2.7), rate, False), "and further on it is checked"
+    # a minute later: they are 2.6 s further apart, and it isn't a different cut
+    assert A.again((460.0, late(460.0)), [(400.0, late(400.0))], span)[:2] == (pytest.approx(-2.7), rate)
+    assert A.again((460.0, late(460.0)), [(400.0, late(400.0))], span, pace=1.001)[1] == 1.0, "unless what is heard says so"
+    # one it had by mistake doesn't stay
+    assert A.again((600.0, 5.0), [], span, rate, pace=.999) == (5.0, 1.0, False)
+    assert A.again((600.0, late(600.0)), [], span, 25 / 24, pace=1.04)[1] == 25 / 24, "too close to tell"
+
+
 def test_where_to_listen():
     segs = script()
     near = A.places(segs, 1000.0, 4000.0)
@@ -326,6 +358,15 @@ def test_the_tab_heard_twice_says_how_fast_they_go(env, monkeypatch):
     # with other lines, what was heard before is of the ones that were there
     main.db.update_transcript(main.CON, sid, main.json.dumps(segs[3:]), "-", "web", main.nlp.TOK_VERSION)
     assert tab(env, sid, at=300.0)["result"]["whole"] is False
+
+
+def test_the_tab_heard_once_sees_that_they_drift(env, monkeypatch):
+    segs, rate = script(), 25 / TV
+    sid = web(segs)
+    monkeypatch.setattr(main, "_SYNC_HEARD", {})
+    Ears(monkeypatch, lambda a: said(segs, a, -2.7, rate=rate, secs=40))
+    got = tab(env, sid, at=400.0)["result"]
+    assert (got["rate"], got["whole"]) == (pytest.approx(rate), False) and got["offset"] == pytest.approx(-2.7, abs=.5)
 
 
 def test_a_transcription_of_ours_against_the_tab(env, monkeypatch):

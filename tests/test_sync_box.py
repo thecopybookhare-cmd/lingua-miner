@@ -63,6 +63,21 @@ def test_the_keys_move_it_and_it_is_remembered(tmp_path):
     assert got == [1, -1, 0.8, 0, [{"offset": 0.8, "rate": 1}]], "seen at once, and saved a single time"
 
 
+def test_two_lines_pressed_far_apart_say_how_fast_they_go(tmp_path):
+    lines = [{**LINES[0], "start": 10 * i, "end": 10 * i + 4, "para": i} for i in range(1, 200)]
+    go = "const press = (i, r, o) => { now(SEGS[i].start * r + o + 0.2); syncHere(i); }, eu = 25 / (24000 / 1001); openSync();"
+    long = {**FILM, "transcript": lines}
+    got = page(tmp_path, OPEN + go + """press(3, eu, -3); const one = [OFFSET, RATE]; press(12, eu, -3);
+      return [one, [OFFSET, RATE], said(), SEGS.length];""", session=long)
+    assert got[0] == [pytest.approx(-1.3, abs=.06), 1] and got[1] == [pytest.approx(-3, abs=.06), pytest.approx(1.0427, abs=1e-4)]
+    assert "velocidad" in got[2] or "speed" in got[2] or "velocitat" in got[2]
+    # the same delay, or the first one pressed by mistake: no speed explains it
+    assert page(tmp_path, OPEN + go + "press(3, 1, 5); press(60, 1, 5.4); return [OFFSET, RATE];", session=long) == [5.4, 1]
+    assert page(tmp_path, OPEN + go + "press(3, 1, 5); press(12, 1, 30); return [OFFSET, RATE];", session=long) == [30, 1]
+    # and what was undone says nothing
+    assert page(tmp_path, OPEN + go + "press(3, eu, -3); syncUndo(); press(12, eu, -3); return RATE;", session=long) == 1
+
+
 def test_pressing_a_line_when_it_is_heard(tmp_path):
     got = page(tmp_path, OPEN + """openSync(); now(16.7); syncHere(1); const one = [OFFSET, CUR, $('sync-undo').hidden];
       await later(); syncUndo(); const two = [OFFSET, $('sync-undo').hidden]; await later();
