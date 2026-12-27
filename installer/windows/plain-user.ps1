@@ -14,13 +14,29 @@ $Dir = "$env:PUBLIC\lm"
 New-Item -ItemType Directory -Force $Dir | Out-Null
 icacls $Dir /grant "${Name}:(OI)(CI)M" | Out-Null
 Copy-Item $Setup "$Dir\Setup.exe"
+# Start-Process hands down the folders of whoever calls it, and in the administrator's
+# TEMP this person can't write
+@"
+@echo off
+set "USERNAME=$Name"
+set "USERPROFILE=C:\Users\$Name"
+set "HOMEPATH=\Users\$Name"
+set "APPDATA=C:\Users\$Name\AppData\Roaming"
+set "LOCALAPPDATA=C:\Users\$Name\AppData\Local"
+set "TEMP=C:\Users\$Name\AppData\Local\Temp"
+set "TMP=C:\Users\$Name\AppData\Local\Temp"
+if not exist "%TEMP%" mkdir "%TEMP%"
+"$Dir\Setup.exe" %*
+exit /b %ERRORLEVEL%
+"@ | Set-Content "$Dir\setup.cmd" -Encoding ascii
 
 function Install([string]$Log, [string[]]$More) {
-  $p = Start-Process "$Dir\Setup.exe" -Credential $Who -LoadUserProfile -WorkingDirectory $Dir -PassThru `
-    -ArgumentList (@("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$Dir\$Log") + $More)
+  $p = Start-Process "$env:SystemRoot\System32\cmd.exe" -Credential $Who -LoadUserProfile -WorkingDirectory $Dir -PassThru `
+    -ArgumentList (@("/c", "$Dir\setup.cmd", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$Dir\$Log") + $More)
   $null = $p.Handle                              # without it there is no exit code
   # not -Wait: that also waits for the app, which it opens at the end
   if (-not $p.WaitForExit(900000)) { throw "the installer doesn't finish" }
+  if (-not (Test-Path "$Dir\$Log")) { throw "the installer didn't even start (exit code $($p.ExitCode))" }
   return $p.ExitCode
 }
 
