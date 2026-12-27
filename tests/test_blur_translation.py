@@ -12,7 +12,7 @@ import app.main as main
 from app import config
 from tests.fakebrowser import run_page
 from tests.test_embed_web import SESSION, SETTINGS
-from tests.test_player_layout import _base, _by_id
+from tests.test_player_layout import I18N_JS, _base, _by_id
 from tests.test_style_tokens import _css, _rules
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -227,6 +227,52 @@ def test_the_words_window_shows_its_own():
     assert {s for s, _d in rules} == {"#overlay-es.covered", "#overlay-es:not(.covered)"}
     assert all("transition" not in d for s, d in rules if s == "#overlay-es.covered")
     assert _base("#overlay-es", "transition") is None
+
+
+# ---------- over a page ----------
+
+def test_the_bar_over_a_page_has_the_same_switch():
+    """There is no menu there: the bar that comes down with the mouse at the top."""
+    b = _by_id("nf-blur")
+    assert b in list(_by_id("nf-bar").walk())
+    assert b.tag == "button" and b.attrs.get("type") == "button" and b.attrs.get("aria-pressed") == "false"
+    assert b.attrs.get("class") == _by_id("nf-sync").attrs.get("class")
+    assert I18N_JS.count(f'"{b.attrs["data-i18n"]}":') == 3
+    # on or off is a mark, the one of the menu, and not only a colour
+    for state in ("", '[aria-pressed="true"]'):
+        menu = "#more-menu .mi.toggle" + state.replace("aria-pressed", "aria-checked") + "::before"
+        assert [d for sels, d in _rules(_css()) if menu in sels] == [d for sels, d in _rules(_css()) if f"#nf-blur{state}::before" in sels]
+
+
+def test_the_bar_goes_in_a_narrow_video():
+    """Three buttons and the words: what doesn't fit goes to another row, not out of sight."""
+    assert _base("body.embed #nf-bar", "flex-wrap") == "wrap"
+    assert _base("#nf-tools", "flex-wrap") == "wrap"
+    assert "100vw - 32px" in _base("body.embed #nf-bar", "max-width")
+
+
+@needs_node
+def test_the_notice_goes_under_the_bar(tmp_path):
+    """It came out over the button just pressed, and the bar is taller in a narrow video."""
+    got = page(tmp_path, OPEN + """const at = {}; document.body.style.setProperty = (k, v) => { at[k] = v; };
+      const bar = real($('nf-bar')); bar.hidden = false; bar.offsetTop = 56; bar.offsetHeight = 134;
+      nfBarHover(true); return [bar.classList.contains('show'), at];""", site="web")
+    assert got == [True, {"--nf-end": "190px"}]
+    assert _base("body.embed:has(#nf-bar.show) #toast", "top") == "calc(var(--nf-end, 103px) + 10px)"
+
+
+@needs_node
+@pytest.mark.parametrize("site", ["netflix", "web"])
+def test_the_button_of_the_bar(tmp_path, site):
+    got = page(tmp_path, OPEN + """const sent = []; EMBED_ORIGIN = 'x'; window.parent = { postMessage: (m) => sent.push(m.type) };
+      const b = real($('nf-blur')); let left = 0; b.blur = () => { left++; };
+      const press = (detail) => b.onclick({ detail, currentTarget: b });
+      const seen = () => [covered(), b.getAttribute('aria-pressed'), sw.getAttribute('aria-checked'), $('set-blur').checked, DUAL];
+      press(1); const on = seen(); press(0); const off = seen(); sw.onclick(); const menu = seen();
+      return [on, off, menu, posts, left, sent.includes('cmd'), notes.length, b.title];""", site=site)
+    on, off = [True, "true", "true", True, True], [False, "false", "false", False, False]
+    assert got == [on, off, on, [{"dual_blur": True}, {"dual_blur": False}, {"dual_blur": True}],
+                   1, False, 3, "Blur the translation (⇧V)"], "with the mouse, the keyboard goes back to the film"
 
 
 @needs_node

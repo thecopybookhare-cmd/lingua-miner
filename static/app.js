@@ -1318,12 +1318,15 @@ function renderNfBar(s) {
   if (!bar) return;
   renderComp(bar, s);
   if (!s.total) return;
-  if (NFB_WANT) bar.classList.add("show");   // mouse was already at top
+  if (NFB_WANT) nfBarShow(bar);              // mouse was already at top
 }
 
 // ---------- toggles ----------
 $("dual-btn").onclick = () => setDual(!DUAL);
 $("blur-btn").onclick = () => setBlur(!blurOn(), true);
+// over a page, where there is no menu. Pressed with the mouse it lets go of the keyboard,
+// or Enter would press it again; reached with the keyboard, it keeps it
+$("nf-blur").onclick = (e) => { setBlur(!blurOn(), true); if (e.detail) e.currentTarget.blur(); };
 $("autopause-btn").onclick = () => setAutopause(!AUTOPAUSE);
 $("condensed-btn").onclick = () => setCondensed(!CONDENSED);
 $("offset-minus").onclick = () => bumpOffset(-0.1);
@@ -1373,6 +1376,7 @@ function paintBlur() {
   const on = blurOn(), es = $("overlay-es");
   $("blur-btn").classList.toggle("on", on);
   $("blur-btn").setAttribute("aria-checked", on);
+  $("nf-blur").setAttribute("aria-pressed", on);
   $("set-blur").checked = on;
   // uncovered by hand, until there is another line (in a gap there is none)
   const line = SEGS[CUR] ? `${SESSION?.id} ${SEGS[CUR].start}` : "";
@@ -2472,6 +2476,7 @@ function syncMenuKeys() {
   for (const a of ["dual", "autopause", "browser"])
     $(a + "-btn").querySelector("kbd").textContent = (km[a] || "").toUpperCase();
   $("blur-btn").querySelector("kbd").textContent = "⇧" + revealKey();
+  $("nf-blur").title = `${t("act.blur")} (⇧${revealKey()})`;
   $("blur-btn").title = $("set-blur-note").textContent = t("set.blur_note", revealKey());
   const mine = (km.mine || "").toUpperCase();
   $("wp-card").querySelector("kbd").textContent = mine;
