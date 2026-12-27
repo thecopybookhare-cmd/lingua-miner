@@ -78,6 +78,8 @@ def test_an_accent_is_almost_right():
     assert seen("Mañana será", "manana sera", "es") == "~Mañana ~será"
     assert seen("Schöne Grüße", "schone grusse", "de") == "~Schöne ~Grüße"
     assert seen("Мой чай", "мои чаи", "ru") == "~Мой ~чай"
+    # in Japanese it isn't an accent: ga and ka are two sounds
+    assert seen("がっこう", "かっこう", "ja") == "!が っ こ う"
 
 
 def test_what_was_written_is_marked_too():

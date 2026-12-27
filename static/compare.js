@@ -67,7 +67,8 @@
   // the same for the ear, or for the hand: ё and е, œ and oe, ß and ss
   const fold = (s) => s.normalize("NFKC").toLowerCase().replace(/ё/g, "е").replace(/œ/g, "oe").replace(/æ/g, "ae")
     .replace(/ß/g, "ss").replace(/[^\p{L}\p{M}\p{N}]/gu, "");
-  const bare = (s) => s.normalize("NFD").replace(/\p{M}/gu, "");
+  // (what tells が from か is a mark too, but not an accent)
+  const bare = (s) => s.normalize("NFD").replace(/(?![\u3099\u309A])\p{M}/gu, "");
 
   // Without spaces between words, each character is one. Elsewhere, a run of letters, with
   // the apostrophe inside; where it joins two words (l'home, qu'il) it also ends one.
