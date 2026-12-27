@@ -263,7 +263,7 @@ function renderSessionCards(box, list) {
         ${s.duration_secs ? `<span class="dur">${s.source_type === "text"
             ? t("lib.sentences", Math.round(s.duration_secs))
             : fmtTime(s.duration_secs)}</span>` : ""}
-        ${s.resume_pos && s.duration_secs ? `<span class="resume-bar" style="width:${Math.min(100, s.resume_pos / s.duration_secs * 100).toFixed(1)}%"></span>` : ""}
+        ${videoPos(s) && s.duration_secs ? `<span class="resume-bar" style="width:${Math.min(100, videoPos(s) / s.duration_secs * 100).toFixed(1)}%"></span>` : ""}
       </div>
       <div class="scard-body">
         <div class="scard-title" title="${esc(s.title)}">${esc(s.title)}</div>
@@ -1701,14 +1701,15 @@ V.addEventListener("loadedmetadata", () => {
   }
 });
 
-// save the position for resuming (at most once / 5 s, and on pause/leave)
+// save the position for resuming (at most once / 5 s, and on pause/leave). Over a page, for
+// "Keep watching" only: the site goes back to its own.
 let LAST_SAVE = 0;
 function saveResume(force) {
-  if (EMBED || !SESSION || !V.duration || V.currentTime < 1) return;   // Netflix keeps its own
+  if (!SESSION || !V.duration || V.currentTime < 1 || (EMBED && !embedKnows())) return;
   const now = Date.now();
-  if (!force && now - LAST_SAVE < 5000) return;
+  if (!force && now - LAST_SAVE < (EMBED ? 10000 : 5000)) return;
   LAST_SAVE = now;
-  const body = JSON.stringify({ pos: V.currentTime });
+  const body = JSON.stringify({ pos: V.currentTime, film: EMBED });
   const url = "/api/sessions/" + SESSION.id + "/position";
   if (force && navigator.sendBeacon)
     navigator.sendBeacon(url, new Blob([body], { type: "application/json" }));
@@ -3110,7 +3111,8 @@ function renderReader() {
 
 // saveResume() depends on the <video> element, which doesn't exist here. The
 // reader's position is the index of the page's first sentence: it fits
-// resume_pos because text segments carry the index as their "time".
+// resume_pos because text segments carry the index as their "time". Those of a film
+// don't, and the place in the film goes apart (film_pos).
 function saveReadPos(idx) {
   if (!SESSION) return;
   api("/api/sessions/" + SESSION.id + "/position",

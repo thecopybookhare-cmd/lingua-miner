@@ -88,6 +88,12 @@ def connect(path: Path) -> "sqlshare.Locked":
     # changes when subtitles are loaded
     if "resumed_at" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN resumed_at TEXT")
+    # the second a film was left at on its page, and when. Apart from resume_pos: in these
+    # sessions that is the line their lines were read up to, for older versions too
+    if "film_pos" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN film_pos REAL NOT NULL DEFAULT 0")
+    if "film_at" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN film_at TEXT")
     # windowed Whisper migration: spans [[from, to], …] already transcribed
     if "whisper_done" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN whisper_done TEXT NOT NULL "
@@ -247,6 +253,14 @@ def set_resume_pos(con, sid, pos: float):
         con.commit()
 
 
+def set_film_pos(con, sid, pos: float):
+    # leaves updated_at alone, like the position
+    with LOCK:
+        con.execute("UPDATE sessions SET film_pos=?, film_at=? WHERE id=?",
+                    (max(0.0, float(pos)), _now(), sid))
+        con.commit()
+
+
 def set_sync(con, sid, offset: float, rate: float = 1.0):
     # leaves updated_at alone, like the position
     with LOCK:
@@ -257,7 +271,7 @@ def set_sync(con, sid, offset: float, rate: float = 1.0):
 
 def list_sessions(con, lang: str | None = None):
     q = ("SELECT id,title,source_type,srt_source,model_size,duration_secs,"
-         "created_at,updated_at,page_url,language,resume_pos,resumed_at "
+         "created_at,updated_at,page_url,language,resume_pos,resumed_at,film_pos,film_at "
          "FROM sessions")
     args: tuple = ()
     if lang:

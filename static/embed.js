@@ -394,9 +394,24 @@ async function embedOpen() {
   await embedShow(r.session_id);
 }
 
+// The film whose session is open: until the next one's opens, SESSION is still that of the
+// episode before.
+let EMBED_FILM = null;                 // {ep, sid, at}
+const EMBED_SETTLE_MS = 5000;          // and the player may still say the time of that one
+
+// Is the time V says that of the film in SESSION? An ad in the film's own player is much
+// shorter (the session may only know when the last line ends).
+function embedKnows() {
+  const f = EMBED_FILM;
+  return !!f && f.ep === EMBED_EP && f.sid === SESSION?.id && Date.now() - f.at >= EMBED_SETTLE_MS
+    && V.duration > (SESSION.duration_secs || 0) * 0.9;
+}
+
 async function embedShow(sid) {
+  const ep = EMBED_EP;
   embedNote("");
   if (SESSION?.id !== sid || !SEGS.length) await openSession(sid);
+  if (EMBED_FILM?.ep !== ep || EMBED_FILM.sid !== sid) EMBED_FILM = { ep, sid, at: Date.now() };
   // the line where Netflix is now: with the video paused no other timeupdate
   // would arrive until playing or seeking
   V.dispatchEvent(new Event("timeupdate"));

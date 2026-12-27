@@ -1607,6 +1607,7 @@ def media_file(sid: str):
 
 class PosReq(BaseModel):
     pos: float
+    film: bool = False                   # the second of a film on its page, not a line of the reader
 
 
 @app.post("/api/sessions/{sid}/position")
@@ -1615,7 +1616,7 @@ def save_position(sid: str, req: PosReq):
     # JSON has no infinity: once saved, the library would stop loading
     if not math.isfinite(req.pos):
         return JSONResponse({"error": "bad position"}, status_code=400)
-    db.set_resume_pos(CON, sid, req.pos)
+    (db.set_film_pos if req.film else db.set_resume_pos)(CON, sid, req.pos)
     return {"ok": True}
 
 

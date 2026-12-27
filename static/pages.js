@@ -11,6 +11,12 @@ function fmtDate(iso, opts = { day: "numeric", month: "short" }) {
 }
 const icon = (id) => `<svg class="ic"><use href="#i-${id}"/></svg>`;
 
+// ---------- Library: where each video was left ----------
+// In seconds. In a film of a page, resume_pos is the
+// line its lines were read up to (saveReadPos); the place in the film goes apart.
+const onSite = (s) => s.source_type === "asbplayer";
+const videoPos = (s) => (onSite(s) ? s.film_pos : s.resume_pos) || 0;
+
 // ---------- Reader: the books ----------
 const bookPct = (s) => s.duration_secs
   ? Math.min(100, Math.round((s.resume_pos || 0) / s.duration_secs * 100)) : 0;
