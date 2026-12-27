@@ -32,7 +32,7 @@ def test_side_panel_holds_the_column():
 def test_panel_tabs_are_a_segmented_selector():
     tabs = _by_id("panel-tabs")
     assert tabs.attrs.get("role") == "group"
-    assert [b.attrs["id"] for b in tabs.walk() if b.tag == "button"] == ["tab-subs", "tab-words"]
+    assert [b.attrs["id"] for b in tabs.walk() if b.tag == "button"] == ["tab-subs", "tab-words", "tab-best"]
     assert _decl(".ptab.on", "background") == "var(--seg-on)"
     assert _decl("#panel-tabs", "background") == "var(--well)"
 

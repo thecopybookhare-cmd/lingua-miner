@@ -93,7 +93,7 @@
              placeholder="Buscar en los subtítulos de tu biblioteca…"
              data-i18n-ph="lib.search_ph">
     </div>
-    <button id="rec-chip" type="button" hidden title="Frases i+1: la única palabra nueva se subraya en verde — las óptimas para hacer flashcard. Clic o tecla R para saltar entre ellas." data-i18n-title="tip.rec_chip"></button>
+    <button id="rec-chip" type="button" hidden title="Frases con una sola palabra nueva: se resalta y se subraya en verde. Clic: las mejores palabras del vídeo. Tecla R: ir a la siguiente." data-i18n-title="tip.rec_chip"></button>
     <div id="comp" class="comp" hidden title="Porcentaje de palabras de este contenido que ya conoces" data-i18n-title="tip.comp">
       <div class="comp-track"><span class="comp-k"></span><span class="comp-l"></span><span class="comp-n"></span><i class="comp-mark" style="left:60%"></i><i class="comp-mark" style="left:75%"></i><i class="comp-mark" style="left:90%"></i></div>
       <span class="comp-text"></span>
@@ -247,6 +247,17 @@
           </div>
           <button id="sync-other" type="button" class="wp-link" data-i18n="sync.other">¿No te sirven? Transcribe el vídeo o usa otros…</button>
         </div>
+        <!-- over a page: its lines are being played again for their cards -->
+        <div id="best-tape" hidden>
+          <span id="bt-now"></span>
+          <button id="bt-stop" type="button" class="small"></button>
+        </div>
+        <!-- the film is over: its best words, to be saved -->
+        <div id="best-note" role="status" hidden>
+          <svg class="ic ic-xs"><use href="#i-star"/></svg>
+          <button id="bn-go" type="button" class="wp-link"></button>
+          <button id="bn-close" type="button" class="close-btn" aria-label="Cerrar" data-i18n-aria="tip.close"><svg class="ic"><use href="#i-x"/></svg></button>
+        </div>
       </div>
       <div id="controls">
         <button class="icon" id="play-btn" title="Reproducir/Pausar (espacio)" data-i18n-title="tip.play">
@@ -346,6 +357,7 @@
       <div id="panel-tabs" role="group">
         <button id="tab-subs" class="ptab on" data-i18n="panel.subs">Subtítulos</button>
         <button id="tab-words" class="ptab" data-i18n="panel.words">Palabras</button>
+        <button id="tab-best" class="ptab" title="Las palabras de este vídeo que más te conviene guardar" data-i18n-title="tip.best" data-i18n="panel.best">Mejores</button>
       </div>
       <div id="subs"></div>
       <div id="subs-empty" hidden>
@@ -374,6 +386,29 @@
         <button id="vocab-level-btn" data-i18n="words.level_btn">Establecer nivel de vocabulario</button>
         <p class="dim" id="words-hint" data-i18n="words.hint">clic = diccionario · clic derecho = conocida ↔ nueva</p>
         <div id="words-list"></div>
+      </div>
+      <!-- the words most worth a card (best.js) -->
+      <div id="best-view" hidden>
+        <p id="best-empty" class="dim" hidden></p>
+        <div id="best-head">
+          <button id="best-all" type="button" class="wp-link" data-i18n="best.all">Marcar todas</button>
+          <button id="best-none" type="button" class="wp-link" data-i18n="best.none">Ninguna</button>
+        </div>
+        <div id="best-list"></div>
+        <div id="best-foot" hidden>
+          <p id="best-says" class="dim" role="status"></p>
+          <button id="best-make" type="button" class="primary">Crear tarjetas</button>
+          <div id="best-warn" hidden>
+            <p id="best-tells" role="status"></p>
+            <button id="best-cancel" type="button" class="small" data-i18n="btn.cancel">Cancelar</button>
+            <button id="best-go" type="button" class="primary small" data-i18n="best.tape_go">Empezar</button>
+          </div>
+          <div id="best-job" hidden>
+            <span id="best-now"></span>
+            <button id="best-stop" type="button" class="small" data-i18n="best.stop">Parar</button>
+            <progress id="best-bar" max="1" value="0" aria-labelledby="best-now"></progress>
+          </div>
+        </div>
       </div>
       <aside id="card-panel" hidden>
         <h3 data-i18n="card.new">Nueva tarjeta</h3>
@@ -982,6 +1017,7 @@
 <script src="/segmap.js?v=1.46.0"></script>
 <script src="/sync.js?v=1.46.0"></script>
 <script src="/explain.js?v=1.46.0"></script>
+<script src="/best.js?v=1.46.0"></script>
 <script src="/charts.js?v=1.46.0"></script>
 <script src="/pages.js?v=1.46.0"></script>
 <script src="/guide.js?v=1.46.0"></script>

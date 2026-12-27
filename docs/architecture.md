@@ -103,6 +103,7 @@ scope:
 | `embed-web.js` | Only for any other page: its subtitles, a file of one's own, or opening the video in LinguaMiner |
 | `nav.js`, `segmap.js`, `charts.js` | Calculations that don't touch the page, so they are easy to test |
 | `explain.js` | "Explain it": its button in the word popup and its box in Settings |
+| `best.js` | The best words of a video: which ones and in what order, their list, and all their cards in one go. Over a page it plays the lines again one by one to record them; the rest are a job in the server (`/api/cards/batch`) |
 | `pages.js` | The order of the library and its "Keep watching", and the Reader, Words and Statistics pages |
 | `guide.js` | The setup guide |
 | `app.js` | The rest: the library, the player, the word popup, the card editor, the settings |

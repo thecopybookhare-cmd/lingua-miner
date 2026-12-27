@@ -71,6 +71,22 @@ def set_progress(jid: str, p: float, message: str = "", key: str = "",
             JOBS[jid]["args"] = list(args)
 
 
+def so_far(jid: str, result):
+    """What a running job has done up to now, where its result will be."""
+    if jid in JOBS:
+        JOBS[jid]["result"] = result
+
+
+def stop(jid: str):
+    """Asks a job to end. Only the ones that look at stopping() do."""
+    if jid in JOBS:
+        JOBS[jid]["stop"] = True
+
+
+def stopping(jid: str) -> bool:
+    return bool(JOBS.get(jid, {}).get("stop"))
+
+
 def bump(jid: str):
     """Bumps the job's revision: signals that something new has been saved."""
     if jid in JOBS:
