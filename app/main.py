@@ -3832,7 +3832,7 @@ def _asb_cues_to_segs(cues: list) -> list[dict]:
             continue
         segs.append({"start": (c.get("start") or 0) / 1000,
                      "end": (c.get("end") or 0) / 1000, "text": text})
-    segs = tokens_for_existing(segs)
+    segs = tokens_for_existing(subs.one_by_one(segs))
     for i, seg in enumerate(segs):
         seg["para"] = i                  # one line, one paragraph: they're subtitles
     return segs

@@ -1,6 +1,7 @@
 import html
 import re
 import xml.etree.ElementTree as ET
+from bisect import bisect_left
 
 _TS = re.compile(
     r"(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})\s*-->\s*"
@@ -38,6 +39,21 @@ def _dialogue(segs: list[dict]) -> list[dict]:
     if sung >= _SUNG and sung > sum(1 for c in clean if c["text"]):
         clean = [{**s, "text": strip_annotations(_NOTES.sub(" ", s["text"]))} for s in segs]
     return [c for c in clean if c["text"]]
+
+
+def one_by_one(segs: list[dict]) -> list[dict]:
+    """Rolling captions, like YouTube's automatic ones: each line stays on screen while
+    the next one is being said, so nearly all of them end about two seconds after the
+    next one starts. The line playing was then the old one, and they all came late.
+    Here each ends where the next one starts. Two people who talk at once now and then
+    are something else, and keep their times. segs: in time order."""
+    starts = [s["start"] for s in segs] + [float("inf")]
+    # the next one, not another that starts together with it
+    after = [starts[bisect_left(starts, s["start"] + 0.3)] for s in segs]
+    rolling = sum(1 for s, t in zip(segs, after, strict=True) if s["end"] > t + 0.1)
+    if rolling < 3 or rolling * 2 < len(segs):
+        return segs
+    return [{**s, "end": min(s["end"], t)} for s, t in zip(segs, after, strict=True)]
 
 
 def _plain(line: str) -> str:
@@ -98,7 +114,7 @@ def parse_subtitles(text: str) -> list[dict]:
     # some files have the on-screen captions first and the dialogue after: "next"
     # and "previous" go by list order, so the list is in time order
     out.sort(key=lambda x: x["start"])
-    return out
+    return one_by_one(out)
 
 
 # ---------- TTML: what the Netflix player reads (dfxp, imsc, simplesdh) ----------
@@ -178,7 +194,7 @@ def parse_ttml(text: str) -> list[dict]:
         if start is None or end is None:
             continue
         lines.setdefault((round(start, 3), round(end, 3)), []).append(" ".join(words(p).split()))
-    return _dialogue([{"start": a, "end": b, "text": " ".join(t)} for (a, b), t in sorted(lines.items())])
+    return one_by_one(_dialogue([{"start": a, "end": b, "text": " ".join(t)} for (a, b), t in sorted(lines.items())]))
 
 
 def merge_split_cues(segs: list[dict]) -> list[dict]:
