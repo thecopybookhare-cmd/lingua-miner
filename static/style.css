@@ -807,6 +807,7 @@ button.small { font-size: 12px; padding: 6px 10px; }
   position: sticky; bottom: 54px; z-index: 1; width: calc(100% + 16px);
   margin: 6px -8px -6px; padding: 6px 8px 2px; background: var(--pop); border-radius: 6px; text-align: left;
 }
+#wp-why:focus-visible { outline-offset: -2px; }      /* outside, its neighbours cover it */
 #wp-why-text { min-height: 102px; margin: 10px 0 4px; font-size: 14px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
 #wp-why-text[data-st="err"] { min-height: 0; color: var(--err); }
 #wp-why-text[data-st="wait"] { color: var(--dim); animation: wp-pulse 1.1s ease-in-out infinite; }
