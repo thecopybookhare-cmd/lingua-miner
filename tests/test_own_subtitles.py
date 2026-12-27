@@ -2,6 +2,7 @@
 video carries inside."""
 import base64
 import json
+import re
 import shutil
 import struct
 import subprocess
@@ -128,6 +129,29 @@ def test_only_what_is_said_comes_out_of_an_ass():
 
 def test_neither_does_an_srt_leave_its_commands():
     assert [x["text"] for x in subs.parse_subtitles(cue(r"{\an8}Bonjour {mon} ami"))] == ["Bonjour {mon} ami"]
+
+
+def test_an_ass_can_be_attached(c):
+    study("fr")
+    sid = db.create_session(main.CON, title="x", source_type="local", media_path="/x.mp4", srt_source="none",
+                            model_size="-", duration_secs=60, transcript_json="[]", language="fr")
+    r = c.post(f"/api/sessions/{sid}/subtitles", files={"file": ("Film.ASS", ASS.encode("cp1252"))})
+    assert r.json() == {"segments": len(SAID)}
+
+
+@pytest.mark.parametrize("name", ["a.srt", "a.vtt", "a.ass", "Film.FR.SRT", "a.ssa"])
+def test_subtitles_opened_as_if_they_were_the_video_say_what_to_do(c, name):
+    study("fr")
+    before = sorted(config.DL_DIR.iterdir())
+    r = c.post("/api/sessions/upload", files={"file": (name, srt(["Bonjour."]))})
+    assert r.status_code == 400 and r.json()["error_key"] == "err.only_subs"
+    assert db.list_sessions(main.CON) == [] and sorted(config.DL_DIR.iterdir()) == before
+
+
+def test_only_what_can_be_opened_is_offered():
+    html = (Path(__file__).resolve().parent.parent / "static" / "index.html").read_text(encoding="utf-8")
+    offered = {i: re.search(rf'id="{i}"[^>]* accept="([^"]*)"', html)[1].split(",") for i in ("file-input", "subs-input")}
+    assert not set(subs.FILES) & set(offered["file-input"]) and set(offered["subs-input"]) == set(subs.FILES)
 
 
 # ---------- which track ----------

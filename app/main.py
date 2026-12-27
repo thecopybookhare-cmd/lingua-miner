@@ -1749,6 +1749,8 @@ def upload(file: UploadFile = File(...)):
     Not `async`: that way it runs in its own thread, and copying a big video
     doesn't stop everything else."""
     safe_name = Path(file.filename or "video").name or "video"
+    if safe_name.lower().endswith(subs.FILES):
+        return _err("err.only_subs", "eso son solo los subtítulos: abre primero el vídeo y adjúntalos después")
     dest = config.DL_DIR / (uuid.uuid4().hex[:6] + "-" + safe_name)
     with dest.open("wb") as f:
         shutil.copyfileobj(file.file, f)
@@ -1791,7 +1793,7 @@ def _best_lines(files: dict[Path, dict], lang: str) -> tuple[dict | None, list]:
     read = []
     for path, track in files.items():
         try:
-            read.append((track, subs.read_track(path, lang)))
+            read.append((track, subs.read_file(path.read_bytes(), path.name, lang)))
         except Exception as e:                          # noqa: BLE001 - the video opens without them
             _log.warning("los subtítulos %s del vídeo no se pudieron leer: %s", track["index"], e)
     most = max((len(segs) for _, segs in read), default=0)
@@ -1852,7 +1854,7 @@ def choose_track(sid: str, req: TrackReq):
         files = media.lines_files([track], config.DL_DIR / f"lines-{jid}")
         try:
             media.read_lines(src, files, secs, told)
-            segs = [x for f in files if f.exists() for x in subs.read_track(f, s["language"])]
+            segs = [x for f in files if f.exists() for x in subs.read_file(f.read_bytes(), f.name, s["language"])]
         finally:
             for f in files:
                 f.unlink(missing_ok=True)
@@ -2640,7 +2642,7 @@ def job_status(jid: str):
 
 @app.post("/api/sessions/{sid}/subtitles")
 def attach_subtitles(sid: str, file: UploadFile = File(...)):
-    """User-provided .srt/.vtt — replaces the transcript, no Whisper needed.
+    """User-provided file (subs.FILES) — replaces the transcript, no Whisper needed.
 
     Not `async`: analysing the text takes seconds, and in the server's loop
     nothing else answered meanwhile, not even the video."""
@@ -2648,8 +2650,7 @@ def attach_subtitles(sid: str, file: UploadFile = File(...)):
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
     from .transcribe import tokens_for_existing
-    text = subs.read_text(file.file.read(), s["language"])
-    segs = tokens_for_existing(subs.parse_subtitles(text))
+    segs = tokens_for_existing(subs.read_file(file.file.read(), file.filename or "", s["language"]))
     if not segs:
         return _err("err.no_subs", "no se han encontrado subtítulos en el archivo")
     _replace_lines(sid, segs, "srt")

@@ -2,7 +2,6 @@ import html
 import re
 import xml.etree.ElementTree as ET
 from bisect import bisect_left
-from pathlib import Path
 
 _TS = re.compile(
     r"(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})\s*-->\s*"
@@ -171,10 +170,14 @@ def parse_ass(text: str) -> list[dict]:
     return one_by_one(_dialogue(merge_split_cues(segs)))
 
 
-def read_track(path: Path, lang: str) -> list[dict]:
-    """The lines of a file that media.py took out of a video."""
-    text = read_text(path.read_bytes(), lang)
-    return parse_ass(text) if path.suffix == ".ass" else parse_subtitles(text)
+# the files a person can have with subtitles, apart from the video
+FILES = (".srt", ".vtt", ".ass", ".ssa")
+
+
+def read_file(raw: bytes, name: str, lang: str) -> list[dict]:
+    """The lines of one of them, or of a track that media.py took out of a video."""
+    text = read_text(raw, lang)
+    return (parse_ass if name.lower().endswith((".ass", ".ssa")) else parse_subtitles)(text)
 
 
 # ---------- TTML: what the Netflix player reads (dfxp, imsc, simplesdh) ----------
