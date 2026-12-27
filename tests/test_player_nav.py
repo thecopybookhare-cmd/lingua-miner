@@ -37,7 +37,7 @@ def _run(names, script):
         "let SEGS = [{start:2,end:4},{start:4.5,end:7},{start:6.5,end:9}], CUR = -1, OFFSET = 0, RATE = 1;",
         *re.findall(r"^const (?:filmAt|lineAt) = .*$", (STATIC / "sync.js").read_text(encoding="utf-8"), re.M),
         "let RECS = [], LIVE = null, SESSION = {id: 's'}, SETTINGS = {keymap: {subs: 'x'}};",
-        "let DUAL = false, HIDE_CA = false, HIDE_ES = false, PANEL_MODE = 'subs';",
+        "let DUAL = false, HIDE_CA = false, HIDE_ES = false, PANEL_MODE = 'subs', DICT = null;",
         "function setCur(i){ CUR = i; }",
         *[_src(n) for n in names],
         script,
