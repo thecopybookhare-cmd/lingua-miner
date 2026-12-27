@@ -265,3 +265,17 @@ def test_a_card_can_be_made_without_playing_the_line_again(env, monkeypatch):
     assert (r["netflix"], played) == ("requested", [0]), "with Q, as always"
     r = _batch(env, sid, 2)["result"]
     assert ([m["voice"] for m in r["made"]], played) == ([False], [0])
+
+
+@pytest.mark.parametrize("lemma, known, word", [
+    ("personn", False, "personne"),      # «personne ne sait»: spaCy makes one up
+    ("chien", True, ""),                 # «chiens»: the page has that one already
+    ("personne", False, "")])
+def test_a_form_that_is_in_no_dictionary_is_not_shown(env, monkeypatch, lemma, known, word):
+    said = "chiens" if known else "Personne"
+    look = main._word_info
+    monkeypatch.setattr(main, "_word_info", lambda sel, frase: {**look(sel, frase), "lemma": lemma})
+    monkeypatch.setattr(main, "_known_word", lambda *terms: known)
+    body = _body(_session(), 0)
+    body["words"][0]["selection"] = said
+    assert env.post("/api/words/brief", json=body).json()["words"][0]["word"] == word

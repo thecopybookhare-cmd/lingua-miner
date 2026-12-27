@@ -3435,7 +3435,10 @@ def words_brief(req: BriefReq):
         info = _word_info(w.selection, segs[idx]["text"])
         senses, word_es, _ = _word_senses(w.selection, info, line_es)
         at = _active(senses, info, line_es, word_es)
-        out.append({"word": info["headword"], "es": word_es or (senses[at][0] if at >= 0 else "")})
+        word, said, lemma = info["headword"], w.selection.strip().lower(), info["lemma"]
+        if not word and lemma != said and not _known_word(lemma):
+            word = said                  # «personne»: for spaCy its lemma is «personn»
+        out.append({"word": word, "es": word_es or (senses[at][0] if at >= 0 else "")})
     return {"words": out}
 
 
