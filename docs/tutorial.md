@@ -319,6 +319,8 @@ Migaku's layout, all remappable under **Settings → Keyboard shortcuts**.
 | `R` | jump to the next recommended sentence |
 | `W` | hide subtitles |
 | `E` | dual subtitles |
+| `V` | see the translation of this line, when it's blurred |
+| `⇧V` | blur the translation, or stop blurring it |
 | `K` | condensed playback |
 | `G` | transcript panel |
 | `P` | auto-pause each line |

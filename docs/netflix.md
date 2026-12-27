@@ -83,6 +83,7 @@ The same as in LinguaMiner's player, including any you changed under **Settings 
 | Q / Shift+Q | Card straight to Anki / open the editor (with the word under the mouse) |
 | 1–5 | Word status |
 | E | Translation under the line |
+| V / Shift+V | See the blurred translation of this line / blur it or not |
 | P | Pause at the end of every line |
 | R | Next recommended sentence |
 | C | Copy the line |

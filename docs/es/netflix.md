@@ -80,6 +80,7 @@ Son las del reproductor de LinguaMiner, con los cambios que hayas hecho en Ajust
 | Q / Shift+Q | Tarjeta directa a Anki / abre el editor, con la palabra bajo el ratón |
 | 1–5 | Marca la palabra: nueva, aprendiendo, conocida… |
 | E | Traducción debajo de la línea |
+| V / Shift+V | Ve la traducción difuminada de esta línea / la difumina o no |
 | P | Pausa al final de cada línea |
 | R | Siguiente frase recomendada |
 | C | Copia la línea |
