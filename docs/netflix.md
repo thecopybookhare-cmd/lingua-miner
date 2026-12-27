@@ -108,11 +108,16 @@ Press **Y**, or move the mouse to the top of the video and press **Sync**. There
 
 - **Sync**: LinguaMiner listens to two bits of the film, compares them with the lines and moves
   them. It takes some seconds. If the page doesn't give its sound, it listens to what is playing
-  in the tab instead: let the film play for 40 seconds, with the sound on. That puts that part
-  on time; if they drift later on, press it again and it sets the speed too. The subtitles have
-  to be in the language that is spoken. Netflix and Disney+ protect their sound, so it isn't
+  in the tab instead: let the film play for 40 seconds, with the sound on. If that isn't enough
+  for the whole film, it checks again later on by itself: there is no need to press it again. The
+  subtitles have to be in the language that is spoken. Netflix and Disney+ protect their sound, so it isn't
   there. With lines LinguaMiner transcribed, it always listens to the tab.
 - **Heard now**: press a line in the list just when you start to hear it. It works on any page.
+
+Some subtitles are made for the film at another speed (25 frames per second instead of 23.976, for
+example) and drift away from the voices: a few seconds at the beginning, minutes at the end. On
+pages other than Netflix and Disney+, LinguaMiner sees it in the frames and tells you when the film
+begins. Press **Sync** once and they are right from start to end.
 
 The buttons underneath are for the last touch. What you set is kept with that film. What was
 recorded for lines that were in the wrong place is recorded again when you need it.

@@ -146,6 +146,28 @@ def test_what_one_bit_says_of_their_speed_counts():
     assert A.again((600.0, late(600.0)), [], span, 25 / 24, pace=1.04)[1] == 25 / 24, "too close to tell"
 
 
+def test_the_frames_and_one_bit_settle_it():
+    """The lines are timed on the frames of a film at another speed than the one that plays:
+    with what a single bit says, that is enough for the whole film."""
+    eu, span = 25 / TV, 7200.0
+    here = (400.0, 400.0 * eu - 2.7 - 400.0)
+    for pace in (eu, eu - .009, eu + .009):
+        offset, rate, whole = A.again(here, [], span, pace=pace, frames=eu)
+        assert (rate, whole) == (pytest.approx(eu), True) and offset == pytest.approx(-2.7)
+    assert A.again((400.0, 3.0), [], span, pace=1.002, frames=1.0) == (3.0, 1.0, True), "and that they don't drift"
+    # too few words to tell how fast they go: the frames say it, and it has to be seen again
+    assert A.again(here, [], span, frames=eu)[1:] == (pytest.approx(eu), False)
+    # 24 and 23.976 are the ones a bit can't tell apart
+    assert A.again((400.0, 3.0), [], span, pace=1.0, frames=24 / TV)[1:] == (pytest.approx(1.001), False)
+
+
+def test_what_is_heard_goes_before_the_frames():
+    """Lines written by ear in a program set at 25 frames: they don't drift."""
+    eu, span = 25 / TV, 7200.0
+    assert A.again((400.0, 3.0), [], span, pace=1.001, frames=eu) == (3.0, 1.0, False)
+    assert A.again((3000.0, 3.0), [(400.0, 3.0)], span, frames=eu) == (3.0, 1.0, True)
+
+
 def test_where_to_listen():
     segs = script()
     near = A.places(segs, 1000.0, 4000.0)
@@ -201,8 +223,8 @@ class Ears:
         return [{"start": 0, "end": 1, "text": "", "words": [{"w": w, "start": t, "end": t + .2} for w, t in heard]}]
 
 
-def run(c, sid, t=1000.0):
-    r = c.post(f"/api/sessions/{sid}/autosync", json={"t": t})
+def run(c, sid, t=1000.0, **more):
+    r = c.post(f"/api/sessions/{sid}/autosync", json={"t": t, **more})
     assert r.status_code == 200, r.text
     return _wait(r.json()["job_id"])
 
@@ -251,6 +273,33 @@ def test_another_cut_is_put_on_time_where_they_are(env, monkeypatch):
     Ears(monkeypatch, lambda a: said(segs, a, 2.0 if a < 1500 else 32.0))
     got = run(env, session(segs), t=800.0)["result"]
     assert abs(got["offset"] - 2.0) < .25 and got["rate"] == 1 and got["whole"] is False
+
+
+def test_the_second_place_does_not_come_and_the_first_counts(env, monkeypatch):
+    """A site that stops answering half way: what had been heard was thrown away."""
+    segs, rate = script(), 25 / TV
+    ears = Ears(monkeypatch, lambda a: said(segs, a, -2.7, rate))
+    ears.fails = lambda src, a: a > 2000
+    monkeypatch.setattr(main, "_SYNC_HEARD", {})
+    sid = session(segs)
+    got = run(env, sid, t=400.0)
+    assert got["status"] == "done", got
+    assert (got["result"]["rate"], got["result"]["whole"]) == (pytest.approx(rate), False)
+    assert run(env, sid, t=400.0, frames=rate)["result"]["whole"] is True, "with what the frames say, it is enough"
+
+
+def test_what_was_heard_before_counts_for_the_site_too(env, monkeypatch):
+    segs, rate = script(), 25 / TV
+    ears = Ears(monkeypatch, lambda a: said(segs, a, -2.7, rate))
+    monkeypatch.setattr(main, "_SYNC_HEARD", {})
+    sid = web(segs)
+    monkeypatch.setattr(main, "_page_sources", lambda s: ["https://cdn.example/a.m3u8"])
+    monkeypatch.setattr(main, "_whisper_sources", lambda s: ["https://cdn.example/a.m3u8"])
+    first = []
+    ears.fails = lambda src, a: src.startswith("http") and (bool(first) or first.append(a))      # one stretch, and no more
+    assert run(env, sid, t=300.0)["result"]["whole"] is False
+    got = tab(env, sid, at=3000.0)["result"]
+    assert got["rate"] == pytest.approx(rate) and got["whole"] is True
 
 
 def test_when_it_does_not_fit_it_says_so(env, monkeypatch):
@@ -324,8 +373,9 @@ def sounds(monkeypatch):
     monkeypatch.setattr(main.media, "silent", lambda wav: Path(wav).stat().st_size > 0 and real(wav))
 
 
-def tab(c, sid, at=1000.0, start=.4, end=40.4, **kw):
-    r = c.post(f"/api/sessions/{sid}/autosync/heard", data={"at": at, "start": start, "end": end},
+def tab(c, sid, at=1000.0, start=.4, end=40.4, frames=None, **kw):
+    said = {"at": at, "start": start, "end": end, **({"frames": frames} if frames else {})}
+    r = c.post(f"/api/sessions/{sid}/autosync/heard", data=said,
                files={"audio": ("a.webm", b"webm", "audio/webm")}, **kw)
     return _wait(r.json()["job_id"]) if "job_id" in r.json() else r.json()
 
@@ -367,6 +417,21 @@ def test_the_tab_heard_once_sees_that_they_drift(env, monkeypatch):
     Ears(monkeypatch, lambda a: said(segs, a, -2.7, rate=rate, secs=40))
     got = tab(env, sid, at=400.0)["result"]
     assert (got["rate"], got["whole"]) == (pytest.approx(rate), False) and got["offset"] == pytest.approx(-2.7, abs=.5)
+
+
+def test_the_tab_heard_once_and_the_frames_are_enough(env, monkeypatch):
+    segs, rate = script(), 25 / TV
+    sid = web(segs)
+    monkeypatch.setattr(main, "_SYNC_HEARD", {})
+    Ears(monkeypatch, lambda a: said(segs, a, -2.7, rate=rate, secs=40))
+    got = tab(env, sid, at=400.0, frames=rate)["result"]
+    assert (got["rate"], got["whole"]) == (pytest.approx(rate), True) and got["offset"] == pytest.approx(-2.7, abs=.5)
+
+
+@pytest.mark.parametrize("frames", [0, .5, 2, "x"])
+def test_a_speed_that_makes_no_sense(env, frames):
+    sid = web(script())
+    assert env.post(f"/api/sessions/{sid}/autosync", json={"t": 1, "frames": frames}).status_code == 422
 
 
 def test_a_transcription_of_ours_against_the_tab(env, monkeypatch):

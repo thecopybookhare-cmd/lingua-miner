@@ -319,6 +319,27 @@ def test_inside_components_also_nested_and_closed(page):
       return V.best(null) === film;""") is True
 
 
+PLAY = """const plays = (v, fps, secs, from = 100, round = (t) => t) => { const wants = [];
+  v.requestVideoFrameCallback = (f) => wants.push(f);
+  ticks(4); for (let n = 0; n < secs * fps && wants.length; n++) wants.shift()(0, { mediaTime: round(from + n / fps) });
+  ticks(1); return S.more().fps; };"""
+
+
+@pytest.mark.parametrize("fps", [24000 / 1001, 24, 25, 30000 / 1001, 30, 50, 60])
+def test_how_many_frames_per_second_it_has(page, fps):
+    """What tells the subtitles that were made for the film at another speed."""
+    got = page(PLAY + f"""const a = video({{ paused: false }}); body.add(a); const exact = plays(a, {fps}, 14);
+      const b = video({{ paused: false, duration: 5000 }}); go("https://films.example/watch?id=8"); body.kids = [b]; b.parentElement = body;
+      return [exact, plays(b, {fps}, 14, 0, (t) => Math.round(t * 1000) / 1000)];""")
+    assert got[0] == pytest.approx(fps, abs=1e-6)
+
+
+def test_frames_that_say_nothing(page):
+    assert page(PLAY + "const v = video({ paused: false }); body.add(v); return plays(v, 25, 5);") == 0, "too little"
+    assert page(PLAY + "const v = video({ paused: false }); body.add(v); let n = 0; return plays(v, 25, 14, 0, (t) => t + (n++ * 7 % 11) / 90);") == 0, "each at its own pace"
+    assert page("body.add(video()); ticks(); return S.more().fps;") == 0, "a browser without them"
+
+
 def test_only_sound(page):
     got = page("""
       const beep = new El("audio", { duration: 2, played: [1], paused: false }), pod = new El("audio", { duration: 1800, played: [], paused: true, controls: true, rect: [0, 0, 300, 40] });
@@ -585,6 +606,16 @@ def test_what_the_page_asked_for_is_only_told_when_asked(tmp_path):
     got = over(tmp_path, """await w.on(); const before = JSON.stringify([w.sent("episode"), w.sent("more")]).includes("a.m3u8");
       w.app({ type: "want-media" }); return [before, w.sent("media")];""")
     assert got == [[False, [{"type": "media", "id": "film1", "media": ["https://cdn.example/a.m3u8"]}]]]
+
+
+@node
+def test_what_the_app_hears_by_itself_asks_for_nothing(tmp_path):
+    """And it leaves a film that is stopped, or at another speed, as it is."""
+    got = over(tmp_path, """await w.on(); const asks = []; w.win.LMRecord = { hear: async (io, secs, wait) => { asks.push([secs, wait]); return { error: "x" }; } };
+      const hear = async (quiet) => { w.app({ type: "cmd", op: "hear", id: "1", secs: 40, quiet }); for (let i = 0; i < 9; i++) await null; return w.sent("heard").at(-1).error; };
+      const out = []; w.v.playbackRate = 1; w.v.paused = false; out.push(await hear(true), await hear(false)); w.v.playbackRate = 0.75; out.push(await hear(true));
+      w.v.playbackRate = 1; w.v.paused = true; out.push(await hear(true), await hear(false)); return [out, asks];""")
+    assert got == [[["x", "x", "later", "later", "x"], [[40, False], [40, True], [40, True]]]]
 
 
 @node

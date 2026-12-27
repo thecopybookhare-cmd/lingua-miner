@@ -84,6 +84,7 @@ var LMSite = LMSite || (() => {
       film.secs = secs;
       film.seen = performance.now();
       ad = LMVideo.covered(v);
+      count(v);
       return film.id;
     }
     const now = `${LMVideo.place(v)} ${v.currentSrc} ${Math.round(secs)} ${url}`;
@@ -103,6 +104,41 @@ var LMSite = LMSite || (() => {
     Object.assign(film, { id: name(url, v, secs), v, src: v.currentSrc, secs, url, since: at, from });
     ad = false;
     return film.id;
+  }
+
+  // ---------- its frames per second ----------
+  // Subtitles made for the film at another speed drift, and that is known by its frames:
+  // each one says at what second of the film it goes. They are looked at for a few
+  // seconds, while it plays, until it is known.
+  const SPEEDS = [24000 / 1001, 24, 25, 30000 / 1001, 30, 50, 60000 / 1001, 60];
+  const LOOK = 12, LOOKS = 5;      // seconds each time, and times at most
+  const pace = { id: "", on: false, looks: 0, fps: 0 };
+  // The speed whose frames fall on all of these seconds, wherever they begin: 1 is all of
+  // them. 0 if there is none: a video whose frames don't go at a steady pace.
+  function speed(times) {
+    const fits = SPEEDS.map((fps) => {
+      let x = 0, y = 0;
+      for (const t of times) { x += Math.cos(2 * Math.PI * t * fps); y += Math.sin(2 * Math.PI * t * fps); }
+      return Math.hypot(x, y) / times.length;
+    });
+    const best = Math.max(...fits);
+    // the frames of 25 also fall on those of 50: the first one that fits as well
+    return times.length < 60 || best < 0.97 ? 0 : SPEEDS[fits.findIndex((f) => f > best - 0.01)];
+  }
+  function count(v) {
+    if (pace.id !== film.id) Object.assign(pace, { id: film.id, looks: 0, fps: 0 });
+    if (pace.on || pace.fps || pace.looks >= LOOKS || !film.id || ad || !v.requestVideoFrameCallback) return;
+    pace.on = true;
+    const id = film.id;
+    let times = [];
+    const frame = (_now, { mediaTime: t }) => {
+      if (film.id !== id || film.v !== v || ad) { pace.on = false; return; }
+      if (times.length && Math.abs(t - times[times.length - 1]) > 1) times = [];      // it jumped
+      times.push(t);
+      if (t - times[0] < LOOK) { v.requestVideoFrameCallback(frame); return; }
+      Object.assign(pace, { on: false, looks: pace.looks + 1, fps: speed(times) });
+    };
+    v.requestVideoFrameCallback(frame);
   }
 
   // ---------- its title ----------
@@ -163,7 +199,8 @@ var LMSite = LMSite || (() => {
   }
   let locked = null;               // the <video> that asked for a key
   window.addEventListener("encrypted", (e) => { locked = e.target; }, true);
-  const more = () => ({ page: link(), duration: film.secs, locked: !!film.v && locked === film.v });
+  const more = () => ({ page: link(), duration: film.secs, locked: !!film.v && locked === film.v,
+    fps: pace.id === film.id ? pace.fps : 0 });
 
   // ---------- the site's own subtitles ----------
   // out of sight and still there: page-web-subs.js may be reading them from the screen

@@ -163,7 +163,7 @@ var LMRecord = (() => {
       busy = false;
       hearing = null;
       if (link) link.disconnect();
-      if (rate) io.rate(rate);
+      if (rate && rate !== 1) io.rate(rate);      // from 1, any other is what they want now
       over();
     }
   }

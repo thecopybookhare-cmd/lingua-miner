@@ -43,7 +43,8 @@ The copy that comes with the app also works on the videos of other pages; the on
 Chrome Web Store doesn't. It reads nothing on them until you click its icon. Then, in that
 tab, it reads:
 
-- which videos there are, their time, length and speed, and whether they are playing;
+- which videos there are, their time, length, speed and frames per second, and whether they are
+  playing;
 - the address and the title of the page. If the player belongs to another site, also that
   site's name, and its address once Chrome asks you and you say yes;
 - the text of the subtitles the page has for its video. To find them it looks at the list of
@@ -87,8 +88,10 @@ One setting, the app's port, in Chrome's storage on your computer.
   protected video. The sound of other pages is only asked for if you choose to transcribe it
   or to sync its subtitles.
 - It records nothing but the sentence of a card, when you make it, and, if you press **Sync**
-  on a page that doesn't give its sound, up to 45 seconds of what is playing in that tab. The
-  app compares it with the subtitles on your computer and deletes it.
+  on a page that doesn't give its sound, up to 45 seconds of what is playing in that tab. If that
+  isn't enough for the whole film, it records a few more bits like that one by itself, minutes
+  apart, while you go on watching it. The app compares them with the subtitles on your computer
+  and deletes them.
 
 ### The clipboard
 

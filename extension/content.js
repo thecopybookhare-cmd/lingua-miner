@@ -437,6 +437,8 @@
   // only the sound: nothing is hidden and the film isn't moved.
   async function hear(d) {
     const v = video;
+    // the app does it by itself, and not the person: nothing is asked for, and the film goes on as it is
+    if (d.quiet && (!v || v.paused || v.playbackRate !== 1)) { post({ type: "heard", id: d.id, error: "later" }); return; }
     let sign = null;
     const io = {
       clock: () => (ad || video !== v ? null : SITE.clock(v)),
@@ -451,7 +453,7 @@
         sign = state ? note(S[state === "click" ? "hear" : state].replace("{key}", KEY), 0) : null;
       },
     };
-    const got = v && !ad ? await LMRecord.hear(io, Math.min(40, Number(d.secs) || 40), true) : { error: "no-video" };
+    const got = v && !ad ? await LMRecord.hear(io, Math.min(40, Number(d.secs) || 40), !d.quiet) : { error: "no-video" };
     post({ type: "heard", id: d.id, ...got });
   }
 

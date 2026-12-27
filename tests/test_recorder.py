@@ -95,6 +95,7 @@ for (const [ms, what, t] of plan.does || []) later(() => {
   if (what === "pause") film.paused = true;
   if (what === "play") film.paused = false;
   if (what === "jump") film.t = t;
+  if (what === "speed") film.rate = t;
 }, ms);
 // what tells the recorder that the page is still there: how many it opened and closed
 const links = [0, 0];
@@ -315,6 +316,12 @@ def test_only_the_video_shows_while_it_is_recorded(tmp_path, plan):
 
 def test_without_permission_nothing_is_hidden(tmp_path):
     assert "alone" not in record(tmp_path, lines=[[10, 12]])["log"]
+
+
+@needs_node
+def test_a_speed_changed_while_it_hears_is_kept(tmp_path):
+    r = record(tmp_path, granted=True, hears=[[40]], does=[[20000, "speed", .75]])
+    assert r["film"]["rate"] == .75
 
 
 @needs_node

@@ -150,11 +150,13 @@ def places(segs: list[dict], t: float, length: float) -> list[float]:
 
 
 def again(here: tuple[float, float], before: list[tuple[float, float]], span: float,
-          rate: float = 1.0, pace: float | None = None) -> tuple[float, float, bool]:
+          rate: float = 1.0, pace: float | None = None, frames: float | None = None) -> tuple[float, float, bool]:
     """With a single stretch heard, and what was found in others at other times (`before`):
     (offset, rate, whether it is good for the whole film). rate: the one they had, which
     stays if there is nothing better; span: how long the lines go on; pace: what the
-    stretch itself says of the speed. It is always right where it has just been heard."""
+    stretch itself says of the speed; frames: the speed there is between the frames the
+    lines are timed on and the film's (static/sync.js), which is likely and not certain.
+    It is always right where it has just been heard."""
     line, late = here
     other = max(before, key=lambda x: abs(x[0] - line), default=here)
     apart = abs(other[0] - line)
@@ -162,11 +164,17 @@ def again(here: tuple[float, float], before: list[tuple[float, float]], span: fl
     # so close, a couple of seconds may also be a cut
     if both and apart < 2 * LISTEN and pace is not None and abs(pace - both[1]) > _TELLS:
         both = None
+    seen = both[1] if both else usual(pace)
     if both:
         rate = both[1]
+    elif frames is not None and (pace is None or abs(pace - frames) <= _TELLS):
+        rate = frames
     elif pace is not None and abs(pace - rate) > _TELLS:
-        rate = usual(pace) or rate
-    return line + late - line * rate, rate, both is not None and apart >= span * .3
+        rate = seen or rate
+    # the frames and the voices say the same: there is nothing left to check. Except between
+    # 24 and 23.976, which so little sound can't confirm
+    agreed = frames is not None and seen is not None and abs(seen - frames) < .003 and not 0 < abs(frames - 1) < .003
+    return line + late - line * rate, rate, agreed or (both is not None and apart >= span * .3)
 
 
 def far(segs: list[dict], a: float, length: float) -> list[float]:

@@ -103,12 +103,17 @@ Pulsa **Y**, o lleva el ratón arriba del vídeo y pulsa **Sincronizar**. Hay do
 
 - **Sincronizar**: LinguaMiner escucha dos trozos de la película, los compara con las líneas y
   las mueve. Tarda unos segundos. Si la página no da su sonido, escucha lo que suena en la
-  pestaña: deja la película en marcha 40 segundos, con el sonido puesto. Eso pone a tiempo esa
-  parte; si más adelante se descuadran, vuelve a pulsar y ajusta también la velocidad. Los
-  subtítulos tienen que estar en el idioma que se habla. Netflix y Disney+ protegen su sonido,
+  pestaña: deja la película en marcha 40 segundos, con el sonido puesto. Si con eso no le basta
+  para toda la película, lo comprueba otra vez más adelante por su cuenta: no hace falta volver a
+  pulsar. Los subtítulos tienen que estar en el idioma que se habla. Netflix y Disney+ protegen su sonido,
   así que allí no sale. Con lo que transcribió LinguaMiner, escucha siempre la pestaña.
 - **Suena ahora**: pulsa una línea de la lista justo cuando empieces a oírla. Sirve en cualquier
   página.
+
+Algunos subtítulos están hechos para la película a otra velocidad (25 fotogramas por segundo en vez
+de 23,976, por ejemplo) y se van separando de las voces: unos segundos al principio, minutos al
+final. En las páginas que no son Netflix ni Disney+, LinguaMiner lo ve en los fotogramas y te avisa
+al empezar. Con pulsar **Sincronizar** una vez quedan bien de principio a fin.
 
 Los botones de debajo son para el último retoque. El ajuste se recuerda para esa película. Lo que
 se grabó con las líneas fuera de sitio se vuelve a grabar cuando haga falta.

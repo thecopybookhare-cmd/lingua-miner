@@ -6,7 +6,7 @@
 //
 // Loaded after embed.js; it uses app.js's functions only when run.
 
-let WEB = {};                     // what content.js says of the video: {page, duration, locked}
+let WEB = {};                     // what content.js says of the video: {page, duration, locked, fps}
 let WEB_OWN = null;               // its lines are the person's (a file, transcribed). null: not known yet
 let WEB_CLOSED = false;           // the note, closed with its cross
 let WEB_CHOOSING = false;         // the note, with lines on screen: which ones to use
@@ -29,7 +29,7 @@ function webEpisode(d) {
 }
 
 function webMore(d) {
-  WEB = { page: String(d.page || ""), duration: Number(d.duration) || 0, locked: !!d.locked };
+  WEB = { page: String(d.page || ""), duration: Number(d.duration) || 0, locked: !!d.locked, fps: Number(d.fps) || 0 };
   EMBED_SITE.name = webHost();
   if (!$("embed-ask").hidden) webPaint();
 }

@@ -2417,6 +2417,7 @@ _CLIP_MAX = 60.0                    # seconds: the extension cuts itself off bef
 
 class AutosyncReq(BaseModel):
     t: float = Field(0.0, ge=0, le=1_000_000)      # where the film is: that part has to be right
+    frames: float | None = Field(None, ge=.9, le=1.1)      # the speed the frames say (static/sync.js)
 
 
 def _to_sync(sid: str, tab: bool = False):
@@ -2446,12 +2447,13 @@ def autosync_session(sid: str, req: AutosyncReq):
         return found
     label = f"autosync:{sid}"
     running = jobs.running_with_label(label)
-    return {"job_id": running or jobs.start(_autosync_work, *found, req.t, label=label)}
+    return {"job_id": running or jobs.start(_autosync_work, *found, req.t, req.frames, label=label)}
 
 
 @app.post("/api/sessions/{sid}/autosync/heard")
 def autosync_heard(sid: str, at: float = Form(ge=0, le=1_000_000), start: float = Form(0.0, ge=0),
-                   end: float = Form(le=_CLIP_MAX), audio: UploadFile = File()):
+                   end: float = Form(le=_CLIP_MAX), frames: float | None = Form(None, ge=.9, le=1.1),
+                   audio: UploadFile = File()):
     """The same, with what the extension heard in the tab: on a page that doesn't say
     where its sound is, that is all there is. The good part of `audio` goes from `start`
     to `end`, and begins at the second `at` of the film."""
@@ -2466,7 +2468,7 @@ def autosync_heard(sid: str, at: float = Form(ge=0, le=1_000_000), start: float 
     raw = config.DL_DIR / f"sync-{sid}-{uuid.uuid4().hex[:8]}.webm"
     with raw.open("wb") as f:
         shutil.copyfileobj(audio.file, f)
-    return {"job_id": jobs.start(_autosync_heard, *found, raw, at, start, end, label=label)}
+    return {"job_id": jobs.start(_autosync_heard, *found, raw, at, start, end, frames, label=label)}
 
 
 # What was found in each bit heard: (which lines, [(second of the lines, how late)]). Two
@@ -2474,7 +2476,24 @@ def autosync_heard(sid: str, at: float = Form(ge=0, le=1_000_000), start: float 
 _SYNC_HEARD: dict[str, tuple[tuple, list]] = {}
 
 
-def _autosync_heard(jid: str, s: dict, segs: list, raw: Path, at: float, start: float, end: float) -> dict:
+def _sync_says(s: dict, segs: list, found: list, pace: float | None, frames: float | None) -> dict:
+    """The answer, with what was found now in one bit or two (the last one is where the film
+    is) and in the ones of before."""
+    from . import autosync
+    which = (len(segs), segs[0]["start"], segs[-1]["end"])
+    known, before = _SYNC_HEARD.pop(s["id"], (which, []))
+    before = before if known == which else []
+    both = autosync.fit(*found) if len(found) > 1 else None
+    offset, rate, whole = (*both, True) if both else autosync.again(
+        found[-1], before, segs[-1]["end"] - segs[0]["start"], s["sub_rate"] or 1.0, pace, frames)
+    while len(_SYNC_HEARD) >= 20:
+        del _SYNC_HEARD[next(iter(_SYNC_HEARD))]
+    _SYNC_HEARD[s["id"]] = (which, [*before, *found][-10:])
+    return {"offset": round(offset, 2), "rate": rate, "whole": whole}
+
+
+def _autosync_heard(jid: str, s: dict, segs: list, raw: Path, at: float, start: float, end: float,
+                    frames: float | None = None) -> dict:
     from . import autosync
     from . import transcribe as T
     lang, wav = s.get("language") or None, raw.with_suffix(".wav")
@@ -2503,18 +2522,10 @@ def _autosync_heard(jid: str, s: dict, segs: list, raw: Path, at: float, start: 
         _log.info("lines transcribed from %s: at second %d, the tab says them %+.1f s from where they are",
                   stream.web_host(s["page_url"]), at, here[1])
         return {"offset": round(here[1], 2), "rate": 1.0, "whole": False}
-    which = (len(segs), segs[0]["start"], segs[-1]["end"])
-    known, before = _SYNC_HEARD.pop(s["id"], (which, []))
-    before = before if known == which else []
-    offset, rate, whole = autosync.again(here, before, segs[-1]["end"] - segs[0]["start"], s["sub_rate"] or 1.0,
-                                         autosync.pace(words, segs, here))
-    while len(_SYNC_HEARD) >= 20:
-        del _SYNC_HEARD[next(iter(_SYNC_HEARD))]
-    _SYNC_HEARD[s["id"]] = (which, [*before[-9:], here])
-    return {"offset": round(offset, 2), "rate": rate, "whole": whole}
+    return _sync_says(s, segs, [here], autosync.pace(words, segs, here), frames)
 
 
-def _autosync_work(jid: str, s: dict, segs: list, t: float) -> dict:
+def _autosync_work(jid: str, s: dict, segs: list, t: float, frames: float | None = None) -> dict:
     from . import autosync
     from . import transcribe as T
     lang = s.get("language") or None          # the session's, not the active one
@@ -2546,10 +2557,11 @@ def _autosync_work(jid: str, s: dict, segs: list, t: float) -> dict:
         here = found(autosync.places(segs, t, length), autosync.TRIES - 2)
         if not here:
             raise jobs.JobError("err.sync_lost", "Lo que se oye no coincide con estos subtítulos.")
-        there = found(autosync.far(segs, here[0], length), tried + 2)
-    both = autosync.fit(here[1], there[1]) if there else None
-    offset, rate = both or autosync.again(here[1], [], 0, pace=here[2])[:2]
-    return {"offset": round(offset, 2), "rate": rate, "whole": both is not None}
+        try:
+            there = found(autosync.far(segs, here[0], length), tried + 2)
+        except jobs.JobError:                # the site stopped answering: what was heard counts
+            there = None
+    return _sync_says(s, segs, [there[1], here[1]] if there else [here[1]], here[2], frames)
 
 
 def _heard_remotely(s: dict) -> bool:
