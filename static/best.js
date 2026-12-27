@@ -20,10 +20,11 @@ function bestWhole(segs, i) {
 }
 
 // The words worth learning, the most useful first: [{lemma, word (as it is said there), at
-// (its line), times, alone (the only new one in it)}]. stateOf(lemma): its state; floor: how
+// (its line), times, news (how many new ones that line has)}]. stateOf(lemma): its state; floor: how
 // frequent it has to be; carded: the ones with a card (as said there, or its lemma).
 // Each word once, in the line that teaches it best: where it is the only new one, or one of
-// two; whole, and neither short nor long. With three new words, the line teaches none.
+// two; whole, and neither short nor long. A line with more teaches little, but it is all
+// that somebody starting has: with fewer than ten, those fill the list up to ten, at the end.
 function bestWords(segs, { stateOf, floor, carded = new Set(), limit = BEST_MAX }) {
   const words = new Map();
   segs.forEach((seg, i) => {
@@ -31,7 +32,7 @@ function bestWords(segs, { stateOf, floor, carded = new Set(), limit = BEST_MAX 
     const fresh = said.filter((x) => stateOf(x.lemma) === "unknown");
     if (!fresh.length) return;
     const news = new Set(fresh.map((x) => x.lemma)).size;
-    const cost = (news > 1 ? 2 : 0) + (bestWhole(segs, i) ? 0 : 1)
+    const cost = (news > 2 ? 10 * news : news > 1 ? 2 : 0) + (bestWhole(segs, i) ? 0 : 1)
       + (said.length < BEST_SHORT || said.length > BEST_LONG ? 1 : 0);
     for (const x of fresh) {
       const w = words.get(x.lemma) || { times: 0, names: 0, zipf: 0, cost: Infinity };
@@ -39,24 +40,25 @@ function bestWords(segs, { stateOf, floor, carded = new Set(), limit = BEST_MAX 
       w.times++;
       w.zipf = Math.max(w.zipf, x.zipf || 0);
       if (x.pos === "PROPN") { w.names++; continue; }
-      const alone = news === 1;
-      if (news > 2 || cost > w.cost || (cost === w.cost && (w.alone || !alone))) continue;
-      Object.assign(w, { cost, alone, at: i, word: x.t, pos: x.pos });
+      if (cost > w.cost || (cost === w.cost && news >= w.news)) continue;
+      Object.assign(w, { cost, news, at: i, word: x.t, pos: x.pos });
     }
   });
   const rows = [...words].filter(([lemma, w]) => w.at !== undefined && w.zipf >= floor
     && !carded.has(lemma) && !carded.has(w.word.toLowerCase()) && w.names * 2 < w.times && w.pos !== "NUM" && !/\d/.test(w.word));
+  const hard = (w) => (w.news > 2 ? 1 : 0), good = rows.filter(([, w]) => !hard(w)).length;
   // those of the grammar are the most frequent of all, and a card teaches little of them
   const last = (w) => (BEST_GRAMMAR.has(w.pos) ? 1 : 0);
   const use = (w) => w.zipf + BEST_AGAIN * Math.log2(w.times);
-  rows.sort(([, a], [, b]) => last(a) - last(b) || use(b) - use(a) || a.at - b.at);
-  return rows.slice(0, limit).map(([lemma, w]) => ({ lemma, word: w.word, at: w.at, times: w.times, alone: w.alone }));
+  rows.sort(([, a], [, b]) => hard(a) - hard(b) || last(a) - last(b) || use(b) - use(a) || a.at - b.at);
+  return rows.slice(0, Math.min(limit, Math.max(good, BEST_TICKED)))
+    .map(([lemma, w]) => ({ lemma, word: w.word, at: w.at, times: w.times, news: w.news }));
 }
 
 // ---------- the list ----------
 const BEST_ASK = 5;               // meanings asked for at a time: the ones above come first
 const bestNew = () => ({
-  rows: [], ticks: new Set(), touched: false,       // until something is ticked by hand, the first ten are
+  rows: [], ticks: new Set(), touched: false,       // until something is ticked by hand, the first ten are (bestCount)
   carded: new Set(), ready: null, loaded: false,    // the words with a card, and whether they're known yet
   brief: new Map(), asking: false,                  // what each word means, by line
   warn: false,                                      // over a page, said what it takes and waiting for a yes
@@ -86,18 +88,20 @@ function bestReady() {
 
 function bestCount() {
   BEST.rows = bestWords(SEGS, { stateOf: stOf, floor: recFloor(), carded: BEST.carded });
-  if (!BEST.touched) BEST.ticks = new Set(BEST.rows.slice(0, BEST_TICKED).map((r) => r.lemma));
+  // not the ones of harder lines: those are for the person to choose
+  if (!BEST.touched) BEST.ticks = new Set(BEST.rows.slice(0, BEST_TICKED).filter((r) => r.news < 3).map((r) => r.lemma));
 }
 const bestPicked = () => BEST.rows.filter((r) => BEST.ticks.has(r.lemma));
 const bestShown = () => PANEL_MODE === "best" && columnShown();
 const bestKey = (r) => `${r.lemma}|${SEGS[r.at].start}`;
 const bestAsk = (r) => ({ segment_index: r.at, seg_start: SEGS[r.at].start, selection: r.word, lemma: r.lemma });
 
-// its line, with the word marked as in the subtitles: green if it's the only new one
+// its line, with the word marked as in the subtitles: green if it's the only new one, blue
+// if there is another, and like any new word if there are more
 function bestLine(r) {
   const seg = SEGS[r.at], hasWs = seg.tokens[0].ws !== undefined || reconstructWs(seg);
   return seg.tokens.map((x, k) => (!hasWs && k && x.is_word ? " " : "")
-    + (x.is_word && x.lemma === r.lemma ? `<mark class="rec-w${r.alone ? 1 : 2}">${esc(x.t)}</mark>` : esc(x.t))
+    + (x.is_word && x.lemma === r.lemma ? `<mark class="${r.news < 3 ? "rec-w" + r.news : "new"}">${esc(x.t)}</mark>` : esc(x.t))
     + (hasWs && x.ws ? " " : "")).join("").trim();
 }
 
@@ -125,20 +129,17 @@ function renderBest() {
     return;
   }
   bestCount();
-  const { rows, carded } = BEST, box = $("best-list");
+  const { rows } = BEST, box = $("best-list"), items = () => [...box.children].filter((x) => x.dataset.l);
   $("best-head").hidden = !rows.length;
   $("best-empty").hidden = rows.length > 0;
-  if (!rows.length) {
-    const left = SEGS.some((s) => (s.tokens || []).some((x) => isRecWord(x) && !carded.has(x.lemma)));
-    $("best-empty").textContent = t(!SEGS.length ? "words.empty" : left ? "best.few" : "best.over");
-  }
+  if (!rows.length) $("best-empty").textContent = t(SEGS.length ? "best.over" : "words.empty");
   // painted again, whoever is on the keyboard stays where they were: on the next row, if
   // theirs is gone
   const had = document.activeElement?.closest?.("#best-list [data-k]"), was = had?.closest(".bw");
-  const n = was ? [...box.children].indexOf(was) : -1;
-  box.innerHTML = rows.map(bestRow).join("");
+  const n = was ? items().indexOf(was) : -1, hard = rows.findIndex((r) => r.news > 2);
+  box.innerHTML = rows.map((r, k) => (k === hard ? `<p class="bw-few">${esc(t("best.few"))}</p>` : "") + bestRow(r)).join("");
   if (was) {
-    const now = [...box.children].find((x) => x.dataset.l === was.dataset.l) || box.children[Math.min(n, rows.length - 1)];
+    const now = items().find((x) => x.dataset.l === was.dataset.l) || items()[Math.min(n, rows.length - 1)];
     now?.querySelector(`[data-k="${had.dataset.k}"]`).focus({ preventScroll: true });
   }
   bestFoot();

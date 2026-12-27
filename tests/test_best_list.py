@@ -91,19 +91,38 @@ def test_the_line_goes_to_its_moment(tmp_path):
     assert got == [pytest.approx(25.01), 2]
 
 
+NOTE = "const note = () => ($('best-note').hidden ? '' : $('bn-go').textContent);\n"
+
+
 def test_with_nothing_to_offer_it_says_why(tmp_path):
     says = "setPanelTab('best'); await wait(); return [$('best-empty').textContent, $('best-empty').hidden, $('best-head').hidden];"
-    hard = {**CLIP, "word_statuses": {}, "transcript": [_line("Le grenier avec lampe et tapis.")]}
-    few = app(tmp_path, says, hard)
     over = app(tmp_path, says, {**CLIP, "word_statuses": KNOWN | dict.fromkeys(WORDS, "known")})
-    assert "one or two" in few[0] and few[1:] == [False, True]
-    assert "already" in over[0]
+    assert "already" in over[0] and over[1:] == [False, True]
+
+
+HARD = _line("Le grenier avec lampe et tapis.", 110, 114)
+
+
+def test_a_beginner_chooses_from_harder_lines(tmp_path):
+    """They come after the others, said to be so, and nobody ticked them."""
+    code = """setPanelTab('best'); await wait(); const html = $('best-list').innerHTML;
+      const got = [rows(), ticked(), html.split('class="bw-few"').map((x) => x.split('class="bw"').length - 1), $('best-make').textContent];
+      const last = html.split('class="bw"').pop();
+      bestAll(true); got.push(ticked()); film(116); return [got, last, html];"""
+    got, last, html = app(tmp_path, code, {**CLIP, "transcript": [_line("Je et la maison avec porte.", 0, 4), HARD]})
+    assert got == [["porte", "grenier", "lampe", "tapis"], 1, [1, 3], "Make 1 card", 4]
+    assert "several new words" in html
+    assert '<mark class="new">tapis</mark>' in last, "blue is for one of two"
+    only = app(tmp_path, code, {**CLIP, "transcript": [HARD]})[0]
+    assert only == [["grenier", "lampe", "tapis"], 0, [0, 3], "Make cards", 3]
+    assert "bw-few" not in app(tmp_path, code)[2]
+
+
+def test_the_notice_counts_those_too(tmp_path):
+    assert app(tmp_path, NOTE + "film(116); await wait(); return note();", {**CLIP, "transcript": [HARD]}) == "3 words to save"
 
 
 # ---------- when the film ends ----------
-
-NOTE = "const note = () => ($('best-note').hidden ? '' : $('bn-go').textContent);\n"
-
 
 def test_at_the_end_a_notice_offers_them(tmp_path):
     got = app(tmp_path, NOTE + """const got = [];

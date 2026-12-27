@@ -45,7 +45,7 @@ def _names(rows):
 @needs_node
 def test_a_new_and_frequent_word_with_its_line():
     rows = _rank([_line("Je le grenier et la maison."), _line("Je et la grand maison.", 5)])
-    assert rows == [{"lemma": "grenier", "word": "grenier", "at": 0, "times": 1, "alone": True}]
+    assert rows == [{"lemma": "grenier", "word": "grenier", "at": 0, "times": 1, "news": 1}]
 
 
 @needs_node
@@ -77,13 +77,41 @@ def test_a_name_taken_for_a_noun_now_and_then_is_still_a_name():
 def test_each_word_once_in_the_line_where_it_is_the_only_new_one():
     two = _line("Je le grenier et la lampe.")
     rows = _rank([two, _line("Je et la maison avec grenier.", 5)])
-    assert [(r["lemma"], r["at"], r["times"], r["alone"]) for r in rows] == [
-        ("grenier", 1, 2, True), ("lampe", 0, 1, False)]
+    assert [(r["lemma"], r["at"], r["times"], r["news"]) for r in rows] == [
+        ("grenier", 1, 2, 1), ("lampe", 0, 1, 2)]
+
+
+def _hard(n, start=0.0, **zipf):
+    """A line with that many new words, all of its own."""
+    words = [f"{'abcdefghij'[int(start) % 10]}{'abcdefghij'[k]}x" for k in range(n)]
+    return _line("Le " + " ".join(words) + ".", start, **{w: f"NOUN:{zipf.get('zipf', 5)}" for w in words})
 
 
 @needs_node
-def test_with_three_new_words_the_line_does_not_teach_any():
-    assert _rank([_line("Le grenier avec lampe et tapis.")]) == []
+def test_a_beginner_gets_words_from_harder_lines():
+    """Whoever is starting has three new words or more in nearly every line."""
+    rows = _rank([_hard(4, 0), _hard(3, 1), _hard(6, 2), _line("Je et la maison avec grenier.", 30, grenier="NOUN:3.6")])
+    assert (rows[0]["lemma"], rows[0]["news"]) == ("grenier", 1), "however rare, the good lines go before"
+    assert len(rows) == 10 and {r["news"] for r in rows[1:]} == {3, 4, 6}
+    # the most useful, as in the others
+    rows = _rank([_hard(6, 0, zipf=4), _hard(6, 1, zipf=6)])
+    assert [r["at"] for r in rows] == [1] * 6 + [0] * 4
+
+
+@needs_node
+def test_the_harder_lines_only_fill_up_to_ten():
+    good = [_line(f"Je et la maison avec w{c}x.", 10 + i) for i, c in enumerate("abcdefghijkl")]
+    count = [[r["news"] for r in _rank([_hard(5), *good[:n]])] for n in (12, 10, 8)]
+    assert count == [[1] * 12, [1] * 10, [1] * 8 + [5] * 2]
+
+
+@needs_node
+def test_of_the_harder_lines_the_one_with_fewest_new_words():
+    five, three = _line("Le grenier avec lampe et tapis porte table.", 0), _line("grenier avec lampe tapis", 10)
+    assert {r["at"] for r in _rank([five, three]) if r["lemma"] in ("grenier", "lampe", "tapis")} == {1}
+    cut, whole = _line("Le grenier avec lampe et tapis", 0), _line("Le grenier avec lampe et tapis.", 10)
+    assert {r["at"] for r in _rank([cut, whole])} == {1}, "and with as many, the whole one"
+    assert _names(_rank([_line("Le grenier avec Marie et rare.", Marie="PROPN", rare="NOUN:2")])) == ["grenier"]
 
 
 @needs_node
