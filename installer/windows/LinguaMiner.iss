@@ -35,6 +35,12 @@ DisableProgramGroupPage=yes
 DisableReadyPage=yes
 DisableWelcomePage=no
 PrivilegesRequired=lowest
+; This guard stops an administrator's installer from being led elsewhere by a link
+; that a normal user made. This one is never an administrator's, and it passes to
+; uv, which couldn't go through its own link to Python (os error 448).
+#if Ver >= EncodeVer(6, 7, 0)
+RedirectionGuard=no
+#endif
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763

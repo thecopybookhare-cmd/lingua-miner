@@ -7,12 +7,14 @@ doesn't ship git: whoever uses it doesn't have it.
 import hashlib
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from app import desktop, diagnostics, update
 
+ROOT = Path(__file__).resolve().parents[1]
 SETUP = b"MZ instalador nuevo"
 DIGEST = "sha256:" + hashlib.sha256(SETUP).hexdigest()
 
@@ -153,3 +155,14 @@ def test_the_window_never_opens_bigger_than_the_screen(monkeypatch, area, maximi
 def test_work_area_is_only_asked_on_windows(monkeypatch):
     monkeypatch.setattr(desktop.sys, "platform", "darwin")
     assert desktop._work_area() is None
+
+
+# ---------- the installer itself ----------
+
+def test_python_downloads_without_administrator_rights():
+    """uv leaves a folder link next to Python, and Inno Setup's RedirectionGuard, on
+    by default since 6.7.0, passes to uv and doesn't let it through one made by a
+    normal user: «untrusted mount point (os error 448)», and nothing got installed."""
+    iss = (ROOT / "installer/windows/LinguaMiner.iss").read_text(encoding="utf-8-sig")
+    assert "\nPrivilegesRequired=lowest\n" in iss
+    assert "\n#if Ver >= EncodeVer(6, 7, 0)\nRedirectionGuard=no\n#endif\n" in iss

@@ -67,6 +67,21 @@ jobs:
         shell: powershell
         run: ./installer/windows/defender-parts.ps1
 
+  plain-user:
+    # At home nobody installs it as an administrator, as the other jobs do
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: LinguaMiner-Setup
+          path: dist
+      - name: Install without administrator rights
+        shell: pwsh
+        run: ./installer/windows/plain-user.ps1 -Setup (Resolve-Path dist/LinguaMiner-Setup.exe).Path
+
   try-it:
     needs: build
     runs-on: windows-latest
