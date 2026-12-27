@@ -1,5 +1,6 @@
 """The subtitles of the files a person opens: an .srt in an old encoding, and the tracks a
 video carries inside."""
+import base64
 import json
 import shutil
 import struct
@@ -80,6 +81,22 @@ def test_an_attached_file_keeps_its_accents(c):
     r = c.post(f"/api/sessions/{sid}/subtitles", files={"file": ("a.srt", cue("Déjà vu, garçon.").encode("cp1252"))})
     assert r.json() == {"segments": 1}
     assert json.loads(db.get_session(main.CON, sid)["transcript_json"])[0]["text"] == "Déjà vu, garçon."
+
+
+@pytest.mark.parametrize("lang,raw,line", [
+    ("ru", cue("Привет, как дела?").encode("cp1251"), "Привет, как дела?"),
+    ("ja", cue("今日はとても寒いですね。").encode("cp932"), "今日はとても寒いですね。"),
+    ("fr", cue("Où est la sœur du garçon ?").encode("utf-16"), "Où est la sœur du garçon ?"),
+    ("fr", cue("Où étais-tu, ma chère sœur ? \0").encode().replace(b"\0", b"\xff"), "Où étais-tu, ma chère sœur ? \ufffd"),
+])
+def test_over_a_page_it_is_read_the_same(c, lang, raw, line):
+    study(lang)
+    body = {"site": "web", "episode": "film1", "title": "Film", "page": "https://ok.example/1", "lang": lang, "own": True, "duration": 60}
+    r = c.post("/api/streaming/open", json={**body, "format": "file", "text": base64.b64encode(raw).decode()})
+    s = c.get(f"/api/sessions/{r.json()['session_id']}").json()
+    assert [x["text"] for x in s["transcript"]] == [line] and s["srt_source"] == "srt"
+    r = c.post("/api/streaming/open", json={**body, "format": "file", "text": "a"})
+    assert r.status_code == 422 and r.json()["error_key"] == "err.no_subs", "not even base64"
 
 
 # ---------- the commands of an .ass ----------

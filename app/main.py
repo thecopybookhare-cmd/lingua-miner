@@ -4610,8 +4610,8 @@ class StreamingOpenReq(BaseModel):
     title: str = Field("", max_length=300)
     page: str = Field("", max_length=4000)       # web: the address of the video's page
     lang: str = Field(max_length=20)
-    format: Literal["vtt", "ttml"]
-    text: str = Field(max_length=5_000_000)
+    format: Literal["vtt", "ttml", "file"]       # file: a .srt or .vtt as it is, in base64
+    text: str = Field(max_length=7_000_000)
     own: bool = False                            # a file of the person's, not the page's
     chosen: bool = False                         # the page's, asked for instead of the ones there
     partial: bool = False                        # only the lines seen so far
@@ -4682,7 +4682,14 @@ def streaming_open(req: StreamingOpenReq):
     creates its session, or updates it keeping what was already recorded."""
     if req.lang != _lang():
         return _err("err.subs_lang", "esos subtítulos son de otro idioma", 409)
-    cues = (subs.parse_ttml if req.format == "ttml" else subs.parse_subtitles)(req.text)
+    text = req.text
+    if req.format == "file":
+        import base64
+        try:
+            text = subs.read_text(base64.b64decode(text), req.lang)
+        except ValueError:
+            text = ""
+    cues = (subs.parse_ttml if req.format == "ttml" else subs.parse_subtitles)(text)
     if not cues:
         return _err("err.no_subs", "ese archivo no tiene subtítulos", 422)
     from .transcribe import tokens_for_existing

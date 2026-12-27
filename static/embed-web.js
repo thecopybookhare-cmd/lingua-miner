@@ -192,18 +192,17 @@ async function webLines(d, own, chosen = false) {
 }
 
 // ---------- a file of one's own ----------
-// Subtitles go around in several encodings: UTF-8 if it is good, and if not, the one
-// Windows used in western Europe.
-function webText(buffer) {
-  const b = new Uint8Array(buffer);
-  const bom = b[0] === 0xFF && b[1] === 0xFE ? "utf-16le" : b[0] === 0xFE && b[1] === 0xFF ? "utf-16be" : "";
-  if (bom) return new TextDecoder(bom).decode(b);
-  try { return new TextDecoder("utf-8", { fatal: true }).decode(b); } catch (e) { return new TextDecoder("windows-1252").decode(b); }
+// It goes as it is: subtitles go around in several encodings, and telling which one is the
+// app's business (subs.read_text).
+function webBase64(buffer) {
+  let bytes = "";
+  for (const b of new Uint8Array(buffer)) bytes += String.fromCharCode(b);
+  return btoa(bytes);
 }
 
 async function webFile(name, buffer) {
   const good = /\.(srt|vtt)$/i.test(name) && buffer.byteLength < 5_000_000
-    && await webLines({ lang: SETTINGS?.language || "", format: "vtt", text: webText(buffer) }, true);
+    && await webLines({ lang: SETTINGS?.language || "", format: "file", text: webBase64(buffer) }, true);
   if (!good) toast(t("embed.web_bad_file"), "err");
 }
 
