@@ -1763,7 +1763,9 @@ def upload(file: UploadFile = File(...)):
         tracks, secs = media.inside(dest)
         files = media.lines_files(media.lines_in(tracks, tags), config.DL_DIR / f"lines-{jid}")
         try:
-            playable = media.ensure_browser_playable(dest, config.DL_DIR, media.sound_in(tracks, tags), files, secs, told)
+            sound = media.sound_in(tracks, tags)
+            playable = media.ensure_browser_playable(dest, config.DL_DIR, sound, files, secs, told,
+                                                     silent=media.unheard(tracks, sound))
             jobs.set_progress(jid, 0.8, "Analizando el video…", key="job.analysing")
             track, segs = _best_lines(files, lang)
         finally:

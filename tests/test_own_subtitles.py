@@ -157,6 +157,20 @@ def test_the_sound_in_the_language_studied(tracks, wanted):
     assert (got and got["index"]) == wanted
 
 
+@pytest.mark.parametrize("tracks,silent", [
+    ([sound(1, "eng", codec="ac3")], True),
+    ([sound(1, "eng")], False),
+    ([sound(1, "eng", "default"), sound(2, "fre", codec="dts")], True),        # the French one is kept
+    # nothing in French: ffmpeg takes the one marked, or the one with more channels
+    ([sound(1, "eng"), sound(2, "spa", "default", codec="eac3")], True),
+    ([sound(1, "eng"), {**sound(2, "spa", codec="truehd"), "channels": 8}], True),
+    ([sound(1, "eng"), sound(2, "spa", codec="ac3")], False),
+    ([], False),
+])
+def test_the_sound_that_no_browser_plays(tracks, silent):
+    assert media.unheard(tracks, media.sound_in(tracks, FR)) is silent
+
+
 # ---------- opening a video ----------
 
 LINES = ["Bonjour, je cherche une chambre.", "Il ne reste plus rien.", "Essayez chez le boulanger.",
@@ -250,6 +264,42 @@ def test_an_mp4_too_and_it_is_not_converted(c, tmp_path, ran):
                               sounds=("eng", "fre"), codec="mov_text"))
     assert said(s) == LINES and len(inside["tracks"]) == 2
     assert [f.suffix for f in config.DL_DIR.iterdir()] == [".mp4"]
+
+
+def surround(path):
+    """The same film with its sound as in a cinema, and the voice in the middle channel."""
+    out = path.with_name("5.1 " + path.name)
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(path), "-map", "0", "-c", "copy", "-af",
+                    "aformat=channel_layouts=mono,pan=5.1|FC=c0", "-c:a", "ac3", str(out)], check=True, timeout=60)
+    return out
+
+
+def streams(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,channels", "-of", "json", str(path)],
+                         capture_output=True, text=True, check=True).stdout
+    return [(x["codec_name"], x.get("channels")) for x in json.loads(out)["streams"]]
+
+
+@needs_ffmpeg
+def test_the_sound_of_a_cinema_is_heard_in_the_browser(c, tmp_path, ran):
+    """It opened in silence: no browser plays AC3 inside an mp4."""
+    study("fr")
+    s, _ = bring(c, surround(film(tmp_path, "a.mkv", [(srt(LINES), "srt", "fre", "")], sounds=("fre",))))
+    playing = db.get_session(main.CON, s["id"])["media_path"]
+    assert streams(playing) == [("mpeg4", None), ("aac", 2)], "the picture as it was"
+    assert said(s) == LINES and len(ran) == 1
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", playing, "-f", "s16le", "-c:a", "pcm_s16le", "-"], capture_output=True).stdout
+    both = struct.unpack(f"<{len(raw) // 2}h", raw)
+    assert min(max(both[::2]), max(both[1::2])) > 2000, "the voice is in both sides"      # it was 4096
+
+
+@needs_ffmpeg
+def test_a_sound_that_can_not_be_decoded_does_not_stop_the_film(c, tmp_path, monkeypatch):
+    study("fr")
+    mkv, real = surround(film(tmp_path, "a.mkv", [(srt(LINES), "srt", "fre", "")], sounds=("fre",))), media._ffmpeg
+    monkeypatch.setattr(media, "_ffmpeg", lambda cmd, *a, **k: (69, "no", 0.0) if "aac" in cmd else real(cmd, *a, **k))
+    s, _ = bring(c, mkv)
+    assert streams(db.get_session(main.CON, s["id"])["media_path"]) == [("mpeg4", None), ("ac3", 6)] and said(s) == LINES
 
 
 @needs_ffmpeg

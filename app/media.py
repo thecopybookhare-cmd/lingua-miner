@@ -431,7 +431,7 @@ def inside(src: Path) -> tuple[list[dict], float]:
     try:
         p = subprocess.run(
             [_exe("ffprobe"), "-v", "error", "-show_entries",
-             "stream=index,codec_type,codec_name:stream_tags=language,title,name:stream_disposition:format=duration",
+             "stream=index,codec_type,codec_name,channels:stream_tags=language,title,name:stream_disposition:format=duration",
              "-of", "json", str(src)], capture_output=True, timeout=30)
         found = json.loads(p.stdout.decode("utf-8", "replace"))
         return [_track(x) for x in found.get("streams", [])], float(found.get("format", {}).get("duration") or 0)
@@ -448,6 +448,7 @@ def _track(x: dict) -> dict:
               "comment": marks.get("comment") or marks.get("visual_impaired")}
     return {"index": x["index"], "type": x.get("codec_type", ""), "codec": x.get("codec_name", ""),
             "lang": "" if lang in ("und", "mis", "zxx") else lang, "title": title, "default": bool(marks.get("default")),
+            "channels": x.get("channels") or 0,
             **{k: bool(on or _TITLED[k].search(title)) for k, on in marked.items()}}
 
 
@@ -478,11 +479,16 @@ def sound_in(tracks: list[dict], tags: list[str]) -> dict | None:
     ffmpeg takes one by its own rule: there is a single one, or none says so."""
     heard = [t for t in tracks if t["type"] == "audio"]
     good = sorted((t for t in heard if in_language(t, tags)), key=lambda t: (t["comment"], t["deaf"], not t["default"]))
-    if len(heard) < 2 or not good:
-        return None
-    # what the browser can't play would leave in silence a film that now sounds, only dubbed
-    recode = good[0]["codec"] not in _HEARD and any(t["codec"] in _HEARD for t in heard)
-    return {**good[0], "recode": recode}
+    return good[0] if good and len(heard) > 1 else None
+
+
+def unheard(tracks: list[dict], chosen: dict | None) -> bool:
+    """Whether the sound that is kept is one the browser would leave in silence, like the AC3
+    and the DTS of many films. chosen: sound_in; without it, the one ffmpeg takes: the
+    one marked, and then the one with more channels."""
+    kept = chosen or max((t for t in tracks if t["type"] == "audio"),
+                         key=lambda t: (t["default"], t["channels"]), default=None)
+    return bool(kept) and kept["codec"] not in _HEARD
 
 
 def lines_files(tracks: list[dict], base: Path) -> dict[Path, dict]:
@@ -510,12 +516,13 @@ def read_lines(src: Path, files: dict[Path, dict], secs: float = 0, progress=Non
         logging.getLogger("media").warning("subtítulos del vídeo a medias: %s", err[-400:])
 
 
-def ensure_browser_playable(src: Path, out_dir: Path, sound: dict | None = None,
-                            files: dict[Path, dict] | None = None, secs: float = 0, progress=None) -> Path:
+def ensure_browser_playable(src: Path, out_dir: Path, sound: dict | None = None, files: dict[Path, dict] | None = None,
+                            secs: float = 0, progress=None, silent: bool = False) -> Path:
     """Remux (or transcode) into mp4 if the browser can't play `src`.
 
     sound: the track to keep (sound_in). files: the subtitles to write on the way
-    (lines_files), because each reading of a film of several gigabytes counts."""
+    (lines_files), because each reading of a film of several gigabytes counts.
+    silent: its sound has to be made into another (unheard)."""
     if src.suffix.lower() in BROWSER_OK:
         if files:
             read_lines(src, files, secs, progress)
@@ -525,10 +532,12 @@ def ensure_browser_playable(src: Path, out_dir: Path, sound: dict | None = None,
         return out
     # V: a picture, and not the cover some files bring as if it were one
     maps = ["-map", "0:V:0?", "-map", f"0:{sound['index']}"] if sound else []
-    copy = ["-c", "copy", *(["-c:a", "aac"] if sound and sound["recode"] else [])]
+    copy = ["-c", "copy"]
+    # two channels: from the six of a cinema, the voice goes to both sides
+    voiced = [*copy, "-c:a", "aac", "-b:a", "160k", "-ac", "2"]
     encode = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-c:a", "aac"]
     # remux/transcode of large local files: legitimately slow
-    for how, limit in ((copy, 1800), (encode, 3600)):
+    for how, limit in (*([(voiced, 1800)] if silent else []), (copy, 1800), (encode, 3600)):
         for lines in ([_lines_args(files), []] if files else [[]]):     # the video matters more than its lines
             until = time.monotonic() + limit
             rc, err, _ = _ffmpeg([*_ask(src), *maps, *how, "-movflags", "+faststart", str(out), *lines],
