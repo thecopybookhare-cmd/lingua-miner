@@ -86,7 +86,8 @@ def _plain(text: str) -> str:
 
 # why -> seconds without asking again. A rejected key isn't tried until it changes or the
 # app restarts. What the person puts right at once (opening Ollama) has no wait.
-_PAUSE = {"key": 1e9, "credit": 60.0, "busy": 20.0, "net": 5.0}
+_PAUSE = {"key": 1e9, "credit": 60.0, "limit": 20.0, "busy": 5.0, "net": 5.0}
+_AGAIN = 2.0          # seconds before asking once more one that is full (503, or Claude's 529)
 WHYS = (*_PAUSE, "off", "slow", "model", "refused", "url", "addr", "nomodel", "unset")
 
 
@@ -101,19 +102,22 @@ class Trouble(Exception):
 def _why(r) -> str:
     """The reason of an answer that isn't a 200, the same for the two ways of speaking."""
     try:
-        error = r.json()["error"]
+        d = r.json()
+        error = (d[0] if isinstance(d, list) else d)["error"]      # Google puts it in a list
         code = (error.get("details") or {}).get("error_code") or error.get("code")
         said = str(error.get("message"))
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except (ValueError, LookupError, TypeError, AttributeError):
         code, said = "", ""
     if (r.status_code == 402 or code in ("enforced_spend_limit_reached", "insufficient_quota")
-            # the only text that is read: without it, no credit would look like a bad model
+            # the text is only read here and below: without it, no credit would look like a bad model
             or (r.status_code == 400 and "credit balance" in said)):
         return "credit"
+    if r.status_code == 400 and "API key not valid" in said:       # Google's way of a 401
+        return "key"
     if r.status_code in (400, 404):
         return "model"
-    return {401: "key", 403: "key"}.get(r.status_code) or (
-        "busy" if r.status_code == 429 or r.status_code >= 500 else "net")
+    return {401: "key", 403: "key", 429: "limit"}.get(r.status_code) or (
+        "busy" if r.status_code >= 500 else "net")
 
 
 # ---------- who explains ----------
@@ -138,8 +142,14 @@ class Provider:
     def _call(self, method: str, url: str, headers: dict, body: dict | None = None, *,
               wait: float = 10, **how):
         # no redirects followed: the key and the line go nowhere else
-        r = requests.request(method, url, json=body, headers=headers, timeout=(5, wait),
-                             allow_redirects=False, **how)
+        def ask():
+            return requests.request(method, url, json=body, headers=headers, timeout=(5, wait),
+                                    allow_redirects=False, **how)
+        r = ask()
+        if r.status_code in (503, 529):
+            _log(self.name, f"HTTP {r.status_code}, once more")
+            time.sleep(_AGAIN)
+            r = ask()
         if r.status_code != 200:
             _log(self.name, f"HTTP {r.status_code}")
             raise Trouble(_why(r), self.who, self.label)

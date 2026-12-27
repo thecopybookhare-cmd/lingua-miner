@@ -30,7 +30,7 @@ class _Fake:
     """A fake AI service that speaks real HTTP: Claude's way and OpenAI's."""
 
     def __init__(self):
-        self.calls, self.status, self.error, self.good = [], 200, {}, KEY
+        self.calls, self.status, self.error, self.good, self.listed = [], 200, {}, KEY, False
         self.claude = {"stop_reason": "end_turn", "content": [
             {"type": "thinking", "thinking": "", "signature": "x"}, {"type": "text", "text": SAYS}]}
         self.chat = {"choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": SAYS}}]}
@@ -50,6 +50,8 @@ class _Fake:
                     out = {"/v1/messages": fake.claude, "/v1/chat/completions": fake.chat,
                            "/v1/models": fake.models}.get(self.path)
                     code = 200 if out is not None else 404
+                if fake.listed and code != 200:
+                    out = [out]
                 data = out if isinstance(out, bytes) else json.dumps(out).encode()
                 self.send_response(code)
                 if code == 302:
@@ -74,6 +76,7 @@ class _Fake:
 @pytest.fixture
 def fake(monkeypatch):
     f = _Fake()
+    monkeypatch.setattr(explain, "_AGAIN", 0)
     monkeypatch.setattr(explain, "CLAUDE", f.url)
     config.SETTINGS_PATH.write_text(json.dumps({"language": "fr", "base_language": "es"}), encoding="utf-8")
     yield f
@@ -334,7 +337,7 @@ def test_claudes_reply_is_read_by_blocks(fake, claude, reply, shown):
     (402, {"type": "billing_error"}, "credit"),
     (400, {"type": "invalid_request_error", "message": "Your credit balance is too low to access the API"}, "credit"),
     (429, {"type": "rate_limit_error", "details": {"error_code": "enforced_spend_limit_reached"}}, "credit"),
-    (429, {"type": "rate_limit_error"}, "busy"),
+    (429, {"type": "rate_limit_error"}, "limit"),
     (529, {"type": "overloaded_error"}, "busy"),
     (500, {"type": "api_error"}, "busy"),
     (404, {"type": "not_found_error"}, "model"),
@@ -350,10 +353,12 @@ def test_claudes_errors_say_what_to_do(fake, claude, status, error, why):
 
 @pytest.mark.parametrize("status, error, why", [
     (401, {}, "key"), (404, {"message": "model not found"}, "model"), (500, {}, "busy"), (402, {}, "credit"),
-    (429, {"code": "insufficient_quota"}, "credit"), (429, {}, "busy"),
+    (429, {"code": "insufficient_quota"}, "credit"), (429, {}, "limit"), (503, {}, "busy"),
+    (400, {"code": 400, "message": "API key not valid. Please pass a valid API key."}, "key"),
 ])
-def test_the_other_services_errors_too(fake, server, status, error, why):
-    fake.status, fake.error = status, error
+@pytest.mark.parametrize("listed", [False, True], ids=["", "listed"])
+def test_the_other_services_errors_too(fake, server, status, error, why, listed):
+    fake.status, fake.error, fake.listed = status, error, listed         # Google puts it in a list
     r = _why(server, _session()).json()
     assert r["error_key"] == f"err.explain_{why}" and r["error_args"] == [fake.host, "qwen3:8b"]
 
@@ -382,13 +387,13 @@ def test_a_failure_is_not_kept_and_a_rejected_key_is_not_insisted_on(fake, claud
     sid = _session()
     fake.status = 529
     _why(claude, sid)
-    assert _why(claude, sid).json()["error_key"] == "err.explain_busy" and len(fake.asked()) == 1
+    assert _why(claude, sid).json()["error_key"] == "err.explain_busy" and len(fake.asked()) == 2
     now = explain.time.monotonic()
     monkeypatch.setattr(explain.time, "monotonic", lambda: now + 60)
     fake.status = 401
     _why(claude, sid)
     monkeypatch.setattr(explain.time, "monotonic", lambda: now + 7200)
-    assert _why(claude, sid).json()["error_key"] == "err.explain_key" and len(fake.asked()) == 2
+    assert _why(claude, sid).json()["error_key"] == "err.explain_key" and len(fake.asked()) == 3
     assert claude.get("/api/explain").json()["problem"] == "key"
     # with the key put in again, it goes on
     fake.status = 200
@@ -437,6 +442,17 @@ def test_a_name_that_moved_to_the_internet_is_not_followed(fake, server, monkeyp
     sid = _session()
     monkeypatch.setattr(explain.socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", ("93.184.216.34", 80))])
     assert _why(server, sid).json()["error_key"] == "err.explain_url" and fake.calls == []
+
+
+@pytest.mark.parametrize("status, asked, key", [
+    (503, 2, None), (529, 2, None), (429, 1, "err.explain_limit"), (500, 1, "err.explain_busy")])
+def test_one_that_is_full_is_asked_once_more(fake, server, monkeypatch, status, asked, key):
+    """Google's free models answer 503 now and then, and the next moment they do answer.
+    A limit isn't asked again: it would only count for more."""
+    fake.status = status
+    monkeypatch.setattr(explain.time, "sleep", lambda s: setattr(fake, "status", 200))
+    r = _why(server, _session()).json()
+    assert (r.get("error_key"), len(fake.asked())) == (key, asked)
 
 
 def test_the_models_of_an_address_are_offered(fake, api):

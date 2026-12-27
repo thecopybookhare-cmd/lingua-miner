@@ -2908,7 +2908,7 @@ class ExplainReq(BaseModel):
 
 def _explain_err(e: explain.Trouble):
     return _err(f"err.explain_{e.why}", f"no se pudo explicar: {e.why}",
-                502 if e.why in ("credit", "busy", "net", "off", "slow", "refused") else 400, e.about)
+                502 if e.why in ("credit", "limit", "busy", "net", "off", "slow", "refused") else 400, e.about)
 
 
 @app.post("/api/explain/word")
