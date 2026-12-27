@@ -4,14 +4,15 @@ title: Privacy policy
 
 # Privacy policy
 
-Last updated: 2026-12-25. *En español, más abajo.*
+Last updated: 2026-12-27. *En español, más abajo.*
 
 This covers the browser extension **LinguaMiner: Interactive Subtitles** and the
 free, open source desktop app it belongs to, **LinguaMiner**.
 
 In short: what you watch and the words you look up stay on your computer, unless you
-choose to translate with your own DeepL key. There are no accounts, no ads and no
-tracking, and the developer receives nothing.
+choose to translate with your own DeepL key, or to have words explained by an AI model you
+set up yourself. There are no accounts, no ads and no tracking, and the developer receives
+nothing.
 
 ## English
 
@@ -110,7 +111,14 @@ computer. It uses the internet only to:
 - translate with DeepL if you add your own DeepL key in Settings. It then sends DeepL the
   line of each word you open and the sentence of each card, with the lines next to them.
   Without a key it sends nothing. The key is stored only on your computer, and you can
-  remove it in Settings. DeepL has its own [privacy policy](https://www.deepl.com/en/privacy).
+  remove it in Settings. DeepL has its own [privacy policy](https://www.deepl.com/en/privacy);
+- have a word explained by an AI model, if you set one up in Settings, and only each time you
+  press "Explain it". It then sends the word or expression, its line, the line before, the
+  line after, and which two languages you use, and nothing else. It goes to Anthropic, if
+  you use your own Claude key ([privacy policy](https://www.anthropic.com/legal/privacy)),
+  or to the address you typed: if that is a model on your own computer, it doesn't leave it.
+  Until you set it up it sends nothing. The key and the answers are stored only on your
+  computer, and you can remove the key in Settings.
 
 Apart from that, it doesn't send what you watch, your words or your cards anywhere.
 
@@ -135,8 +143,8 @@ Changes are published on this page, with their date.
 ## Español
 
 En resumen: lo que ves y las palabras que buscas se quedan en tu ordenador, salvo que
-elijas traducir con tu propia clave de DeepL. No hay cuentas, anuncios ni rastreo, y el
-desarrollador no recibe nada.
+elijas traducir con tu propia clave de DeepL, o que te explique las palabras un modelo de
+IA que pongas tú. No hay cuentas, anuncios ni rastreo, y el desarrollador no recibe nada.
 
 ### Qué lee la extensión
 
@@ -227,7 +235,14 @@ ordenador. Usa internet solo para:
 - traducir con DeepL, si pones tu propia clave de DeepL en Ajustes. Entonces envía a DeepL
   la línea de cada palabra que abres y la frase de cada tarjeta, con las líneas de al lado.
   Sin clave no envía nada. La clave se guarda solo en tu ordenador y puedes quitarla en
-  Ajustes. DeepL tiene su propia [política de privacidad](https://www.deepl.com/es/privacy).
+  Ajustes. DeepL tiene su propia [política de privacidad](https://www.deepl.com/es/privacy);
+- que un modelo de IA te explique una palabra, si pones uno en Ajustes, y solo cada vez que
+  pulsas «Explícamelo». Entonces envía la palabra o la expresión, su línea, la de antes, la
+  de después y qué dos idiomas usas, y nada más. Va a Anthropic, si usas tu propia clave de
+  Claude ([política de privacidad](https://www.anthropic.com/legal/privacy)), o a la
+  dirección que escribiste: si es un modelo en tu ordenador, no sale de él. Mientras no lo
+  pongas no envía nada. La clave y las respuestas se guardan solo en tu ordenador, y puedes
+  quitar la clave en Ajustes.
 
 Fuera de eso, no envía a ningún sitio lo que ves, tus palabras ni tus tarjetas.
 

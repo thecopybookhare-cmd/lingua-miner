@@ -61,8 +61,9 @@ Spanish or English.
 ## Your things stay with you
 
 It runs on your own computer, with no account and no subscription. What you watch
-and the words you look up are not sent to the developer. Translating with DeepL is
-optional, with your own key. [Privacy policy](privacy.html)
+and the words you look up are not sent to the developer. Translating with DeepL
+and having words explained by an AI model are optional, and you set them up yourself.
+[Privacy policy](privacy.html)
 
 ## All the pages
 

@@ -121,6 +121,9 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
 - 🔑 **DeepL, if you want it**: paste your own API key in Settings and the lines you look up
   and the sentences on your cards are translated by DeepL. Off by default; without a key
   nothing leaves your computer.
+- 💬 **"Explain it", if you want it**: a button in the word popup tells you what the word means
+  in that line and why it is said that way, with your own Claude key or a model on your
+  computer (Ollama). Off by default; one press sends that line and the two next to it.
 - 🔊 Neural TTS pronunciation (Piper), IPA, conjugation tables, remappable
   shortcuts, daily DB backups.
 - 📱 **Installable PWA + share mode**: serve the app on your LAN or
