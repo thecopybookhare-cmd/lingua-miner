@@ -72,7 +72,7 @@ const LOOKUP_CACHE = {};
 let SETTINGS = null, KEY2ACTION = {}, CAPTURING = null, RECS = [];
 const DEFAULT_KEYMAP = { prev: "a", next: "d", replay: "s", mine: "q",
   subs: "w", browser: "g", copy: "c", dual: "e", reveal: "v", autopause: "p",
-  fullscreen: "f", recommended: "r" };
+  dictation: "t", fullscreen: "f", recommended: "r" };
 const SPEEDS = [1, 1.25, 1.5, 0.75];
 let SPEED_IX = 0;
 // PAGE: the page on view. VIEW: the open session (list if none, player in
@@ -769,7 +769,7 @@ async function refreshTranscript() {
   if (!SYNC_SAVE) setSync(s.sub_offset ?? OFFSET, s.sub_rate ?? RATE);
   for (const f of ["transcript", "srt_source", "model_size", "whisper_done", "live_job", "kept"])
     SESSION[f] = s[f];
-  SEGS = s.transcript; CUR = cur; SEG_GEN++;
+  SEGS = s.transcript; CUR = DICT ? dictLines(cur) : cur; SEG_GEN++;
   for (const k in ES_CACHE) delete ES_CACHE[k];
   for (const k in LOOKUP_CACHE) delete LOOKUP_CACHE[k];
   const base = SETTINGS?.base_language_effective || "es";
@@ -790,6 +790,7 @@ async function openSession(sid, opts = {}) {
   const s = await api("/api/sessions/" + sid);
   // Back can lead to an already deleted session
   if (!s || s.error) { toast(errMsg(s), "err"); return; }
+  stopDict();
   if (s.id !== SESSION?.id) { resetSync(); TRACKS = null; watchEnd(null); }
   resetBest();
   if (s.id !== SESSION?.id) closeCard();   // another session: its card no longer applies (the same one, reloaded, keeps it)
@@ -989,6 +990,7 @@ function closeSession({ fromHistory = false } = {}) {
   closeCard();                          // in the reader too: would not be painted
   releaseFocus([$("player"), $("reader")]);
   if (VIEW === "player") {
+    stopDict();
     saveResume(true);                   // remember where we left off (before releasing the src)
     LIVE = null;                        // stop following the transcription (it goes on in the server)
     stopPlayback();
@@ -1761,6 +1763,7 @@ function renderOverlay() {
   reanchorPopup();
   paintBlur();                           // before its text: the new line comes covered
   if (DUAL && !HIDE_ES) fillDual(CUR);
+  dictMarks();
 }
 
 async function fillDual(i) {
@@ -1899,6 +1902,7 @@ $("next-btn").onclick = () => nextSeg();
 $("replay-btn").onclick = () => replaySeg();
 
 function setCur(i) {
+  if (DICT) i = DICT.i;                  // it stays on its line until the person goes on
   if (i === CUR) return;
   // reading the translations with the mouse left there: the next one may be shorter, and
   // the word that ends up under it doesn't open by itself
@@ -1913,6 +1917,7 @@ function setCur(i) {
 function gotoSeg(i) {
   if (!SEGS.length) return;
   const j = Math.min(SEGS.length - 1, Math.max(0, i));
+  if (DICT) { const k = dictFind(j); if (k < 0 || k === DICT.i) dictPlay(); else dictGo(k); return; }
   V.currentTime = filmAt(SEGS[j].start) + 0.01;
   // update CUR now: otherwise the timeupdate with auto-pause thinks we "escaped"
   // the old segment and bounces back to the end of it.
@@ -1922,6 +1927,7 @@ function gotoSeg(i) {
 // In gaps between subtitles CUR = -1: navigate by time, never to segment 0.
 function nextSeg() {
   if (!SEGS.length) return;
+  if (DICT) { dictNext(); return; }
   const i = SegMap.next(SEGS, lineAt(V.currentTime), CUR);
   if (i >= 0) { gotoSeg(i); return; }
   // on the last one, repeating it looked like the key failed
@@ -1929,6 +1935,7 @@ function nextSeg() {
 }
 function prevSeg() {
   if (!SEGS.length) return;
+  if (DICT) { dictPrev(); return; }
   if (CUR >= 0) { gotoSeg(CUR - 1); return; }
   const t = lineAt(V.currentTime);
   for (let i = SEGS.length - 1; i >= 0; i--)
@@ -1937,6 +1944,7 @@ function prevSeg() {
 }
 function replaySeg() {
   if (CUR < 0) return;
+  if (DICT) { dictPlay(); return; }
   V.currentTime = filmAt(SEGS[CUR].start) + 0.01;
   V.play();
 }
@@ -1955,6 +1963,7 @@ $("seek").onchange = () => {
 // (where auto-pause leaves us), release CUR so the guard doesn't pause again
 // and playback goes on to the end of the NEXT sentence.
 V.addEventListener("play", () => {
+  if (DICT) { dictOnPlay(); return; }
   if (CUR >= 0 && SEGS[CUR] && lineAt(V.currentTime) >= SEGS[CUR].end - 0.05)
     setCur(-1);
 });
@@ -1963,6 +1972,7 @@ V.addEventListener("timeupdate", () => {
   const t = V.currentTime;
   if (!seeking && V.duration) $("seek").value = Math.round((t / V.duration) * 1000);
   $("time-cur").textContent = fmtTime(t);
+  if (DICT) { dictTick(); return; }
   const te = lineAt(t);                  // time on the subtitle clock
   let i = SegMap.at(SEGS, te, CUR);
   // while a line is recorded (by playing it) or the tab is heard, no auto-pause
@@ -2491,6 +2501,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault(); sbStep("toggle"); return;
   }
   if (BEST_JOB?.tape) { bestTapeKey(e); return; }       // lines being played again (best.js)
+  if (dictKey(e)) return;                // writing what is heard, no letter is a shortcut
   // the file input isn't a typing field: only Space and Enter belong to it
   const typing = e.target.tagName === "INPUT" && (e.target.type !== "file" || e.key === " " || e.key === "Enter");
   if (typing || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT" || e.target.isContentEditable) {
@@ -2563,6 +2574,7 @@ document.addEventListener("keydown", (e) => {
   else if (act === "dual") setDual(!DUAL);
   else if (act === "reveal") { if (e.shiftKey) setBlur(!blurOn(), true); else revealEs(); }
   else if (act === "autopause") setAutopause(!AUTOPAUSE);
+  else if (act === "dictation") { e.preventDefault(); toggleDict(true); }   // or the letter goes into the box
   else if (act === "fullscreen") toggleFullscreen();
   else if (act === "recommended") nextRec();
   else if (!act && k === "y") toggleSync();
@@ -2574,7 +2586,7 @@ document.addEventListener("keydown", (e) => {
 // the order fixes how they're listed in settings and in help; the label is
 // resolved when painting (a fixed object would stay in the load language)
 const ACTIONS = ["prev", "next", "replay", "mine", "subs", "browser",
-                 "copy", "dual", "reveal", "autopause", "fullscreen", "recommended"];
+                 "copy", "dual", "reveal", "autopause", "dictation", "fullscreen", "recommended"];
 const actionLabel = (a) => t("act." + a);
 
 function rebuildKeymap() {
@@ -2586,7 +2598,7 @@ function rebuildKeymap() {
 // the keys shown by the "More" menu are the ones the user has set
 function syncMenuKeys() {
   const km = SETTINGS?.keymap || DEFAULT_KEYMAP;
-  for (const a of ["dual", "autopause", "browser"])
+  for (const a of ["dual", "autopause", "dictation", "browser"])
     $(a + "-btn").querySelector("kbd").textContent = (km[a] || "").toUpperCase();
   $("blur-btn").querySelector("kbd").textContent = "⇧" + revealKey();
   $("nf-blur").title = `${t("act.blur")} (⇧${revealKey()})`;
@@ -4042,6 +4054,7 @@ if (!EMBED) {                           // embedded, overlay already follows the
 initSync();
 initExplain();
 initBest();
+initDictation();
 initLibSort();
 initPaste();
 

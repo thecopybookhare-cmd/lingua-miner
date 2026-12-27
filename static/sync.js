@@ -68,6 +68,7 @@ function toggleSync() { if ($("sync-box").hidden) openSync(); else closeSync(); 
 
 function openSync() {
   if (!SEGS.length) return;
+  stopDict();                                   // its lines would give the dictation away
   if (EMBED && WEB_CHOOSING) webClose();        // they go in the same place
   $("sync-says").textContent = syncDeaf();
   $("sync-box").hidden = false;

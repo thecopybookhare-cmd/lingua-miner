@@ -490,6 +490,7 @@ function embedEpisode(d) {
     // episode's name: the same session is always the previous one's.
     EMBED_OLD_UNTIL = EMBED_SITE.slow ? Infinity : Date.now() + 60000;
     // its lines are no longer valid: meanwhile, the site's subtitles
+    stopDict();
     closeCard();
     closePopup();
     SEG_GEN++;                    // a translation on its way is from the old list
@@ -502,7 +503,8 @@ function embedEpisode(d) {
 }
 
 const EMBED_ZONES = ["overlay-ca", "overlay-es", "word-pop", "card-panel", "side-panel",
-  "help-view", "conj-view", "toast", "embed-note", "embed-ask", "embed-left", "nf-bar", "sync-box", "best-note", "best-tape"];
+  "help-view", "conj-view", "toast", "embed-note", "embed-ask", "embed-left", "nf-bar", "sync-box", "best-note", "best-tape",
+  "dict-box"];
 
 // ---------- the comprehension bar: comes down when the mouse goes to the top ----------
 // content.js reports ("top") when the pointer enters or leaves the strip at the
@@ -579,7 +581,8 @@ function embedKeys() {
     "ArrowDown", "1", "2", "3", "4", "5", "[", "]", "k", "?", "Escape"]);
   if (syncKey()) list.add(syncKey());
   if (!document.getElementById("card-panel").hidden) list.add("Enter");
-  return { list: [...list], fsKey: km.fullscreen || "f" };
+  const writing = dictKeys(list);
+  return { list: [...list], fsKey: writing ? "none" : km.fullscreen || "f" };
 }
 
 function embedReport() {

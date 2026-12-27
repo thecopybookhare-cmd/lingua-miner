@@ -14,6 +14,8 @@ const SHELL = [
   "/sync.js",
   "/explain.js",
   "/best.js",
+  "/compare.js",
+  "/dictation.js",
   "/charts.js",
   "/pages.js",
   "/guide.js",

@@ -88,6 +88,7 @@ The same as in LinguaMiner's player, including any you changed under **Settings 
 | E | Translation under the line |
 | V / Shift+V | See the blurred translation of this line / blur it or not |
 | P | Pause at the end of every line |
+| T | Dictation: write each line as you hear it |
 | R | Next recommended sentence |
 | C | Copy the line |
 | G | All the episode's lines, on the right |

@@ -89,6 +89,10 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   player's **⋯** menu, in the bar at the top over a page, under **Settings → Subtitles**,
   or `⇧V`), it waits under the line, unreadable. Point at it, tap it or press `V` to see
   it; the next line starts blurred again. Off by default.
+- ✍️ **Dictation**: with **Dictation** on (in the player's **⋯** menu, in the bar at the top
+  over a page, or `T`), the film says one line with its text hidden, and waits. Write what you
+  hear, press Enter and see it word by word: capitals and punctuation don't count, and a
+  missing accent is only pointed out. `↓` says it again, `↑` slower, `Esc` leaves.
 - 📖 **Read books and articles too**: import a `.txt` or `.epub` and it
   becomes a reading session with the same clickable words, the same popup and
   the same i+1 highlighting — a LingQ-style reader that sends cards to Anki
@@ -155,6 +159,6 @@ cut from a soundtrack.
 `S`/`↓` replay · `Q` mine word under cursor · `⇧Q` open card editor ·
 `1-5` word status · `W` hide subs · `E` dual subtitles ·
 `V` see the blurred translation · `⇧V` blur it or not · `K` condensed
-playback · `G` subtitle browser · `P` auto-pause · `F` fullscreen ·
+playback · `G` subtitle browser · `P` auto-pause · `T` dictation · `F` fullscreen ·
 `space` play/pause · `⏎` send card · `Esc` close. All remappable under **Settings → Keyboard shortcuts**.
 

@@ -38,6 +38,7 @@
   <symbol id="i-x" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+  <symbol id="i-tilde" viewBox="0 0 24 24"><path d="M4 14.5c2.7-6 5.3-6 8-2.5s5.3 3.5 8-2.5"/></symbol>
   <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
   <symbol id="i-volume" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
   <symbol id="i-speech" viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></symbol>
@@ -259,6 +260,25 @@
           <button id="bn-close" type="button" class="close-btn" aria-label="Cerrar" data-i18n-aria="tip.close"><svg class="ic"><use href="#i-x"/></svg></button>
         </div>
       </div>
+      <!-- the dictation (dictation.js): under the picture; over a page, under the line -->
+      <div id="dict-box" role="group" aria-label="Dictado" data-i18n-aria="act.dictation" hidden>
+        <div id="dict-write">
+          <textarea id="dict-in" rows="1" placeholder="Escribe lo que oyes" data-i18n-ph="dict.write" aria-label="Escribe lo que oyes" data-i18n-aria="dict.write" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+          <button id="dict-check" type="button" class="primary small"><span data-i18n="dict.check">Comprobar</span><kbd>⏎</kbd></button>
+        </div>
+        <div id="dict-says" role="status"><span id="dict-score"></span><span id="dict-said" class="sr-only"></span></div>
+        <button id="dict-close" type="button" class="close-btn" title="Salir del dictado (Esc)" data-i18n-title="dict.leave" aria-label="Salir del dictado (Esc)" data-i18n-aria="dict.leave"><svg class="ic"><use href="#i-x"/></svg></button>
+        <p id="dict-wrote" hidden></p>
+        <p id="dict-card" class="dim" hidden></p>
+        <div id="dict-tools">
+          <button id="dict-back" type="button" class="small" hidden><span data-i18n="pl.prev">Anterior</span></button>
+          <button id="dict-replay" type="button" class="small"><span data-i18n="pl.replay">Repetir</span><kbd>↓</kbd></button>
+          <button id="dict-slow" type="button" class="small"><span data-i18n="dict.slow">Más lento</span><kbd>↑</kbd></button>
+          <button id="dict-show" type="button" class="small" data-i18n="dict.show">Enseñar la frase</button>
+          <button id="dict-skip" type="button" class="small" data-i18n="dict.skip">Saltar</button>
+          <button id="dict-next" type="button" class="primary small" hidden><span data-i18n="pl.next">Siguiente</span><kbd>⏎</kbd></button>
+        </div>
+      </div>
       <div id="controls">
         <button class="icon" id="play-btn" title="Reproducir/Pausar (espacio)" data-i18n-title="tip.play">
           <svg class="ic-a" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20"/></svg>
@@ -297,6 +317,7 @@
             <button class="mi toggle" id="dual-btn" role="menuitemcheckbox" aria-checked="false" title="Subtítulo dual en español (E)"><span data-i18n="act.dual">Subtítulo dual</span><kbd>E</kbd></button>
             <button class="mi toggle" id="blur-btn" role="menuitemcheckbox" aria-checked="false"><span data-i18n="act.blur">Difuminar la traducción</span><kbd>⇧V</kbd></button>
             <button class="mi toggle" id="autopause-btn" role="menuitemcheckbox" aria-checked="false" title="Auto-pausa al final de cada frase (P)" data-i18n-title="tip.autopause"><span data-i18n="act.autopause">Auto-pausa</span><kbd>P</kbd></button>
+            <button class="mi toggle" id="dictation-btn" role="menuitemcheckbox" aria-checked="false" title="Escucha cada frase y escríbela" data-i18n-title="tip.dictation"><span data-i18n="act.dictation">Dictado</span><kbd>T</kbd></button>
             <button class="mi toggle" id="condensed-btn" role="menuitemcheckbox" aria-checked="false" title="Reproducción condensada: salta los silencios entre frases (K)" data-i18n-title="tip.condensed"><span data-i18n="hf.condensed">Reproducción condensada (saltar silencios)</span><kbd>K</kbd></button>
             <div id="offset-ctl" role="group" title="Desfase de subtítulos — teclas [ y ]" data-i18n-title="tip.offset" aria-labelledby="offset-lbl">
               <span class="mi-lbl" id="offset-lbl" data-i18n="pl.sync">Sincronía</span>
@@ -926,6 +947,7 @@
   <span id="nf-bar-text" class="comp-text"></span>
   <div id="nf-tools">
   <button id="nf-blur" type="button" class="small" aria-pressed="false" data-i18n="embed.blur">Difuminar</button>
+  <button id="nf-dict" type="button" class="small" aria-pressed="false" title="Escucha cada frase y escríbela" data-i18n-title="tip.dictation" data-i18n="act.dictation">Dictado</button>
   <button id="nf-sync" type="button" class="small" title="¿Van antes o después de lo que dicen? (Y)" data-i18n-title="tip.sync" data-i18n="sync.auto">Sincronizar</button>
   <button id="nf-subs" type="button" class="small" title="Los de la página, transcribir el vídeo o un archivo tuyo" data-i18n-title="tip.subs" data-i18n="embed.web_subs" hidden>Subtítulos</button>
   </div>
@@ -1018,6 +1040,8 @@
 <script src="/sync.js?v=1.46.0"></script>
 <script src="/explain.js?v=1.46.0"></script>
 <script src="/best.js?v=1.46.0"></script>
+<script src="/compare.js?v=1.46.0"></script>
+<script src="/dictation.js?v=1.46.0"></script>
 <script src="/charts.js?v=1.46.0"></script>
 <script src="/pages.js?v=1.46.0"></script>
 <script src="/guide.js?v=1.46.0"></script>

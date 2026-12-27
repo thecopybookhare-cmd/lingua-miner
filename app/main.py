@@ -1209,7 +1209,7 @@ DEFAULT_SETTINGS = {
     "card_layout": "reading",
     "keymap": {"prev": "a", "next": "d", "replay": "s", "mine": "q",
                "subs": "w", "browser": "g", "copy": "c", "dual": "e",
-               "reveal": "v", "autopause": "p", "fullscreen": "f", "recommended": "r"},
+               "reveal": "v", "autopause": "p", "dictation": "t", "fullscreen": "f", "recommended": "r"},
 }
 
 
