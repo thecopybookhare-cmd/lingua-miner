@@ -317,6 +317,9 @@
           <div id="wp-sentence-es"></div>
           <div id="wp-senses"></div>
           <div id="wp-userdefs" hidden></div>
+          <div id="wp-why-text" role="status" hidden></div>
+          <button type="button" id="wp-why-note" class="wp-link" hidden data-i18n="wp.why_note">Añadir a las notas</button>
+          <button type="button" id="wp-why" class="wp-link" aria-expanded="false" aria-controls="wp-why-text" hidden data-i18n="wp.why">Explícamelo</button>
           <div class="wp-icons">
             <button type="button" id="wp-card" class="primary"><span data-i18n="wp.create">Crear tarjeta</span><kbd></kbd></button>
             <button type="button" id="wp-edit"><span data-i18n="wp.edit_first">Editar antes</span><kbd></kbd></button>
@@ -748,6 +751,38 @@
       </div>
       <p class="dim"><a href="https://www.deepl.com/en/developers" target="_blank" rel="noopener" data-i18n="set.deepl_get">Conseguir una clave en DeepL</a></p>
     </section>
+    <!-- «Explícamelo», the button of the word popup (explain.js) -->
+    <section id="sec-ajustes-explain">
+      <details id="set-explain">
+      <summary><h3 data-i18n="set.sec_explain">Explícamelo, con IA (opcional)</h3></summary>
+      <p class="dim" data-i18n="set.explain_desc">Añade el botón «Explícamelo» a la ventana de cada palabra: una IA te cuenta qué significa en esa línea y por qué se dice así. Solo cuando lo pulsas se envían la palabra, su línea, la de antes, la de después y tus dos idiomas. Nada más. Mientras esté apagado no se envía nada.</p>
+      <div class="set-row"><label for="set-explain-by" data-i18n="set.explain_by">Quién lo explica</label>
+        <select id="set-explain-by">
+          <option value="claude" data-i18n="set.explain_claude">Claude, con tu clave</option>
+          <option value="server" data-i18n="set.explain_server">Un modelo en tu ordenador u otro servicio</option>
+        </select></div>
+      <div class="set-row" id="set-explain-url-row" hidden><label for="set-explain-url" data-i18n="set.explain_url">Dirección</label>
+        <input id="set-explain-url" type="url" autocomplete="off" spellcheck="false" value="http://localhost:11434/v1"></div>
+      <div class="set-row"><label for="set-explain-key" data-i18n="set.explain_key">Clave</label>
+        <input id="set-explain-key" type="password" autocomplete="off" spellcheck="false" placeholder="Tu clave de la API de Claude"></div>
+      <div class="set-row" id="set-explain-claude-row"><label for="set-explain-claude" data-i18n="set.explain_model">Modelo</label>
+        <select id="set-explain-claude">
+          <option value="claude-opus-5-6" data-i18n="set.explain_opus">Opus 5.6, el que mejor explica</option>
+          <option value="claude-sonnet-5-6" data-i18n="set.explain_sonnet">Sonnet 5.6, más barato</option>
+          <option value="claude-haiku-5-5" data-i18n="set.explain_haiku">Haiku 5.5, el más barato</option>
+        </select></div>
+      <div class="set-row" id="set-explain-model-row" hidden><label for="set-explain-model" data-i18n="set.explain_model">Modelo</label>
+        <input id="set-explain-model" type="text" list="set-explain-models" autocomplete="off" spellcheck="false"></div>
+      <datalist id="set-explain-models"></datalist>
+      <p id="set-explain-to" class="dim"></p>
+      <div class="set-row" id="set-explain-end">
+        <span id="set-explain-status" class="dim" role="status"></span>
+        <button id="set-explain-remove" class="small" data-i18n="set.explain_remove" hidden>Quitar</button>
+        <button id="set-explain-save" class="small" data-i18n="set.explain_save">Guardar</button>
+      </div>
+      <p class="dim"><a id="set-explain-get" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener" data-i18n="set.explain_get">Conseguir una clave de Claude</a><a id="set-explain-ollama" href="https://ollama.com/download" target="_blank" rel="noopener" data-i18n="set.explain_ollama" hidden>Descargar Ollama</a></p>
+      </details>
+    </section>
     <section>
       <h3 data-i18n="set.sec_userdict">Diccionarios propios</h3>
       <p class="dim" data-i18n="set.userdict_desc">Importa un diccionario <b>StarDict</b> (.ifo) o <b>Yomitan</b> (.zip) de tu equipo; sus definiciones aparecerán en el popup.</p>
@@ -946,6 +981,7 @@
 <script src="/nav.js?v=1.46.0"></script>
 <script src="/segmap.js?v=1.46.0"></script>
 <script src="/sync.js?v=1.46.0"></script>
+<script src="/explain.js?v=1.46.0"></script>
 <script src="/charts.js?v=1.46.0"></script>
 <script src="/pages.js?v=1.46.0"></script>
 <script src="/guide.js?v=1.46.0"></script>

@@ -89,7 +89,7 @@ A guide inside the app sets everything up step by step: https://thecopybookhare-
 Today it works on Netflix.
 
 PRIVACY
-The extension only talks to the app on the same computer, and what you watch and look up stays there. If you choose to translate with DeepL, using your own key, the app sends those lines to DeepL. No accounts, no ads, no tracking. It records only the sentence of a card, when you make it, and never downloads or decrypts any video.
+The extension only talks to the app on the same computer, and what you watch and look up stays there. If you choose to translate with DeepL, using your own key, the app sends those lines to DeepL. If you set up an AI model to explain words, the app sends it the word and its lines when you press the button. No accounts, no ads, no tracking. It records only the sentence of a card, when you make it, and never downloads or decrypts any video.
 
 LinguaMiner is open source (MIT): https://github.com/thecopybookhare-cmd/lingua-miner
 
@@ -117,7 +117,7 @@ Una guía dentro de la app te lo deja listo paso a paso: https://thecopybookhare
 Hoy funciona en Netflix.
 
 PRIVACIDAD
-La extensión solo habla con la app, en el mismo ordenador, y lo que ves y lo que buscas se queda ahí. Si eliges traducir con DeepL, con tu propia clave, la app envía esas frases a DeepL. Sin cuentas, sin anuncios y sin rastreo. Solo graba la frase de una tarjeta, cuando la haces, y nunca descarga ni descifra ningún vídeo.
+La extensión solo habla con la app, en el mismo ordenador, y lo que ves y lo que buscas se queda ahí. Si eliges traducir con DeepL, con tu propia clave, la app envía esas frases a DeepL. Si pones un modelo de IA para que te explique las palabras, la app le envía la palabra y sus líneas cuando pulsas el botón. Sin cuentas, sin anuncios y sin rastreo. Solo graba la frase de una tarjeta, cuando la haces, y nunca descarga ni descifra ningún vídeo.
 
 LinguaMiner es de código abierto (MIT): https://github.com/thecopybookhare-cmd/lingua-miner
 
@@ -214,8 +214,9 @@ All the extension's code is in the package. The interface is a page of the user'
 ```
 
 **Data usage.** En la primera lista, marca estos tres tipos y ninguno más. La
-extensión no saca nada de tu ordenador (la app sí manda líneas a DeepL si alguien
-pone su clave), y es mejor declarar de más que de menos:
+extensión no saca nada de tu ordenador (la app sí manda líneas a DeepL, o al
+modelo de IA que las explica, si alguien lo pone en Ajustes), y es mejor declarar de más
+que de menos:
 
 - el historial de navegación (*Web history*): el número y el título del episodio;
 - la actividad del usuario (*User activity*): las teclas y los clics que usa la

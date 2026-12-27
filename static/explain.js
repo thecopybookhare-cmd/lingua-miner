@@ -1,0 +1,167 @@
+// «Explícamelo»: the AI model the person has set up explains a word in its line
+// (app/explain.py). Its box in Settings, and its button in the word popup.
+//
+// Until it is set up there is no button. Then, one press is one question: nothing is
+// asked by itself, and what was answered is kept.
+//
+// Loaded before app.js; it uses its functions only when run.
+
+// ---------- Settings: who explains ----------
+let EXPLAINER = { set: false };          // what is saved, without the key: GET /api/explain
+let EXPLAIN_ASK = 0;                     // the last search for models: an older one isn't painted
+
+const explainBy = () => $("set-explain-by").value;
+const explainPost = (path, body) => api(path, { method: "POST", body: JSON.stringify(body) })
+  .catch(() => ({ error: "net", error_key: "err.net" }));
+
+function explainSays(text, bad = false) {
+  $("set-explain-status").textContent = text;
+  $("set-explain-status").classList.toggle("err", bad);
+}
+
+async function refreshExplain() {
+  try { fillExplain(await api("/api/explain")); } catch { /* noop */ }
+}
+
+// the form as it was saved
+function fillExplain(r) {
+  EXPLAINER = r;
+  if (r.set) {
+    $("set-explain-by").value = r.provider;
+    if (r.provider === "claude") $("set-explain-claude").value = r.model;
+    else { $("set-explain-url").value = r.url; $("set-explain-model").value = r.model; }
+  }
+  $("set-explain-key").value = "";
+  paintExplain();
+}
+
+function paintExplain() {
+  const r = EXPLAINER, own = explainBy() === "server", kept = r.set && r.provider === explainBy() && r.key;
+  $("set-explain-url-row").hidden = $("set-explain-model-row").hidden = $("set-explain-ollama").hidden = !own;
+  $("set-explain-claude-row").hidden = $("set-explain-get").hidden = own;
+  $("set-explain-key").placeholder = t(kept ? "set.explain_key_kept" : own ? "set.explain_key_opt" : "set.explain_key_ph");
+  $("set-explain-to").textContent = t(own ? "set.explain_to_server" : "set.explain_to_claude");
+  $("set-explain-remove").hidden = !r.set;
+  explainSays(!r.set ? t("set.explain_off") : r.problem ? t("err.explain_" + r.problem, r.who, r.label)
+    : t("set.explain_on", r.who, r.label), !!r.problem);
+}
+
+// The models of that address, to choose one. The first is put, if none was written.
+async function findExplainModels() {
+  const me = ++EXPLAIN_ASK, url = $("set-explain-url").value.trim(), key = $("set-explain-key").value.trim();
+  $("set-explain-models").innerHTML = "";
+  if (explainBy() !== "server" || !url) return;
+  explainSays(t("set.explain_looking"));
+  const r = await explainPost("/api/explain/models", { url, key });
+  if (me !== EXPLAIN_ASK) return;
+  const who = url.replace(/^\w+:\/\//, "").replace(/\/.*/, ""), models = r.models || [];
+  if (r.error) {
+    explainSays(r.error_key === "err.explain_key" && !key ? t("set.explain_wants_key", who) : errMsg(r), true);
+    return;
+  }
+  $("set-explain-models").innerHTML = models.map((m) => `<option value="${esc(m)}"></option>`).join("");
+  if (!$("set-explain-model").value.trim() && models.length) $("set-explain-model").value = models[0];
+  explainSays(models.length ? t("set.explain_models", who, models.slice(0, 6).join(", ") + (models.length > 6 ? "…" : ""))
+    : t("set.explain_none", who));
+}
+
+async function changeExplain(path, body) {
+  const buttons = [$("set-explain-save"), $("set-explain-remove")];
+  EXPLAIN_ASK++;
+  for (const b of buttons) b.disabled = true;
+  const r = await explainPost(path, body);
+  for (const b of buttons) b.disabled = false;
+  if (r.error) { explainSays(errMsg(r), true); return false; }
+  // the words already looked up came without the button, or with it
+  for (const k in LOOKUP_CACHE) delete LOOKUP_CACHE[k];
+  fillExplain(r);
+  return true;
+}
+
+async function saveExplain() {
+  const provider = explainBy(), own = provider === "server", key = $("set-explain-key").value.trim();
+  const url = own ? $("set-explain-url").value.trim() : "";
+  const model = $(own ? "set-explain-model" : "set-explain-claude").value.trim();
+  const missing = own ? !url && "set-explain-url" : !key && EXPLAINER.provider !== "claude" && "set-explain-key";
+  if (missing) { $(missing).focus(); return; }
+  if (own && !model) return findExplainModels();     // to be seen before it is saved
+  explainSays(t("set.explain_checking"));
+  await changeExplain("/api/explain", { provider, key, model, url });
+}
+
+async function removeExplain() {
+  if (await changeExplain("/api/explain/remove", {})) explainSays(t("set.explain_removed"));
+}
+
+// ---------- the word popup ----------
+// What was asked of a word stays with what was looked up of it (POP.lookup.why):
+// opening it again, or pressing while it thinks, isn't another question.
+
+function paintWhy() {
+  const r = POP?.lookup, why = r?.why, open = !!(why && POP.why), notes = $("c-notes");
+  $("wp-why").hidden = r?.explain !== true;
+  $("wp-why").setAttribute("aria-expanded", String(open));
+  $("wp-why-text").hidden = !open;
+  $("wp-why-text").dataset.st = open ? why.st : "";
+  $("wp-why-text").textContent = !open ? "" : why.st === "wait" ? t("wp.why_wait") : why.text;
+  $("wp-why-note").hidden = !(open && why.st === "ok" && !$("card-panel").hidden && !notes.value.includes(why.text));
+}
+
+// The button is always in view, and the text opens over it. In a low window that is
+// out of sight: it is scrolled to, its beginning first
+function seeWhy() {
+  const body = $("wp-body"), at = (el) => el.getBoundingClientRect(), text = at($("wp-why-text"));
+  const last = $("wp-why-note").hidden ? text : at($("wp-why-note"));
+  const over = text.top - at(body).top, under = last.bottom - at($("wp-why")).top;
+  if (over < 0 || under > 0) body.scrollTop += Math.min(over, under > 0 ? under : over);
+}
+
+function showWhy() {
+  if (POP?.anchor) positionPopup(POP.anchor);
+  seeWhy();
+}
+
+async function pressWhy() {
+  const pop = POP, r = pop?.lookup;
+  if (!r) return;
+  // it stays until it is closed: by leaving with the mouse, what is being read was lost
+  RESUME = false; PINNED = true; clearTimeout(CLOSE_TIMER);
+  const failed = r.why?.st === "err";      // pressing again tries again
+  pop.why = !pop.why || failed;
+  const ask = pop.why && (!r.why || failed), body = $("wp-body");
+  if (ask) r.why = { st: "wait", text: "" };
+  if (pop.why) pop.whyFrom ??= body.scrollTop;
+  paintWhy();
+  if (pop.why) showWhy();
+  else { body.scrollTop = pop.whyFrom; pop.whyFrom = null; }      // as it was before
+  if (!ask) return;
+  const got = await explainPost("/api/explain/word", { selection: popCard()[0], session_id: SESSION.id,
+    segment_index: pop.segIndex, seg_start: SEGS[pop.segIndex].start });
+  r.why = got.error ? { st: "err", text: errMsg(got) } : { st: "ok", text: got.text };
+  if (POP?.lookup !== r) return;           // another word by now: it is there on coming back
+  paintWhy();
+  if (POP.why) showWhy();
+}
+
+function noteWhy() {
+  const notes = $("c-notes"), text = POP?.lookup?.why?.text;
+  if (!text) return;
+  notes.value = [notes.value.trim(), text].filter(Boolean).join("\n");
+  paintWhy();
+}
+
+function initExplain() {
+  $("wp-why").onclick = pressWhy;
+  $("wp-why-note").onclick = noteWhy;
+  $("set-explain-by").onchange = () => {
+    $("set-explain-key").value = "";     // one's key is never sent to the other
+    paintExplain();
+    return findExplainModels();
+  };
+  $("set-explain-url").onchange = findExplainModels;
+  $("set-explain-key").onchange = findExplainModels;
+  $("set-explain-save").onclick = saveExplain;
+  $("set-explain-remove").onclick = removeExplain;
+  for (const id of ["set-explain-key", "set-explain-url", "set-explain-model"])
+    $(id).onkeydown = (e) => { if (e.key === "Enter") saveExplain(); };
+}

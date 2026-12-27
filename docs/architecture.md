@@ -52,6 +52,7 @@ is long. Searching for the path of the route is the quickest way in.
 | Which meaning the sentence has | `counterpart.py`, `spanish.py`, and `_word_senses` in `main.py` |
 | Expressions of several words | `expressions.py`, `idioms.py` |
 | The translation of the line | `translate.py`, `colloquial.py`, `apple_translate.py`, `deepl.py` |
+| Why a word is said that way in its line, by an AI model | `explain.py` |
 | Opening links and playing them | `stream.py`, `ytdlp.py`, `youtube.py`, `media.py` |
 | Listening to the video of any other page | `webaudio.py`, and `door.py`: what a page brings only goes out to the internet, never to this computer or its network |
 | Listening to a video and writing its subtitles | `transcribe.py`, `progressive.py`, `feed.py` (the sound, as it comes), `webaudio.py` (the film of a web page) |
@@ -64,6 +65,10 @@ is long. Searching for the path of the route is the quickest way in.
 
 A line is translated by DeepL if the user has put in a key, by the macOS translator
 if that Mac has it, and otherwise by the model that comes with the language.
+
+"Explain it" asks whoever the user has set up, and only when it is pressed. Each one is a
+`Provider` in `explain.py`: a name, whether it is ready, and how it is asked. What the
+model is told is at the top of that file, and is the same for all of them.
 
 Some things that are easy to trip over:
 
@@ -97,6 +102,7 @@ scope:
 | `embed.js` | What changes when the page is on top of Netflix, Disney+ or another page's video |
 | `embed-web.js` | Only for any other page: its subtitles, a file of one's own, or opening the video in LinguaMiner |
 | `nav.js`, `segmap.js`, `charts.js` | Calculations that don't touch the page, so they are easy to test |
+| `explain.js` | "Explain it": its button in the word popup and its box in Settings |
 | `pages.js` | The order of the library and its "Keep watching", and the Reader, Words and Statistics pages |
 | `guide.js` | The setup guide |
 | `app.js` | The rest: the library, the player, the word popup, the card editor, the settings |
@@ -113,9 +119,10 @@ wherever `LINGUAMINER_DIR` says.
 
 | | |
 |---|---|
-| `app.db` | SQLite: `sessions`, `cards`, `word_status`, `word_by_hand` |
+| `app.db` | SQLite: `sessions`, `cards`, `word_status`, `word_by_hand`, `explanations` |
 | `settings.json` | The settings |
 | `deepl.json` | The DeepL key, apart from the settings |
+| `explain.json` | Who explains the words, with its key, apart from the settings |
 | `anki-design.json` | Which card design the app last wrote to Anki |
 | `anki-own-design.json` | The person's card design, when they chose LinguaMiner's in Settings |
 | `media/` | The audio and pictures of the cards |
