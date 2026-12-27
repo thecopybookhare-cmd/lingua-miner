@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS word_status (
 CREATE TABLE IF NOT EXISTS word_by_hand (
   lemma TEXT NOT NULL, language TEXT NOT NULL,
   PRIMARY KEY (lemma, language));
+-- what an AI model explained, so as not to pay for it twice (app/explain.py)
+CREATE TABLE IF NOT EXISTS explanations (
+  key TEXT PRIMARY KEY, session_id TEXT NOT NULL, text TEXT NOT NULL);
 """
 
 # Indexes created after the migrations (word_status may be recreated). They
@@ -228,7 +231,20 @@ def delete_session(con, sid):
     by default), so we delete the cards explicitly."""
     with LOCK:
         con.execute("DELETE FROM cards WHERE session_id=?", (sid,))
+        con.execute("DELETE FROM explanations WHERE session_id=?", (sid,))
         con.execute("DELETE FROM sessions WHERE id=?", (sid,))
+        con.commit()
+
+
+def explanation(con, key: str) -> str:
+    r = con.execute("SELECT text FROM explanations WHERE key=?", (key,)).fetchone()
+    return r["text"] if r else ""
+
+
+def keep_explanation(con, key: str, sid: str, text: str):
+    with LOCK:
+        con.execute("INSERT OR REPLACE INTO explanations (key, session_id, text) VALUES (?,?,?)",
+                    (key, sid, text))
         con.commit()
 
 

@@ -38,6 +38,7 @@ from . import (
     dictionary,
     door,
     examples,
+    explain,
     expressions,
     failures,
     feed,
@@ -207,6 +208,8 @@ _ADMIN_POSTS = {
     "/api/userdict/import", "/api/userdict/upload", "/api/userdict/remove",
     "/api/share/start", "/api/share/stop",
     "/api/deepl", "/api/deepl/remove",
+    # it is the host's key that pays
+    "/api/explain", "/api/explain/remove", "/api/explain/models", "/api/explain/word",
     "/api/settings", "/api/anki/deck", "/api/anki/port",
     "/api/anki/design", "/api/anki/design/own",
     "/api/setup/download", "/api/words/import", "/api/words/import-list",
@@ -2826,7 +2829,7 @@ def _definition_text(selection: str, lemma: str, pos: str) -> str:
 
 
 @app.post("/api/lookup")
-def lookup(req: LookupReq):
+def lookup(req: LookupReq, request: Request):
     """Instant word info for the Migaku-style popup (no media generated)."""
     info = _word_info(req.selection, req.sentence)
     lemma, pos = info["lemma"], info["pos"]
@@ -2869,7 +2872,42 @@ def lookup(req: LookupReq):
         "own_form": info["own_form"],
         # what's missing may arrive in a minute: the page doesn't take it as final
         "pending": wikdict.pending() or slang.pending(),
+        # is there an AI model to ask? Not for guests: the host's key pays
+        "explain": _is_local_client(request) and explain.enabled(),
     }
+
+
+class ExplainReq(BaseModel):
+    selection: str
+    session_id: str
+    segment_index: int
+    seg_start: float | None = None    # start of that line: see _seg_index
+
+
+def _explain_err(e: explain.Trouble):
+    return _err(f"err.explain_{e.why}", f"no se pudo explicar: {e.why}",
+                502 if e.why in ("credit", "busy", "net", "off", "slow", "refused") else 400, e.about)
+
+
+@app.post("/api/explain/word")
+def explain_word(req: ExplainReq):
+    """What the AI model of the person's own says of a word in its line. Asked once: the
+    answer is kept."""
+    s, word = db.get_session(CON, req.session_id), req.selection.strip()
+    segs = json.loads(s["transcript_json"]) if s else []
+    i = _seg_index(segs, req.segment_index, req.seg_start)
+    if not word or not 0 <= i < len(segs):
+        return _err("err.line_gone", "Esa línea ya no está en la transcripción.", 404)
+    before, line, after = (segs[k]["text"] if 0 <= k < len(segs) else "" for k in (i - 1, i, i + 1))
+    try:
+        key = explain.memo(word, line)
+        text = db.explanation(CON, key)
+        if not text:
+            text = explain.explain(word, line, before, after)
+            db.keep_explanation(CON, key, req.session_id, text)
+    except explain.Trouble as e:
+        return _explain_err(e)
+    return {"text": text}
 
 
 class UserDictReq(BaseModel):
@@ -5223,6 +5261,41 @@ def deepl_save(req: DeeplReq):
 def deepl_remove():
     deepl.remove()
     return deepl.status()
+
+
+class ExplainSetReq(BaseModel):
+    provider: str = ""
+    key: str = ""
+    model: str = ""
+    url: str = ""
+
+
+@app.get("/api/explain")
+def explain_status(request: Request):
+    return explain.status() if _is_local_client(request) else {"set": False}
+
+
+@app.post("/api/explain")
+def explain_save(req: ExplainSetReq):
+    try:
+        return explain.save(req.provider, req.key, req.model, req.url)
+    except explain.Trouble as e:
+        return _explain_err(e)
+
+
+@app.post("/api/explain/models")
+def explain_models(req: ExplainSetReq):
+    """The models an address has, to choose one."""
+    try:
+        return {"models": explain.models(req.url, req.key)}
+    except explain.Trouble as e:
+        return _explain_err(e)
+
+
+@app.post("/api/explain/remove")
+def explain_remove():
+    explain.remove()
+    return explain.status()
 
 
 # expected type (and numeric range) of each setting; before, anything was

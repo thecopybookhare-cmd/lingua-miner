@@ -94,6 +94,10 @@ def isolated_settings(monkeypatch, tmp_path):
     monkeypatch.setattr(deepl, "_MEMO", {})
     monkeypatch.setattr(deepl, "_NO_PAIR", set())
     monkeypatch.setattr(deepl, "_BLOCK", {"until": 0.0, "why": ""})
+    # nor asks the AI model the user has set up
+    from app import explain
+    monkeypatch.setattr(config, "EXPLAIN_PATH", tmp_path / "explain.json")
+    monkeypatch.setattr(explain, "_BLOCK", {"until": 0.0, "why": ""})
 
 
 @pytest.fixture(autouse=True)
