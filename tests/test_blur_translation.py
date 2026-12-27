@@ -262,6 +262,22 @@ def test_the_notice_goes_under_the_bar(tmp_path):
 
 
 @needs_node
+def test_the_bar_goes_after_resting_on_it(tmp_path):
+    """Pressing a button tells it that the pointer left (the page lost the keyboard). It is
+    still there; when it does go, in one move or out of the window, there may be no other word."""
+    got = page(tmp_path, OPEN + """let next = null; clearTimeout = () => { next = null; };
+      setTimeout = (f, ms) => { if (ms === NFB_HIDE_MS) next = f; return 1; };
+      const second = () => { const f = next; next = null; if (f) f(); };
+      const bar = real($('nf-bar')); bar.hidden = false;
+      bar.getBoundingClientRect = () => ({ left: 100, right: 700, top: 56, bottom: 103 });
+      const shown = () => bar.classList.contains('show'), rest = () => {
+        nfBarHover(true); [EMBED_PX, EMBED_PY] = [400, 80]; nfBarFollow(400, 80); nfBarHover(false); second(); second(); };
+      rest(); const on = shown(); [EMBED_PX, EMBED_PY] = [420, 400]; nfBarFollow(420, 400); second(); const below = shown();
+      rest(); EMBED_RELEASED = -1000; embedRelease(); second(); return [on, below, shown()];""", site="web")
+    assert got == [True, False, False]
+
+
+@needs_node
 @pytest.mark.parametrize("site", ["netflix", "web"])
 def test_the_button_of_the_bar(tmp_path, site):
     got = page(tmp_path, OPEN + """const sent = []; EMBED_ORIGIN = 'x'; window.parent = { postMessage: (m) => sent.push(m.type) };

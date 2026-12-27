@@ -461,7 +461,10 @@ function nfBarHover(on) {
   NFB_WANT = on;
   if (on) { if (!bar.hidden) nfBarShow(bar); return; }
   NFB_TIMER = setTimeout(() => {
-    if (!nfBarInside(EMBED_PX, EMBED_PY)) bar.classList.remove("show");
+    // still on it (pressing a button also says "it left"): look again later, because it can
+    // go in one quick move, or out of the window, and nobody would say so
+    if (nfBarInside(EMBED_PX, EMBED_PY)) nfBarHover(false);
+    else bar.classList.remove("show");
   }, NFB_HIDE_MS);
 }
 
