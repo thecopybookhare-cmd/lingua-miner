@@ -2813,29 +2813,38 @@ $("set-card-layout").onchange = async () => {
   await refreshCardDesign();
 };
 // The person's own design of the cards stays: it is said under the setting that
-// would have changed it, with the way back to ours.
-function renderCardDesign(own) {
-  const msg = $("set-design-msg");
-  msg.dataset.i18n = own.cards ? "set.design_own" : "set.design_own_css";
+// would have changed it, with a button for ours. Theirs is kept, and another
+// button puts it back.
+function renderCardDesign(d) {
+  const theirs = d.cards || d.css, msg = $("set-design-msg");
+  msg.dataset.i18n = d.cards ? "set.design_own" : d.css ? "set.design_own_css" : "set.design_kept";
   msg.textContent = t(msg.dataset.i18n);
-  $("set-design").hidden = !(own.cards || own.css);
-  $("set-layout-note").hidden = own.cards;      // "it also changes the cards already in Anki"
+  $("set-design-ours").hidden = !theirs;
+  $("set-design-own").hidden = theirs;
+  $("set-design").hidden = !(theirs || d.kept);
+  $("set-layout-note").hidden = d.cards;        // "it also changes the cards already in Anki"
 }
 async function refreshCardDesign() {
   try { renderCardDesign(await api("/api/anki/design")); } catch { /* noop */ }
 }
+async function changeCardDesign(button, path) {
+  button.disabled = true;
+  const r = await api(path, { method: "POST" }).catch(() => null);
+  button.disabled = false;
+  if (!r || r.error) toast(errMsg(r, t("err.anki_design")), "err", null, 6000);
+  else renderCardDesign(r);
+  // it went with the button; the other one is there now
+  [button, $("set-design-ours"), $("set-design-own")].find((b) => !b.hidden).focus();
+  return r && !r.error ? r : null;
+}
 $("set-design-ours").onclick = async () => {
-  $("set-design-ours").disabled = true;
-  const r = await api("/api/anki/design", { method: "POST" }).catch(() => null);
-  $("set-design-ours").disabled = false;
-  if (!r || r.error) {
-    toast(errMsg(r, t("err.anki_design")), "err", null, 6000);
-    $("set-design-ours").focus();               // disabling it took the focus away
-    return;
-  }
-  renderCardDesign(r);
-  toast(t("ts.design_ours"), "ok");
-  $("set-card-layout").focus();                 // the button has just gone
+  const r = await changeCardDesign($("set-design-ours"), "/api/anki/design");
+  if (!r) return;
+  const undo = r.kept ? { label: t("rd.undo"), fn: $("set-design-own").onclick } : null;
+  toast(t("ts.design_ours"), "ok", undo);
+};
+$("set-design-own").onclick = async () => {
+  if (await changeCardDesign($("set-design-own"), "/api/anki/design/own")) toast(t("ts.design_own"), "ok");
 };
 $("set-card-sentences").onchange = () => saveSettings({ card_sentences: parseInt($("set-card-sentences").value, 10) });
 $("set-card-examples").onchange = () => saveSettings({ card_examples: parseInt($("set-card-examples").value, 10) });

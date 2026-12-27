@@ -5,6 +5,7 @@ Anki) lost it with the next card, or just by opening a video with Anki running.
 """
 import importlib.util
 import itertools
+import json
 from pathlib import Path
 
 import pytest
@@ -50,11 +51,12 @@ class FakeAnki:
         self.front, self.back = cards or anki.templates()
         self.css = anki.CARD_CSS if css is None else css
         self.editing = False          # an edit window open: Anki rejects the writes
+        self.rejects = ()             # or only these
         self.writes, self.notes = [], []
 
     def invoke(self, action, **p):
         if action.startswith("updateModel") or action in ("createModel", "modelFieldAdd"):
-            if self.editing:
+            if self.editing or action in self.rejects:
                 raise anki.AnkiError("Close the affected editor windows")
             self.writes.append(action)
         if action == "modelNames":
@@ -70,8 +72,8 @@ class FakeAnki:
             return {self.card: {"Front": self.front, "Back": self.back}}
         if action == "updateModelTemplates":
             new = p["model"]["templates"].get(self.card)      # any other name is ignored
-            if new:
-                self.front, self.back = new["Front"], new["Back"]
+            if new:                                           # and so is an empty side
+                self.front, self.back = new["Front"] or self.front, new["Back"] or self.back
         if action == "modelStyling":
             return {"css": self.css}
         if action == "updateModelStyling":
@@ -255,6 +257,10 @@ def test_the_script_keeps_the_designs_it_no_longer_finds():
 
 # ---------- Settings: say so, and offer ours back ----------
 
+OURS, THEIRS = "/api/anki/design", "/api/anki/design/own"
+NOTHING = {"cards": False, "css": False, "kept": False}
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "CON", main.db.connect(tmp_path / "t.db"))
@@ -265,14 +271,14 @@ def test_changing_the_front_in_settings_keeps_theirs_and_says_so(client, note_ty
     a = note_type(MINE)
     assert client.post("/api/settings", json={"card_layout": "listening"}).status_code == 200
     assert a.cards == MINE
-    assert client.get("/api/anki/design").json() == {"cards": True, "css": False}
+    assert client.get("/api/anki/design").json() == {"cards": True, "css": False, "kept": False}
 
 
 def test_changing_the_front_in_settings_still_works_with_ours(client, note_type):
     a = note_type()
     client.post("/api/settings", json={"card_layout": "listening"})
     assert a.cards == anki.templates("listening")
-    assert client.get("/api/anki/design").json() == {"cards": False, "css": False}
+    assert client.get("/api/anki/design").json() == NOTHING
 
 
 @pytest.mark.parametrize("cards,css", [(MINE, MY_CSS), (MINE, None), (None, MY_CSS)])
@@ -280,13 +286,13 @@ def test_the_button_puts_ours_back(client, note_type, cards, css):
     a = note_type(cards, css)
     client.post("/api/settings", json={"card_layout": "listening"})
     r = client.post("/api/anki/design")
-    assert r.status_code == 200 and r.json() == {"cards": False, "css": False}
+    assert r.status_code == 200 and r.json() == {"cards": False, "css": False, "kept": True}
     assert (a.cards, a.css) == (anki.templates("listening"), anki.CARD_CSS)
 
 
 def test_the_button_works_if_the_card_was_renamed_in_anki(client, note_type):
     a = note_type(MINE, card="Tarjeta 1")
-    assert client.post("/api/anki/design").json() == {"cards": False, "css": False}
+    assert client.post("/api/anki/design").json()["cards"] is False
     assert a.cards == anki.templates()
 
 
@@ -301,69 +307,228 @@ def test_the_button_says_so_if_anki_does_not_let_it(client, note_type):
 def test_with_anki_closed_nothing_is_said_and_the_button_explains(client, note_type, monkeypatch):
     note_type(MINE)
     monkeypatch.setattr(anki, "is_up", lambda *a: False)
-    assert client.get("/api/anki/design").json() == {"cards": False, "css": False}
+    assert client.get("/api/anki/design").json() == NOTHING
     r = client.post("/api/anki/design")
     assert r.status_code == 409 and r.json()["error_key"] == "err.anki_closed"
 
 
 def test_without_our_note_type_there_is_nothing_of_theirs(client, note_type):
     a = note_type(MINE, MY_CSS, model=None)
-    assert client.get("/api/anki/design").json() == {"cards": False, "css": False}
+    assert client.get("/api/anki/design").json() == NOTHING
     assert a.writes == [], "looking doesn't create it"
 
 
 def test_a_guest_is_not_offered_the_button_and_cannot_press_it(client, note_type):
     a = note_type(MINE, MY_CSS)
     guest = TestClient(main.app, client=("192.168.1.77", 5000))
-    assert guest.get("/api/anki/design").json() == {"cards": False, "css": False}
-    r = guest.post("/api/anki/design")
-    assert r.status_code == 403 and r.json()["error_key"] == "err.host_only"
+    assert guest.get("/api/anki/design").json() == NOTHING
+    for path in (OURS, THEIRS):
+        r = guest.post(path)
+        assert r.status_code == 403 and r.json()["error_key"] == "err.host_only"
+    assert (a.cards, a.css) == (MINE, MY_CSS)
+    client.post(OURS)
+    assert guest.get("/api/anki/design").json() == NOTHING, "nor that one is kept"
+
+
+# ---------- theirs is kept, and can be put back ----------
+
+def _kept():
+    path = config.ANKI_OWN_DESIGN_PATH
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+@pytest.mark.parametrize("cards,css", [(MINE, MY_CSS), (MINE, None), (None, MY_CSS)])
+def test_their_design_is_kept_and_they_can_go_back_and_forth(client, note_type, cards, css):
+    a = note_type(cards, css)
+    before = a.cards, a.css
+    for _ in range(2):
+        assert client.post(OURS).json() == {"cards": False, "css": False, "kept": True}
+        assert client.get("/api/anki/design").json()["kept"] is True
+        assert (a.cards, a.css) == (anki.templates(), anki.CARD_CSS)
+        r = client.post(THEIRS)
+        assert r.status_code == 200
+        assert r.json() == {"cards": bool(cards), "css": bool(css), "kept": False}
+        assert (a.cards, a.css) == before
+        # it is theirs again: neither the cards nor the setting touch it
+        anki.send_card(CARD, "D")
+        client.post("/api/settings", json={"card_layout": "reading"})
+        assert (a.cards, a.css) == before
+
+
+def test_only_what_was_theirs_is_kept_with_its_name_and_date(client, note_type):
+    note_type(MINE, model="CatalaMiner")
+    client.post(OURS)
+    kept = _kept()["CatalaMiner"]
+    assert kept["cards"] == list(MINE) and "css" not in kept
+    assert kept["date"].startswith("20")
+
+
+def test_ours_is_never_kept_as_theirs(client, note_type):
+    a = note_type(MINE, MY_CSS)
+    client.post(OURS)
+    kept = _kept()
+    client.post(OURS)                          # pressed again, in another window
+    client.post("/api/settings", json={"card_layout": "listening"})
+    client.post(OURS)
+    assert _kept() == kept
+    client.post(THEIRS)
     assert (a.cards, a.css) == (MINE, MY_CSS)
 
 
-@fakebrowser.needs_node
-def test_settings_shows_the_notice_only_with_a_design_of_theirs(tmp_path):
-    seen = """await openSettings();
-      return [$("set-design").hidden, $("set-design-msg").textContent, $("set-layout-note").hidden];"""
+def test_the_latest_design_of_theirs_is_the_one_kept(client, note_type):
+    a = note_type(MINE, MY_CSS)
+    client.post(OURS)
+    second = ("<b>{{Paraula}}</b>", "{{FrontSide}}{{Frase}}")
+    a.front, a.back = second                   # changed again in Anki, over ours
+    assert client.get("/api/anki/design").json() == {"cards": True, "css": False, "kept": False}
+    client.post(OURS)
+    client.post(THEIRS)
+    assert (a.cards, a.css) == (second, anki.CARD_CSS), "as it was before the button"
 
-    def shown(cards, css):
-        r = fakebrowser.run_page(tmp_path, [{"eval": seen}], responses={
-            "/api/anki/design": {"cards": cards, "css": css}})
+
+def test_without_a_copy_nothing_is_replaced(client, note_type, monkeypatch, tmp_path):
+    a = note_type(MINE, MY_CSS)
+    monkeypatch.setattr(config, "ANKI_OWN_DESIGN_PATH", tmp_path / "missing" / "own.json")
+    r = client.post(OURS)
+    assert r.status_code == 500 and r.json()["error_key"] == "err.anki_design_keep"
+    assert (a.cards, a.css) == (MINE, MY_CSS)
+
+
+@pytest.mark.parametrize("rejects", ["updateModelTemplates", "updateModelStyling"])
+def test_if_anki_refuses_nothing_changes_nor_is_forgotten(client, note_type, rejects):
+    a = note_type(MINE, MY_CSS)
+    client.post(OURS)
+    kept = _kept()
+    a.rejects = (rejects,)
+    # going back to theirs: ours stays whole, and theirs stays kept
+    r = client.post(THEIRS)
+    assert r.status_code == 502 and r.json()["error_key"] == "err.anki_design"
+    assert (a.cards, a.css) == (anki.templates(), anki.CARD_CSS) and _kept() == kept
+    # replacing a second one: it stays whole, and the copy is still the first
+    second = ("<b>{{Paraula}}</b>", "{{Frase}}")
+    a.front, a.back, a.css = *second, ".card {}"
+    assert client.post(OURS).status_code == 502
+    assert (a.cards, a.css) == (second, ".card {}") and _kept() == kept
+
+
+def test_putting_theirs_back_does_not_wipe_a_newer_one(client, note_type):
+    """The page may have been open since before they changed it again."""
+    a = note_type(MINE, MY_CSS)
+    client.post(OURS)
+    a.css = ".card { color: red; }"
+    r = client.post(THEIRS)
+    assert r.json() == {"cards": False, "css": True, "kept": False}
+    assert (a.cards, a.css) == (anki.templates(), ".card { color: red; }")
+
+
+def test_an_empty_side_comes_back_empty(client, note_type):
+    a = note_type(("{{Paraula}}", ""))
+    client.post(OURS)
+    client.post(THEIRS)
+    assert (a.front, a.back.strip()) == ("{{Paraula}}", "")
+
+
+def test_a_deleted_note_type_is_said_clearly(client, note_type):
+    a = note_type(MINE, MY_CSS)
+    client.post(OURS)
+    a.model = "Renamed"
+    assert client.get("/api/anki/design").json() == NOTHING
+    r = client.post(THEIRS)
+    assert r.status_code == 409 and r.json()["error_key"] == "err.anki_design_gone"
+    assert r.json()["error_args"] == ["LinguaMiner"]
+    assert _kept(), "it is still kept"
+    # the next card makes the note type again, and there it can go
+    a.model = None
+    anki.send_card(CARD, "D")
+    assert client.post(THEIRS).status_code == 200 and a.cards == MINE
+
+
+def test_a_field_that_no_longer_exists_is_said_clearly(client, note_type):
+    """Anki doesn't accept a template that names one."""
+    mine = ("{{Paraula}}{{#Mnemonic}}{{hint:Mnemonic}}{{/Mnemonic}}",
+            "{{FrontSide}}{{Tags}}{{type:Paraula}}<!-- {{Whatever}} -->")
+    a = note_type(mine, MY_CSS, fields=[*config.NOTE_FIELDS, "Mnemonic"])
+    client.post(OURS)
+    a.fields.remove("Mnemonic")
+    r = client.post(THEIRS)
+    assert r.status_code == 409 and r.json()["error_key"] == "err.anki_design_field"
+    assert r.json()["error_args"] == ["Mnemonic"]
+    assert (a.cards, a.css) == (anki.templates(), anki.CARD_CSS) and _kept()
+    a.fields.append("Mnemonic")
+    assert client.post(THEIRS).status_code == 200 and a.cards == mine
+
+
+def test_with_nothing_kept_it_says_so(client, note_type):
+    note_type()
+    r = client.post(THEIRS)
+    assert r.status_code == 404 and r.json()["error_key"] == "err.anki_design_none"
+
+
+def test_the_report_of_a_problem_does_not_carry_their_design(client, note_type):
+    note_type(MINE, ".card { color: hotpink; }")
+    client.post(OURS)
+    assert "hotpink" not in client.get("/api/diagnostics").json()["report"]
+
+
+ROW = """[$("set-design").hidden, $("set-design-msg").textContent, $("set-layout-note").hidden,
+      $("set-design-ours").hidden, $("set-design-own").hidden]"""
+
+
+@fakebrowser.needs_node
+def test_settings_shows_the_row_only_with_a_design_of_theirs(tmp_path):
+    def shown(cards, css, kept=False):
+        r = fakebrowser.run_page(tmp_path, [{"eval": f"await openSettings(); return {ROW};"}], responses={
+            "/api/anki/design": {"cards": cards, "css": css, "kept": kept}})
         assert not r["errors"], r["errors"]
         return r["results"][0]
-    assert shown(False, False)[0] is True and shown(False, False)[2] is False
-    hidden, cards_text, note_hidden = shown(True, True)
+    hidden, _text, note_hidden, *_ = shown(False, False)
+    assert hidden and not note_hidden
+    hidden, cards_text, note_hidden, *buttons = shown(True, True)
     # the note below says that the setting changes the cards already in Anki: not these
     assert not hidden and note_hidden and "este ajuste no lo cambia" in cards_text
+    assert buttons == [False, True]
     # with only the styling changed, the setting does change the front
-    hidden, css_text, note_hidden = shown(False, True)
-    assert not hidden and not note_hidden and "ajuste" not in css_text
+    hidden, css_text, note_hidden, *buttons = shown(False, True)
+    assert not hidden and not note_hidden and "ajuste" not in css_text and buttons == [False, True]
     for text in (cards_text, css_text):
-        assert "sustituye" in text, "pressing the button is the consent: it has to say what it does"
+        assert "pone" in text and "guarda" in text, "pressing it is the consent: it has to say what it does"
+    # ours in use, and theirs kept
+    hidden, text, note_hidden, *buttons = shown(False, False, True)
+    assert not hidden and not note_hidden and "guardado" in text and buttons == [True, False]
 
 
 @fakebrowser.needs_node
-def test_changing_the_front_asks_whose_design_it_is_and_the_button_puts_ours(tmp_path):
+def test_the_buttons_go_back_and_forth_and_the_notice_undoes(tmp_path):
     settings = fakebrowser.server(tmp_path).get("/api/settings").json() | {"base_language": "es"}
+    theirs, ours = {"cards": True, "css": False, "kept": False}, {**NOTHING, "kept": True}
     r = fakebrowser.run_page(tmp_path, [
-        {"eval": """$("set-card-layout").value = "listening"; await $("set-card-layout").onchange();
-           return [$("set-design").hidden, $("set-design-ours").disabled];"""},
-        {"eval": """await $("set-design-ours").onclick();
-           return [$("set-design").hidden, $("set-layout-note").hidden, $("toast").textContent, $("set-design-ours").disabled];"""},
+        {"eval": f"""$("set-card-layout").value = "listening"; await $("set-card-layout").onchange(); return {ROW};"""},
+        {"eval": f"""globalThis.inside = []; $("toast").appendChild = (b) => inside.push(b);
+           await $("set-design-ours").onclick(); return [$("toast").textContent, inside.map((b) => b.textContent), {ROW}];"""},
+        {"eval": "inside[0].onclick();"},
+        {"eval": f"""return [$("toast").textContent, {ROW}];"""},
+        {"eval": f"""await $("set-design-ours").onclick(); await $("set-design-own").onclick();
+           return [$("toast").textContent, $("set-design-own").disabled, {ROW}];"""},
     ], responses={"POST /api/settings": {**settings, "card_layout": "listening"},
-                  "/api/anki/design": {"cards": True, "css": False},
-                  "POST /api/anki/design": {"cards": False, "css": False}})
+                  "/api/anki/design": theirs, f"POST {OURS}": ours, f"POST {THEIRS}": theirs})
     assert not r["errors"], r["errors"]
-    assert r["results"][0] == [False, False]
-    assert r["results"][1] == [True, False, "Tus tarjetas ya llevan el diseño de LinguaMiner", False]
+    own_row, (said, undo, kept_row), _, (undone, undone_row), (back, disabled, back_row) = r["results"]
+    assert own_row[3:] == [False, True]
+    assert said == "Tus tarjetas ya llevan el diseño de LinguaMiner" and undo == ["Deshacer"]
+    assert kept_row[0] is False and kept_row[3:] == [True, False]
+    assert undone == back == "Tus tarjetas vuelven a llevar tu diseño" and not disabled
+    assert undone_row == back_row == own_row
 
 
 @fakebrowser.needs_node
-def test_if_anki_does_not_let_the_button_the_notice_stays(tmp_path):
-    r = fakebrowser.run_page(tmp_path, [{"eval": """await openSettings(); await $("set-design-ours").onclick();
-        return [$("set-design").hidden, $("toast").textContent, $("set-design-ours").disabled];"""}], responses={
-            "/api/anki/design": {"cards": True, "css": False},
-            "POST /api/anki/design": {"error": "x", "error_key": "err.anki_design", "error_args": []}})
+@pytest.mark.parametrize("button,path,state", [
+    ("set-design-ours", OURS, {"cards": True, "css": False, "kept": False}),
+    ("set-design-own", THEIRS, {"cards": False, "css": False, "kept": True})])
+def test_if_anki_does_not_let_the_button_the_row_stays(tmp_path, button, path, state):
+    r = fakebrowser.run_page(tmp_path, [{"eval": f"""await openSettings(); const before = {ROW}; await $("{button}").onclick();
+        return [before, {ROW}, $("toast").textContent, $("{button}").disabled];"""}], responses={
+            "/api/anki/design": state,
+            f"POST {path}": {"error": "x", "error_key": "err.anki_design", "error_args": []}})
     assert not r["errors"], r["errors"]
-    hidden, toast, disabled = r["results"][0]
-    assert not hidden and not disabled and "ventanas de edición" in toast
+    before, after, toast, disabled = r["results"][0]
+    assert before == after and not before[0] and not disabled and "ventanas de edición" in toast

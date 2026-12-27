@@ -87,6 +87,7 @@ def isolated_settings(monkeypatch, tmp_path):
     from app import config
     monkeypatch.setattr(config, "SETTINGS_PATH", tmp_path / "settings.json")
     monkeypatch.setattr(config, "ANKI_DESIGN_PATH", tmp_path / "anki-design.json")
+    monkeypatch.setattr(config, "ANKI_OWN_DESIGN_PATH", tmp_path / "anki-own-design.json")
     # nor the real DeepL key: a test spends nobody's quota
     from app import deepl
     monkeypatch.setattr(config, "DEEPL_PATH", tmp_path / "deepl.json")

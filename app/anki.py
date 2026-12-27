@@ -6,10 +6,12 @@ candidate ports, remember the first real AnkiConnect, and expose a
 diagnosis so the UI can tell the user exactly what is wrong.
 """
 import base64
+import contextlib
 import html
 import json
 import re
 import socket
+import time
 from pathlib import Path
 
 import requests
@@ -19,6 +21,23 @@ from . import anki_designs, config, failures
 
 class AnkiError(Exception):
     pass
+
+
+# Why a design of the person can't be put away or put back (the buttons in Settings)
+class DesignNotKept(Exception):
+    """There was no way to save a copy, so it wasn't replaced."""
+
+
+class NoDesignKept(Exception):
+    """There is none to put back."""
+
+
+class NoteTypeGone(Exception):
+    """The note type it belongs to (its name) is no longer in Anki."""
+
+
+class FieldGone(Exception):
+    """It names a field that the note type no longer has."""
 
 
 _PORT: int | None = None  # discovered AnkiConnect port
@@ -177,17 +196,18 @@ def model_in_use() -> str:
     return config.NOTE_TYPE
 
 
-def _written() -> dict:
-    """What the app last wrote in Anki: {note type: {"cards": fingerprint, "css": …}}."""
+def _read(path: Path) -> dict:
+    """One of the two files about the design, by note type. Broken or missing: empty."""
     try:
-        seen = json.loads(config.ANKI_DESIGN_PATH.read_text(encoding="utf-8"))
+        seen = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return seen if isinstance(seen, dict) else {}
 
 
 def _remember(model: str, **parts: str) -> None:
-    seen = _written()
+    """What the app has just written there: {note type: {"cards": fingerprint, "css": …}}."""
+    seen = _read(config.ANKI_DESIGN_PATH)
     seen[model] = {**seen.get(model, {}), **parts}
     try:
         config.write_whole(config.ANKI_DESIGN_PATH, json.dumps(seen))
@@ -195,55 +215,136 @@ def _remember(model: str, **parts: str) -> None:
         pass                # the table of designs knows it as well: not worth losing the card
 
 
-def _is_ours(model: str, part: str, found: str) -> bool:
+def _is_ours(model: str, part: str, texts: tuple[str, ...]) -> bool:
     """Did the app write that, this version or another one? If not, the person did."""
     known = anki_designs.CARDS if part == "cards" else anki_designs.CSS
-    return found in known or found == _written().get(model, {}).get(part)
+    found = anki_designs.fingerprint(*texts)
+    return found in known or found == _read(config.ANKI_DESIGN_PATH).get(model, {}).get(part)
 
 
-def _in_anki(model: str) -> tuple[str, dict[str, str]]:
+def _in_anki(model: str) -> tuple[str, dict[str, tuple[str, ...]]]:
     """What the note type has now: the name of its card (it can be renamed in Anki),
-    and the fingerprints of its front and back ("cards") and of its styling ("css")."""
+    and its two parts, "cards" (front and back) and "css" (the styling)."""
     cards = invoke("modelTemplates", modelName=model) or {}
     name = CARD if CARD in cards else next(iter(cards), CARD)
     card = cards.get(name) or {}
     css = (invoke("modelStyling", modelName=model) or {}).get("css")
-    return name, {"cards": anki_designs.fingerprint(card.get("Front") or "", card.get("Back") or ""),
-                  "css": anki_designs.fingerprint(css or "")}
+    return name, {"cards": (card.get("Front") or "", card.get("Back") or ""), "css": (css or "",)}
 
 
-def _put_design(model: str, front: str, back: str, replace: bool = False) -> None:
-    """Our design in the note type, except what the person changed in Anki (`replace`:
-    that too). Front and back go together, as the back repeats the front or not; the
-    styling goes apart, so changing one doesn't leave the other without improvements.
+def _ours(layout: str, fields) -> dict[str, tuple[str, ...]]:
+    return {"cards": templates(layout, fields), "css": (CARD_CSS,)}
+
+
+def _write(model: str, name: str, part: str, texts: tuple[str, ...]) -> None:
+    if part == "cards":
+        front, back = (t or " " for t in texts)       # AnkiConnect skips an empty side
+        invoke("updateModelTemplates",
+               model={"name": model,
+                      "templates": {name: {"Front": front, "Back": back}}})
+    else:
+        invoke("updateModelStyling",
+               model={"name": model, "css": texts[0]})
+
+
+def _update_design(model: str, ours: dict[str, tuple[str, ...]]) -> None:
+    """Our design in the note type, except what the person changed in Anki. Front
+    and back go together, as the back repeats the front or not; the styling goes
+    apart, so changing one doesn't leave the other without improvements.
 
     It writes only if it changes: with an edit window open in Anki, AnkiConnect
     rejects the write ("Close the affected editor…") and, as this runs before
     every card, the whole queue got stuck on «enviando N»."""
     name, now = _in_anki(model)
-    for part, ours, action, what in (
-            ("cards", anki_designs.fingerprint(front, back), "updateModelTemplates",
-             {"templates": {name: {"Front": front, "Back": back}}}),
-            ("css", anki_designs.fingerprint(CARD_CSS), "updateModelStyling", {"css": CARD_CSS})):
-        if now[part] != ours and (replace or _is_ours(model, part, now[part])):
-            invoke(action, model={"name": model, **what})
-            _remember(model, **{part: ours})
+    for part, texts in ours.items():
+        new = anki_designs.fingerprint(*texts)
+        if anki_designs.fingerprint(*now[part]) != new and _is_ours(model, part, now[part]):
+            _write(model, name, part, texts)
+            _remember(model, **{part: new})
 
 
-def own_design() -> dict[str, bool]:
-    """What of the design is the person's, for Settings to say so."""
+def _swap_design(model: str, name: str, now: dict, new: dict) -> None:
+    """The texts in `new` in place of the ones there, all or none: if Anki stops
+    halfway, what was there goes back."""
+    tried = []
+    try:
+        for part, texts in new.items():
+            tried.append(part)
+            _write(model, name, part, texts)
+    except Exception:
+        for part in tried:
+            with contextlib.suppress(Exception):
+                _write(model, name, part, now[part])
+        raise
+
+
+def _keep_designs(kept: dict) -> None:
+    config.write_whole(config.ANKI_OWN_DESIGN_PATH, json.dumps(kept, ensure_ascii=False, indent=1))
+
+
+_FIELD = re.compile(r"\{\{[#^/]?(?:[^{}]*:)?([^{}:]+)\}\}")       # {{Frase}}, {{#Notes}}, {{hint:Notes}}
+
+
+def design() -> dict[str, bool]:
+    """For Settings: which parts of the design are the person's and, if none is,
+    whether there is one of theirs kept, to go back to."""
     model = model_in_use()
     if model not in (invoke("modelNames") or []):
-        return {"cards": False, "css": False}
-    return {part: not _is_ours(model, part, found) for part, found in _in_anki(model)[1].items()}
+        return {"cards": False, "css": False, "kept": False}
+    theirs = {part: not _is_ours(model, part, texts) for part, texts in _in_anki(model)[1].items()}
+    return {**theirs, "kept": not any(theirs.values())
+                              and model in _read(config.ANKI_OWN_DESIGN_PATH)}
 
 
 def use_our_design(layout: str = "reading") -> None:
-    """Our design in place of the person's, who asked for it in Settings. AnkiError if
-    Anki doesn't let it."""
+    """Our design in place of the person's, who asked for it in Settings. Theirs is
+    saved first, to be able to go back (use_own_design). If it can't be, or Anki
+    doesn't let it, nothing changes, and neither does what was saved before."""
     model = ensure_note_type(layout)
-    _put_design(model, *templates(layout, invoke("modelFieldNames", modelName=model) or []),
-                replace=True)
+    name, now = _in_anki(model)
+    theirs = {part: texts for part, texts in now.items() if not _is_ours(model, part, texts)}
+    if not theirs:
+        return
+    fields = invoke("modelFieldNames", modelName=model) or []
+    before = _read(config.ANKI_OWN_DESIGN_PATH)
+    saved = before.get(model) or {}
+    # the one already saved may have more: Anki stopped halfway the last time
+    if any(saved.get(part) != list(texts) for part, texts in theirs.items()):
+        named = {f.strip() for f in _FIELD.findall("".join(theirs.get("cards", ())))}
+        try:
+            _keep_designs({**before, model: {
+                "date": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                "fields": [f for f in fields if f in named],
+                **{part: list(texts) for part, texts in theirs.items()}}})
+        except OSError as e:
+            raise DesignNotKept(str(e)) from e
+    ours = {part: texts for part, texts in _ours(layout, fields).items() if part in theirs}
+    try:
+        _swap_design(model, name, now, ours)
+    except Exception:
+        with contextlib.suppress(Exception):      # not sure that theirs is still there: the copy stays
+            if _in_anki(model)[1] == now:
+                _keep_designs(before)
+        raise
+    _remember(model, **{part: anki_designs.fingerprint(*texts) for part, texts in ours.items()})
+
+
+def use_own_design() -> None:
+    """The reverse of use_our_design: the person's design, as it was. The copy stays."""
+    model = model_in_use()
+    saved = _read(config.ANKI_OWN_DESIGN_PATH).get(model)
+    if not saved:
+        raise NoDesignKept()
+    if model not in (invoke("modelNames") or []):
+        raise NoteTypeGone(model)
+    fields = invoke("modelFieldNames", modelName=model) or []
+    for field in saved["fields"]:
+        if field not in fields:
+            raise FieldGone(field)
+    name, now = _in_anki(model)
+    # they may have changed it again since the page was painted: that one stays
+    if all(_is_ours(model, part, texts) for part, texts in now.items()):
+        _swap_design(model, name, now, {part: tuple(saved[part]) for part in now if part in saved})
 
 
 def ensure_note_type(layout: str = "reading") -> str:
@@ -278,10 +379,9 @@ def ensure_note_type(layout: str = "reading") -> str:
                     f"no pude añadir el campo «{field}» al tipo de nota de Anki: "
                     "las tarjetas llegan sin él. Cierra las ventanas de "
                     "edición de Anki y actualiza el complemento AnkiConnect.", e)
-    front, back = templates(layout, fields=have)
     # If Anki rejects it, the card is sent with whatever template is there.
     try:
-        _put_design(model, front, back)
+        _update_design(model, _ours(layout, have))
     except AnkiError as e:
         failures.warn_once(
             "anki-template",

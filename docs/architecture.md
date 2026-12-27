@@ -117,6 +117,7 @@ wherever `LINGUAMINER_DIR` says.
 | `settings.json` | The settings |
 | `deepl.json` | The DeepL key, apart from the settings |
 | `anki-design.json` | Which card design the app last wrote to Anki |
+| `anki-own-design.json` | The person's card design, when they chose LinguaMiner's in Settings |
 | `media/` | The audio and pictures of the cards |
 | `downloads/` | Imported videos |
 | `models/` | Translators, voices, dictionaries and spaCy models |
