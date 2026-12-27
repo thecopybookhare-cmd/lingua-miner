@@ -20,9 +20,17 @@ no account and no subscription. One person looks after it, and
 
 | | |
 |---|---|
-| **Windows** | Download [**LinguaMiner-Setup.exe**](https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download/LinguaMiner-Setup.exe) and open it. For 64-bit Windows 10 or 11. If Windows shows a blue warning, click *More info → Run anyway* ([why it appears](docs/install-guide.md#windows)). |
-| **Mac** | Open Terminal, paste the line below and press Enter. For Apple silicon (M1 or later) and macOS 14 or later. If macOS warns you about pasting, click *Paste Anyway* ([why it appears](docs/install-guide.md#macos)). |
+| **Windows** | Open PowerShell, paste the first line below and press Enter ([step by step](docs/install-guide.md#windows)). For 64-bit Windows 10 or 11. |
+| **Mac** | Open Terminal, paste the second line below and press Enter. For Apple silicon (M1 or later) and macOS 14 or later. If macOS warns you about pasting, click *Paste Anyway* ([why it appears](docs/install-guide.md#macos)). |
 | **Linux** | The same line as on a Mac, or [Docker](docs/docker.md). |
+
+**Windows**
+
+```powershell
+winget install --id Git.Git -e --source winget --accept-source-agreements --accept-package-agreements; $env:Path += ";$env:ProgramFiles\Git\cmd"; git clone --depth 1 https://github.com/thecopybookhare-cmd/lingua-miner "$HOME\LinguaMiner"; & "$HOME\LinguaMiner\LinguaMiner-Setup.cmd"
+```
+
+**Mac and Linux**
 
 ```bash
 curl -LsSf https://raw.githubusercontent.com/thecopybookhare-cmd/lingua-miner/main/bootstrap.sh | bash

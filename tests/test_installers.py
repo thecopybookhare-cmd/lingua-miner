@@ -177,3 +177,76 @@ def test_windows_installer_says_what_it_is_and_what_it_sends():
     for lang, week in (("en", "once a week"), ("es", "una vez por semana"), ("ca", "un cop per setmana")):
         welcome = next(x for x in iss.splitlines() if x.startswith(f"{lang}.WelcomeLabel2="))
         assert week in welcome and "/docs/privacy.md" in welcome, lang
+
+
+# ── Windows: one line, as on a Mac ──
+# The .exe isn't signed, and Defender threw it away from a person's Downloads with
+# a generic name (Wacatac.B!ml). Meanwhile, what the guide gives is a line that
+# downloads no program of ours: Git comes from Microsoft's catalogue, and the
+# rest is this repository's code.
+
+GUIDES = ["README.md", "docs/index.md", "docs/install-guide.md", "docs/es/install-guide.md"]
+
+
+def _windows_line(name: str) -> str:
+    lines = [ln for ln in read(name).splitlines() if ln.startswith("winget install --id Git.Git")]
+    assert len(lines) == 1, f"{name}: {len(lines)}"
+    return lines[0]
+
+
+def test_every_page_gives_the_same_windows_line():
+    assert len({_windows_line(name) for name in GUIDES}) == 1
+
+
+def test_the_windows_line_installs_and_updates():
+    line = _windows_line("docs/install-guide.md")
+    steps = [s.strip() for s in line.split(";")]
+    assert "--source winget" in steps[0]               # not the Store, which asks for its own terms
+    assert steps[1:3] == ['$env:Path += "', '$env:ProgramFiles\\Git\\cmd"']   # winget doesn't refresh it
+    assert steps[3].startswith("git clone --depth 1 https://github.com/thecopybookhare-cmd/lingua-miner ")
+    # the last step runs always: with a copy already there, it is what updates it
+    assert steps[-1] == '& "$HOME\\LinguaMiner\\LinguaMiner-Setup.cmd"'
+    assert steps[3].endswith('"$HOME\\LinguaMiner"') and len(steps) == 5
+
+
+def test_the_windows_line_is_not_what_trojans_paste():
+    import re
+    line = _windows_line("docs/install-guide.md")
+    assert not re.search(r"\biex\b|invoke-|\birm\b|\biwr\b|curl|bypass|hidden|-enc|http(?!s://github\.com/thecopybookhare-cmd/)",
+                         line, re.I)
+
+
+def test_no_page_offers_the_unsigned_exe_and_no_release_carries_it():
+    for name in GUIDES:
+        assert "LinguaMiner-Setup.exe" not in read(name), name
+    assert "LinguaMiner-Setup.exe" not in read(".github/workflows/release-assets.yml")
+
+
+def test_setup_works_on_the_copy_it_came_in():
+    """Whoever clones it somewhere else gets that folder installed, not another one."""
+    src = _code(SETUP)
+    own = src.index('if exist "%~dp0.git" for %%I in ("%~dp0.") do set "DEST=%%~fI"')
+    assert src.index('set "DEST=%USERPROFILE%\\LinguaMiner"') < own < src.index("if defined LINGUAMINER_HOME")
+
+
+def test_windows_gets_icons_that_open_the_window_and_the_app_opens():
+    """Same as the .exe left: no black window behind, and nothing to type at the end."""
+    src = _code("install.ps1")
+    assert "pythonw.exe" in src and "-m app.desktop" in src
+    assert "'Programs'" in src and "'Desktop'" in src
+    assert "run.bat" not in src
+    assert "param([switch]$Open)" in src
+    assert "install.ps1\" -Open" in _code(SETUP)
+    assert src.index("from app.main import app") < src.index("if ($Open)")
+
+
+def test_windows_waits_for_the_app_to_close_before_touching_its_files():
+    src = _code("install.ps1")
+    assert src.index("while (Test-AppOpen)") < src.index("uv sync")
+
+
+def test_the_line_of_the_guide_is_the_one_that_is_tried():
+    flow, script = read(".github/workflows/install-test.yml"), read("installer/windows/paste-line.ps1")
+    assert "installer/windows/paste-line.ps1" in flow and "defender-on.ps1" in flow
+    assert "docs\\install-guide.md" in script
+    assert 'if (-not $env:CI) { throw "Only in CI" }' in script

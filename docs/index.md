@@ -14,13 +14,16 @@ speaker's voice. Free and open source, for Windows, Mac and Linux.
 
 ## Install
 
-- **Windows:** download
-  [**LinguaMiner-Setup.exe**](https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download/LinguaMiner-Setup.exe)
-  and open it. If Windows shows a blue warning, click *More info → Run anyway*
-  ([why it appears](install-guide.html#windows)).
-- **Mac and Linux:** open Terminal, paste this line and press Enter. The Mac needs
-  Apple silicon (M1 or later) and macOS 14 or later. If macOS warns you about
-  pasting, click *Paste Anyway* ([why it appears](install-guide.html#macos)).
+**Windows:** open PowerShell, paste this line and press Enter. For 64-bit Windows 10
+or 11 ([step by step](install-guide.html#windows)).
+
+```powershell
+winget install --id Git.Git -e --source winget --accept-source-agreements --accept-package-agreements; $env:Path += ";$env:ProgramFiles\Git\cmd"; git clone --depth 1 https://github.com/thecopybookhare-cmd/lingua-miner "$HOME\LinguaMiner"; & "$HOME\LinguaMiner\LinguaMiner-Setup.cmd"
+```
+
+**Mac and Linux:** open Terminal, paste this line and press Enter. The Mac needs
+Apple silicon (M1 or later) and macOS 14 or later. If macOS warns you about
+pasting, click *Paste Anyway* ([why it appears](install-guide.html#macos)).
 
 ```bash
 curl -LsSf https://raw.githubusercontent.com/thecopybookhare-cmd/lingua-miner/main/bootstrap.sh | bash

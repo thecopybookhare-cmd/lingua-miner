@@ -3,7 +3,7 @@
 For people who have never installed anything like this. Allow about 10 minutes,
 most of it waiting. [En español](es/install-guide.md)
 
-- [Windows](#windows): download a file and open it.
+- [Windows](#windows): paste one line.
 - [Mac](#macos): paste one line.
 - [Anki](#anki-where-the-flashcards-go): where your cards go.
 - [Netflix and Disney+](netflix.md): only if you want to use it there.
@@ -30,58 +30,46 @@ subtitles, at least another 500.
 
 ## Windows
 
-### 1. Download the installer
+### 1. Open PowerShell
 
-[**LinguaMiner-Setup.exe**](https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest/download/LinguaMiner-Setup.exe)
+Press the `Windows` key, type `powershell` and press `Enter`. A window with text
+appears. It's just a place to paste one line, and you only need it this once.
 
-Your browser may say the file "isn't commonly downloaded". Choose *Keep*.
-
-### 2. Open it
-
-Windows may show a blue window that says *Windows protected your PC*. Click
-*More info*, then *Run anyway*.
-
-It appears because the installer isn't signed yet: a signature is a certificate
-that tells Windows who made the file ([code signing policy](code-signing.md)). It doesn't mean something was found in it.
-The [code that builds it](https://github.com/thecopybookhare-cmd/lingua-miner/tree/main/installer/windows) is public, and GitHub builds it,
-not somebody's computer. If your antivirus names a specific threat, that is
-different: leave it on and [tell us](https://github.com/thecopybookhare-cmd/lingua-miner/issues).
-
-### 3. Press Install and wait
-
-It downloads what the app needs, which takes a few minutes. Then it opens
-LinguaMiner and leaves an icon on your desktop and in the Start menu. You don't
-need administrator permission.
-
-To remove it: *Settings → Apps → LinguaMiner → Uninstall*. It asks before
-deleting your words and cards.
-
-<details><summary>Do you have an older copy, installed with LinguaMiner-Setup.cmd?</summary>
-
-It keeps working and updating as before. If you want the new icon and window,
-close it and install the .exe: your words, cards and settings are kept outside
-the app, and both use the same ones. Then you can delete the old `LinguaMiner`
-folder inside your user folder.
-</details>
-
-<details><summary>Prefer the terminal?</summary>
-
-Press the `Windows` key, type `powershell` and press `Enter`. Paste this line and
-press `Enter`. It installs Git, from Microsoft's own catalogue:
+### 2. Paste this line and press Enter
 
 ```powershell
-winget install --id Git.Git -e
+winget install --id Git.Git -e --source winget --accept-source-agreements --accept-package-agreements; $env:Path += ";$env:ProgramFiles\Git\cmd"; git clone --depth 1 https://github.com/thecopybookhare-cmd/lingua-miner "$HOME\LinguaMiner"; & "$HOME\LinguaMiner\LinguaMiner-Setup.cmd"
 ```
 
-Close that window, open PowerShell again, and paste these two lines, one at a
-time:
+Copy it whole, right-click inside the window to paste it, and press `Enter`.
 
-```powershell
-git clone https://github.com/thecopybookhare-cmd/lingua-miner.git LinguaMiner
-```
-```powershell
-.\LinguaMiner\LinguaMiner-Setup.cmd
-```
+If your PC doesn't have Git, Windows asks for permission to install it: click *Yes*.
+Then it takes a few minutes. Leave the window open until it says *Done!*.
+
+What that line does: it installs [Git](https://git-scm.com), the program that
+downloads the code, from Microsoft's own catalogue; it downloads LinguaMiner from
+this project's page on GitHub to the `LinguaMiner` folder inside your user folder;
+and it runs [the installer that comes there](https://github.com/thecopybookhare-cmd/lingua-miner/blob/main/install.ps1).
+It turns no protection off. If your antivirus names a threat, leave it on and
+[tell us](https://github.com/thecopybookhare-cmd/lingua-miner/issues).
+
+### 3. That's it
+
+LinguaMiner opens by itself. For another day, it has an icon on your desktop and in
+the Start menu. The PowerShell window can be closed.
+
+### To remove it
+
+1. Close LinguaMiner and delete the `LinguaMiner` folder inside your user folder, and
+   the icon on the desktop.
+2. Your words and cards stay. To delete them too, press `Windows + R`, type
+   `%APPDATA%`, press `Enter`, and delete the `LinguaMiner` folder there.
+
+<details><summary>Do you already have LinguaMiner?</summary>
+
+Close it and paste the same line: it updates your copy and adds the new icon. PowerShell
+says that the folder already exists, and goes on. Your words, cards and settings are
+kept somewhere else, and nothing happens to them.
 </details>
 
 ---
@@ -194,8 +182,9 @@ is lost.
 | What you see | What to do |
 |---|---|
 | On a Mac, the window says the download didn't finish | Check your connection and press *Try again*, or open LinguaMiner again later: it continues where it left off |
-| Windows says the installer is a trojan, or deletes it | Leave your antivirus on and [tell us](https://github.com/thecopybookhare-cmd/lingua-miner/issues) the name it gives, from *Windows Security → Protection history* |
-| The Windows installer says the download didn't finish | Check your connection and press *Retry*, or open the installer again later: it continues where it left off |
+| Windows names a threat while installing | Leave your antivirus on and [tell us](https://github.com/thecopybookhare-cmd/lingua-miner/issues) the name it gives, from *Windows Security → Protection history* |
+| On Windows, PowerShell says *winget* isn't recognized | Install or update [App Installer](https://apps.microsoft.com/detail/9nblggh4nns1), from the Microsoft Store, and paste the line again |
+| On Windows, it stops halfway | Check your connection and paste the same line again: it continues where it left off |
 | The app says *Anki is not responding* | Open Anki, check AnkiConnect is installed, then click that message to check again |
 | Translations are empty | Open **Tutorials → Open the setup guide**, go to *Language* and press *Download* |
 | Transcription seems stuck | The bar says what it's doing: asking for the sound, turning it into text. While there is nothing to measure yet it moves without a figure; then it shows how long is left. Press *Transcribe* **once** and let it work |
@@ -208,5 +197,7 @@ or write to [linguaminer@gmail.com](mailto:linguaminer@gmail.com).
 
 ## Updating later
 
-Open **Settings → Updates → Check for updates**. It updates itself. On Windows
-and on a Mac the app closes for a few minutes and opens again by itself.
+Open **Settings → Updates → Check for updates**. It updates itself. On a Mac the app
+closes for a few minutes and opens again by itself. On Windows, close it and open it
+again; if it says that it needs the installer, close it and paste the line of
+[step 2](#windows) again.
