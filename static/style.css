@@ -772,6 +772,13 @@ dialog input { width: 100%; margin: 10px 0; }
 .set-row select, .set-row input[type=number] { max-width: 260px; }
 .set-row input[type=range] { flex: 1; max-width: 280px; }
 #set-deepl-key { flex: 1; min-width: 0; }
+/* «Explícamelo»: closed until it is opened (explain.js) */
+#set-explain > summary { cursor: pointer; }
+#set-explain > summary h3 { display: inline-block; }
+#set-explain .set-row > :is(input, select) { flex: 0 1 340px; min-width: 0; max-width: none; }
+#set-explain-end { flex-wrap: wrap; }
+#set-explain-status { flex: 1 1 220px; font-size: 13px; overflow-wrap: anywhere; }
+#set-explain-status.err { color: var(--err); }
 .keybtn { min-width: 64px; background: none; border: 1px solid var(--btn-line);
   border-radius: 4px; font-size: 12px; padding: 6px 10px; }
 button.small { font-size: 12px; padding: 6px 10px; }

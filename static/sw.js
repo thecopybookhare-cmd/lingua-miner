@@ -11,6 +11,7 @@ const SHELL = [
   "/embed-web.js",
   "/i18n.js",
   "/segmap.js",
+  "/explain.js",
   "/charts.js",
   "/pages.js",
   "/guide.js",

@@ -2607,6 +2607,7 @@ function applySettings() {
   syncMenuKeys();
   renderKeyEditor();
   if (USERDICTS) renderUserdicts(USERDICTS);
+  paintExplain();
   $("set-sub-scale").value = Math.round(SETTINGS.sub_scale * 100);
   $("set-sub-val").textContent = Math.round(SETTINGS.sub_scale * 100);
   $("set-dual").checked = SETTINGS.dual_default;
@@ -2861,7 +2862,7 @@ $("set-userdict-file").onchange = async () => {
 async function openSettings() {
   refreshShare();
   refreshUserdicts();
-  refreshDeepl(); refreshMacTranslator(); refreshCardDesign();
+  refreshDeepl(); refreshExplain(); refreshMacTranslator(); refreshCardDesign();
   const st = await api("/api/anki/status");
   // the active language's deck may not exist in Anki yet (it's created with the
   // first card): if it isn't added, the dropdown showed another one
@@ -4010,6 +4011,7 @@ if (!EMBED) {                           // embedded, overlay already follows the
 }
 
 initSync();
+initExplain();
 initLibSort();
 
 // navigation, last of all: a page opened on load (#netflix, #ajustes…) already
