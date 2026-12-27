@@ -841,6 +841,12 @@
   <div id="ea-options"></div>
   <input id="ea-file" type="file" accept=".srt,.vtt" hidden>
 </div>
+<!-- only over a page: the film was left half-way and the site starts it from 0 -->
+<div id="embed-left" hidden>
+  <span id="el-text" role="status"></span>
+  <button id="el-go" type="button" class="small" data-i18n="embed.left_go">Seguir por ahí</button>
+  <button id="el-close" type="button" class="close-btn" aria-label="Cerrar" data-i18n-aria="tip.close"><svg class="ic"><use href="#i-x"/></svg></button>
+</div>
 <!-- only embedded over Netflix: episode comprehension, drops when the mouse goes up -->
 <div id="nf-bar" class="comp" hidden title="Palabras de este episodio que ya conoces (morado), que estás aprendiendo (amarillo) y nuevas (rojo). Las ignoradas no cuentan." data-i18n-title="tip.nf_bar">
   <div class="comp-track"><span class="comp-k"></span><span class="comp-l"></span><span class="comp-n"></span><i class="comp-mark" style="left:60%"></i><i class="comp-mark" style="left:75%"></i><i class="comp-mark" style="left:90%"></i></div>

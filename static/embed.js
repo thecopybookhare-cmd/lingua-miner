@@ -53,6 +53,7 @@ class RemoteVideo extends EventTarget {
 
   get paused() { return this._want ? this._want.paused : this._confirmed; }
   get duration() { return this._dur; }
+  get seeking() { return this._seekTo !== null; }
 
   get currentTime() {
     if (this._seekTo !== null) return this._seekTo;
@@ -396,22 +397,77 @@ async function embedOpen() {
 
 // The film whose session is open: until the next one's opens, SESSION is still that of the
 // episode before.
-let EMBED_FILM = null;                 // {ep, sid, at}
+let EMBED_FILM = null;                 // {ep, sid, at} and, left half-way, what leftNext() says
 const EMBED_SETTLE_MS = 5000;          // and the player may still say the time of that one
 
 // Is the time V says that of the film in SESSION? An ad in the film's own player is much
 // shorter (the session may only know when the last line ends).
-function embedKnows() {
+function embedPlays() {
   const f = EMBED_FILM;
-  return !!f && f.ep === EMBED_EP && f.sid === SESSION?.id && Date.now() - f.at >= EMBED_SETTLE_MS
-    && V.duration > (SESSION.duration_secs || 0) * 0.9;
+  return !!f && f.ep === EMBED_EP && f.sid === SESSION?.id && V.duration > (SESSION.duration_secs || 0) * 0.9;
+}
+const embedKnows = () => embedPlays() && Date.now() - EMBED_FILM.at >= EMBED_SETTLE_MS;
+
+// ---------- left half-way, and the site starts it from 0 ----------
+// It is asked once, small, whether to go on from there. And until it is known what they
+// do, that place isn't saved over: closing the page at once keeps it.
+const LEFT_WAIT_MS = 3000;     // near the start this long: the site isn't going back by itself
+const LEFT_SHOWN = 20;         // seconds of film the offer stays. Paused, it isn't in the way
+const LEFT_SEEN = 120;         // having watched this much, they are seeing it again
+
+// f.left: the place, in seconds; 0, nothing to keep, the place saved follows the film.
+// f.offer: "" not asked yet, "on", "off" asked already. f.seen: seconds of film watched.
+// t: where the film is; now: the clock; sure: that time is this film's; busy: something
+// else is being asked.
+function leftNext(f, t, now, { rate = 1, sure = true, busy = false } = {}) {
+  const step = t - (f.was ?? t);
+  const jump = step < -1.5 || step > 1.5 + (now - f.clock) / 1000 * rate;    // a hidden tab says it less often
+  const near = t < Math.min(60, f.left / 2);
+  f.was = t;
+  f.clock = now;
+  if (!near || f.still === undefined) f.still = now;
+  if (!sure) return;
+  if (!jump && step > 0) f.seen += step;
+  if (f.offer === "on") {
+    if (busy) f.shown = f.seen;
+    if (jump || f.seen - f.shown >= LEFT_SHOWN) f.offer = "off";
+  } else if (!f.offer && now - f.still >= LEFT_WAIT_MS) {
+    f.offer = "on";
+    f.shown = f.seen;
+  }
+  if (t >= f.left || f.seen >= LEFT_SEEN) f.left = 0;
+}
+
+function embedLeft() {
+  const f = EMBED_FILM, box = $("embed-left"), film = embedPlays();
+  const busy = ["embed-ask", "sync-box", "embed-note"].some((id) => !$(id).hidden);
+  if (f?.left && film && !V.seeking) {
+    if (halfWay({ ...SESSION, duration_secs: V.duration }))
+      leftNext(f, V.currentTime, Date.now(), { rate: V.playbackRate, sure: embedKnows(), busy });
+    else f.left = 0;
+  }
+  const on = film && f.left > 0 && f.offer === "on" && !busy;
+  if (box.hidden === !on) return;
+  box.hidden = !on;
+  if (on) $("el-text").textContent = V.duration < 600 ? t("embed.left_at", fmtTime(f.left))
+    : t("embed.left_min", Math.max(1, Math.floor(f.left / 60)));
+}
+
+// If the site can't go there the place is still kept: it is let go on arriving.
+function leftGo() {
+  const at = EMBED_FILM.left;
+  EMBED_FILM.offer = "off";
+  embedLeft();
+  V.currentTime = at;
+  setCur(SegMap.at(SEGS, lineAt(at), -1));
 }
 
 async function embedShow(sid) {
   const ep = EMBED_EP;
   embedNote("");
   if (SESSION?.id !== sid || !SEGS.length) await openSession(sid);
-  if (EMBED_FILM?.ep !== ep || EMBED_FILM.sid !== sid) EMBED_FILM = { ep, sid, at: Date.now() };
+  if (EMBED_FILM?.ep !== ep || EMBED_FILM.sid !== sid)
+    EMBED_FILM = { ep, sid, at: Date.now(), left: SESSION?.film_pos || 0, offer: "", seen: 0 };
   // the line where Netflix is now: with the video paused no other timeupdate
   // would arrive until playing or seeking
   V.dispatchEvent(new Event("timeupdate"));
@@ -445,7 +501,7 @@ function embedEpisode(d) {
 }
 
 const EMBED_ZONES = ["overlay-ca", "overlay-es", "word-pop", "card-panel", "side-panel",
-  "help-view", "conj-view", "toast", "embed-note", "embed-ask", "nf-bar", "sync-box"];
+  "help-view", "conj-view", "toast", "embed-note", "embed-ask", "embed-left", "nf-bar", "sync-box"];
 
 // ---------- the comprehension bar: comes down when the mouse goes to the top ----------
 // content.js reports ("top") when the pointer enters or leaves the strip at the
@@ -611,6 +667,7 @@ function embedOnMessage(e) {
   switch (d.type) {
     case "state":
       V.onState(d);
+      embedLeft();
       break;
     case "key":
       document.dispatchEvent(new KeyboardEvent("keydown", {
@@ -681,6 +738,8 @@ function initEmbed() {
     }, true);
   }
   document.documentElement.addEventListener("mouseleave", embedRelease);
+  $("el-go").onclick = leftGo;
+  $("el-close").onclick = () => { EMBED_FILM.left = 0; embedLeft(); };
   setInterval(embedReport, 200);
   // "I'm alive": the extension page replies with hello. It carries no data, so it
   // can go to any origin.
