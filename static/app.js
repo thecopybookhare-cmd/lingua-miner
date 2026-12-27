@@ -1718,10 +1718,10 @@ V.addEventListener("loadedmetadata", () => {
 });
 
 // save the position for resuming (at most once / 5 s, and on pause/leave). Over a page, for
-// "Keep watching" only: the site goes back to its own.
+// "Keep watching": the site goes back to its own, or it is offered (embedLeft).
 let LAST_SAVE = 0;
 function saveResume(force) {
-  if (!SESSION || !V.duration || V.currentTime < 1 || (EMBED && !embedKnows())) return;
+  if (!SESSION || !V.duration || V.currentTime < 1 || (EMBED && (!embedKnows() || EMBED_FILM.left))) return;
   const now = Date.now();
   if (!force && now - LAST_SAVE < (EMBED ? 10000 : 5000)) return;
   LAST_SAVE = now;

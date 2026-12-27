@@ -1660,6 +1660,20 @@ body.embed #nf-bar[hidden] { display: none; }
   padding: 8px 14px; border-radius: 10px; box-shadow: var(--shadow-pop);
 }
 
+/* left half-way: where it was, and going on from there. Above the bar that drops at the top,
+   which may reach it: it is the one that leaves */
+#embed-left {
+  position: fixed; top: 16px; left: 16px; z-index: 26;
+  display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px);
+  background: var(--pop); border: 1px solid var(--pop-line); color: var(--ink); color-scheme: dark;
+  font-weight: 600; font-size: 13px; line-height: 1.4;
+  padding: 6px 6px 6px 14px; border-radius: 10px; box-shadow: var(--shadow-pop);
+}
+#embed-left[hidden] { display: none; }
+#embed-left button { flex: none; }
+#el-close { margin-left: -6px; }
+body.embed:has(#progress-pill:not([hidden])) #embed-left { top: 76px; }
+
 /* any other page, without subtitles: what can be done (embed-web.js). Same look as the notice */
 #embed-ask {
   position: fixed; top: 16px; left: 16px; z-index: 24;

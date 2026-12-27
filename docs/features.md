@@ -66,6 +66,7 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   countries; the app tells you so instead of opening a silent player.
 - ⏯️ **Keep watching**: the library starts with the last things you left half-way, up to three,
   and one click goes on with them. A film you were watching over its page opens there, in Chrome.
+  If the page starts it from the beginning, LinguaMiner offers to go on from where you were.
 - 🔢 **Your videos by how much you understand**: sort them by easiest, hardest or fewest new
   words. It counts the subtitles LinguaMiner has so far, which for some pages is only the
   part you have watched.
