@@ -274,3 +274,12 @@ def test_respelling_keeps_the_case_and_leaves_real_or_ambiguous_words(glosses):
         assert main._sentence_es("Adeu, adeu! ADEU!") == "Adéu, adéu! ADÉU!"
         # «més» exists; «Italia» could be «italià» or «itàlia»
         assert main._sentence_es("N'hi ha més a Italia.") == "N'hi ha més a Italia."
+
+
+def test_a_meaning_is_said_once(monkeypatch):
+    """«couronne» had «Corona.» and, below, «corona»: two dictionaries say the same."""
+    said = [("Corona.", "noun"), ("corona", "noun"), ("Tela, tejido.", "noun"), ("tejido; tela", "noun"),
+            ("tela, paño", "noun"), ("Corona (moneda).", "noun")]
+    monkeypatch.setattr(wikdict, "lookup", lambda w, **k: said)
+    assert main._definition_text("couronne", "couronne", "NOUN").split("\n") == [
+        "Corona.", "Tela, tejido.", "tela, paño", "Corona (moneda)."]

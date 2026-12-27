@@ -20,6 +20,7 @@ def is_wordlike(text: str) -> bool:
 
 
 _NLPS: dict = {}   # spaCy model per language
+_FR_TABLES: dict = {}   # {the French model: what its lemmatizer knows}
 
 # Bump to re-tokenize saved transcripts with old lemmas.
 # v2: strict is_word (no numbers or tokens with inner punctuation) + ws.
@@ -30,7 +31,9 @@ _NLPS: dict = {}   # spaCy model per language
 # v6: in Spanish and Korean, the lemma is a single word («hablar él» → «hablar»);
 #     in Spanish, verbs with a pronoun or at the start of the sentence
 #     («Dime» → «decir»), and in Russian, pronouns («меня» → «я»).
-TOK_VERSION = 6
+# v7: in French, no made-up lemmas («couronn», «vien»): see french_bases.py, which
+#     also renames the words already stored.
+TOK_VERSION = 7
 
 _POS_EQ = {("VERB", "AUX"), ("AUX", "VERB")}
 
@@ -66,16 +69,28 @@ def _russian_base(form: str, pos: str) -> str:
     return bases[0] if bases else form
 
 
-def _correct(form: str, lemma: str, pos: str) -> tuple[str, str]:
+def _french_tables():
+    """What the French lemmatizer knows, or None (see french_bases.py)."""
+    from . import french_bases
+    model = _spacy()
+    if model not in _FR_TABLES:
+        _FR_TABLES.clear()
+        _FR_TABLES[model] = french_bases.Tables.of(model)
+    return _FR_TABLES[model]
+
+
+def _correct(form: str, lemma: str, pos: str, sentence: str = "") -> tuple[str, str]:
     """Fix spaCy's lemma with the Softcatalà forms dictionary.
 
     spaCy sm mangles capitalized sentence-initial forms ('Ets' -> 'et' NOUN);
     the forms dict is authoritative, spaCy only disambiguates homographs.
     """
-    from . import forms, languages, spanish_verbs
+    from . import forms, french_bases, languages, spanish_verbs
     cands = forms.lookup(form)
     if not cands and languages.active_code() == "es":
         return spanish_verbs.correct(form, lemma, pos)
+    if not cands and languages.active_code() == "fr" and (tables := _french_tables()):
+        return french_bases.correct(form, lemma, pos, sentence, tables)
     if not cands:
         return (_russian_base(lemma, pos) if lemma == form.lower() else lemma), pos
     if lemma in {c[0].lower() for c in cands}:
@@ -141,6 +156,7 @@ def forget_models() -> None:
     """Forgets the loaded models and the missing ones: after downloading one, the
     next sentence already uses it, without restarting the app."""
     _NLPS.clear()
+    _FR_TABLES.clear()
 
 
 def freq_badge(zipf_value: float) -> str:
@@ -298,7 +314,7 @@ def tokenize(text: str) -> list[dict]:
         if is_word and tok.i in sep:
             lemma, pos = sep[tok.i][0], "VERB"
         elif is_word:
-            lemma, pos = _correct(tok.text, tok.lemma_.lower(), tok.pos_)
+            lemma, pos = _correct(tok.text, tok.lemma_.lower(), tok.pos_, text)
             # Without a lemmatizer (zh_core_web_sm has none) spaCy returns "" and the
             # word status is stored BY LEMMA: without this, no word could be
             # marked in Chinese. The surface form is the lemma in languages
@@ -384,6 +400,15 @@ def grammar(word: str, context: str = "") -> dict:
         return {}
     return {"plural": "Plur" in tok.morph.get("Number"),
             "gender": next(iter(tok.morph.get("Gender")), "").lower()[:1]}
+
+
+def found_verb(word: str, context: str) -> bool:
+    """Is it a verb the model took for something else, and french_bases.py found?"""
+    from . import languages
+    if languages.active_code() != "fr" or not (model := _spacy()):
+        return False
+    tok = next((t for t in model(context or word) if t.text.lower() == word.strip().lower()), None)
+    return tok is not None and tok.pos_ not in ("VERB", "AUX")
 
 
 def other_lemmas(word: str, context: str = "") -> list[tuple[str, str]]:

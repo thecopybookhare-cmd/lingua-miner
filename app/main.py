@@ -43,6 +43,7 @@ from . import (
     failures,
     feed,
     forms,
+    french_bases,
     imgsize,
     instance,
     ipa,
@@ -125,6 +126,13 @@ def _warm_models():
         expressions.in_sentence("Hola.", _book())
     except Exception:
         pass
+    try:
+        if languages.active_code() == "fr":
+            with languages.held("fr"):
+                if french_bases.tidy(CON, config.APP_DIR, _means_something):
+                    _META_CACHE.clear()
+    except Exception:
+        _log.exception("the French words couldn't be put under their real base")
     try:
         _gc_media()
     except Exception:
@@ -859,6 +867,8 @@ def _word_info(selection: str, sentence: str) -> dict:
                 word_es = _verb_es(verb)
             itself, headword, key, pos = verb, verb, verb, "VERB"
             reflexive = False
+        elif pos == "VERB" and lemma != selection.strip().lower() and nlp.found_verb(selection, sentence) and _is_verb(lemma):
+            itself, headword, key = lemma, lemma, lemma     # «souviens» alone came out as «recuerdo»
     if not word_es and not itself:
         itself = _only_a_verb(selection, sentence, lemma, pos)
         if itself:
@@ -923,6 +933,12 @@ def _only_a_verb(selection: str, sentence: str, lemma: str, pos: str) -> str:
     adjective = base != word and any(
         _kind(p) == "adj" for _, p in _dict().lookup(base) + wikdict.lookup(base) + wikdict.translations(base))
     return "" if adjective else verb
+
+
+def _means_something(word: str) -> bool:
+    """Does a dictionary give it a meaning of its own, and not just «plural of…»? With
+    no dictionary there is no way to know, and the answer is yes."""
+    return bool(not wikdict._cons() or _dict().lookup(word) or wikdict.meanings(wikdict.lookup(word, limit=12)))
 
 
 def _is_verb(word: str) -> bool:
@@ -2846,8 +2862,13 @@ def _definition_text(selection: str, lemma: str, pos: str) -> str:
             glosses = wikdict.lookup(entry, limit=12) if entry else []
     except Exception:                                  # noqa: BLE001
         return ""
-    glosses = _rank_glosses(glosses, pos, (lemma, selection))
-    return "\n".join(g.replace("\n", " ") for g, _ in glosses)
+    lines, said = [], set()
+    for g, _ in _rank_glosses(glosses, pos, (lemma, selection)):
+        items = {x.strip(" .\n").lower() for x in re.split("[,;]", g)}
+        if not items <= said:                          # «Corona.» and, below, «corona»
+            lines.append(g.replace("\n", " "))
+        said |= items
+    return "\n".join(lines)
 
 
 @app.post("/api/lookup")

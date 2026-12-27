@@ -42,6 +42,8 @@ that way (the form, the tone or the idiom, whatever a learner would miss). If it
 with one other short example in {lang} and its meaning. If the line isn't enough to be sure, \
 give the likeliest meaning and say so.
 
+Put between quotes, {quoted}, every word or example in {lang} you mention, and also its meaning.
+
 Use everyday words and plain text: no markdown, lists, headings or greetings. Start with the \
 explanation itself.
 
@@ -64,7 +66,8 @@ def _question(word: str, line: str, before: str, after: str) -> tuple[str, str]:
     base = NAMES[languages.base_code()]
     parts = [_quoted("before", before, _NEAR), _quoted("line", line, _LINE),
              _quoted("after", after, _NEAR), _quoted("word", word, _WORD)]
-    return (_SYSTEM.format(lang=NAMES[languages.active_code()], base=base),
+    quoted = "“like this”" if languages.base_code() == "en" else "«like this»"
+    return (_SYSTEM.format(lang=NAMES[languages.active_code()], base=base, quoted=quoted),
             "\n".join(p for p in parts if p) + "\n\n" + _ASK.format(base=base))
 
 

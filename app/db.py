@@ -523,6 +523,58 @@ def follow_folder(con, app_dir: Path) -> list[str]:
     return changed
 
 
+def rename_words(con, lang: str, lines: list, cards: dict[str, str], words: dict[str, str], tok_version: int):
+    """Changes the base form some words are stored under, all or nothing. lines: [(session,
+    the text it had, the one it will have)]; cards: {id: base}; words: {old: new}.
+
+    Two that end up under the same one keep the status given by hand; if none was, that of
+    the one already there, which is what the word would have had all along. And that one stops
+    following Anki: a new card of «avais», now of avoir, would leave avoir as not known."""
+    joined: dict[str, list[str]] = {}
+    for old, new in words.items():
+        joined.setdefault(new, []).append(old)
+    with LOCK:
+        try:
+            for sid, had, will in lines:             # one that has changed meanwhile, another day
+                con.execute("UPDATE sessions SET transcript_json=?, tok_version=? WHERE id=? AND transcript_json=?",
+                            (will, tok_version, sid, had))
+            con.executemany("UPDATE cards SET lema=? WHERE id=?", [(new, cid) for cid, new in cards.items()])
+            known = {w for w, st in word_statuses(con, lang).items() if st in ("known", "ignored")}
+            con.executemany("INSERT OR IGNORE INTO word_by_hand VALUES (?,?)",
+                            [(w, lang) for w in sorted(known & set(cards.values()))])
+            hand = words_by_hand(con, lang)
+            for new, olds in joined.items():
+                rows = {r["lemma"]: (r["status"], r["updated_at"]) for r in con.execute(
+                    f"SELECT * FROM word_status WHERE language=? AND lemma IN ({','.join('?' * (len(olds) + 1))})",
+                    (lang, new, *olds)).fetchall()}
+                wins = max([w for w in (new, *olds) if w in rows or w in hand],
+                           key=lambda w: (w in hand, w == new, rows.get(w, ("", ""))[1]))
+                gone = [(w, lang) for w in (new, *olds)]
+                con.executemany("DELETE FROM word_status WHERE lemma=? AND language=?", gone)
+                con.executemany("DELETE FROM word_by_hand WHERE lemma=? AND language=?", gone)
+                if wins in rows:
+                    con.execute("INSERT INTO word_status VALUES (?,?,?,?)", (new, lang, *rows[wins]))
+                if wins in hand:
+                    con.execute("INSERT INTO word_by_hand VALUES (?,?)", (new, lang))
+            con.commit()
+        except Exception:
+            con.rollback()
+            raise
+
+
+def copy_to(con, dest: Path):
+    """A copy of the whole DB (sqlite backup API, safe with WAL). Half of one is no copy."""
+    part = dest.with_name(dest.name + ".part")
+    part.unlink(missing_ok=True)
+    out = sqlite3.connect(str(part))
+    try:
+        with out:
+            con.backup(out)
+    finally:
+        out.close()
+    part.replace(dest)
+
+
 def backup_daily(con, app_dir: Path, keep: int = 7):
     """Daily copy of the DB (sqlite backup API, safe with WAL);
     keeps the `keep` most recent ones."""
@@ -530,10 +582,7 @@ def backup_daily(con, app_dir: Path, keep: int = 7):
     bdir.mkdir(exist_ok=True)
     dest = bdir / time.strftime("app-%Y%m%d.db")
     if not dest.exists():
-        out = sqlite3.connect(str(dest))
-        with out:
-            con.backup(out)
-        out.close()
+        copy_to(con, dest)
     for p in sorted(bdir.glob("app-*.db"))[:-keep]:
         p.unlink()
 

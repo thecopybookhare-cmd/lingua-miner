@@ -243,6 +243,15 @@ def test_it_answers_in_the_language_one_translates_into(fake, claude, monkeypatc
     assert name in body["system"] and name in body["messages"][0]["content"]
 
 
+@pytest.mark.parametrize("base, marks", [("es", "«»"), ("ca", "«»"), ("en", "“”")])
+def test_the_words_it_talks_about_go_between_quotes(fake, claude, monkeypatch, base, marks):
+    """«La forma couronne viene de…»: without them it reads as part of the sentence."""
+    monkeypatch.setattr(explain.languages, "base_code", lambda: base)
+    _why(claude, _session())
+    ((body, _),) = fake.asked()
+    assert f"{marks[0]}like this{marks[1]}" in body["system"]
+
+
 def test_every_language_has_its_name_for_the_model():
     from app import languages
     assert set(languages.PROFILES) <= set(explain.NAMES)
