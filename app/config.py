@@ -70,6 +70,7 @@ EXTENSION_STORE_FINGERPRINT = ""    # its fingerprint (scripts/build_extension.p
 MEDIA_DIR = APP_DIR / "media"
 SETTINGS_PATH = APP_DIR / "settings.json"    # single source: main and languages share it
 DEEPL_PATH = APP_DIR / "deepl.json"          # the DeepL key, kept apart: see deepl.py
+ANKI_DESIGN_PATH = APP_DIR / "anki-design.json"    # what the app last wrote there: see anki.py
 DL_DIR = APP_DIR / "downloads"
 MODELS_DIR = APP_DIR / "models"
 # The spaCy models, outside the venv: `uv sync` and recreating the venv wiped

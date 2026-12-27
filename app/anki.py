@@ -7,13 +7,14 @@ diagnosis so the UI can tell the user exactly what is wrong.
 """
 import base64
 import html
+import json
 import re
 import socket
 from pathlib import Path
 
 import requests
 
-from . import config, failures
+from . import anki_designs, config, failures
 
 
 class AnkiError(Exception):
@@ -109,6 +110,7 @@ def forward(payload: dict, preferred: int | None = None) -> dict:
     return r.json()
 
 
+# After changing the design of the cards: python scripts/anki_designs.py (anki_designs.py)
 CARD_CSS = """.card { font-family: -apple-system, sans-serif; font-size: 22px;
 text-align: center; color: #222; background: #fdfdfd; }
 .front { font-size: 34px; font-weight: 700; }
@@ -148,6 +150,7 @@ LISTEN_BACK = """{{FrontSide}}<hr id=answer>
 """ + EXTRA + """<div class="font">{{Font}} · {{Freq}}</div>"""
 
 CARD_LAYOUTS = ("reading", "listening")
+CARD = "Card 1"             # the name of the note type's only card
 
 
 def templates(layout: str = "reading", fields=None) -> tuple[str, str]:
@@ -174,16 +177,72 @@ def model_in_use() -> str:
     return config.NOTE_TYPE
 
 
+def _written() -> dict:
+    """What the app last wrote in Anki: {note type: {"cards": fingerprint, "css": …}}."""
+    try:
+        seen = json.loads(config.ANKI_DESIGN_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return seen if isinstance(seen, dict) else {}
+
+
+def _remember(model: str, **parts: str) -> None:
+    seen = _written()
+    seen[model] = {**seen.get(model, {}), **parts}
+    try:
+        config.write_whole(config.ANKI_DESIGN_PATH, json.dumps(seen))
+    except OSError:
+        pass                # the table of designs knows it as well: not worth losing the card
+
+
+def _is_ours(model: str, part: str, found: str) -> bool:
+    """Did the app write that, this version or another one? If not, the person did."""
+    known = anki_designs.CARDS if part == "cards" else anki_designs.CSS
+    return found in known or found == _written().get(model, {}).get(part)
+
+
+def _in_anki(model: str) -> tuple[str, dict[str, str]]:
+    """What the note type has now: the name of its card (it can be renamed in Anki),
+    and the fingerprints of its front and back ("cards") and of its styling ("css")."""
+    cards = invoke("modelTemplates", modelName=model) or {}
+    name = CARD if CARD in cards else next(iter(cards), CARD)
+    card = cards.get(name) or {}
+    css = (invoke("modelStyling", modelName=model) or {}).get("css")
+    return name, {"cards": anki_designs.fingerprint(card.get("Front") or "", card.get("Back") or ""),
+                  "css": anki_designs.fingerprint(css or "")}
+
+
+def _put_design(model: str, front: str, back: str) -> None:
+    """Our design in the note type, except what the person changed in Anki. Front
+    and back go together, as the back repeats the front or not; the styling goes
+    apart, so changing one doesn't leave the other without improvements.
+
+    It writes only if it changes: with an edit window open in Anki, AnkiConnect
+    rejects the write ("Close the affected editor…") and, as this runs before
+    every card, the whole queue got stuck on «enviando N»."""
+    name, now = _in_anki(model)
+    for part, ours, action, what in (
+            ("cards", anki_designs.fingerprint(front, back), "updateModelTemplates",
+             {"templates": {name: {"Front": front, "Back": back}}}),
+            ("css", anki_designs.fingerprint(CARD_CSS), "updateModelStyling", {"css": CARD_CSS})):
+        if now[part] != ours and _is_ours(model, part, now[part]):
+            invoke(action, model={"name": model, **what})
+            _remember(model, **{part: ours})
+
+
 def ensure_note_type(layout: str = "reading") -> str:
     """Create the note type, or sync its templates/styling if it exists
     (so template improvements reach decks created by older versions).
+    What the person changed in Anki stays as they left it.
     Returns the model name in use."""
     model = model_in_use()
     if model not in (invoke("modelNames") or []):
         front, back = templates(layout)
         invoke("createModel", modelName=model,
                inOrderFields=config.NOTE_FIELDS, css=CARD_CSS,
-               cardTemplates=[{"Name": "Card 1", "Front": front, "Back": back}])
+               cardTemplates=[{"Name": CARD, "Front": front, "Back": back}])
+        _remember(model, cards=anki_designs.fingerprint(front, back),
+                  css=anki_designs.fingerprint(CARD_CSS))
         return model
     # New fields (Definicio, Exemples, Notes) on note types created by earlier
     # versions. If they can't be added (AnkiConnect older than modelFieldAdd,
@@ -204,19 +263,9 @@ def ensure_note_type(layout: str = "reading") -> str:
                     "las tarjetas llegan sin él. Cierra las ventanas de "
                     "edición de Anki y actualiza el complemento AnkiConnect.", e)
     front, back = templates(layout, fields=have)
-    # Write only if it changes: with an edit window open in Anki, AnkiConnect
-    # rejects the write ("Close the affected editor…") and, as this runs before
-    # every card, the whole queue got stuck on «enviando N».
-    # And if it still rejects it, the card is sent with whatever template is there.
+    # If Anki rejects it, the card is sent with whatever template is there.
     try:
-        current = (invoke("modelTemplates", modelName=model) or {}).get("Card 1") or {}
-        if current.get("Front") != front or current.get("Back") != back:
-            invoke("updateModelTemplates",
-                   model={"name": model,
-                          "templates": {"Card 1": {"Front": front, "Back": back}}})
-        if (invoke("modelStyling", modelName=model) or {}).get("css") != CARD_CSS:
-            invoke("updateModelStyling",
-                   model={"name": model, "css": CARD_CSS})
+        _put_design(model, front, back)
     except AnkiError as e:
         failures.warn_once(
             "anki-template",

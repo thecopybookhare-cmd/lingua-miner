@@ -86,6 +86,7 @@ def isolated_settings(monkeypatch, tmp_path):
     Patched in config: main AND languages.active_code() share it."""
     from app import config
     monkeypatch.setattr(config, "SETTINGS_PATH", tmp_path / "settings.json")
+    monkeypatch.setattr(config, "ANKI_DESIGN_PATH", tmp_path / "anki-design.json")
     # nor the real DeepL key: a test spends nobody's quota
     from app import deepl
     monkeypatch.setattr(config, "DEEPL_PATH", tmp_path / "deepl.json")

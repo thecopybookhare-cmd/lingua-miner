@@ -34,6 +34,11 @@ To use the server from a script of yours, see [the local API](api.md).
    ffmpeg, and `anki.py` sends the card. If Anki is closed, the card waits in the
    database and goes out later.
 
+The front, the back and the styling of the cards are in `anki.py`, and reach everybody's
+Anki with the next card, except whoever changed them there: theirs stays. To tell them
+apart, `anki_designs.py` has the fingerprint of every design the app has written. After
+changing the design, run `python scripts/anki_designs.py` and commit the table with it.
+
 ## The server
 
 `app/main.py` has every route, and most of the glue between the modules below. It
@@ -50,7 +55,7 @@ is long. Searching for the path of the route is the quickest way in.
 | Opening links and playing them | `stream.py`, `ytdlp.py`, `youtube.py`, `media.py` |
 | Listening to the video of any other page | `webaudio.py`, and `door.py`: what a page brings only goes out to the internet, never to this computer or its network |
 | Listening to a video and writing its subtitles | `transcribe.py`, `progressive.py`, `feed.py` (the sound, as it comes), `webaudio.py` (the film of a web page) |
-| Cards and Anki | `anki.py`, `apkg.py` |
+| Cards and Anki | `anki.py`, `anki_designs.py`, `apkg.py` |
 | Netflix and Disney+ | `asbws.py`, `ankiproxy.py`, `asbsettings.py` |
 | Pronunciation | `piper_tts.py`, `tts.py`, `ipa.py` |
 | Word lists from other apps, and your level | `wordlist.py`, `vocab.py` |
@@ -111,6 +116,7 @@ wherever `LINGUAMINER_DIR` says.
 | `app.db` | SQLite: `sessions`, `cards`, `word_status`, `word_by_hand` |
 | `settings.json` | The settings |
 | `deepl.json` | The DeepL key, apart from the settings |
+| `anki-design.json` | Which card design the app last wrote to Anki |
 | `media/` | The audio and pictures of the cards |
 | `downloads/` | Imported videos |
 | `models/` | Translators, voices, dictionaries and spaCy models |
