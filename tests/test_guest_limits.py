@@ -71,6 +71,8 @@ GUESTS_MAY = {
     "/api/sessions/{sid}/segments/{idx}/translate",
     "/api/lookup", "/api/cards", "/api/cards/preview", "/api/cards/mine",
     "/api/cards/{card_id}/record-again",       # only fills in a voice that is missing
+    # several cards in one go: one job at a time for each guest (test_card_batch.py)
+    "/api/cards/batch", "/api/cards/batch/{jid}/stop", "/api/words/brief",
     "/api/words/status", "/api/words/bulk-known", "/api/words/page-known",
     "/api/anki/flush", "/api/anki/sync-statuses",
 }

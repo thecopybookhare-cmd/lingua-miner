@@ -3290,6 +3290,7 @@ class MineReq(BaseModel):
     offset: float = 0.0
     rate: float = Field(1.0, ge=0.5, le=2)
     seg_start: float | None = None
+    replay: bool = True           # see _mine
 
 
 @app.post("/api/cards/mine")
@@ -3302,12 +3303,19 @@ def card_mine(req: MineReq):
     bad = _bad_index(s, idx, req.seg_start)
     if bad:
         return bad
-    p = _build_preview(s, idx, req.selection, offset=req.offset, rate=req.rate)
+    return _mine(s, idx, req.selection, req.paraula_es, req.offset, req.rate, req.replay)
+
+
+def _mine(s: dict, idx: int, selection: str, paraula_es: str = "", offset: float = 0.0,
+          rate: float = 1.0, replay: bool = True) -> dict:
+    """The card of a word in line idx, made and on its way to Anki. replay: over a page and
+    still without voice, asbplayer may play the line again to record it."""
+    p = _build_preview(s, idx, selection, offset=offset, rate=rate)
     active_es = (p["senses"][p["active"]]["es"]
                  if p["senses"] and p["active"] >= 0 else "")
-    paraula_es = req.paraula_es or p["paraula_es"] or active_es
+    paraula_es = paraula_es or p["paraula_es"] or active_es
     cid = db.create_card(
-        CON, session_id=req.session_id, segment_index=idx,
+        CON, session_id=s["id"], segment_index=idx,
         paraula=p["paraula"], lema=p["lema"], pos=p["pos"],
         paraula_es=paraula_es, frase=p["frase"], frase_es=p["frase_es"],
         freq_rank=p["freq_rank"], audio_file=p["audio_file"],
@@ -3319,13 +3327,133 @@ def card_mine(req: MineReq):
         db.mark_learning_if_new(CON, p["lema"], _lang())
     _flush()
     st = db.card_status(CON, cid)
-    netflix = _asb_after_card(req.session_id, idx, cid,
-                              bool(p["audio_file"]), p["frase"])
+    netflix = _asb_after_card(s["id"], idx, cid, bool(p["audio_file"]), p["frase"]) if replay else ""
     return {"card_id": cid, "sent_now": st == "sent", "duplicate": st == "duplicate",
             "voiced": not st,             # see _voice_to_twin
+            "voice": bool(p["audio_file"]),
             "pending": len(db.pending_cards(CON)),
             "word_status": db.word_statuses(CON, _lang()).get(p["lema"]),
             "lema": p["lema"], "paraula": p["paraula"], "netflix": netflix}
+
+
+# ---------- the cards of several words in one go ----------
+
+class BatchWord(BaseModel):
+    segment_index: int
+    selection: str
+    lemma: str = ""
+    seg_start: float | None = None
+
+
+class BriefReq(BaseModel):
+    session_id: str
+    words: list[BatchWord] = Field(max_length=50)
+
+
+class BatchReq(BaseModel):
+    session_id: str
+    words: list[BatchWord] = Field(min_length=1, max_length=50)
+    offset: float = 0.0
+    rate: float = Field(1.0, ge=0.5, le=2)
+
+
+@app.post("/api/words/brief")
+def words_brief(req: BriefReq):
+    """What each word of the list is called and means, as its card will say it: [{word (its
+    dictionary form, if it's another), es}]. DeepL isn't asked: its quota is for the lines
+    somebody looks at, and this list may be thirty nobody does."""
+    s = db.get_session(CON, req.session_id)
+    if not s:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    segs, out = json.loads(s["transcript_json"]), []
+    for w in req.words:
+        idx = _seg_index(segs, w.segment_index, w.seg_start)
+        if not 0 <= idx < len(segs):
+            out.append({"word": "", "es": ""})
+            continue
+        _, line_es, _ = _segment_es_at(s["id"], idx, segs[idx]["start"])
+        info = _word_info(w.selection, segs[idx]["text"])
+        senses, word_es, _ = _word_senses(w.selection, info, line_es)
+        at = _active(senses, info, line_es, word_es)
+        out.append({"word": info["headword"], "es": word_es or (senses[at][0] if at >= 0 else "")})
+    return {"words": out}
+
+
+_BATCH_LOCK = threading.Lock()      # looking whether there is one and starting it, in one go
+# One card at a time, whoever asks for them: each one is several runs of ffmpeg, and the
+# film goes on playing meanwhile.
+_BATCH_TURN = threading.Lock()
+
+
+def _batch_label(request) -> str:
+    """One of these jobs at a time for each person: the owner and each guest."""
+    return "cards:" + ("" if _is_local_client(request) else request.client.host)
+
+
+@app.get("/api/cards/batch")
+def cards_batch_now(request: Request):
+    """The words that have a card already, and the job of whoever asks if it is running."""
+    return {"job_id": jobs.running_with_label(_batch_label(request)),
+            "words": sorted(db.carded_words(CON, _lang()))}
+
+
+@app.post("/api/cards/batch")
+def cards_batch(req: BatchReq, request: Request):
+    """The cards of several words, in the background."""
+    if not db.get_session(CON, req.session_id):
+        return JSONResponse({"error": "not found"}, status_code=404)
+    label = _batch_label(request)
+    with _BATCH_LOCK:
+        running = jobs.running_with_label(label)
+        if running:
+            return {"job_id": running, "already_running": True}
+        return {"job_id": jobs.start(_batch_work, req, label=label)}
+
+
+@app.post("/api/cards/batch/{jid}/stop")
+def cards_batch_stop(jid: str, request: Request):
+    """The one being made is finished; the rest aren't."""
+    if (jobs.get(jid) or {}).get("label") != _batch_label(request):
+        return JSONResponse({"error": "not found"}, status_code=404)
+    jobs.stop(jid)
+    return {"ok": True}
+
+
+def _batch_work(jid: str, req: BatchReq) -> dict:
+    """One card after another, each as /api/cards/mine makes it. If one fails, on to the
+    next. What is done so far is always in the job: the page takes those words off."""
+    lang, total = _lang(), len(req.words)
+    out: dict = {"total": total, "made": [], "missed": [], "stopped": False}
+    for n, w in enumerate(req.words):
+        with _BATCH_TURN:
+            # in another language, the rest would be looked up there and go to its deck
+            if jobs.stopping(jid) or _lang() != lang:
+                return {**out, "stopped": True}
+            jobs.set_progress(jid, n / total, f"Creando tarjetas: {n + 1} de {total}",
+                              key="job.cards", args=[n + 1, total])
+            where, more = _batch_card(req, w)
+        out = {**out, where: [*out[where], {"lemma": w.lemma, "word": w.selection, **more}]}
+        jobs.so_far(jid, out)
+    return out
+
+
+def _batch_card(req: BatchReq, w: BatchWord) -> tuple[str, dict]:
+    """("made", what the page wants to know of it) or ("missed", {why})."""
+    s = db.get_session(CON, req.session_id)
+    idx = _resolve_index(s, w.segment_index, w.seg_start) if s else -1
+    if not s or _bad_index(s, idx, w.seg_start):
+        return "missed", {"why": "gone"}
+    if {w.lemma.strip().lower(), w.selection.strip().lower()} & db.carded_words(CON, _lang()):
+        return "missed", {"why": "dup"}
+    try:
+        r = _mine(s, idx, w.selection, offset=req.offset, rate=req.rate)
+    except Exception as e:                              # noqa: BLE001
+        _log.warning("una tarjeta de varias (%s): %s", w.selection, e)
+        return "missed", {"why": "failed"}
+    if r["duplicate"]:
+        return "missed", {"why": "dup"}
+    return "made", {"voice": r["voice"], "queued": not (r["sent_now"] or r["voiced"]),
+                    "lema": r["lema"], "status": r["word_status"]}
 
 
 class CardReq(BaseModel):

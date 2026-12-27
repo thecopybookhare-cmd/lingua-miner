@@ -393,6 +393,13 @@ def known_lemmas(con) -> set[str]:
     return {r["lema"] for r in rs}
 
 
+def carded_words(con, lang: str = "ca") -> set[str]:
+    """The words with a card, as they were said and in their dictionary form: with an
+    expression or a verb in two pieces, the card's lemma isn't the one of the line."""
+    rs = con.execute("SELECT DISTINCT lema, paraula FROM cards WHERE language=?", (lang,)).fetchall()
+    return {w for r in rs for x in (r["lema"], r["paraula"]) if (w := x.strip().lower())}
+
+
 def set_word_status(con, lemma: str, status: str, lang: str = "ca",
                     by_hand: bool = False):
     lemma = lemma.strip().lower()
