@@ -38,8 +38,11 @@ PrivilegesRequired=lowest
 ; This guard stops an administrator's installer from being led elsewhere by a link
 ; that a normal user made. This one is never an administrator's, and it passes to
 ; uv, which couldn't go through its own link to Python (os error 448).
+; (build-parts.ps1 keeps it, to see whether turning it off bothers an antivirus)
+#ifndef KeepGuard
 #if Ver >= EncodeVer(6, 7, 0)
 RedirectionGuard=no
+#endif
 #endif
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible

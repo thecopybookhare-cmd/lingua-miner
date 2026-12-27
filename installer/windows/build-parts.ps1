@@ -29,4 +29,8 @@ New-Setup "bare-setup" 'Source: "..\LICENSE"; DestDir: "{app}"'
 # Our files without the program inside
 New-Setup "no-uv-setup" 'Source: "stage\*"; Excludes: "uv.exe"; DestDir: "{app}"; Flags: recursesubdirs'
 Copy-Item build\stage\uv.exe dist\uv.exe
-Get-Item dist\bare-setup.exe, dist\no-uv-setup.exe, dist\uv.exe | Select-Object Name, Length
+# The whole installer, but with Inno Setup's guard as it comes: on
+$Version = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+& $Iscc /Q "/DAppVersion=$Version" /DKeepGuard /Fguard-setup installer\windows\LinguaMiner.iss
+if ($LASTEXITCODE -ne 0) { throw "Inno Setup: guard-setup" }
+Get-Item dist\bare-setup.exe, dist\no-uv-setup.exe, dist\uv.exe, dist\guard-setup.exe | Select-Object Name, Length

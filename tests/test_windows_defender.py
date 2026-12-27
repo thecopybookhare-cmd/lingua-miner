@@ -43,6 +43,31 @@ def test_the_files_are_marked_as_downloaded_before_they_run():
     assert "ZoneId=3" in src
 
 
+def test_each_file_is_scanned_when_its_download_ends():
+    """1.46.0's second installer passed the check too, and a person's Windows threw
+    it away before it was opened: a browser hands what it downloads to Windows,
+    which scans it there and then. In the zip that was sent, too."""
+    src = read(WIN / "defender-parts.ps1")
+    loop = src[src.index("foreach ($part in $Parts)"):]
+    assert "73DB1241-1E85-4581-8E4F-A81E1D0F8C57" in src  # IAttachmentExecute
+    assert loop.index("[Download]::Finish(") < loop.index("::Start(")
+    assert '"LinguaMiner-Setup.zip"' in src
+
+
+def test_the_check_fails_if_the_installer_or_its_zip_is_blocked():
+    src = read(WIN / "defender-parts.ps1")
+    last = src[src.index("$Results | Format-List"):]
+    assert "LinguaMiner-Setup" in last and ".Blocked" in last and "exit 1" in last
+    assert '-eq "LinguaMiner-Setup.exe"' not in last
+
+
+def test_the_guard_can_be_told_apart():
+    """The only difference with the file that the same Windows let through."""
+    assert "/DKeepGuard" in read(WIN / "build-parts.ps1")
+    assert "#ifndef KeepGuard" in read(WIN / "LinguaMiner.iss")
+    assert "KeepGuard" not in read(WIN / "build.ps1")
+
+
 def test_it_tells_which_part_is_blocked():
     """The whole installer, and each suspect apart: a bare Inno Setup installer,
     ours without uv, and uv alone."""
