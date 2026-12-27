@@ -324,6 +324,7 @@ Migaku's layout, all remappable under **Settings → Keyboard shortcuts**.
 | `K` | condensed playback |
 | `G` | transcript panel |
 | `P` | auto-pause each line |
+| `T` | dictation: write each line as you hear it |
 | `F` | fullscreen |
 | `space` | play / pause |
 | `[` `]` | nudge subtitle timing |

@@ -476,8 +476,8 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 }
 #video-col:fullscreen #video-wrap.hide-ctl,
 #video-col.fake-fs #video-wrap.hide-ctl { cursor: none; }
-#video-col:fullscreen #video-wrap.hide-ctl + #controls,
-#video-col.fake-fs #video-wrap.hide-ctl + #controls {
+#video-col:fullscreen #video-wrap.hide-ctl ~ #controls,
+#video-col.fake-fs #video-wrap.hide-ctl ~ #controls {
   opacity: 0; pointer-events: none; transform: translateY(6px);
 }
 #video-col:fullscreen #overlay-sub, #video-col.fake-fs #overlay-sub { bottom: 11%; }
@@ -1754,6 +1754,58 @@ body.embed:has(#nf-bar.show) #toast { top: calc(var(--nf-end, 103px) + 10px); }
 @media (max-width: 760px) {
   body:not(.embed) #sync-box { position: fixed; z-index: 60; top: auto; bottom: 12px; width: auto; right: 12px; max-width: none; max-height: calc(100% - 24px); }
 }
+
+/* ---------- the dictation (dictation.js) ----------
+   What gives the line away is hidden from here, so that leaving it there is nothing to put
+   back: its text, the translation (blurred or not) and, in the list, that line and the ones
+   to come. Their times stay: that is how one gets to them. */
+#player[data-dict="write"] :is(#overlay-ca, #overlay-es) { display: none !important; }
+#player[data-dict="seen"] #overlay-ca { display: inline-block !important; }
+#player[data-dict="write"] .seg.active, #player[data-dict] .seg.active ~ .seg { visibility: hidden; }
+#player[data-dict] .seg .time { visibility: visible; }
+/* corrected, the only marks are those of what was written */
+#player[data-dict="seen"] #overlay-ca .t { color: inherit; background: none; text-decoration: none; opacity: 1; }
+#player[data-dict="seen"] #overlay-ca .t:hover { background: var(--sel); }
+#overlay-ca :is(.dict-missing, .dict-wrong, .dict-near) { text-underline-offset: .24em; text-decoration-thickness: .08em; }
+#overlay-ca .dict-missing { color: var(--err); text-decoration: underline dashed; }
+#overlay-ca .dict-wrong { color: var(--err); text-decoration: underline; }
+#overlay-ca .dict-near { text-decoration: underline dotted var(--w-learn); }
+#overlay-ca .dict-near .ic { stroke: var(--w-learn); }
+#overlay-ca .ic { width: .5em; height: .5em; margin-left: .1em; stroke-width: 4; vertical-align: super; }
+#dict-box {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 8px; padding: 10px 12px;
+  background: var(--surf); border: 1px solid var(--line); border-radius: 10px; color: var(--ink); color-scheme: light dark;
+  font-size: 14px; line-height: 1.45; text-align: left;
+}
+#dict-box [hidden], #dict-box[hidden] { display: none; }
+/* the way out, in the corner; what goes underneath takes the whole width */
+#dict-close { grid-area: 1 / 2; align-self: start; }
+#dict-write, #dict-says { grid-area: 1 / 1; }
+#dict-box > :is(p, #dict-tools) { grid-column: 1 / -1; }
+#dict-write, #dict-tools { display: flex; align-items: flex-start; gap: 8px; }
+#dict-in {
+  flex: 1; min-width: 0; max-height: 30vh; resize: none; overflow-y: auto; font: inherit; font-size: 17px; line-height: 1.4;
+  background: var(--bg); color: var(--ink); border: 1px solid var(--btn-line); border-radius: 6px; padding: 5px 10px;
+}
+#dict-in::placeholder { color: var(--dim); }
+#dict-in:focus { border-color: var(--acc); }
+#dict-check { padding: 8px 14px; }
+#dict-tools { flex-wrap: wrap; }
+#dict-next { margin-left: auto; }
+#dict-box kbd { font-family: inherit; font-size: 12px; opacity: .75; }
+@media (max-width: 480px) { #dict-box kbd { display: none; } }
+#dict-score { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#dict-box p { margin: 0; overflow-wrap: anywhere; }
+#dict-wrote { max-height: 24vh; overflow-y: auto; }
+#dict-wrote :is(.dict-wrong, .dict-extra) { color: var(--err); text-decoration: line-through; }
+#dict-card { font-size: 13px; }
+/* in full screen the controls float over the picture, where the box is now: with it they
+   go under it, and stay */
+#video-col:is(:fullscreen, .fake-fs):has(#dict-box:not([hidden])) #controls {
+  position: static; margin-top: 8px; opacity: 1; pointer-events: auto; transform: none;
+}
+#video-col:is(:fullscreen, .fake-fs):has(#dict-box:not([hidden])) #overlay-sub { bottom: 6%; }
+:is(:fullscreen, .fake-fs) #dict-box { color-scheme: dark; background: var(--pop); border-color: var(--pop-line); }
 
 /* digits that don't jitter when they change */
 .seg .time, #controls .tlabel, .scard .dur, .rd-ts, .search-ts, .fig-v, #nf-bar {
