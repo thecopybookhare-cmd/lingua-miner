@@ -2487,6 +2487,7 @@ document.addEventListener("keydown", (e) => {
   if (!EMBED && LMNav.isSidebarShortcut(e, IS_MAC)) {
     e.preventDefault(); sbStep("toggle"); return;
   }
+  if (BEST_JOB?.tape) { bestTapeKey(e); return; }       // lines being played again (best.js)
   // the file input isn't a typing field: only Space and Enter belong to it
   const typing = e.target.tagName === "INPUT" && (e.target.type !== "file" || e.key === " " || e.key === "Enter");
   if (typing || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT" || e.target.isContentEditable) {

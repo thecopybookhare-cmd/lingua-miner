@@ -59,10 +59,13 @@ const bestNew = () => ({
   rows: [], ticks: new Set(), touched: false,       // until something is ticked by hand, the first ten are
   carded: new Set(), ready: null, loaded: false,    // the words with a card, and whether they're known yet
   brief: new Map(), asking: false,                  // what each word means, by line
+  warn: false,                                      // over a page, said what it takes and waiting for a yes
   end: "",                                          // the notice at the end: "", "said" or "closed"
 });
 let BEST = bestNew();
-let BEST_JOB = null;              // {words, args, stopping, stop()}: cards being made, one lot at a time
+// cards being made, one lot at a time: {words, args, stopping, stop()}. tape: over a page,
+// which is playing its lines again
+let BEST_JOB = null;
 
 // another film, or the same one read again
 function resetBest() {
@@ -205,9 +208,12 @@ function openBest() {
 
 // ---------- their cards, all in one go ----------
 function bestFoot() {
-  const n = bestPicked().length, job = BEST_JOB;
+  const picked = bestPicked(), n = picked.length, job = BEST_JOB;
+  const secs = !job && BEST.warn ? bestTakes(picked) : 0;
   $("best-foot").hidden = !job && !BEST.rows.length && !$("best-says").textContent;
-  $("best-make").hidden = !!job;
+  $("best-warn").hidden = !secs;
+  if (secs) $("best-tells").textContent = secs < 90 ? t("best.tape_secs", secs) : t("best.tape_mins", Math.ceil(secs / 60));
+  $("best-make").hidden = !!job || secs > 0;
   $("best-make").disabled = !n;
   $("best-make").textContent = n ? tn("best.make", n) : t("best.make_none");
   $("best-job").hidden = !job;
@@ -216,15 +222,27 @@ function bestFoot() {
   $("best-bar").value = job.args ? (job.args[0] - 1) / job.args[1] : 0;
   $("best-stop").disabled = !!job.stopping;
   $("best-stop").textContent = t(job.stopping ? "best.stopping" : "best.stop");
+  if (!job.tape) return;                // the same, where it's seen with the column away
+  $("bt-now").textContent = $("best-now").textContent;
+  $("bt-stop").disabled = $("best-stop").disabled;
+  $("bt-stop").textContent = t(job.stopping ? "best.stopping" : "best.stop_esc");
 }
 
 // What is ticked when it ends is what wasn't made: pressing again goes on with it.
-async function bestMake() {
+// sure: over a page, they know that the film is going to be moved.
+async function bestMake(sure = false) {
   const picked = bestPicked();
-  if (BEST_JOB || !SESSION || !picked.length) return;
+  if (BEST_JOB || !SESSION || !picked.length || NF_CAPTURING) return;
+  if (EMBED && !sure && bestTakes(picked)) {
+    BEST.warn = true;
+    bestFoot();
+    return;
+  }
+  BEST.warn = false;
   BEST.touched = true;
   $("best-says").textContent = "";
   const job = BEST_JOB = { words: new Set(picked.map((r) => r.lemma)) };
+  if (EMBED) { await bestTape(picked, job); return; }
   renderBest();
   const r = await api("/api/cards/batch", { method: "POST", body: JSON.stringify({ session_id: SESSION.id,
     words: picked.map(bestAsk), offset: OFFSET, rate: RATE }) }).catch(() => null);
@@ -271,6 +289,78 @@ function bestGot(r, got) {
   refreshAnki();
 }
 
+// Over a page the sound and the picture of a line are had by playing it again, so this
+// can't be done in the server while they go on watching: it is one line after another,
+// with the film theirs again at the end, where it was.
+const BEST_LINE = 3;              // seconds for each, besides its own: going there and making the card
+const BEST_BETWEEN = 800;         // ms between two lines: while one is recorded nothing can be over the film
+
+// How long, in seconds, rounded up to tens. 0: they are all recorded already.
+function bestTakes(rows) {
+  const lines = [...new Set(rows.map((r) => r.at))].map((i) => SEGS[i]).filter((s) => !s.audio_file);
+  return Math.ceil(lines.reduce((n, s) => n + (s.end - s.start) * RATE + BEST_LINE, 0) / 10) * 10;
+}
+
+async function bestTape(rows, job) {
+  const sid = SESSION.id, ep = EMBED_EP, words = rows.map(bestAsk), moves = bestTakes(rows) > 0;
+  const same = () => SESSION?.id === sid && EMBED_EP === ep && SEGS.length > 0;
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const out = { total: words.length, made: [], missed: [], stopped: false };
+  // at the very end the page would go on to the next one
+  const back = Math.min(V.currentTime, V.duration - 2 || Infinity), played = !V.paused, column = columnShown();
+  let mute = false, failed = 0;
+  Object.assign(job, { tape: moves, stop: () => {} });
+  MINING++;                               // the lines aren't changed for others meanwhile
+  if (moves) {
+    closePopup(); closeSync(); hideColumn();
+    document.documentElement.classList.add("best-tape");
+    $("best-tape").hidden = false;
+    V.pause();
+  }
+  try {
+    for (const [k, w] of words.entries()) {
+      if (!job.stopping) {
+        job.args = [k + 1, words.length];
+        bestFoot();
+        if (moves) await wait(BEST_BETWEEN);
+      }
+      if (job.stopping || !same()) { out.stopped = true; break; }
+      const i = SEGS.findIndex((s) => s.start === w.seg_start);
+      if (!SEGS[i].audio_file && !mute) {
+        // a line that can't be recorded has its card all the same, as when made by hand.
+        // Without leave, or if two in a row fail, the rest aren't tried
+        if (await nfCapture(i)) failed = 0;
+        else mute = ++failed > 1 || ["err.rec_allow", "err.asb_offline"].includes(NF_FAIL?.error_key);
+        if (!same()) { out.stopped = true; break; }
+      }
+      const r = await api("/api/cards/mine", { method: "POST", body: JSON.stringify({ session_id: sid, segment_index: i,
+        seg_start: w.seg_start, selection: w.selection, paraula_es: "", offset: OFFSET, rate: RATE, replay: false }) }).catch(() => null);
+      const word = { lemma: w.lemma, word: w.selection };
+      if (!r || r.error) out.missed.push({ ...word, why: "failed" });
+      else if (r.duplicate) out.missed.push({ ...word, why: "dup" });
+      else out.made.push({ ...word, lema: r.lema, status: r.word_status, voice: r.voice, queued: !(r.sent_now || r.voiced) });
+    }
+  } finally {
+    MINING--;
+    if (moves) {
+      document.documentElement.classList.remove("best-tape");
+      $("best-tape").hidden = true;
+      if (same()) {
+        V.currentTime = back;
+        setCur(SegMap.at(SEGS, lineAt(back), -1));
+        if (played) V.play();
+        if (column) showColumn();
+      }
+    }
+    bestEnded("");
+  }
+  bestGot(out, [0, 0]);
+  bestEnded(bestTells(out), out.made.length ? "ok" : "err");
+}
+
+// Meanwhile the film isn't to be touched: the only key is the one that stops it.
+function bestTapeKey(e) { if (e.key === "Escape") bestStop(); }
+
 function bestTells({ made, missed, stopped }) {
   const names = (list) => list.map((m) => m.word).join(", ");
   const dup = missed.filter((m) => m.why === "dup"), not = missed.filter((m) => m.why !== "dup");
@@ -286,7 +376,8 @@ function bestTells({ made, missed, stopped }) {
 function bestEnded(text, cls) {
   BEST_JOB = null;
   $("best-says").textContent = text;
-  if (bestShown()) renderBest(); else { bestFoot(); toast(text, cls, null, 8000); }
+  if (bestShown()) renderBest();
+  else { bestFoot(); if (text) toast(text, cls, null, 8000); }
 }
 
 // ---------- when the film ends ----------
@@ -295,8 +386,9 @@ const BEST_REST = 0.15;           // of the film, after the last line: with more
 function bestOver() {
   if (!SESSION || !SEGS.length || VIEW !== "player" || !V.duration || NF_CAPTURING || BEST_JOB) return false;
   if (LIVE && LIVE.sid === SESSION.id) return false;
-  if (V.ended) return true;
+  if (EMBED && !embedPlays()) return false;               // an ad
   const now = V.currentTime;
+  if (V.ended || V.duration - now < 0.3) return true;     // the lines may last until the very end
   return lineAt(now) > SEGS[SEGS.length - 1].end && V.duration - now < V.duration * BEST_REST;
 }
 
@@ -334,8 +426,10 @@ function initBest() {
     if (what.dataset.k === "known") bestKnown(lemma(e));
     if (what.dataset.k === "line") bestGo(lemma(e));
   };
-  $("best-make").onclick = bestMake;
-  $("best-stop").onclick = bestStop;
+  $("best-make").onclick = () => bestMake();
+  $("best-go").onclick = () => bestMake(true);
+  $("best-cancel").onclick = () => { BEST.warn = false; bestFoot(); };
+  $("best-stop").onclick = $("bt-stop").onclick = bestStop;
   $("bn-go").onclick = openBest;
   $("bn-close").onclick = () => { BEST.end = "closed"; $("best-note").hidden = true; };
   V.addEventListener("timeupdate", bestEnd);

@@ -404,6 +404,7 @@ const EMBED_SETTLE_MS = 5000;          // and the player may still say the time 
 // shorter (the session may only know when the last line ends).
 function embedPlays() {
   const f = EMBED_FILM;
+  if (BEST_JOB?.tape) return false;     // it is where the lines being recorded are (best.js)
   return !!f && f.ep === EMBED_EP && f.sid === SESSION?.id && V.duration > (SESSION.duration_secs || 0) * 0.9;
 }
 const embedKnows = () => embedPlays() && Date.now() - EMBED_FILM.at >= EMBED_SETTLE_MS;
@@ -501,7 +502,7 @@ function embedEpisode(d) {
 }
 
 const EMBED_ZONES = ["overlay-ca", "overlay-es", "word-pop", "card-panel", "side-panel",
-  "help-view", "conj-view", "toast", "embed-note", "embed-ask", "embed-left", "nf-bar", "sync-box", "best-note"];
+  "help-view", "conj-view", "toast", "embed-note", "embed-ask", "embed-left", "nf-bar", "sync-box", "best-note", "best-tape"];
 
 // ---------- the comprehension bar: comes down when the mouse goes to the top ----------
 // content.js reports ("top") when the pointer enters or leaves the strip at the

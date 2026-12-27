@@ -247,6 +247,11 @@
           </div>
           <button id="sync-other" type="button" class="wp-link" data-i18n="sync.other">¿No te sirven? Transcribe el vídeo o usa otros…</button>
         </div>
+        <!-- over a page: its lines are being played again for their cards -->
+        <div id="best-tape" hidden>
+          <span id="bt-now"></span>
+          <button id="bt-stop" type="button" class="small"></button>
+        </div>
         <!-- the film is over: its best words, to be saved -->
         <div id="best-note" role="status" hidden>
           <svg class="ic ic-xs"><use href="#i-star"/></svg>
@@ -390,6 +395,11 @@
         <div id="best-foot" hidden>
           <p id="best-says" class="dim" role="status"></p>
           <button id="best-make" type="button" class="primary">Crear tarjetas</button>
+          <div id="best-warn" hidden>
+            <p id="best-tells" role="status"></p>
+            <button id="best-cancel" type="button" class="small" data-i18n="btn.cancel">Cancelar</button>
+            <button id="best-go" type="button" class="primary small" data-i18n="best.tape_go">Empezar</button>
+          </div>
           <div id="best-job" hidden>
             <span id="best-now"></span>
             <button id="best-stop" type="button" class="small" data-i18n="best.stop">Parar</button>
