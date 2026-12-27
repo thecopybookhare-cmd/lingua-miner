@@ -2,6 +2,7 @@ import html
 import re
 import xml.etree.ElementTree as ET
 from bisect import bisect_left
+from pathlib import Path
 
 _TS = re.compile(
     r"(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})\s*-->\s*"
@@ -9,6 +10,8 @@ _TS = re.compile(
 _TAG = re.compile(r"<[^>]+>")
 # «&nbsp;», «&amp;», «&#39;»: only with their semicolon («AT&T» is just that)
 _ENTITY = re.compile(r"&(?:#\d+|#[xX][0-9a-fA-F]+|[A-Za-z]\w*);")
+# «{\an8}», «{\i1}»: how a line is shown, in an .ass and in some .srt
+_CODES = re.compile(r"\{\\[^{}]*\}")
 _MARKS = re.compile("[\u00ad\u200b\u200e\u200f\ufeff]")   # invisible: soft hyphen, text direction, zero width
 # Annotations in subtitles for the deaf: who is speaking or from where
 # («(Handy)», «(Lisa, rufend)»), sounds («* leises Schmatzen *», «[Musik]»,
@@ -59,8 +62,35 @@ def one_by_one(segs: list[dict]) -> list[dict]:
 def _plain(line: str) -> str:
     """A line of a subtitle file as it is read: without tags, and with the entities
     turned into what they stand for."""
-    text = _ENTITY.sub(lambda m: html.unescape(m.group()), _TAG.sub("", line))
+    text = _ENTITY.sub(lambda m: html.unescape(m.group()), _TAG.sub("", _CODES.sub("", line)))
     return _MARKS.sub("", text).strip()
+
+
+# What files that aren't UTF-8 are written in, by the language they are in: the encoding
+# Windows used there. The others, the one of western Europe, like the layer over a page
+# (webText, in embed-web.js).
+_WINDOWS = {"ru": ("cp1251",), "ja": ("cp932",), "ko": ("cp949",),
+            "zh": ("gb18030", "big5hkscs"), "yue": ("big5hkscs", "gb18030")}
+# Mainland China and Taiwan each had their own, and what is in one can nearly always be
+# read in the other, as characters nobody uses: these are in any conversation.
+_EVERYDAY = "的是不我一有在人了他你這这個个們们來来說说會会嗎吗沒没好就係唔"
+
+
+def read_text(raw: bytes, lang: str) -> str:
+    """The text of a subtitle file, whatever its encoding. If it can't be told, the times
+    and the plain letters can still be read, as in any of them."""
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return raw.decode("utf-16", errors="replace")
+    text = raw.decode("utf-8-sig", errors="replace")
+    lost = text.count("\ufffd")
+    # with more letters that are right than wrong it is UTF-8, only damaged. Those of the
+    # East have three bytes there: two that fit are a coincidence
+    last = "\u07ff" if lang in ("zh", "yue", "ja", "ko") else "\x7f"
+    if lost <= sum(c > last for c in text) - lost:
+        return text
+    old = min((raw.decode(e, errors="replace") for e in _WINDOWS.get(lang, ("cp1252",))),
+              key=lambda t: (-sum(t.count(c) for c in _EVERYDAY), t.count("\ufffd")))
+    return old if old.count("\ufffd") < lost else text
 
 
 def _secs(h, m, s, ms) -> float:
@@ -115,6 +145,36 @@ def parse_subtitles(text: str) -> list[dict]:
     # and "previous" go by list order, so the list is in time order
     out.sort(key=lambda x: x["start"])
     return one_by_one(out)
+
+
+# ---------- ASS: what many films carry inside ----------
+# Dialogue: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+_EVENT = re.compile(r"Dialogue:[^,]*,\s*(\d+):(\d+):(\d+)\.(\d\d),\s*(\d+):(\d+):(\d+)\.(\d\d),(?:[^,]*,){6}(.*)")
+_BRACES = re.compile(r"\{[^{}]*\}")
+# from «{\p1}» to «{\p0}» it isn't text but the strokes of a drawing: «m 0 0 l 100 0»
+_DRAWN = re.compile(r"\{[^{}]*\\p[1-9][^{}]*\}.*?(?=\{[^{}]*\\p0[^{}]*\}|$)")
+
+
+def parse_ass(text: str) -> list[dict]:
+    """ASS or SSA as ffmpeg writes it → [{start, end, text}], like parse_subtitles, without
+    what it draws nor how each word is sung."""
+    segs = []
+    for line in text.splitlines():
+        if not (m := _EVENT.match(line)):
+            continue
+        said = _BRACES.sub("", _DRAWN.sub("", m[9]))
+        said = " ".join(_plain(re.sub(r"\\[Nnh]", " ", said)).split())
+        if said:
+            start, end = (_secs(*g[:3], int(g[3]) * 10) for g in (m.groups()[:4], m.groups()[4:8]))
+            segs.append({"start": start, "end": end, "text": said})
+    # a sign can come in several layers, or be an event for each frame it moves
+    return one_by_one(_dialogue(merge_split_cues(segs)))
+
+
+def read_track(path: Path, lang: str) -> list[dict]:
+    """The lines of a file that media.py took out of a video."""
+    text = read_text(path.read_bytes(), lang)
+    return parse_ass(text) if path.suffix == ".ass" else parse_subtitles(text)
 
 
 # ---------- TTML: what the Netflix player reads (dfxp, imsc, simplesdh) ----------
