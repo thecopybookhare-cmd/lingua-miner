@@ -9,7 +9,7 @@ import pytest
 
 import app.main as main
 from tests.fakebrowser import run_page
-from tests.test_embed_web import SESSION, SETTINGS
+from tests.test_embed_web import SESSION, SETTINGS, START
 from tests.test_player_layout import _by_id
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,6 +64,7 @@ def test_the_switch_is_next_to_auto_pause():
     b, like = _by_id("dictation-btn"), _by_id("autopause-btn")
     for a in ("class", "role", "aria-checked"):
         assert b.attrs.get(a) == like.attrs.get(a), a
+    assert "nf-dict" in [n.attrs.get("id") for n in _by_id("nf-tools").children], "over a page there is no menu"
     assert KEYS["dictation"] == "t"
 
 
@@ -231,3 +232,29 @@ def test_lines_that_arrive_meanwhile_dont_move_it(tmp_path):
     got = page(tmp_path, ON + "write('il ne'); fetch = async () => ({ json: async () => (MORE_LINES) }); await refreshTranscript(); return [now(), CUR, box.value];"
                .replace("MORE_LINES", json.dumps(more)))
     assert got == [[1, "write", False], 1, "il ne"]
+
+
+# ---------- over a page ----------
+
+@needs_node
+def test_a_line_being_recorded_for_a_card_is_left_alone(tmp_path):
+    got = page(tmp_path, ON + """write('x'); dictCheck(); NF_CAPTURING = true; const a = ['Enter', 's', 'd'].map((k) => key(k)); tick(200); dictOnPlay();
+      const during = [now(), did.splice(0)]; NF_CAPTURING = false; V.paused = true; tick(14.2); return [a, during, now(), did];""")
+    assert got == [[[True, True]] * 3, [[0, "seen", False], []], [0, "seen", False], []]
+
+
+LAYER = START + "await start(); await embedShow('A'); await wait(); V.onState({ t: 11, paused: false, dur: 300, rate: 1 }); setCur(0); \n"
+
+
+@needs_node
+def test_over_a_page_what_is_typed_is_not_the_film_s(tmp_path):
+    got = page(tmp_path, """$('nf-dict').onclick({}); const w = embedKeys(); write('x'); dictCheck(); const seen = embedKeys(); stopDict();
+      const left = focus; const ups = []; document.addEventListener = (type, f) => ups.push([type, f]); startDict(); key('Escape', box); const down = focus; ups[0][1]();
+      return [w, seen.list.includes('Enter'), seen.fsKey, embedKeys().list.includes('Enter'), [left, down, ups[0][0], focus], EMBED_ZONES.includes('dict-box')];""",
+               site="web", start=LAYER)
+    w, seen, fs, off, focus, zone = got
+    for k in ("a", "f", "m", "é", "ñ", "ж", "0", "9", ",", "'", "-", "Enter", "Backspace", "Dead", "Escape", " "):
+        assert k in w["list"], k
+    assert w["fsKey"] not in w["list"] and len(w["fsKey"]) > 1, "the page's own full screen doesn't take a letter"
+    assert (seen, fs, off, zone) == (True, "f", False, True)
+    assert focus == ["page", "dict-in", "keyup", "page"], "left with a key, the page has the keyboard when it comes up"

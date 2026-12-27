@@ -2567,7 +2567,7 @@ document.addEventListener("keydown", (e) => {
   else if (act === "dual") setDual(!DUAL);
   else if (act === "reveal") { if (e.shiftKey) setBlur(!blurOn(), true); else revealEs(); }
   else if (act === "autopause") setAutopause(!AUTOPAUSE);
-  else if (act === "dictation") { e.preventDefault(); toggleDict(); }   // or the letter goes into the box
+  else if (act === "dictation") { e.preventDefault(); toggleDict(true); }   // or the letter goes into the box
   else if (act === "fullscreen") toggleFullscreen();
   else if (act === "recommended") nextRec();
   else if (!act && k === "y") toggleSync();

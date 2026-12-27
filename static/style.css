@@ -910,11 +910,11 @@ body.embed:has(#progress-pill:not([hidden])) :is(#embed-ask, #sync-box) { top: 7
 }
 #more-menu kbd:empty { display: none; }
 /* switch: a square with a dot when on (it is not a filled button) */
-#more-menu .mi.toggle::before, #nf-blur::before {
+#more-menu .mi.toggle::before, #nf-blur::before, #nf-dict::before {
   content: ""; flex: none; width: 14px; height: 14px; box-sizing: border-box;
   border: 1.5px solid var(--btn-line); border-radius: 4px;
 }
-#more-menu .mi.toggle[aria-checked="true"]::before, #nf-blur[aria-pressed="true"]::before {
+#more-menu .mi.toggle[aria-checked="true"]::before, #nf-blur[aria-pressed="true"]::before, #nf-dict[aria-pressed="true"]::before {
   background: var(--acc-fill); border-color: var(--acc-fill); box-shadow: inset 0 0 0 2.5px var(--pop);
 }
 #more-menu .mi-lbl { flex: 1; font-size: 13px; }
@@ -1660,7 +1660,7 @@ body.embed #nf-bar {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px;
   position: fixed; top: 56px; left: 50%;
   z-index: 25;             /* below the list (30), the editor (40), the popup and the help */
-  width: max-content; max-width: min(780px, calc(100vw - 32px));
+  width: max-content; max-width: min(860px, calc(100vw - 32px));
   transform: translate(-50%, calc(-100% - 92px));   /* 56 from the top + 32 of shadow */
   transition: transform .25s ease;
   background: var(--pop); border: 1px solid var(--pop-line); color: var(--ink);
@@ -1742,7 +1742,7 @@ body.embed:has(#progress-pill:not([hidden])) #embed-left { top: 76px; }
 /* what doesn't fit beside the words goes underneath */
 #nf-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 #nf-tools button { flex: none; }
-#nf-blur { display: inline-flex; align-items: center; gap: 7px; }
+#nf-blur, #nf-dict { display: inline-flex; align-items: center; gap: 7px; }
 @media (max-width: 480px) { #nf-bar .comp-track { display: none; } }
 /* what a button of the bar answers goes under it (nfBarShow): it covered the buttons */
 body.embed:has(#nf-bar.show) #toast { top: calc(var(--nf-end, 103px) + 10px); }
@@ -1805,7 +1805,14 @@ body.embed:has(#nf-bar.show) #toast { top: calc(var(--nf-end, 103px) + 10px); }
   position: static; margin-top: 8px; opacity: 1; pointer-events: auto; transform: none;
 }
 #video-col:is(:fullscreen, .fake-fs):has(#dict-box:not([hidden])) #overlay-sub { bottom: 6%; }
-:is(:fullscreen, .fake-fs) #dict-box { color-scheme: dark; background: var(--pop); border-color: var(--pop-line); }
+/* over a page, under the line (initDictation) */
+#overlay-sub #dict-box { flex: none; width: min(640px, 100%); pointer-events: auto; }
+/* over a small video the overlay is taller than it: the box goes under the picture, and
+   the line stays in it */
+@media (max-height: 480px) {
+  body.embed #player[data-dict] #overlay-sub { bottom: 6px; max-height: calc(100% - 12px); }
+}
+:is(#overlay-sub, :fullscreen, .fake-fs) #dict-box { color-scheme: dark; background: var(--pop); border-color: var(--pop-line); }
 
 /* digits that don't jitter when they change */
 .seg .time, #controls .tlabel, .scard .dur, .rd-ts, .search-ts, .fig-v, #nf-bar {

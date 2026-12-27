@@ -93,6 +93,7 @@ function webAsk() {
 function webChoose() {
   if (!SEGS.length) return;
   closeSync();
+  stopDict();
   WEB_CHOOSING = true;
   webPaint();
   $("embed-ask").hidden = false;

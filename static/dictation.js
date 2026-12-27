@@ -40,7 +40,7 @@ const dictAway = (t) => t < dictFrom() - DICT_AWAY || t > dictEnd() + DICT_AWAY;
 const dictBusy = () => !!(NF_CAPTURING || SYNC_EAR);
 
 // ---------- on and off ----------
-const toggleDict = () => (DICT ? stopDict() : startDict());
+const toggleDict = (byKey) => (DICT ? stopDict(byKey) : startDict());
 
 function startDict() {
   if (!SESSION) return;
@@ -56,15 +56,20 @@ function startDict() {
   dictGo(i);
 }
 
-function stopDict() {
+// byKey: with a key that is still down
+function stopDict(byKey = false) {
   if (!DICT) return;
   dictRate();
   clearTimeout(DICT.timer);
   DICT = null;
   paintDict();
   renderOverlay();
-  // the keyboard was in the box: over a page, it goes back to the page
-  if (EMBED) window.top.focus();
+  // The keyboard was in the box: over a page, it goes back to the page. Not before the key
+  // comes up: one that comes up there without having gone down looks to the extension like
+  // a page that keeps the keys to itself, and it would take them.
+  if (!EMBED || !document.hasFocus()) return;
+  const back = () => window.top.focus();
+  if (byKey) document.addEventListener("keyup", back, { once: true }); else back();
 }
 
 // ---------- line by line ----------
@@ -161,9 +166,11 @@ function dictCheck() {
 // the line on view; without got, because it was asked for: there is nothing to correct
 function dictShow(wrote, got = null) {
   Object.assign(DICT, { seen: true, wrote, got });
-  HOVER_MUTE = { x: PTR.x, y: PTR.y };     // the word that comes out under the mouse doesn't open by itself
   renderOverlay();
   paintDict();
+  // the word that comes out under the mouse doesn't open by itself
+  const r = $("overlay-ca").getBoundingClientRect();
+  if (PTR.x > r.left && PTR.x < r.right && PTR.y > r.top && PTR.y < r.bottom) HOVER_MUTE = { x: PTR.x, y: PTR.y };
   dictFocus();
 }
 
@@ -204,6 +211,7 @@ function paintDict() {
   if (on) $("player").dataset.dict = seen ? "seen" : "write"; else delete $("player").dataset.dict;
   $("dictation-btn").classList.toggle("on", on);
   $("dictation-btn").setAttribute("aria-checked", on);
+  $("nf-dict").setAttribute("aria-pressed", on);
   $("dict-box").hidden = !on;
   if (!on) return;
   $("dict-write").hidden = $("dict-show").hidden = $("dict-skip").hidden = seen;
@@ -249,11 +257,12 @@ function dictKey(e) {
   if (e.key === "Escape") {
     if (!$("word-pop").hidden || !$("card-panel").hidden) return false;    // those first
     e.preventDefault();
-    stopDict();
+    stopDict(true);
     return true;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return !DICT.seen;
   const mine = (f) => { e.preventDefault(); f(); return true; };
+  if (NF_CAPTURING) return mine(() => {});               // recording for a card: the box isn't even seen
   if (e.key === "Enter") {
     if (DICT.seen && !$("card-panel").hidden) return false;            // it sends the card
     if (e.repeat) return mine(() => {});                 // held down, it would go past what came out
@@ -273,13 +282,28 @@ function dictKey(e) {
   return false;
 }
 
+// Over a page: the keyboard is in the box, inside the overlay, and the page doesn't hear it.
+// But a player may take it back (on playing, or with a click on the film): then the keys
+// come through the extension, which only sends the ones in `list` (embedKeys). So, while
+// writing, all that can be written goes in it. → is somebody writing?
+const DICT_LETTERS = [[0x21, 0x7e], [0xa1, 0x17f], [0x400, 0x45f]]       // Latin, with its accents, and Cyrillic
+  .flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_x, i) => String.fromCharCode(a + i)));
+function dictKeys(list) {
+  if (!DICT) return false;
+  list.add("Enter");
+  if (DICT.seen) return false;
+  for (const k of [...DICT_LETTERS, "Backspace", "Dead"]) list.add(k);
+  return true;
+}
+
 function initDictation() {
-  $("dictation-btn").onclick = toggleDict;
+  if (EMBED) $("overlay-sub").append($("dict-box"));     // there is nothing under that picture
+  $("dictation-btn").onclick = $("nf-dict").onclick = () => toggleDict();
   $("dict-in").oninput = dictGrow;
   const press = { check: dictCheck, replay: () => dictPlay(), slow: () => dictPlay(true), skip: dictNext, next: dictNext,
     back: dictPrev, show: () => dictShow($("dict-in").value.trim()) };
   // the keyboard goes back to where it was: Enter is for what was written, not for the
   // button just pressed
   for (const [id, f] of Object.entries(press)) $("dict-" + id).onclick = () => { f(); if (DICT) dictFocus(); };
-  $("dict-close").onclick = stopDict;
+  $("dict-close").onclick = () => stopDict();
 }

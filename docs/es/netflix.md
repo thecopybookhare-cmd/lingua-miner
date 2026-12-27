@@ -85,6 +85,7 @@ Son las del reproductor de LinguaMiner, con los cambios que hayas hecho en Ajust
 | E | Traducción debajo de la línea |
 | V / Shift+V | Ve la traducción difuminada de esta línea / la difumina o no |
 | P | Pausa al final de cada línea |
+| T | Dictado: escribe cada línea según la oyes |
 | R | Siguiente frase recomendada |
 | C | Copia la línea |
 | G | Todas las líneas del episodio, a la derecha |
