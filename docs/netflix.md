@@ -67,6 +67,9 @@ that records.
   your level (90 % or more: comfortable · 75–89 %: at your level · 60–74 %: challenging ·
   under 60 %: hard). Only the words you marked or mined count as known, so you understand
   more than it says.
+- **Blur**, in that same bar, puts the translation under the line, blurred: go over it with
+  the mouse or press **V** to see it. Press **Blur** again to stop; the translation goes too,
+  unless you already had it on.
 - **Click the extension's icon** to turn the line off, and again to turn it back on. The one
   time it does something else is when a card is waiting for that click.
 
@@ -83,6 +86,7 @@ The same as in LinguaMiner's player, including any you changed under **Settings 
 | Q / Shift+Q | Card straight to Anki / open the editor (with the word under the mouse) |
 | 1–5 | Word status |
 | E | Translation under the line |
+| V / Shift+V | See the blurred translation of this line / blur it or not |
 | P | Pause at the end of every line |
 | R | Next recommended sentence |
 | C | Copy the line |

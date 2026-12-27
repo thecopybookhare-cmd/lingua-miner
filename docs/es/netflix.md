@@ -64,6 +64,9 @@ apagado en estas webs. Mientras esté conectado y no hayas pulsado el icono, gra
 - **Pulsa una palabra** para dejar la ventana fija, y ahí crea la tarjeta o ábrela en el
   editor.
 - **Lleva el ratón arriba** para ver cuánto entiendes del episodio y si es de tu nivel.
+- **Difuminar**, en esa misma barra, pone la traducción debajo de la línea, difuminada: pasa
+  el ratón por encima o pulsa la **V** para verla. Púlsalo otra vez para quitarlo; la
+  traducción se va también, salvo que ya la tuvieras puesta.
 - **El icono de la extensión** apaga y enciende la línea, salvo cuando una tarjeta está
   esperando ese clic para grabar.
 
@@ -80,6 +83,7 @@ Son las del reproductor de LinguaMiner, con los cambios que hayas hecho en Ajust
 | Q / Shift+Q | Tarjeta directa a Anki / abre el editor, con la palabra bajo el ratón |
 | 1–5 | Marca la palabra: nueva, aprendiendo, conocida… |
 | E | Traducción debajo de la línea |
+| V / Shift+V | Ve la traducción difuminada de esta línea / la difumina o no |
 | P | Pausa al final de cada línea |
 | R | Siguiente frase recomendada |
 | C | Copia la línea |

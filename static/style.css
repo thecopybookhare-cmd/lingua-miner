@@ -391,6 +391,17 @@ video { width: 100%; max-height: 56vh; background: var(--video-bg); display: blo
   display: block; margin: 7px auto 0; font-size: calc(16.5px * var(--sub-scale, 1));
 }
 #overlay-es.longtext { font-size: calc(13px * var(--sub-scale, 1)); }
+/* there, with its space, but unreadable (paintBlur): only its shadow is left, so the
+   pill stays sharp. Windows' high contrast paints any text: there, all of it is blurred.
+   It clears little by little and is covered at once, or the next line could be read. */
+#overlay-es.covered {
+  color: transparent; text-shadow: 0 0 .9em var(--on-video), 0 0 .9em var(--on-video);
+  user-select: none; -webkit-user-select: none;
+}
+@media (forced-colors: active) { #overlay-es.covered { filter: blur(.5em); } }
+@media (prefers-reduced-motion: no-preference) {
+  #overlay-es:not(.covered) { transition: color .15s ease, text-shadow .15s ease; }
+}
 #overlay-ca .t { cursor: pointer; border-radius: 5px; padding: 0 2px; }
 #overlay-ca .t:hover { background: var(--sel); }
 /* contractions split by the tokenizer («d»+«els»): no visual gap, in the
@@ -899,11 +910,11 @@ body.embed:has(#progress-pill:not([hidden])) :is(#embed-ask, #sync-box) { top: 7
 }
 #more-menu kbd:empty { display: none; }
 /* switch: a square with a dot when on (it is not a filled button) */
-#more-menu .mi.toggle::before {
+#more-menu .mi.toggle::before, #nf-blur::before {
   content: ""; flex: none; width: 14px; height: 14px; box-sizing: border-box;
   border: 1.5px solid var(--btn-line); border-radius: 4px;
 }
-#more-menu .mi.toggle[aria-checked="true"]::before {
+#more-menu .mi.toggle[aria-checked="true"]::before, #nf-blur[aria-pressed="true"]::before {
   background: var(--acc-fill); border-color: var(--acc-fill); box-shadow: inset 0 0 0 2.5px var(--pop);
 }
 #more-menu .mi-lbl { flex: 1; font-size: 13px; }
@@ -1646,10 +1657,10 @@ html.embed.nf-rec body { opacity: 0 !important; }
    about 50 px at the top centre; far from the Netflix corners. */
 #nf-bar { display: none; }
 body.embed #nf-bar {
-  display: flex; align-items: center; gap: 12px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px;
   position: fixed; top: 56px; left: 50%;
   z-index: 25;             /* below the list (30), the editor (40), the popup and the help */
-  width: max-content; max-width: min(680px, calc(100vw - 32px));
+  width: max-content; max-width: min(780px, calc(100vw - 32px));
   transform: translate(-50%, calc(-100% - 92px));   /* 56 from the top + 32 of shadow */
   transition: transform .25s ease;
   background: var(--pop); border: 1px solid var(--pop-line); color: var(--ink);
@@ -1714,8 +1725,13 @@ body.embed #nf-bar[hidden] { display: none; }
 #sync-fine button { min-width: 40px; padding: 5px 8px; font-size: 13px; }
 #sync-foot { display: flex; gap: 16px; margin-top: 4px; }
 #sync-box #sync-other { align-self: flex-start; margin-top: 8px; text-align: left; white-space: normal; height: auto; }
-#nf-sync, #nf-subs { flex: none; }
-#nf-sync + #nf-subs { margin-left: -4px; }
+/* what doesn't fit beside the words goes underneath */
+#nf-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#nf-tools button { flex: none; }
+#nf-blur { display: inline-flex; align-items: center; gap: 7px; }
+@media (max-width: 480px) { #nf-bar .comp-track { display: none; } }
+/* what a button of the bar answers goes under it (nfBarShow): it covered the buttons */
+body.embed:has(#nf-bar.show) #toast { top: calc(var(--nf-end, 103px) + 10px); }
 /* the line is seen beside it, or above it */
 @media (min-width: 761px) {
   #video-wrap:has(#sync-box:not([hidden])) #overlay-sub { left: 344px; right: 12px; }

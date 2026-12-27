@@ -463,12 +463,18 @@ function nfBarInside(x, y) {
   return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 }
 
+// the notices come out under it, not over its buttons; how tall it is depends on the window
+function nfBarShow(bar) {
+  bar.classList.add("show");
+  document.body.style.setProperty("--nf-end", `${bar.offsetTop + bar.offsetHeight}px`);
+}
+
 function nfBarHover(on) {
   const bar = document.getElementById("nf-bar");
   if (!bar) return;
   clearTimeout(NFB_TIMER);
   NFB_WANT = on;
-  if (on) { if (!bar.hidden) bar.classList.add("show"); return; }
+  if (on) { if (!bar.hidden) nfBarShow(bar); return; }
   NFB_TIMER = setTimeout(() => {
     if (!nfBarInside(EMBED_PX, EMBED_PY)) bar.classList.remove("show");
   }, NFB_HIDE_MS);

@@ -81,6 +81,10 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   what is playing in the tab. Where the sound is protected (Netflix, Disney+),
   **Heard now** does it by hand: press a line just when you start to hear it. Each film
   remembers its own.
+- 🌫️ **Translation blurred until you want it**: with **Blur the translation** on (in the
+  player's **⋯** menu, in the bar at the top over a page, under **Settings → Subtitles**,
+  or `⇧V`), it waits under the line, unreadable. Point at it, tap it or press `V` to see
+  it; the next line starts blurred again. Off by default.
 - 📖 **Read books and articles too**: import a `.txt` or `.epub` and it
   becomes a reading session with the same clickable words, the same popup and
   the same i+1 highlighting — a LingQ-style reader that sends cards to Anki
@@ -140,7 +144,8 @@ cut from a soundtrack.
 
 `A`/`←` previous sentence · `D`/`→` next ·
 `S`/`↓` replay · `Q` mine word under cursor · `⇧Q` open card editor ·
-`1-5` word status · `W` hide subs · `E` dual subtitles · `K` condensed
+`1-5` word status · `W` hide subs · `E` dual subtitles ·
+`V` see the blurred translation · `⇧V` blur it or not · `K` condensed
 playback · `G` subtitle browser · `P` auto-pause · `F` fullscreen ·
 `space` play/pause · `⏎` send card · `Esc` close. All remappable under **Settings → Keyboard shortcuts**.
 

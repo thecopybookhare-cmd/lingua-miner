@@ -58,6 +58,8 @@ let SESSION = null, SEGS = [], CARD = null, PAD = { b: 0, a: 0 };
 let STATUS = {};              // lemma -> learning|known|ignored|tracking (absent = unknown)
 let CUR = -1;
 let DUAL = false, AUTOPAUSE = false, HIDE_CA = false, HIDE_ES = false;
+let ES_SHOWN = "", ES_OVER = false;   // blurred translation: the line uncovered by hand; the mouse is on it
+let ES_BROUGHT = null;        // {dual, hide} from before the blurring brought it; null, it was already asked for
 let CONDENSED = false;        // skip gaps with no dialogue while playing
 let POP = null, HOVER = null;
 // Transcription in progress for the open session ({sid, jid, rev}) or null.
@@ -69,7 +71,7 @@ const ES_CACHE = {};
 const LOOKUP_CACHE = {};
 let SETTINGS = null, KEY2ACTION = {}, CAPTURING = null, RECS = [];
 const DEFAULT_KEYMAP = { prev: "a", next: "d", replay: "s", mine: "q",
-  subs: "w", browser: "g", copy: "c", dual: "e", autopause: "p",
+  subs: "w", browser: "g", copy: "c", dual: "e", reveal: "v", autopause: "p",
   fullscreen: "f", recommended: "r" };
 const SPEEDS = [1, 1.25, 1.5, 0.75];
 let SPEED_IX = 0;
@@ -851,7 +853,9 @@ async function openSession(sid, opts = {}) {
     await setVideoSrc(s.media_url, s.is_hls);   // direct link (mp4 or HLS)
   }
   // default preferences from the settings
-  setDual(SETTINGS?.dual_default ?? DUAL);
+  const under = SETTINGS?.dual_default ?? DUAL;
+  setDual(blurOn() || under);             // blurred, it's there to be asked for
+  if (blurOn() && !under) ES_BROUGHT = { dual: false, hide: false };
   setAutopause(SETTINGS?.autopause_default ?? AUTOPAUSE);
   if (!EMBED) {                         // Netflix's speed is left alone
     const sp = SETTINGS?.speed_default ?? 1;
@@ -1412,11 +1416,15 @@ function renderNfBar(s) {
   if (!bar) return;
   renderComp(bar, s);
   if (!s.total) return;
-  if (NFB_WANT) bar.classList.add("show");   // mouse was already at top
+  if (NFB_WANT) nfBarShow(bar);              // mouse was already at top
 }
 
 // ---------- toggles ----------
 $("dual-btn").onclick = () => setDual(!DUAL);
+$("blur-btn").onclick = () => setBlur(!blurOn(), true);
+// over a page, where there is no menu. Pressed with the mouse it lets go of the keyboard,
+// or Enter would press it again; reached with the keyboard, it keeps it
+$("nf-blur").onclick = (e) => { setBlur(!blurOn(), true); if (e.detail) e.currentTarget.blur(); };
 $("autopause-btn").onclick = () => setAutopause(!AUTOPAUSE);
 $("condensed-btn").onclick = () => setCondensed(!CONDENSED);
 $("offset-minus").onclick = () => bumpOffset(-0.1);
@@ -1451,12 +1459,67 @@ function arrowsScrollList(e) {
 
 function setDual(v) {
   DUAL = v;
+  ES_BROUGHT = null;
   if (v) HIDE_ES = false;                // asking for it = wanting to see it
   $("dual-btn").classList.toggle("on", v);
   $("dual-btn").setAttribute("aria-checked", v);
   $("overlay-es").hidden = !v || HIDE_ES;
   if (v) fillDual(CUR);
 }
+// The translation, there but blurred until it's asked for: with the mouse on it, its key
+// or a tap. It's a setting, so the next film and the layer over a page start the same way.
+const blurOn = () => !!SETTINGS?.dual_blur;
+const esPeek = () => blurOn() && ES_OVER;
+function paintBlur() {
+  const on = blurOn(), es = $("overlay-es");
+  $("blur-btn").classList.toggle("on", on);
+  $("blur-btn").setAttribute("aria-checked", on);
+  $("nf-blur").setAttribute("aria-pressed", on);
+  $("set-blur").checked = on;
+  // uncovered by hand, until there is another line (in a gap there is none)
+  const line = SEGS[CUR] ? `${SESSION?.id} ${SEGS[CUR].start}` : "";
+  if (line && line !== ES_SHOWN) ES_SHOWN = "";
+  const covered = on && !ES_OVER && !ES_SHOWN;
+  es.classList.toggle("covered", covered);
+  if (covered) es.setAttribute("aria-hidden", "true"); else es.removeAttribute("aria-hidden");
+}
+// say: next to the line, how to see it (in Settings it's written underneath)
+async function setBlur(v, say) {
+  SETTINGS.dual_blur = v;
+  ES_SHOWN = "";
+  const was = v ? { dual: DUAL, hide: HIDE_ES } : ES_BROUGHT;
+  if (v && (!DUAL || HIDE_ES)) {         // with nothing to blur it seemed to do nothing
+    setDual(true);
+    ES_BROUGHT = was;
+  } else if (!v && was) {                // it only came to be blurred: it goes too
+    setDual(was.dual);
+    HIDE_ES = was.hide;
+    $("overlay-es").hidden = !DUAL || HIDE_ES;
+  }
+  paintBlur();
+  const km = SETTINGS.keymap || DEFAULT_KEYMAP;
+  if (say) lineToast(v ? t("ts.blur_on", revealKey()) : !was ? t("ts.blur_off")
+    : t("ts.blur_gone", (was.dual ? "⇧" + km.subs : km.dual).toUpperCase()));
+  // not saveSettings: it paints every text again, also what the open menu says
+  const r = await api("/api/settings", { method: "POST", body: JSON.stringify({ dual_blur: v }) });
+  // a guest can't change the settings: for them it lasts until they leave
+  if (r.error && r.error_key !== "err.host_only") toast(errMsg(r), "err");
+}
+const revealKey = () => (SETTINGS?.keymap?.reveal || DEFAULT_KEYMAP.reveal).toUpperCase();
+function revealEs() {
+  if (!blurOn() || !DUAL || HIDE_ES || !SEGS[CUR]) return;
+  ES_SHOWN = ES_SHOWN ? "" : `${SESSION?.id} ${SEGS[CUR].start}`;
+  paintBlur();
+}
+// (a finger also "enters", and never leaves: a tap is a click)
+$("overlay-es").onpointerenter = (e) => { if (e.pointerType !== "touch") { ES_OVER = true; paintBlur(); } };
+$("overlay-es").onpointerleave = () => {
+  const waiting = esPeek() && !$("video-wrap").classList.contains("hide-ctl");
+  ES_OVER = false;
+  paintBlur();
+  if (waiting) wakeControls();           // the controls that were waiting can hide now
+};
+$("overlay-es").onclick = revealEs;
 function setAutopause(v) {
   AUTOPAUSE = v;
   $("autopause-btn").classList.toggle("on", v);
@@ -1693,6 +1756,7 @@ function renderOverlay() {
   bindTokenEvents(ca, CUR);
   // the open popup follows its word after the re-render (its span died)
   reanchorPopup();
+  paintBlur();                           // before its text: the new line comes covered
   if (DUAL && !HIDE_ES) fillDual(CUR);
 }
 
@@ -1755,7 +1819,9 @@ function wakeControls() {
   clearTimeout(CTL_TIMER);
   if (!V.paused)
     CTL_TIMER = setTimeout(() => {
-      if (!$("more-menu").hidden) return;        // with the menu open they don't hide
+      // with the menu open they don't hide; nor with the mouse on a blurred translation:
+      // in full screen the line comes down with them, and a word ended up under the mouse
+      if (!$("more-menu").hidden || esPeek()) return;
       $("video-wrap").classList.add("hide-ctl");
     }, 2600);
 }
@@ -1831,6 +1897,9 @@ $("replay-btn").onclick = () => replaySeg();
 
 function setCur(i) {
   if (i === CUR) return;
+  // reading the translations with the mouse left there: the next one may be shorter, and
+  // the word that ends up under it doesn't open by itself
+  if (esPeek()) HOVER_MUTE = { x: PTR.x, y: PTR.y };
   CUR = i;
   document.querySelectorAll(".seg.active").forEach((d) => d.classList.remove("active"));
   if (i >= 0) $("seg-" + i)?.classList.add("active");
@@ -2409,6 +2478,7 @@ $("c-send").onclick = sendCard;
 // ---------- keyboard (Migaku map + states) ----------
 // A/← previous · D/→ next · S/↓ repeat · W/↑ hide subs · shift+W hide ES ·
 // G browser · C copy · Q mine · 1-4 state · E dual · P auto-pause · F full screen
+// V see the blurred translation · shift+V blur it or not
 document.addEventListener("keydown", (e) => {
   // the sidebar (⌃⌘S, or Ctrl+Shift+S off the Mac), also with focus in a field.
   // Embedded there is no sidebar: the key stays the player's.
@@ -2484,6 +2554,7 @@ document.addEventListener("keydown", (e) => {
     else mineQuick(seg, sel, chosen);
   }
   else if (act === "dual") setDual(!DUAL);
+  else if (act === "reveal") { if (e.shiftKey) setBlur(!blurOn(), true); else revealEs(); }
   else if (act === "autopause") setAutopause(!AUTOPAUSE);
   else if (act === "fullscreen") toggleFullscreen();
   else if (act === "recommended") nextRec();
@@ -2496,7 +2567,7 @@ document.addEventListener("keydown", (e) => {
 // the order fixes how they're listed in settings and in help; the label is
 // resolved when painting (a fixed object would stay in the load language)
 const ACTIONS = ["prev", "next", "replay", "mine", "subs", "browser",
-                 "copy", "dual", "autopause", "fullscreen", "recommended"];
+                 "copy", "dual", "reveal", "autopause", "fullscreen", "recommended"];
 const actionLabel = (a) => t("act." + a);
 
 function rebuildKeymap() {
@@ -2510,6 +2581,9 @@ function syncMenuKeys() {
   const km = SETTINGS?.keymap || DEFAULT_KEYMAP;
   for (const a of ["dual", "autopause", "browser"])
     $(a + "-btn").querySelector("kbd").textContent = (km[a] || "").toUpperCase();
+  $("blur-btn").querySelector("kbd").textContent = "⇧" + revealKey();
+  $("nf-blur").title = `${t("act.blur")} (⇧${revealKey()})`;
+  $("blur-btn").title = $("set-blur-note").textContent = t("set.blur_note", revealKey());
   const mine = (km.mine || "").toUpperCase();
   $("wp-card").querySelector("kbd").textContent = mine;
   $("wp-edit").querySelector("kbd").textContent = mine && "⇧" + mine;
@@ -2536,6 +2610,7 @@ function applySettings() {
   $("set-sub-scale").value = Math.round(SETTINGS.sub_scale * 100);
   $("set-sub-val").textContent = Math.round(SETTINGS.sub_scale * 100);
   $("set-dual").checked = SETTINGS.dual_default;
+  paintBlur();
   $("set-autopause").checked = SETTINGS.autopause_default;
   $("set-speed").value = String(SETTINGS.speed_default);
   $("set-ipa").checked = SETTINGS.ipa_enabled;
@@ -2906,6 +2981,7 @@ $("set-sub-scale").oninput = () => {
 };
 $("set-sub-scale").onchange = () => saveSettings({ sub_scale: $("set-sub-scale").value / 100 });
 $("set-dual").onchange = () => saveSettings({ dual_default: $("set-dual").checked });
+$("set-blur").onchange = () => setBlur($("set-blur").checked);
 $("set-autopause").onchange = () => saveSettings({ autopause_default: $("set-autopause").checked });
 $("set-speed").onchange = () => saveSettings({ speed_default: parseFloat($("set-speed").value) });
 $("set-ipa").onchange = () => saveSettings({ ipa_enabled: $("set-ipa").checked });

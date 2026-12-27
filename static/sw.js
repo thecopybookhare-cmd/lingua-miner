@@ -47,7 +47,8 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(
       fetch(req, { cache: "no-cache" })
         .then((res) => {
-          caches.open(CACHE).then((c) => c.put("/index.html", res.clone()));
+          const copy = res.clone();        // now: once the page reads it, it can't be copied
+          caches.open(CACHE).then((c) => c.put("/index.html", copy));
           return res;
         })
         .catch(() => caches.match("/index.html").then((r) => r || caches.match("/")))

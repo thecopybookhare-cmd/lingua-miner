@@ -5,6 +5,7 @@ import math
 import os
 import re
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
@@ -1178,6 +1179,8 @@ DEFAULT_SETTINGS = {
     # language it is saved here and the new one's is restored
     "deck_by_lang": {},
     "sub_scale": 1.0, "dual_default": False, "autopause_default": False,
+    # the translation under the line comes blurred, until it is asked for
+    "dual_blur": False,
     "speed_default": 1.0, "ipa_enabled": True, "online_enabled": False,
     # looks on GitHub for a new version, once a week
     "update_notice": True,
@@ -1203,8 +1206,21 @@ DEFAULT_SETTINGS = {
     "card_layout": "reading",
     "keymap": {"prev": "a", "next": "d", "replay": "s", "mine": "q",
                "subs": "w", "browser": "g", "copy": "c", "dual": "e",
-               "autopause": "p", "fullscreen": "f", "recommended": "r"},
+               "reveal": "v", "autopause": "p", "fullscreen": "f", "recommended": "r"},
 }
+
+
+def _keymap(chosen: dict) -> dict:
+    """The default keys with the ones the person chose on top. An action that came in a
+    later version may bring a letter they had already put on another one: theirs stays,
+    and the new action takes a free one. Two on the same key, and no key could be
+    changed again (they can't repeat). K and Y have a fixed use in the player."""
+    km = {**DEFAULT_SETTINGS["keymap"], **chosen}
+    for act in km:
+        if act not in chosen and km[act] in chosen.values():
+            taken = {*km.values(), "k", "y"}
+            km[act] = next((c for c in string.ascii_lowercase if c not in taken), km[act])
+    return km
 
 
 def _settings() -> dict:
@@ -1213,7 +1229,7 @@ def _settings() -> dict:
     saved = config.read_settings()
     for k, v in saved.items():
         if k == "keymap" and isinstance(v, dict):
-            s["keymap"].update(v)
+            s["keymap"] = _keymap(v)
         else:
             s[k] = v
     # existing users chose their language before this flag existed
@@ -5204,6 +5220,7 @@ def deepl_remove():
 _SETTING_TYPES = {
     "deck": str, "anki_port": (int, type(None)), "language": str,
     "sub_scale": (int, float), "dual_default": bool, "autopause_default": bool,
+    "dual_blur": bool,
     "speed_default": (int, float), "ipa_enabled": bool, "online_enabled": bool,
     "audio_trim": bool, "ui_lang": str, "keymap": dict, "card_sentences": int,
     "card_examples": int,
