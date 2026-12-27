@@ -2024,6 +2024,7 @@ async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
   $("wp-gloss").hidden = true; $("wp-gloss").innerHTML = "";
   $("wp-def").hidden = true; $("wp-def").textContent = "";
   $("wp-sentence-es").textContent = "";
+  paintWhy();
   markStatusButtons(stOf(POP.lemma));
   positionPopup(anchorEl);
   $("word-pop").classList.add("loading");
@@ -2053,6 +2054,7 @@ async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
   POP.lemma = r.lemma;
   markStatusButtons(stOf(r.lemma));
   renderPopupLookup(r);
+  paintWhy();
   if (POP.anchor) positionPopup(POP.anchor);   // reposition with the final height
 }
 

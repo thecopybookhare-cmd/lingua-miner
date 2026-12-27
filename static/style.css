@@ -801,6 +801,12 @@ button.small { font-size: 12px; padding: 6px 10px; }
   white-space: pre-wrap; margin: 6px 0; border-top: 1px solid var(--line);
   padding-top: 6px;
 }
+/* «Explícamelo» (explain.js). Room for a usual answer from the start: the window
+   doesn't jump when it comes */
+#wp-why { margin-top: 8px; }
+#wp-why-text { min-height: 102px; margin: 2px 0 4px; font-size: 14px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+#wp-why-text[data-st="err"] { min-height: 0; color: var(--err); }
+#wp-why-text[data-st="wait"] { color: var(--dim); animation: wp-pulse 1.1s ease-in-out infinite; }
 #word-pop.loading #wp-meta { animation: wp-pulse 1.1s ease-in-out infinite; }
 @keyframes wp-pulse { 50% { opacity: .35; } }
 

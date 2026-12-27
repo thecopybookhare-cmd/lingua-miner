@@ -84,7 +84,7 @@ async function saveExplain() {
   const model = $(own ? "set-explain-model" : "set-explain-claude").value.trim();
   const missing = own ? !url && "set-explain-url" : !key && EXPLAINER.provider !== "claude" && "set-explain-key";
   if (missing) { $(missing).focus(); return; }
-  if (!model) return findExplainModels();     // to be seen before it is saved
+  if (own && !model) return findExplainModels();     // to be seen before it is saved
   explainSays(t("set.explain_checking"));
   await changeExplain("/api/explain", { provider, key, model, url });
 }
@@ -93,7 +93,59 @@ async function removeExplain() {
   if (await changeExplain("/api/explain/remove", {})) explainSays(t("set.explain_removed"));
 }
 
+// ---------- the word popup ----------
+// What was asked of a word stays with what was looked up of it (POP.lookup.why):
+// opening it again, or pressing while it thinks, isn't another question.
+
+function paintWhy() {
+  const r = POP?.lookup, why = r?.why, open = !!(why && POP.why), notes = $("c-notes");
+  $("wp-why").hidden = r?.explain !== true;
+  $("wp-why").setAttribute("aria-expanded", String(open));
+  $("wp-why-text").hidden = !open;
+  $("wp-why-text").dataset.st = open ? why.st : "";
+  $("wp-why-text").textContent = !open ? "" : why.st === "wait" ? t("wp.why_wait") : why.text;
+  $("wp-why-note").hidden = !(open && why.st === "ok" && !$("card-panel").hidden && !notes.value.includes(why.text));
+}
+
+// The text goes under the button, and in a low window that is out of sight: the
+// button goes up to the top, and what fits is seen
+function showWhy() {
+  if (POP?.anchor) positionPopup(POP.anchor);
+  const body = $("wp-body");
+  if (body.scrollHeight > body.clientHeight)
+    body.scrollTop += $("wp-why").getBoundingClientRect().top - body.getBoundingClientRect().top;
+}
+
+async function pressWhy() {
+  const pop = POP, r = pop?.lookup;
+  if (!r) return;
+  // it stays until it is closed: by leaving with the mouse, what is being read was lost
+  RESUME = false; PINNED = true; clearTimeout(CLOSE_TIMER);
+  const failed = r.why?.st === "err";      // pressing again tries again
+  pop.why = !pop.why || failed;
+  const ask = pop.why && (!r.why || failed);
+  if (ask) r.why = { st: "wait", text: "" };
+  paintWhy();
+  if (pop.why) showWhy();
+  if (!ask) return;
+  const got = await explainPost("/api/explain/word", { selection: popCard()[0], session_id: SESSION.id,
+    segment_index: pop.segIndex, seg_start: SEGS[pop.segIndex].start });
+  r.why = got.error ? { st: "err", text: errMsg(got) } : { st: "ok", text: got.text };
+  if (POP?.lookup !== r) return;           // another word by now: it is there on coming back
+  paintWhy();
+  if (POP.why) showWhy();
+}
+
+function noteWhy() {
+  const notes = $("c-notes"), text = POP?.lookup?.why?.text;
+  if (!text) return;
+  notes.value = [notes.value.trim(), text].filter(Boolean).join("\n");
+  paintWhy();
+}
+
 function initExplain() {
+  $("wp-why").onclick = pressWhy;
+  $("wp-why-note").onclick = noteWhy;
   $("set-explain-by").onchange = () => {
     $("set-explain-key").value = "";     // one's key is never sent to the other
     paintExplain();
