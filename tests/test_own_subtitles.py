@@ -1,6 +1,8 @@
 """The subtitles of the files a person opens: an .srt in an old encoding, and the tracks a
 video carries inside."""
+import base64
 import json
+import re
 import shutil
 import struct
 import subprocess
@@ -82,6 +84,22 @@ def test_an_attached_file_keeps_its_accents(c):
     assert json.loads(db.get_session(main.CON, sid)["transcript_json"])[0]["text"] == "Déjà vu, garçon."
 
 
+@pytest.mark.parametrize("lang,raw,line", [
+    ("ru", cue("Привет, как дела?").encode("cp1251"), "Привет, как дела?"),
+    ("ja", cue("今日はとても寒いですね。").encode("cp932"), "今日はとても寒いですね。"),
+    ("fr", cue("Où est la sœur du garçon ?").encode("utf-16"), "Où est la sœur du garçon ?"),
+    ("fr", cue("Où étais-tu, ma chère sœur ? \0").encode().replace(b"\0", b"\xff"), "Où étais-tu, ma chère sœur ? \ufffd"),
+])
+def test_over_a_page_it_is_read_the_same(c, lang, raw, line):
+    study(lang)
+    body = {"site": "web", "episode": "film1", "title": "Film", "page": "https://ok.example/1", "lang": lang, "own": True, "duration": 60}
+    r = c.post("/api/streaming/open", json={**body, "format": "file", "text": base64.b64encode(raw).decode()})
+    s = c.get(f"/api/sessions/{r.json()['session_id']}").json()
+    assert [x["text"] for x in s["transcript"]] == [line] and s["srt_source"] == "srt"
+    r = c.post("/api/streaming/open", json={**body, "format": "file", "text": "a"})
+    assert r.status_code == 422 and r.json()["error_key"] == "err.no_subs", "not even base64"
+
+
 # ---------- the commands of an .ass ----------
 
 ASS = """[Script Info]
@@ -111,6 +129,29 @@ def test_only_what_is_said_comes_out_of_an_ass():
 
 def test_neither_does_an_srt_leave_its_commands():
     assert [x["text"] for x in subs.parse_subtitles(cue(r"{\an8}Bonjour {mon} ami"))] == ["Bonjour {mon} ami"]
+
+
+def test_an_ass_can_be_attached(c):
+    study("fr")
+    sid = db.create_session(main.CON, title="x", source_type="local", media_path="/x.mp4", srt_source="none",
+                            model_size="-", duration_secs=60, transcript_json="[]", language="fr")
+    r = c.post(f"/api/sessions/{sid}/subtitles", files={"file": ("Film.ASS", ASS.encode("cp1252"))})
+    assert r.json() == {"segments": len(SAID)}
+
+
+@pytest.mark.parametrize("name", ["a.srt", "a.vtt", "a.ass", "Film.FR.SRT", "a.ssa"])
+def test_subtitles_opened_as_if_they_were_the_video_say_what_to_do(c, name):
+    study("fr")
+    before = sorted(config.DL_DIR.iterdir())
+    r = c.post("/api/sessions/upload", files={"file": (name, srt(["Bonjour."]))})
+    assert r.status_code == 400 and r.json()["error_key"] == "err.only_subs"
+    assert db.list_sessions(main.CON) == [] and sorted(config.DL_DIR.iterdir()) == before
+
+
+def test_only_what_can_be_opened_is_offered():
+    html = (Path(__file__).resolve().parent.parent / "static" / "index.html").read_text(encoding="utf-8")
+    offered = {i: re.search(rf'id="{i}"[^>]* accept="([^"]*)"', html)[1].split(",") for i in ("file-input", "subs-input")}
+    assert not set(subs.FILES) & set(offered["file-input"]) and set(offered["subs-input"]) == set(subs.FILES)
 
 
 # ---------- which track ----------
@@ -155,6 +196,20 @@ def test_the_ones_in_the_language_studied(tracks, wanted):
 def test_the_sound_in_the_language_studied(tracks, wanted):
     got = media.sound_in(tracks, FR)
     assert (got and got["index"]) == wanted
+
+
+@pytest.mark.parametrize("tracks,silent", [
+    ([sound(1, "eng", codec="ac3")], True),
+    ([sound(1, "eng")], False),
+    ([sound(1, "eng", "default"), sound(2, "fre", codec="dts")], True),        # the French one is kept
+    # nothing in French: ffmpeg takes the one marked, or the one with more channels
+    ([sound(1, "eng"), sound(2, "spa", "default", codec="eac3")], True),
+    ([sound(1, "eng"), {**sound(2, "spa", codec="truehd"), "channels": 8}], True),
+    ([sound(1, "eng"), sound(2, "spa", codec="ac3")], False),
+    ([], False),
+])
+def test_the_sound_that_no_browser_plays(tracks, silent):
+    assert media.unheard(tracks, media.sound_in(tracks, FR)) is silent
 
 
 # ---------- opening a video ----------
@@ -250,6 +305,42 @@ def test_an_mp4_too_and_it_is_not_converted(c, tmp_path, ran):
                               sounds=("eng", "fre"), codec="mov_text"))
     assert said(s) == LINES and len(inside["tracks"]) == 2
     assert [f.suffix for f in config.DL_DIR.iterdir()] == [".mp4"]
+
+
+def surround(path):
+    """The same film with its sound as in a cinema, and the voice in the middle channel."""
+    out = path.with_name("5.1 " + path.name)
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(path), "-map", "0", "-c", "copy", "-af",
+                    "aformat=channel_layouts=mono,pan=5.1|FC=c0", "-c:a", "ac3", str(out)], check=True, timeout=60)
+    return out
+
+
+def streams(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,channels", "-of", "json", str(path)],
+                         capture_output=True, text=True, check=True).stdout
+    return [(x["codec_name"], x.get("channels")) for x in json.loads(out)["streams"]]
+
+
+@needs_ffmpeg
+def test_the_sound_of_a_cinema_is_heard_in_the_browser(c, tmp_path, ran):
+    """It opened in silence: no browser plays AC3 inside an mp4."""
+    study("fr")
+    s, _ = bring(c, surround(film(tmp_path, "a.mkv", [(srt(LINES), "srt", "fre", "")], sounds=("fre",))))
+    playing = db.get_session(main.CON, s["id"])["media_path"]
+    assert streams(playing) == [("mpeg4", None), ("aac", 2)], "the picture as it was"
+    assert said(s) == LINES and len(ran) == 1
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", playing, "-f", "s16le", "-c:a", "pcm_s16le", "-"], capture_output=True).stdout
+    both = struct.unpack(f"<{len(raw) // 2}h", raw)
+    assert min(max(both[::2]), max(both[1::2])) > 2000, "the voice is in both sides"      # it was 4096
+
+
+@needs_ffmpeg
+def test_a_sound_that_can_not_be_decoded_does_not_stop_the_film(c, tmp_path, monkeypatch):
+    study("fr")
+    mkv, real = surround(film(tmp_path, "a.mkv", [(srt(LINES), "srt", "fre", "")], sounds=("fre",))), media._ffmpeg
+    monkeypatch.setattr(media, "_ffmpeg", lambda cmd, *a, **k: (69, "no", 0.0) if "aac" in cmd else real(cmd, *a, **k))
+    s, _ = bring(c, mkv)
+    assert streams(db.get_session(main.CON, s["id"])["media_path"]) == [("mpeg4", None), ("ac3", 6)] and said(s) == LINES
 
 
 @needs_ffmpeg

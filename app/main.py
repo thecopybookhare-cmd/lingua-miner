@@ -1767,6 +1767,8 @@ def upload(file: UploadFile = File(...)):
     Not `async`: that way it runs in its own thread, and copying a big video
     doesn't stop everything else."""
     safe_name = Path(file.filename or "video").name or "video"
+    if safe_name.lower().endswith(subs.FILES):
+        return _err("err.only_subs", "eso son solo los subtítulos: abre primero el vídeo y adjúntalos después")
     dest = config.DL_DIR / (uuid.uuid4().hex[:6] + "-" + safe_name)
     with dest.open("wb") as f:
         shutil.copyfileobj(file.file, f)
@@ -1781,7 +1783,9 @@ def upload(file: UploadFile = File(...)):
         tracks, secs = media.inside(dest)
         files = media.lines_files(media.lines_in(tracks, tags), config.DL_DIR / f"lines-{jid}")
         try:
-            playable = media.ensure_browser_playable(dest, config.DL_DIR, media.sound_in(tracks, tags), files, secs, told)
+            sound = media.sound_in(tracks, tags)
+            playable = media.ensure_browser_playable(dest, config.DL_DIR, sound, files, secs, told,
+                                                     silent=media.unheard(tracks, sound))
             jobs.set_progress(jid, 0.8, "Analizando el video…", key="job.analysing")
             track, segs = _best_lines(files, lang)
         finally:
@@ -1807,7 +1811,7 @@ def _best_lines(files: dict[Path, dict], lang: str) -> tuple[dict | None, list]:
     read = []
     for path, track in files.items():
         try:
-            read.append((track, subs.read_track(path, lang)))
+            read.append((track, subs.read_file(path.read_bytes(), path.name, lang)))
         except Exception as e:                          # noqa: BLE001 - the video opens without them
             _log.warning("los subtítulos %s del vídeo no se pudieron leer: %s", track["index"], e)
     most = max((len(segs) for _, segs in read), default=0)
@@ -1868,7 +1872,7 @@ def choose_track(sid: str, req: TrackReq):
         files = media.lines_files([track], config.DL_DIR / f"lines-{jid}")
         try:
             media.read_lines(src, files, secs, told)
-            segs = [x for f in files if f.exists() for x in subs.read_track(f, s["language"])]
+            segs = [x for f in files if f.exists() for x in subs.read_file(f.read_bytes(), f.name, s["language"])]
         finally:
             for f in files:
                 f.unlink(missing_ok=True)
@@ -2656,7 +2660,7 @@ def job_status(jid: str):
 
 @app.post("/api/sessions/{sid}/subtitles")
 def attach_subtitles(sid: str, file: UploadFile = File(...)):
-    """User-provided .srt/.vtt — replaces the transcript, no Whisper needed.
+    """User-provided file (subs.FILES) — replaces the transcript, no Whisper needed.
 
     Not `async`: analysing the text takes seconds, and in the server's loop
     nothing else answered meanwhile, not even the video."""
@@ -2664,8 +2668,7 @@ def attach_subtitles(sid: str, file: UploadFile = File(...)):
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
     from .transcribe import tokens_for_existing
-    text = subs.read_text(file.file.read(), s["language"])
-    segs = tokens_for_existing(subs.parse_subtitles(text))
+    segs = tokens_for_existing(subs.read_file(file.file.read(), file.filename or "", s["language"]))
     if not segs:
         return _err("err.no_subs", "no se han encontrado subtítulos en el archivo")
     _replace_lines(sid, segs, "srt")
@@ -4632,8 +4635,8 @@ class StreamingOpenReq(BaseModel):
     title: str = Field("", max_length=300)
     page: str = Field("", max_length=4000)       # web: the address of the video's page
     lang: str = Field(max_length=20)
-    format: Literal["vtt", "ttml"]
-    text: str = Field(max_length=5_000_000)
+    format: Literal["vtt", "ttml", "file"]       # file: a .srt or .vtt as it is, in base64
+    text: str = Field(max_length=7_000_000)
     own: bool = False                            # a file of the person's, not the page's
     chosen: bool = False                         # the page's, asked for instead of the ones there
     partial: bool = False                        # only the lines seen so far
@@ -4704,7 +4707,14 @@ def streaming_open(req: StreamingOpenReq):
     creates its session, or updates it keeping what was already recorded."""
     if req.lang != _lang():
         return _err("err.subs_lang", "esos subtítulos son de otro idioma", 409)
-    cues = (subs.parse_ttml if req.format == "ttml" else subs.parse_subtitles)(req.text)
+    text = req.text
+    if req.format == "file":
+        import base64
+        try:
+            text = subs.read_text(base64.b64decode(text), req.lang)
+        except ValueError:
+            text = ""
+    cues = (subs.parse_ttml if req.format == "ttml" else subs.parse_subtitles)(text)
     if not cues:
         return _err("err.no_subs", "ese archivo no tiene subtítulos", 422)
     from .transcribe import tokens_for_existing

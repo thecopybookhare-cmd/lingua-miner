@@ -1,5 +1,6 @@
 """The overlay over any other page (?embed=web, static/embed-web.js): the page's
 subtitles, a file of one's own, or the video opened in LinguaMiner."""
+import base64
 import shutil
 from pathlib import Path
 
@@ -99,7 +100,8 @@ def test_ones_own_file(tmp_path):
     got = page(tmp_path, """await start(); await subs('none');
       await webFile('Film.ca.srt', new TextEncoder().encode('1\\n00:00:10,000 --> 00:00:12,000\\nAvui plou.').buffer); await wait();
       return [at('/api/streaming/open')[0], SEGS.length, asked()];""")
-    assert got[0]["own"] is True and "Avui plou." in got[0]["text"] and got[0]["format"] == "vtt"
+    assert got[0]["own"] is True and got[0]["format"] == "file"
+    assert "Avui plou." in base64.b64decode(got[0]["text"]).decode()
     assert got[1:] == [1, ""]
 
 
@@ -121,10 +123,13 @@ def test_a_file_that_is_not_subtitles_says_so(tmp_path):
     assert got[0] == 0 and got[1] and got[2] == ["transcribe", "open", "file"]
 
 
-@pytest.mark.parametrize("enc, raw", [("utf-8", "Això"), ("utf-8-sig", "Això"), ("utf-16", "Això"), ("cp1252", "Això")])
-def test_a_file_in_any_of_the_usual_encodings(tmp_path, enc, raw):
-    got = page(tmp_path, f"return webText(new Uint8Array({list(raw.encode(enc))}).buffer);")
-    assert got == raw
+def test_the_file_goes_to_the_app_as_it_is(tmp_path):
+    """It reads it like one attached in its own window (subs.read_text), and not the page:
+    two places guessing the encoding ended up guessing different things."""
+    raw = bytes(range(256)) * 40
+    got = page(tmp_path, f"""await start(); await subs('none');
+      await webFile('a.srt', new Uint8Array({list(raw)}).buffer); await wait(); return at('/api/streaming/open')[0].text;""")
+    assert base64.b64decode(got) == raw
 
 
 def test_more_lines_of_the_same_page_replace_the_ones_there(tmp_path):
