@@ -56,10 +56,12 @@
     return label.toLowerCase().split(/[^\p{L}]+/u).map((w) => names.get(w)).find(Boolean) || "";
   }
 
-  // "film.en.srt", "/es/1.vtt", "?lang=fr". Only a guess
+  // "film.en.srt", "/es/1.vtt", "?lang=fr". Only a guess. `tlang` is what it is translated
+  // to, and `hl`, usually, the language the page is in
   function inAddress(address) {
     const url = new URL(address, location.href);
-    for (const [k, v] of url.searchParams) if (/^(?:lang|language|locale|hl|srclang|tlang)$/i.test(k) && code(v)) return code(v);
+    for (const by of [/^tlang$/i, /^(?:lang|language|locale|srclang)$/i, /^hl$/i])
+      for (const [k, v] of url.searchParams) if (by.test(k) && code(v)) return code(v);
     const known = (w) => names.get(w.toLowerCase()) || (NAMED.includes(code(w)) ? code(w) : "");
     named("");
     const [file, ...folders] = url.pathname.split("/").reverse();
@@ -916,7 +918,27 @@
       }
       return found[0] || [];
     },
+  }, {
+    // Its player has loaded the subtitles before the click, and the page empties the list
+    // of what it asked for: there is no finding them. The player says which ones there are
+    // and loads them again, with the options of its public API (seen on 26 Dec 2026;
+    // https://developers.google.com/youtube/iframe_api_reference). Then it goes back to
+    // the ones that were on, or to none.
+    host: /(?:^|\.)youtube(?:-nocookie)?\.com$/,
+    langs: (v) => tubeSubs(tube(v)).map((t) => code(t.languageCode)),
+    load: (v, lang) => {
+      const p = tube(v), [t] = tubeSubs(p).filter((x) => code(x.languageCode) === lang).sort((a, b) => (a.kind === "asr") - (b.kind === "asr"));
+      if (!t) return false;
+      const on = () => p.getOption("captions", "track") || {}, before = on();
+      const same = (a, b) => a.languageCode === b.languageCode && a.kind === b.kind && !a.translationLanguage === !b.translationLanguage;
+      if (same(before, t)) { p.setOption("captions", "reload", true); return true; }
+      p.setOption("captions", "track", t);
+      setTimeout(() => { if (same(on(), t)) p.setOption("captions", "track", before.languageCode ? before : {}); }, 5000);
+      return true;
+    },
   }];
+  const tube = (v) => around(v).find((el) => typeof el.getOption === "function" && typeof el.setOption === "function");
+  const tubeSubs = (p) => list(p && p.getOption("captions", "tracklist", { includeAsr: true })).filter((t) => t && t.languageCode);
   const SITE = SITES.find((s) => s.host.test(location.hostname)) || {};
 
   // ---------- 5. a part ----------
@@ -1079,6 +1101,17 @@
     return true;
   }
 
+  // A player that can be asked to load them: once for each language. True while it does.
+  function loading(film, lang) {
+    if (!SITE.load) return false;
+    const asked = film.asked = film.asked || {};
+    if (!(lang in asked)) {
+      asked[lang] = -Infinity;
+      try { if (SITE.load(film.v, lang)) asked[lang] = now(); } catch (e) { /* it isn't as it was */ }
+    }
+    return now() - asked[lang] < WAIT;
+  }
+
   // the track in that language, null while it is still looking, or {state}
   function find(film, lang) {
     const all = declared(film);
@@ -1106,6 +1139,7 @@
     const unknown = all.filter((x) => x.guess && x.url && !x.text && usable(x)).slice(0, MAX_GUESS);
     for (const x of unknown) attempt(x, (y) => readTrack(film, y));
     if (unknown.length) return unknown.map((x) => soFar(film, x, lang)).find(Boolean) || null;
+    if (loading(film, lang)) return null;
     watchScreen(film);
     if (now() - film.since < (SITE.wait || WAIT)) return null;
     const some = parts(film, all), last = film.part[lang], many = some[lang] && some[lang].cues.length;
@@ -1117,7 +1151,9 @@
     for (const x of left) if (x.held) turnOn(x);
     if (left.some((x) => x.lent === true || x.soon)) return null;
     if (left.length) return { state: left.every((x) => x.pictures) ? "pictures" : "failed" };
-    return { state: "none", langs: [...new Set([...all.filter((x) => x.lang && !x.not && !x.forced).map((x) => x.lang), ...Object.keys(some)])]
+    let more = [];
+    try { more = SITE.langs ? SITE.langs(film.v) : []; } catch (e) { /* only the ones that were seen */ }
+    return { state: "none", langs: [...new Set([...all.filter((x) => x.lang && !x.not && !x.forced).map((x) => x.lang), ...Object.keys(some), ...more])]
       .filter((l) => l !== lang).sort() };
   }
 

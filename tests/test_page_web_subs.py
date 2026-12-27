@@ -138,7 +138,7 @@ doc.addEventListener("linguaminer:subs", (e) => { const d = JSON.parse(e.detail)
     try { doc.dispatchEvent({ type: "linguaminer:want-subs", composedPath: () => [page.asker || doc], detail: plan.detail || JSON.stringify({ lang: plan.lang = (plan.langs || {})[i] || plan.lang || "en", have }) });
     } catch (e) { errors.push(String(e && e.stack)); }
     await until(time + 500); }
-  console.log(JSON.stringify({ answers, fetched, most, early, modes, errors, watching: sights.some((s) => s.on.length), took: Date.now() - t0 }));
+  console.log(JSON.stringify({ answers, fetched, most, early, modes, errors, calls: page.calls, watching: sights.some((s) => s.on.length), took: Date.now() - t0 }));
   process.exit(0);
 })();
 """
@@ -1280,6 +1280,61 @@ def test_ok_ru_with_the_player_out_of_its_box():
 
 def test_the_data_of_ok_ru_is_only_read_there():
     assert states(ask({}, okru({"movie": {"duration": 600, "subtitleTracks": SUBS}}), at="https://notok.ru/video/123")) == [("none", [])]
+
+
+# ---------- YouTube ----------
+def heard_by_youtube(lang, kind=""):
+    return f"https://www.youtube.com/api/timedtext?v=x&hl=es&lang={lang}&kind={kind}&fmt=json3"
+
+
+def youtube(on="", has=("fr/asr",), answers=True):
+    """Its player as it was on 26 Dec 2026: it has loaded its subtitles before the click,
+    and has emptied the list of what the page asked for. on: the ones it shows."""
+    tracks = [{"languageCode": x.split("/")[0], "kind": x.split("/")[1]} for x in has]
+    return f"""const at = new El('div', {{class: 'html5-video-player'}}), all = {json.dumps(tracks)}; body.add(at);
+      page.v = video({{}}, at); page.calls = []; let on = all.find((t) => t.languageCode + '/' + t.kind === '{on}');
+      const load = (t) => {{ if ({json.dumps(answers)}) later(() => seen('https://www.youtube.com/api/timedtext?v=x&hl=es&lang=' + t.languageCode
+        + '&kind=' + t.kind + '&fmt=json3', {{initiatorType: 'xmlhttprequest'}}), 300); }};
+      at.getOption = (_, name, how) => (name === 'track' ? on || {{}} : how && how.includeAsr ? all : all.filter((t) => t.kind !== 'asr'));
+      at.setOption = (_, name, x) => {{ page.calls.push(name === 'reload' ? name : x.languageCode ? x.languageCode + '/' + x.kind : 'off');
+        if (name === 'track') on = x.languageCode ? x : null; if (on) load(on); }};"""
+
+
+ROLLING = json.dumps({"events": [{"tStartMs": 0, "dDurationMs": 600000, "id": 1}] + [
+    {"tStartMs": i * 2000, "dDurationMs": 4000, "segs": [{"utf8": "je"}, {"utf8": f" suis là {i}", "tOffsetMs": 300}]} for i in range(300)]})
+TUBE = {"at": "https://www.youtube.com/watch?v=x", "lang": "fr"}
+
+
+def test_youtube_is_asked_to_load_them_again():
+    """Without that, only the lines seen on the screen are left, and those come late."""
+    r = ask({heard_by_youtube("fr", "asr"): ROLLING}, youtube(on="fr/asr"), **TUBE)
+    assert states(r) == ["ok"] and "partial" not in r["answers"][0] and r["calls"] == ["reload"]
+    got = subs.parse_subtitles(r["answers"][0]["text"])
+    assert len(got) == 300 and all(s["end"] - s["start"] == pytest.approx(2) for s in got[:-1])      # one at a time
+
+
+@pytest.mark.parametrize("on,back", [("", "off"), ("es/asr", "es/asr")], ids=["they were off", "others were on"])
+def test_youtube_goes_back_to_how_it_was(on, back):
+    r = ask({heard_by_youtube("fr"): ROLLING}, youtube(on=on, has=("es/asr", "fr/asr", "fr/")), **TUBE)
+    assert states(r) == ["ok"]
+    assert r["calls"] == ["fr/", back]                    # the ones a person wrote go first
+
+
+def test_youtube_without_that_language_is_left_alone():
+    r = ask({}, youtube(on="es/asr", has=("es/asr", "en/")), **TUBE)
+    assert r["calls"] == [] and states(r) == [("none", ["en", "es"])]
+
+
+def test_youtube_that_does_not_answer_is_asked_once():
+    r = ask({}, youtube(has=("fr/asr",), answers=False), asks=60, **TUBE)
+    assert r["calls"] == ["fr/asr", "off"] and states(r) == [("none", [])]
+
+
+def test_the_language_of_the_page_is_not_the_one_of_its_subtitles():
+    """`hl` is the language the page is in: this one says it before `lang`."""
+    said = json.dumps({"events": [{"tStartMs": i * 2000, "dDurationMs": 1900, "segs": [{"utf8": f"hej {i}"}]} for i in range(300)]})
+    r = ask({heard_by_youtube("sv"): said}, youtube(on="sv/", has=("sv/",)), at=TUBE["at"], lang="sv")
+    assert states(r) == ["ok"]
 
 
 @pytest.mark.parametrize("lang,said", [("ru", "Что ты здесь делаешь?|Я не знаю, мы думали, ты придёшь."), ("uk", "Що ти тут робиш?|Я не знаю, її немає."),
