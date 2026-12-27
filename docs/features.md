@@ -10,6 +10,9 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   language you study, and opens them in Chrome.
 - 🎙️ **Transcription** with Whisper (fine-tuned Catalan model, or generic
   large-v3 / small) — or use the video's own `.srt` / YouTube subtitles.
+- 📼 **The subtitles inside your video files**: an .mkv or .mp4 that carries them in the
+  language you study opens with them on, and **⋯ → The video's subtitles…** changes to
+  another of its tracks. Those that are pictures (DVD, Blu-ray) can't be read.
 - 🖱️ **One-click mining**: click any subtitle word (or drag to select an
   expression) → editable Anki card with segment audio (ffmpeg-trimmed), video
   frame, sentence + translation, and the word's Wiktionary definition on the

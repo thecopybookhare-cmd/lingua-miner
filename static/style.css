@@ -321,6 +321,17 @@ button.primary:hover { background: var(--acc-fill); filter: brightness(.92); }
   border: 1px solid var(--btn-line); border-radius: 6px; padding: 9px 10px;
 }
 #subs-empty button, #subs-empty .filebtn { justify-content: center; }
+#tracks h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+/* a film can bring thirty: they scroll, and transcribing stays in view */
+#tracks-list { max-height: 152px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--btn-line); border-radius: 8px; }
+#tracks-list button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 0; text-align: left; font-size: 13.5px; overflow-wrap: anywhere; }
+#tracks-list button + button { border-top: 1px solid var(--line); }
+#tracks-list button[aria-current] { background: var(--acc-soft); }
+#tracks-list button:focus-visible { outline-offset: -2px; }
+#tracks-list button:disabled { cursor: default; opacity: .6; }
+#tracks-list small { display: block; font-weight: 400; color: var(--dim); }
+#subs-empty #tracks-says:empty { display: none; }
+#subs-empty #tracks-says { margin: 6px 0 0; }
 #player:has(#subs-input:focus-visible) label[for="subs-input"] { outline: 2px solid var(--acc); outline-offset: 2px; }
 #job-msg { color: var(--dim); font-size: 13px; }
 progress { accent-color: var(--acc); }

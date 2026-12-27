@@ -439,3 +439,104 @@ def test_an_mp4_opens_without_ffmpeg(c, tmp_path, monkeypatch):
     monkeypatch.setattr(media, "_exe", lambda name: "/nowhere/ffmpeg" if name == "ffmpeg" else real(name))
     s, _ = bring(c, mp4)
     assert s["transcript"] == [] and s["duration_secs"] > 1
+
+
+# ---------- in the player ----------
+
+LINE = {"start": 1, "end": 2, "text": "Bonjour.", "tokens": []}
+OPEN = {"id": "A", "title": "La grange.mkv", "source_type": "local", "srt_source": "none", "model_size": "-", "transcript": [],
+        "word_statuses": {}, "duration_secs": 60, "resume_pos": 0, "media_url": "/media-file/A", "kept": False}
+TRACKS = {"pictures": False, "tracks": [
+    {"index": 4, "lang": "fre", "title": "", "forced": True, "deaf": False},
+    {"index": 5, "lang": "fr-ca", "title": "<b>VFQ</b>", "forced": False, "deaf": False},
+    {"index": 2, "lang": "", "title": "Ripeado", "forced": False, "deaf": True},
+    {"index": 3, "lang": "", "title": "", "forced": False, "deaf": False}]}
+PLAYER = """
+  const posts = [], f = fetch;
+  fetch = (u, o) => { if (o && o.method === 'POST') posts.push([String(u), typeof o.body === 'string' ? JSON.parse(o.body) : '']); return f(u, o); };
+  const wait = async () => { for (let i = 0; i < 300; i++) await null; await new Promise((r) => setImmediate(r)); };
+  setImmediate = (r) => Promise.resolve().then(r);
+  const shown = (...ids) => ids.filter((id) => !$(id).hidden);
+  await openSession('A'); await wait(); posts.length = 0;
+"""
+
+
+def player(tmp_path, code, session=None, tracks=None, **answers):
+    from tests.fakebrowser import run_page
+    r = run_page(tmp_path, [{"eval": PLAYER + code}], responses={
+        "/api/settings": {"language": "fr", "languages": [], "ui_lang": "es"}, "/api/sessions/A": {**OPEN, **(session or {})},
+        "/api/sessions/A/tracks": tracks or TRACKS, "POST /api/sessions/A/track": {"job_id": "J"},
+        "/api/jobs/J": {"status": "done", "progress": 1, "key": "", "args": [], "message": "", "result": {"segments": 7}}, **answers})
+    assert not r["errors"], r["errors"]
+    return r["results"][0]
+
+
+needs_node = pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+
+
+@needs_node
+def test_the_column_offers_the_ones_the_video_brings(tmp_path):
+    rows, title, hint, on = player(tmp_path, """return [trackRows().map((r) => [r.index, r.name, r.note, r.on]),
+      $('empty-title').textContent, $('empty-hint').textContent, shown('tracks', 'transcribe-btn', 'kept-btn')];""")
+    assert rows == [[4, "Francés", "Solo los carteles", False], [5, "Francés canadiense", "<b>VFQ</b>", False],
+                    [2, "Ripeado", "Para sordos", False], [3, "Subtítulos 4", "", False]]
+    assert title == "Este vídeo trae subtítulos" and "Transcribir" in hint and on == ["tracks", "transcribe-btn"]
+
+
+@needs_node
+@pytest.mark.parametrize("pictures", [True, False])
+def test_without_any_that_can_be_read_it_can_still_be_transcribed(tmp_path, pictures):
+    title, hint, on = player(tmp_path, """return [$('empty-title').textContent, $('empty-hint').textContent,
+      shown('tracks', 'transcribe-btn', 'tracks-btn')];""", tracks={"tracks": [], "pictures": pictures})
+    assert title == "Este vídeo aún no tiene subtítulos" and on == ["transcribe-btn"]
+    assert ("imágenes" in hint) == pictures and "Transcribir" in hint
+
+
+@needs_node
+def test_choosing_one_puts_it_on(tmp_path):
+    got = player(tmp_path, """LIVE = { sid: 'A', jid: 'T' }; await useTrack(5); await wait();
+      return [posts.filter((p) => p[0].endsWith('/track')), $('toast').textContent, LIVE];""")
+    assert got == [[["/api/sessions/A/track", {"index": 5}]], "7 subtítulos cargados", None]
+
+
+@needs_node
+def test_if_it_can_not_be_read_it_says_so_and_nothing_changes(tmp_path):
+    fail = {"status": "error", "progress": 0, "key": "err.track_empty", "args": [], "message": "x", "result": None}
+    got = player(tmp_path, """LIVE = { sid: 'A', jid: 'T' }; await useTrack(5); await wait();
+      return [$('toast').textContent, !!LIVE, $('tracks-says').textContent, trackRows().length];""", **{"/api/jobs/J": fail})
+    assert got == ["Esos subtítulos están vacíos o no se pueden leer.", True, "", 4]
+
+
+@needs_node
+def test_with_one_on_the_menu_offers_the_others(tmp_path):
+    got = player(tmp_path, """openMoreMenu(); const menu = shown('tracks-btn'); $('tracks-btn').onclick();
+      const offer = [shown('subs-empty', 'tracks', 'redo-title', 'redo-cancel', 'empty-title', 'kept-btn'), $('redo-title').textContent];
+      const on = trackRows().filter((r) => r.on).map((r) => r.index);
+      await useTrack(5); return [menu, offer, on, posts.length, PANEL_MODE];""",
+                 session={"transcript": [LINE], "srt_source": "track", "model_size": "5", "kept": True})
+    assert got == [["tracks-btn"], [["subs-empty", "tracks", "redo-title", "redo-cancel", "kept-btn"], "Cambiar los subtítulos"],
+                   [5], 0, "subs"], "the one there already is not read again"
+
+
+@needs_node
+def test_lines_arriving_do_not_close_the_list(tmp_path):
+    got = player(tmp_path, """LIVE = { sid: 'A', jid: 'T' }; $('tracks-btn').onclick(); renderSegs();
+      const during = [PANEL_MODE, shown('tracks', 'redo-title', 'transcribe-btn', 'empty-wait')];
+      await useTrack(5); await wait(); return [during, PANEL_MODE];""", session={"transcript": [LINE], "srt_source": "whisper"})
+    assert got == [["empty", ["tracks", "redo-title"]], "subs"]
+
+
+@needs_node
+def test_what_was_transcribed_can_be_asked_for(tmp_path):
+    got = player(tmp_path, """$('model-select').value = 'small'; await $('kept-btn').onclick(); await wait(); return posts;""",
+                 session={"transcript": [LINE], "srt_source": "track", "model_size": "5", "kept": True},
+                 **{"POST /api/sessions/A/transcribe": {"job_id": None, "ready": True}})
+    assert [p for p in got if p[0].endswith("/transcribe")] == [
+        ["/api/sessions/A/transcribe", {"model": "small", "start": 0, "kept": True}]]
+
+
+def test_a_file_that_opens_with_lines_says_so():
+    """Like a link: they are on, and it can be transcribed instead."""
+    js = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text(encoding="utf-8")
+    handler = js[js.index('$("file-input").onchange'):]
+    assert "openNew(res.session_id)" in handler[:handler.index("\n};")]

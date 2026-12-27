@@ -281,6 +281,7 @@
             <button class="mi" id="sync-open" role="menuitem"><span data-i18n="sync.open">Sincronizar subtítulos…</span><kbd>Y</kbd></button>
             <button class="mi toggle" id="browser-btn" role="menuitemcheckbox" aria-checked="false" title="Navegador de subtítulos (G)" data-i18n-title="tip.browser"><span data-i18n="act.browser">Navegador de subtítulos</span><kbd>G</kbd></button>
             <hr>
+            <button class="mi" id="tracks-btn" role="menuitem" hidden><span data-i18n="pl.tracks_menu">Subtítulos del vídeo…</span></button>
             <button class="mi" id="retranscribe-btn" role="menuitem"><span data-i18n="pl.retranscribe">Volver a transcribir…</span></button>
             <button class="mi" id="attach-btn" role="menuitem"><span data-i18n="pl.attach_menu">Adjuntar subtítulos…</span></button>
             <button class="mi" id="condensed-dl" role="menuitem" title="Audio condensado: solo el diálogo, para escuchar en el móvil" data-i18n-title="tip.condensed_dl"><span data-i18n="pl.condensed_dl">Audio condensado</span></button>
@@ -335,6 +336,13 @@
         <p id="redo-title" class="empty-title" data-i18n="pl.redo_title" hidden>Volver a transcribir</p>
         <p id="redo-hint" class="dim" data-i18n="pl.redo_hint" hidden>Las líneas nuevas sustituyen a las de ahora</p>
         <p id="empty-wait" class="dim" hidden></p>
+        <!-- the subtitles that come inside the file -->
+        <div id="tracks" role="group" aria-labelledby="tracks-h" hidden>
+          <h4 id="tracks-h" data-i18n="pl.tracks">Los que trae el vídeo</h4>
+          <div id="tracks-list"></div>
+          <p id="tracks-says" class="dim" role="status"></p>
+        </div>
+        <button id="kept-btn" class="small" data-i18n="pl.kept" hidden>Recuperar la transcripción</button>
         <select id="model-select">
           <option value="catala-large">Whisper large-v3 catalán (AINA) — máxima calidad</option>
           <option value="large-v3">Whisper large-v3 genérico</option>

@@ -228,7 +228,7 @@ setInterval(syncStatuses, 600000);
 window.addEventListener("focus", () => syncStatuses());
 
 // ---------- library ----------
-const SRC_LABEL = () => ({ whisper: "Whisper", srt: "SRT", youtube_subs: t("src.yt"), youtube_auto: t("src.yt_auto"), none: t("src.none"), sample: t("src.sample"), "asbplayer-disney": "asbplayer", netflix: "Netflix", disney: "Disney+", web: t("src.web"), "-": "—" });
+const SRC_LABEL = () => ({ whisper: "Whisper", srt: "SRT", youtube_subs: t("src.yt"), youtube_auto: t("src.yt_auto"), none: t("src.none"), track: t("src.track"), sample: t("src.sample"), "asbplayer-disney": "asbplayer", netflix: "Netflix", disney: "Disney+", web: t("src.web"), "-": "—" });
 
 // source badge (top left of the thumbnail)
 function sourceBadge(s) {
@@ -471,7 +471,7 @@ $("file-input").onchange = async (e) => {
   e.target.value = "";
   if (!r || r.error) { showProgress(1, errMsg(r, t("job.upload_err")), true); return; }
   const res = await pollJob(r.job_id, t("job.processing"));
-  if (res) openSession(res.session_id);
+  if (res) openNew(res.session_id);
 };
 
 $("yt-btn").onclick = async () => {
@@ -749,7 +749,7 @@ async function refreshTranscript() {
   if (HOVER) { const h = map(HOVER.segIndex); HOVER = h < 0 ? null : { ...HOVER, segIndex: h }; }
   // other lines come without the offset of the ones before; a change on its way stays
   if (!SYNC_SAVE) setSync(s.sub_offset ?? OFFSET, s.sub_rate ?? RATE);
-  for (const f of ["transcript", "srt_source", "model_size", "whisper_done", "live_job"])
+  for (const f of ["transcript", "srt_source", "model_size", "whisper_done", "live_job", "kept"])
     SESSION[f] = s[f];
   SEGS = s.transcript; CUR = cur; SEG_GEN++;
   for (const k in ES_CACHE) delete ES_CACHE[k];
@@ -772,7 +772,7 @@ async function openSession(sid, opts = {}) {
   const s = await api("/api/sessions/" + sid);
   // Back can lead to an already deleted session
   if (!s || s.error) { toast(errMsg(s), "err"); return; }
-  if (s.id !== SESSION?.id) resetSync();
+  if (s.id !== SESSION?.id) { resetSync(); TRACKS = null; }
   if (s.id !== SESSION?.id) closeCard();   // another session: its card no longer applies (the same one, reloaded, keeps it)
   SESSION = s; SEGS = s.transcript; STATUS = s.word_statuses || {};
   CUR = -1; POP = null; HOVER = null; PINNED = false; $("word-pop").hidden = true;
@@ -852,6 +852,7 @@ async function openSession(sid, opts = {}) {
   syncStatuses();
   // transcription running (back to the session, page reload): hook back into it
   if (s.live_job) followLive(sid, s.live_job, t("job.tr_start"));
+  loadTracks(sid);
 }
 
 // subtitle markers on the bar (Language Reactor style)
@@ -1009,6 +1010,7 @@ $("transcribe-btn").onclick = async () => {
     if (r.error) { toast(errMsg(r), "err"); return; }
     if (r.already_running) toast(t("tr.already"));
     if (LIVE && LIVE.jid === r.job_id) return;     // already followed: no second loop
+    REDO = !!REDO;                                 // its first lines take the place of the list of tracks
     await followLive(SESSION.id, r.job_id, t("job.tr_start"));
   } finally { btn.disabled = false; }
 };
@@ -1024,6 +1026,7 @@ document.addEventListener("mousemove", (e) => {
 const menuItems = () => [...$("more-menu").querySelectorAll("button:not([hidden]):not(:disabled)")]
   .filter((b) => !b.closest("[hidden]"));
 function openMoreMenu() {
+  $("tracks-btn").hidden = !TRACKS?.tracks.length;
   $("retranscribe-btn").disabled = !!(LIVE && LIVE.sid === SESSION?.id);   // already being transcribed
   $("retranscribe-btn").querySelector("span").textContent =
     t(!SEGS.length ? "pl.transcribe" : SESSION?.srt_source === "whisper" ? "pl.retranscribe" : "pl.transcribe_instead")
@@ -1081,6 +1084,81 @@ $("retranscribe-btn").onclick = () => {
 };
 $("redo-cancel").onclick = () => setPanelMode(PANEL_TAB);
 
+// ---------- the subtitles a video carries inside ----------
+let TRACKS = null;                 // {tracks, pictures}: those of the open file, once known
+let TRACK_READING = "";            // the session one of them is being read for
+
+async function loadTracks(sid) {
+  if (EMBED || SESSION?.id !== sid || SESSION.source_type !== "local") return;
+  const r = await api(`/api/sessions/${sid}/tracks`).catch(() => null);
+  if (!r?.tracks || SESSION?.id !== sid) return;
+  TRACKS = r;
+  if (PANEL_MODE === "empty") renderEmpty();
+}
+
+// What each one is called: by its language and, if the file doesn't say, by its title.
+function trackRows() {
+  return (TRACKS?.tracks || []).map((x, i) => {
+    const lang = x.lang && webLang(x.lang), name = lang || x.title || t("pl.track_n", i + 1);
+    return { index: x.index, name: name[0].toUpperCase() + name.slice(1),
+      note: (lang && x.title) || (x.forced ? t("pl.track_forced") : x.deaf ? t("pl.track_deaf") : ""),
+      on: SESSION?.srt_source === "track" && SESSION.model_size === String(x.index) };
+  });
+}
+
+function renderTracks() {
+  const rows = trackRows();
+  $("tracks").hidden = !rows.length;
+  $("tracks-list").replaceChildren(...rows.map((r) => {
+    const b = document.createElement("button"), note = document.createElement("small");
+    b.type = "button";
+    b.textContent = r.name;
+    note.textContent = r.note;
+    if (r.note) b.appendChild(note);
+    if (r.on) b.setAttribute("aria-current", "true");
+    b.disabled = TRACK_READING === SESSION?.id;
+    b.onclick = () => useTrack(r.index);
+    return b;
+  }));
+}
+
+async function useTrack(index) {
+  const sid = SESSION.id;
+  if (TRACK_READING === sid) return;
+  if (trackRows().some((r) => r.on && r.index === index)) { setPanelMode(PANEL_TAB); return; }
+  const say = (text) => { if (SESSION?.id === sid) $("tracks-says").textContent = text; };
+  TRACK_READING = sid;
+  renderTracks();
+  let r = null;
+  try {
+    r = await syncJob(await api(`/api/sessions/${sid}/track`, { method: "POST", body: JSON.stringify({ index }) }).catch(() => null), say);
+  } finally {
+    TRACK_READING = "";
+    say("");
+  }
+  if (r?.status === "done") { linesReplaced(sid, r.result.segments); return; }
+  toast(r?.status ? jobMsg(r, t("job.failed")) : errMsg(r, t("err.net")), "err");
+  if (SESSION?.id === sid) renderTracks();
+}
+
+$("tracks-btn").onclick = () => {
+  if (cardInColumn()) return;                              // the column is the editor's
+  leaveFullscreen();
+  REDO = "tracks";
+  showColumn();
+  setPanelMode("empty"); renderEmpty();
+  ($("tracks-list").querySelector("[aria-current]") || $("tracks-list").querySelector("button"))?.focus();
+};
+
+// What was transcribed before putting on others. If it was left halfway, it goes on.
+$("kept-btn").onclick = async () => {
+  const sid = SESSION.id;
+  const r = await api(`/api/sessions/${sid}/transcribe`, { method: "POST",
+    body: JSON.stringify({ model: $("model-select").value, start: Math.max(0, V.currentTime || 0), kept: true }) }).catch(() => null);
+  if (!r || r.error) { toast(errMsg(r, t("err.net")), "err"); return; }
+  if (SESSION?.id === sid) openSession(sid, { reload: true });
+};
+
 // A video just brought in. If it came with subtitles, they are on; and it is said that it
 // can be transcribed instead, for whoever doesn't like them.
 async function openNew(sid) {
@@ -1101,12 +1179,16 @@ $("subs-input").onchange = async (e) => {
   const sid = SESSION.id;
   const r = await fetch(`/api/sessions/${sid}/subtitles`, { method: "POST", body: fd }).then((x) => x.json());
   if (r.error) { toast(errMsg(r), "err"); return; }
-  toast(t("ts.subs_loaded", r.segments), "ok");
+  linesReplaced(sid, r.segments);
+};
+
+function linesReplaced(sid, n) {
+  toast(t("ts.subs_loaded", n), "ok");
   if (SESSION?.id === sid) {
     LIVE = null; hideProgress();        // the running transcription stops: your subtitles win
     openSession(SESSION.id, { reload: true });
   }
-};
+}
 
 // name of the study language in the interface language ("French")
 function activeLangName() {
@@ -1543,12 +1625,18 @@ function renderEmpty() {
   const wait = live ? ((SESSION?.duration_secs || 0) > 0 ? "pl.live_wait" : "job.tr_start") : "";
   // "Transcribe again…": with lines already done, the same offer warns the new ones
 // replace them
-  const redo = REDO && !live && SEGS.length > 0;
+  const redo = REDO && SEGS.length > 0;
   $("empty-title").hidden = $("empty-hint").hidden = live || redo;
   $("redo-title").hidden = $("redo-hint").hidden = $("redo-cancel").hidden = !redo;
   $("model-select").hidden = $("transcribe-btn").hidden = live;
-  $("empty-wait").hidden = !live;
+  $("empty-wait").hidden = !live || redo;
   $("empty-wait").textContent = live ? t(wait) : "";
+  const own = TRACKS?.tracks.length;
+  $("empty-title").textContent = t(own ? "pl.tracks_title" : "pl.empty_title");
+  $("empty-hint").textContent = t(own ? "pl.tracks_hint" : TRACKS?.pictures ? "pl.tracks_pictures" : "pl.empty_hint");
+  $("redo-title").textContent = t(own ? "pl.redo_tracks" : "pl.redo_title");
+  $("kept-btn").hidden = EMBED || live || !SESSION?.kept || SESSION.srt_source === "whisper";
+  renderTracks();
 }
 
 function renderSegs() {
@@ -1559,7 +1647,8 @@ function renderSegs() {
     renderEmpty();
     return;
   }
-  if (PANEL_MODE === "empty") setPanelMode(PANEL_TAB);
+  // the lines of a transcription on its way don't close the list of tracks being looked at
+  if (PANEL_MODE === "empty" && !(LIVE && REDO === "tracks")) setPanelMode(PANEL_TAB);
   el.innerHTML = SEGS.map((seg, i) => {
     const low = seg.logprob < -1.0 ? " lowconf" : "";
     return `<div class="seg${low}${i === CUR ? " active" : ""}" id="seg-${i}" data-i="${i}">
