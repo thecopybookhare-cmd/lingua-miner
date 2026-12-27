@@ -6,8 +6,10 @@ shouldn't: if a whole chapter comes out as a single "sentence", the card carries
 three paragraphs and is no use.
 """
 import io
+import json
 import zipfile
 
+import pytest
 from fastapi.testclient import TestClient
 
 import app.main as main
@@ -76,6 +78,73 @@ def test_segments_carry_the_index_as_time():
     segs = T.to_segments("Una. Dos. Tres.")
     assert [s["start"] for s in segs] == [0.0, 1.0, 2.0]
     assert all(s["end"] == s["start"] + 1 for s in segs)
+
+
+# ---------- the quote that closes goes with what it closes ----------
+
+QUOTES = [
+    # French leaves a space inside « »
+    ("Il a dit : « Viens ici ! » Puis il est parti.", ["Il a dit : « Viens ici ! »", "Puis il est parti."]),
+    ("« Ça va ? » demanda-t-elle. Il se tut.", ["« Ça va ? » demanda-t-elle.", "Il se tut."]),
+    ("Elle a répondu : « Non. »", ["Elle a répondu : « Non. »"]),
+    ("« Non ! », dit-il. « Si ! ». Fin.", ["« Non ! », dit-il.", "« Si ! ».", "Fin."]),
+    ("« Tu viens ? » « Non ! » Et voilà.", ["« Tu viens ? »", "« Non ! »", "Et voilà."]),
+    # it also opens after a full stop, with the same space
+    ("Il est parti. « Reste ! » criait-elle.", ["Il est parti.", "« Reste ! » criait-elle."]),
+    # one inside another
+    ("« Il a crié : « Viens ! » » Puis rien.", ["« Il a crié : « Viens ! » »", "Puis rien."]),
+    ("« Il a crié : “Viens !” et je suis venu. » Puis rien.",
+     ["« Il a crié : “Viens !” et je suis venu. »", "Puis rien."]),
+    ("“ Tu viens ? ” Il sourit.", ["“ Tu viens ? ”", "Il sourit."]),
+    # German: „ “, and » « the other way round
+    ("„Komm her!“ sagte er. Sie ging.", ["„Komm her!“ sagte er.", "Sie ging."]),
+    ("Er kam. „Nein“, sagte sie.", ["Er kam.", "„Nein“, sagte sie."]),
+    ("»Komm her!« sagte er. »Nein«, sagte sie.", ["»Komm her!« sagte er.", "»Nein«, sagte sie."]),
+    ("Er rief: »Komm!« Sie kam. »…und du?«", ["Er rief: »Komm!« Sie kam.", "»…und du?«"]),
+    # Japanese and Chinese, without spaces
+    ("「今日は寒いですね。」と彼は言った。明日も寒い。", ["「今日は寒いですね。」と彼は言った。", "明日も寒い。"]),
+    ("「行く？」「うん。」二人は出た。", ["「行く？」", "「うん。」二人は出た。"]),
+    ("「『やめて！』と聞いた。」彼は黙った。", ["「『やめて！』と聞いた。」彼は黙った。"]),
+    ("「彼が『来る。』」「え！？」と言った。", ["「彼が『来る。』」", "「え！？」と言った。"]),
+    ("他说：“我昨天看了电影。”然后走了。她笑了。", ["他说：“我昨天看了电影。”然后走了。", "她笑了。"]),
+    ("“你去吗？”“不去。”她说。", ["“你去吗？”", "“不去。”她说。"]),
+    ("他說：「她問‘好嗎？’」我沒說話。", ["他說：「她問‘好嗎？’」我沒說話。"]),
+    # English, Spanish and Catalan put no space: as they were
+    ("“I came.” She left. “Why?” he asked.", ["“I came.” She left.", "“Why?” he asked."]),
+    ('He left. "Why now?" she asked. \'Go.\' No one moved.',
+     ["He left.", '"Why now?" she asked.', "'Go.' No one moved."]),
+    ("Dijo: «Ven aquí.» Luego se fue. «¿Vienes?» —preguntó.",
+     ["Dijo: «Ven aquí.» Luego se fue.", "«¿Vienes?» —preguntó."]),
+    ("—No vengas —dijo él—. Ya es tarde. —¿Por qué? —No sé.",
+     ["—No vengas —dijo él—.", "Ya es tarde.", "—¿Por qué?", "—No sé."]),
+]
+
+
+@pytest.mark.parametrize("space", [" ", "\u00a0", "\u202f"], ids=["space", "nbsp", "narrow"])
+@pytest.mark.parametrize("text,sentences", QUOTES)
+def test_a_closing_quote_does_not_start_the_next_sentence(text, sentences, space):
+    for mark in "«“":
+        text = text.replace(mark + " ", mark + space)
+    for mark in "»”!?:":
+        text = text.replace(" " + mark, space + mark)
+    assert T.split_sentences(text) == sentences
+    assert "".join("".join(sentences).split()) == "".join(text.split()), "no letter is lost"
+
+
+def test_the_books_of_the_library_keep_their_sentences(tmp_path):
+    """The place in the book, the cards and the search point at a sentence by its number:
+    a book is split once, when it comes in, and not again when the way of doing it changes."""
+    c = client(tmp_path)
+    book = tmp_path / "book.txt"
+    book.write_text("Il a dit : « Viens ! » Puis rien.", encoding="utf-8")
+    before = ["Il a dit : « Viens !", "» Puis rien."]
+    sid = main.db.create_session(
+        main.CON, language="ca", title="Livre", source_type="text", media_path=str(book),
+        srt_source="text", model_size="-", duration_secs=2.0, tok_version=0,
+        transcript_json=json.dumps([{"start": float(i), "end": i + 1.0, "text": x, "text_es": "", "para": 0}
+                                    for i, x in enumerate(before)]))
+    for _ in range(2):                   # the first time its words are split again (TOK_VERSION)
+        assert [x["text"] for x in c.get("/api/sessions/" + sid).json()["transcript"]] == before
 
 
 # ---------- epub ----------

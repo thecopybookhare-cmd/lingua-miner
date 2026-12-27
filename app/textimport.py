@@ -28,9 +28,21 @@ MAX_FILE = 50_000_000        # read from each file of an .epub: a zip of a few M
 # The dialogue dash counts as a valid start: in Spanish and Catalan novels
 # («—No vinc —va dir ell. —Per què no?») what follows the full stop is a dash,
 # not a capital, and without this the whole chapter came out as one sentence.
-_APERTURA = "—–\\-«»\"'“”‘’¿¡("
+_APERTURA = "—–\\-«»\"'“”„‘’‚‹›¿¡("
+# A quote that closes goes with the sentence it closes. With a space before, as in French
+# (« Viens ! » dit-il), it is told from the one that opens in German (»Komm!«) by what
+# comes after: another space, or the end. Then the sentence may end after it.
+_SIGUE = (rf"(?!\s+[»”›](?:[\s.,;:!?)]|$))"
+          rf"(?=\s+[{_APERTURA}]|\s+[^\Wa-zà-öø-ÿ\d_]|\s*$)")
+_FIN = "[.!?…。！？]"
+# In Japanese and Chinese there are no capitals to tell whether the sentence goes on after
+# the quote (「…。」と言った): it only ends there if another one opens.
+_CIERRE_CJK = "[」』”’）]"
+_ABRE_CJK = "[「『“‘（]"
 _SENT = re.compile(
-    rf"(?<=[.!?…。！？])(?=\s+[{_APERTURA}]|\s+[^\Wa-zà-öø-ÿ\d_]|\s*$)|(?<=[。！？])",
+    rf"(?<={_FIN}){_SIGUE}|(?<={_FIN}\s[»”›]){_SIGUE}|(?<={_FIN}\s[»”›]\s[»”›]){_SIGUE}"
+    rf"|(?<=[。！？])(?![。！？]{{0,3}}{_CIERRE_CJK})"
+    rf"|(?<=[。！？]{_CIERRE_CJK})(?={_ABRE_CJK})|(?<=[。！？]{_CIERRE_CJK}{{2}})(?={_ABRE_CJK})",
     re.UNICODE)
 # These don't end a sentence: a lone initial ("J.") or a common abbreviation.
 # The list is short on purpose: treating any short word as an abbreviation would
