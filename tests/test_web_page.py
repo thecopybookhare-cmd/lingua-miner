@@ -837,6 +837,10 @@ def test_the_pages_line_goes_away_without_leaving_the_page(tmp_path):
     css = (EXT / "web-site.js").read_text(encoding="utf-8").split("const CSS = `")[1].split("`")[0]
     assert "opacity: 0 !important" in css and "display" not in css.split("{")[1]
     assert "[data-linguaminer-line]" in css.split("{")[0], "what page-web-subs.js finds out by itself"
+    # TED's, in the language of the page: by what it says, only after several lines
+    assert "media-controller #subtitles-container" in css.split("{")[0]
+    # a transition of the page's own goes over an !important: each line faded under ours
+    assert "transition: none !important" in css.split("{")[1]
 
 
 @node

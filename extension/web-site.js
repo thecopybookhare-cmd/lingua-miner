@@ -203,11 +203,14 @@ var LMSite = LMSite || (() => {
     fps: pace.id === film.id ? pace.fps : 0 });
 
   // ---------- the site's own subtitles ----------
-  // out of sight and still there: page-web-subs.js may be reading them from the screen
+  // out of sight and still there: page-web-subs.js may be reading them from the screen.
+  // At once: a player that fades its lines left each one half seen under ours for a moment.
+  // (#subtitles-container is TED's)
   const CSS = `.vjs-text-track-display, .jw-captions, .jw-text-track-container, .plyr__captions, .shaka-text-container,
     .mejs__captions-layer, .mejs-captions-layer, .bmpui-ui-subtitle-overlay, .vp-captions, .ytp-caption-window-container,
     .fp-captions, .fp-subtitle, .art-subtitle, .dplayer-subtitle, .vds-captions, .clappr-subtitle, .oo-tts-layer, .ttml-rendering-div,
-    .flowplayer .fp-cue, .html5-captions, .player-timedtext, [data-linguaminer-line] { opacity: 0 !important; }`;
+    .flowplayer .fp-cue, .html5-captions, .player-timedtext, media-controller #subtitles-container,
+    [data-linguaminer-line] { opacity: 0 !important; transition: none !important; }`;
   const shown = new Set();         // the tracks that were showing
   function hideTracks(v, on) {
     if (on) {
