@@ -994,6 +994,8 @@
     + "[role=log],[role=tooltip],[role=dialog],[role=alert],[role=progressbar],[role=heading]";
   const CALLED = /sub(?:title|s(?![a-z]))|caption|\bcues?\b|text[-_]?track|timed[-_]?text/i;
   const ODD = /(?<!sub)title|chat|comment|danmaku|tooltip|control|toast|notif|\bads?\b|advert|menu|clock|time(?!d)|volume|chapter|logo|linguaminer/i;
+  // how its letters look, by name, says nothing of what it is: «tracking-compact-title»
+  const LOOKS = /(?<![^\s:])(?:font|leading|tracking)-\S+/g;
   // Where the page draws them is marked, for web-site.js to hide it while ours are there.
   let watch = null;               // {film, eye, places, boxes: element → {name, called, text, cues, ours}}
 
@@ -1017,7 +1019,7 @@
     for (let el = node; el && !at.includes(el) && !el.querySelector(CONTROLS); el = el.parentNode) chain.push(el);
     const called = CALLED.test([...chain, chain.length && chain[chain.length - 1].host].map(nameOfBox).join(" "));
     while (chain.length && !lineOf(chain[chain.length - 1], v, called)) chain.pop();
-    if (!chain.length || ODD.test(chain.map(nameOfBox).join(" "))) return null;
+    if (!chain.length || ODD.test(chain.map(nameOfBox).join(" ").replace(LOOKS, ""))) return null;
     const el = chain[chain.length - 1];
     return { el, called, name: `${el.localName} ${nameOfBox(el)}` };
   }

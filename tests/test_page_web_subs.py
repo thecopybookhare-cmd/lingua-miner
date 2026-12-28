@@ -1559,6 +1559,15 @@ def test_only_the_line_is_hidden_and_not_the_layer_it_is_in():
     assert ask({HOST + "en.vtt": OWN}, setup, each=EACH, asks=24)["hidden"] == ["own"]
 
 
+def test_how_its_letters_look_is_not_what_it_is():
+    """TED's line has the letter spacing of its titles, by name, and was taken for one: its
+    line and ours were both there (28 Dec 2026)."""
+    ted = "{class: 'body1 md:tracking-tui-compact-title'}"
+    assert ask({HOST + "en.vtt": OWN}, screen(ted) + FILE, each=EACH, asks=24)["hidden"] == ["body1 md:tracking-tui-compact-title"]
+    real = "{class: 'tracking-wide video-title'}"
+    assert ask({HOST + "en.vtt": OWN}, screen(real) + FILE, each=EACH, asks=24)["hidden"] == []
+
+
 # The same film in another quality, or from another server: a new address in the same <video>,
 # and the page doesn't ask again for the file, which it has (vidy.st, 28 Dec 2026)
 STILL = "page.v.currentTime = i / 2;"
