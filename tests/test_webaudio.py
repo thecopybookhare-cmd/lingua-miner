@@ -454,3 +454,69 @@ def test_a_piece_that_does_not_come_leaves_nothing_behind(monkeypatch, tmp_path)
     with pytest.raises(OSError):
         media.extract_audio(one, str(tmp_path / "w" / "w.wav"), start=0.0, length=10.0)
     assert list((tmp_path / "w").iterdir()) == []
+
+
+@pytest.fixture
+def odd_film(tmp_path):
+    """A site whose film is in pieces with no surname, locked with the key its own list
+    gives, under a list that isn't called like one either."""
+    import subprocess
+    import threading
+    from functools import partial
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+    from app import media
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "key").write_bytes(bytes(range(16)))
+    (tmp_path / "info").write_text(f"key\n{site / 'key'}\n", encoding="utf-8")
+    subprocess.run([media._exe("ffmpeg"), "-v", "error", "-f", "lavfi", "-i", "sine=440:duration=12", "-c:a", "aac",
+                    "-hls_time", "4", "-hls_list_size", "0", "-hls_key_info_file", str(tmp_path / "info"),
+                    "-hls_segment_filename", str(site / "p%d.ts"), str(site / "film.m3u8")], check=True)
+    for piece in site.glob("p*.ts"):
+        piece.rename(piece.with_suffix(""))
+    text = (site / "film.m3u8").read_text(encoding="utf-8").replace(".ts", "")
+    for name in ("film.m3u8", "playlist"):
+        (site / name).write_text(text, encoding="utf-8")
+
+    class Quiet(SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(site)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.parametrize("name", ["film.m3u8", "playlist"])
+def test_pieces_with_no_surname_and_a_key_are_heard(odd_film, tmp_path, name):
+    """ffmpeg 8 refused them by their name alone, and the app said that the site didn't
+    give the sound. A browser never looks at that."""
+    from app import media
+    found = webaudio.sources([f"{odd_film}/{name}"], odd_film + "/watch", "Test", "en", public=lambda u: True)
+    assert len(found) == 1
+    out = tmp_path / "heard.wav"
+    media.extract_audio(found[0], str(out), timeout=60)
+    assert media._wav_secs(str(out)) == pytest.approx(12, abs=0.5)
+
+
+def test_a_list_can_only_lead_to_the_internet(odd_film):
+    """Whatever its pieces are called, none of them can be a file of this computer."""
+    from app import media
+    [one] = webaudio.sources([f"{odd_film}/film.m3u8"], odd_film + "/watch", "Test", "en", public=lambda u: True)
+    cmd = media._input(one)
+    allowed = cmd[cmd.index("-protocol_whitelist") + 1].split(",")
+    assert "file" not in allowed and {"http", "https", "tls", "tcp", "crypto", "httpproxy"} <= set(allowed)
+    assert cmd.index("-protocol_whitelist") < cmd.index("-i")
+
+
+@pytest.mark.parametrize("knows", [True, False])
+def test_an_ffmpeg_that_does_not_know_the_option_is_not_given_it(monkeypatch, knows):
+    """The one that comes with the app is version 7: with an option it doesn't know, it
+    doesn't open anything."""
+    from app import media
+    monkeypatch.setattr(media, "_picky", lambda: knows)
+    assert ("-extension_picky" in media._input("https://films.example/a.m3u8?t=1")) is knows
+    assert "-extension_picky" not in media._input("https://films.example/a.mp4")
+    assert "-f" not in media._input("/videos/a.m3u8"), "a file of the person's own is left as it is"

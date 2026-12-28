@@ -1,4 +1,5 @@
 """ffmpeg helpers: card audio cut, video frame, browser-safe remux."""
+import functools
 import json
 import logging
 import os
@@ -8,6 +9,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from . import jobs
 
@@ -90,15 +92,18 @@ class Remote(str):
     presents itself as "Lavf". It is a str so that it reaches ffmpeg through
     the same functions as always, without changing their signatures.
 
-    via: the proxy to ask for it through (`door.url()`, what a web page brings)."""
+    via: the proxy to ask for it through (`door.url()`, what a web page brings).
+    hls: it was seen to be a list of pieces (HLS), whatever it is called."""
 
     headers: dict
     via: str
+    hls: bool
 
-    def __new__(cls, url: str, headers: dict, via: str = ""):
+    def __new__(cls, url: str, headers: dict, via: str = "", hls: bool = False):
         obj = super().__new__(cls, url)
         obj.headers = dict(headers)
         obj.via = via
+        obj.hls = hls
         return obj
 
 
@@ -115,6 +120,27 @@ _HOLE = 60           # a jump of the clock up to this long is a piece that didn'
 _LEAD = 3.0          # seconds asked for before the stretch and thrown away: the first ones have no clock
 
 
+_INTERNET = "http,https,httpproxy,tls,tcp,crypto,data"
+
+
+def _is_list(src) -> bool:
+    """Whether it is a list of pieces of the internet (HLS)."""
+    return _remote(src) and (getattr(src, "hls", False) or urlsplit(str(src)).path.lower().endswith(".m3u8"))
+
+
+@functools.cache
+def _picky() -> bool:
+    """Whether this ffmpeg refuses the pieces whose name doesn't end like a film's, which
+    no browser looks at. It does it so that a list can't lead it to a file of the
+    computer: the list is left with the internet only (_INTERNET) and told not to look at
+    names. An ffmpeg that doesn't know the option (the app's own, 7.0) opens nothing with it."""
+    try:
+        said = subprocess.run([_exe("ffmpeg"), "-hide_banner", "-h", "demuxer=hls"], capture_output=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return b"extension_picky" in said.stdout
+
+
 def _input(src) -> list[str]:
     """«-i src», with the HTTP headers in front if src carries them.
 
@@ -122,6 +148,8 @@ def _input(src) -> list[str]:
     again, and joins both sides. In a list it is a piece that didn't arrive, or the start
     of a long one."""
     clock = ["-dts_delta_threshold", str(_HOLE)] if _remote(src) else []
+    if _is_list(src):
+        clock += ["-f", "hls", "-protocol_whitelist", _INTERNET, *(["-extension_picky", "0"] if _picky() else [])]
     headers = getattr(src, "headers", None)
     if not headers:
         return [*clock, "-i", src]
@@ -323,7 +351,7 @@ _ONLY: dict[str, bool] = {}               # what was found out about each list
 
 
 def _in_pieces(src) -> bool:
-    return _remote(src) and ".m3u8" in str(src).lower()
+    return _remote(src) and (getattr(src, "hls", False) or ".m3u8" in str(src).lower())
 
 
 def _sound_only(src, until: float, stop=None) -> bool:

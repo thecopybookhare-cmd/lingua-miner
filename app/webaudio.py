@@ -408,7 +408,8 @@ def sources(addresses: list, page: str, agent: str, lang: str, *, public, get=No
         # joined from parts, each with a clock of its own: ffmpeg can't jump beyond the first
         joined = "#EXT-X-DISCONTINUITY" in film.splitlines()
         found = _hls_pieces(film, heard) if odd or joined else None
-        both = [heard, by_hand(heard, found)] if found else [heard]
+        listed = media.Remote(heard, headers(heard), via, hls=True)
+        both = [listed, by_hand(heard, found)] if found else [listed]
         return both[::-1] if joined else both
 
     def kind(url: str) -> str:
