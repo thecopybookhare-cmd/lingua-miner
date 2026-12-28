@@ -1965,7 +1965,8 @@ def url_session(req: UrlReq):
                           key="job.checking")
         dur = media.duration(url)
         if dur <= 0:
-            raise ValueError(
+            raise jobs.JobError(
+                "err.not_direct_video",
                 "Ese enlace no es un video directo (parece una página web). "
                 "«Ver online» solo sirve para enlaces .mp4/.m3u8. Para sitios "
                 "como YouTube o 3cat, usa el botón Importar.")
@@ -2039,7 +2040,8 @@ def stream_session(req: UrlReq):
                 "Ese vídeo no tiene un formato reproducible directo. "
                 "Descárgalo con «Importar»: además te traerá sus subtítulos.")
         if not r:
-            raise ValueError(
+            raise jobs.JobError(
+                "err.no_video_in_page",
                 "No pude extraer un vídeo de esa página. yt-dlp no soporta ese "
                 "sitio (o el vídeo está protegido). Prueba con YouTube/3cat, o "
                 "pega el enlace directo al archivo (.mp4) o al manifiesto (.m3u8).")
@@ -5276,7 +5278,9 @@ def words_seed_anki(req: SeedReq):
             r = vocab.seed_from_anki(CON, req.deck, _lang())
         except Exception as e:          # Anki cerrado a mitad, mazo borrado…
             _log.warning("sembrado desde Anki falló: %s", e)
-            raise RuntimeError("Anki dejó de responder; ábrelo e inténtalo de nuevo") from e
+            raise jobs.JobError(
+                "err.anki_stopped",
+                "Anki dejó de responder; ábrelo e inténtalo de nuevo") from e
         jobs.set_progress(jid, 1.0, "Listo", key="job.done")
         return r
 
