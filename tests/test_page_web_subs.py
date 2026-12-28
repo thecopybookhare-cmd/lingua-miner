@@ -1354,6 +1354,36 @@ def test_the_data_of_ok_ru_is_only_read_there():
     assert states(ask({}, okru({"movie": {"duration": 600, "subtitleTracks": SUBS}}), at="https://notok.ru/video/123")) == [("none", [])]
 
 
+# ---------- TED ----------
+def ted(url, route="/talks/[...slug]"):
+    data = {"route": route, "components": {"/talks/[...slug]": {"props": {"pageProps": {"videoData": {"hlsUrl": url}}}}}}
+    return f"video(); window.next = {{router: {json.dumps(data)}}};"
+
+
+TED = "https://www.ted.com/talks/a_talk"
+
+
+def test_ted_from_one_talk_to_the_next():
+    """Chrome had already forgotten what the page asked for: only the lines drawn since the
+    click were found, 12 of 312."""
+    r = ask(hls(), ted(CDN + "f/master.m3u8"), at=TED)
+    assert states(r) == ["ok"] and lines(r["answers"][0]) == PIECES
+    assert states(ask(hls(), ted(CDN + "f/master.m3u8"), at=TED, lang="fr")) == [("none", ["en"])]
+
+
+@pytest.mark.parametrize("setup", ["video();", "video(); window.next = {};", ted(None), ted(CDN + "f/master.m3u8", route="/"),
+                                   ted(CDN + "other/master.m3u8")], ids=["nothing", "no router", "no list", "another page", "another talk"])
+def test_ted_when_its_page_does_not_say_it(setup):
+    """The rest still counts: here, what the page has asked for."""
+    files = {**hls(), **hls("other", chunks=2)}
+    assert states(ask(files, setup, at=TED)) == [("none", [])]
+    assert lines(ask(files, setup + MASTER, at=TED)["answers"][0]) == PIECES
+
+
+def test_the_data_of_ted_is_only_read_there():
+    assert states(ask(hls(), ted(CDN + "f/master.m3u8"), at="https://notted.com/talks/a_talk")) == [("none", [])]
+
+
 # ---------- YouTube ----------
 def heard_by_youtube(lang, kind=""):
     return f"https://www.youtube.com/api/timedtext?v=x&hl=es&lang={lang}&kind={kind}&fmt=json3"

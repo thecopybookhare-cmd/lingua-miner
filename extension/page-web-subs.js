@@ -781,6 +781,7 @@
     } catch (e) {
       // it isn't there
     }
+    try { if (SITE.lists) own.push(...SITE.lists().filter(Boolean)); } catch (e) { /* it isn't as it was */ }
     for (const url of [...own.filter((u) => LISTS.test(u)), ...[...asked.values()].filter((f) => f.list && f.at >= film.from).map((f) => f.url)])
       if (!film.lists.has(url)) film.lists.set(url, { url, tries: 0, tracks: [] });
     return [...film.lists.values()].filter((l) => !film.inside.has(l.url));
@@ -937,6 +938,16 @@
         // it is something else
       }
       return found[0] || [];
+    },
+  }, {
+    // From one talk to the next the page isn't loaded again, and with its adverts it soon
+    // asks for more than Chrome remembers: the list of the second one is nowhere to be seen,
+    // and only the lines drawn since the click were found. The page keeps its address with
+    // the rest of what it knows of the talk (Next.js; seen on 28 Dec 2026).
+    host: /(?:^|\.)ted\.com$/,
+    lists: () => {
+      const { route, components } = window.next.router;
+      return [components[route].props.pageProps.videoData.hlsUrl];
     },
   }, {
     // Its player has loaded the subtitles before the click, and the page empties the list
