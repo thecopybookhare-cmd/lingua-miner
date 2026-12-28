@@ -159,6 +159,15 @@ def forget_models() -> None:
     _FR_TABLES.clear()
 
 
+def forget_failure() -> None:
+    """The active language's model was missing: look for it again, and if it is
+    still missing, say so again."""
+    from . import languages
+    code = languages.active_code()
+    if _NLPS.get(code, _UNSET) is None:
+        _NLPS.pop(code, None)
+
+
 def freq_badge(zipf_value: float) -> str:
     if zipf_value >= 5.0:
         return "common"

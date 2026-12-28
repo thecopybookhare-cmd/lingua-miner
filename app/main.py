@@ -5636,6 +5636,13 @@ def post_settings(body: dict):
         if by_lang:
             saved["deck_by_lang"] = by_lang
         _save_settings(saved)
+    if new_lang != old_lang:
+        # What the other language was missing is no longer news; what this one is
+        # missing will be said when it is needed.
+        nlp.forget_failure()
+        translate.forget_failure()
+        piper_tts.forget_failure()
+        failures.forget_language()
     if "card_layout" in body:
         # the template belongs to the note type: it also changes the cards already
         # in Anki. If Anki is closed, it applies on the next send.

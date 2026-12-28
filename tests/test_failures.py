@@ -100,3 +100,33 @@ def test_the_report_includes_the_degraded_section():
     r = diagnostics.report()
     assert "### Degraded right now" in r
     assert "sin glosas" in r and "db corrupta" in r
+
+
+def test_switching_language_drops_what_the_other_one_was_missing(tmp_path, monkeypatch):
+    """The app starts in Catalan. Someone who chose English, with English already
+    downloaded, went on reading that the Catalan model was missing."""
+    from fastapi.testclient import TestClient
+
+    import app.main as main
+    from app import nlp, spacy_models
+    main.CON = main.db.connect(tmp_path / "t.db")
+    monkeypatch.setattr(main.translate, "is_downloaded", lambda *a: True)
+    monkeypatch.setattr(spacy_models, "candidates", lambda name: [])       # no model at all
+    monkeypatch.setattr(nlp, "_NLPS", {})
+    c = TestClient(main.app)
+    degraded = lambda: c.get("/api/health").json()["degraded"]             # noqa: E731
+
+    assert c.post("/api/settings", json={"language": "ca"}).status_code == 200
+    nlp.tokenize("Bon dia")
+    failures.warn_once("stream-subs", "no pude leer los subtítulos")       # of no language
+    assert any("ca_core_news_sm" in d for d in degraded())
+
+    c.post("/api/settings", json={"deck": "Otro"})                         # it isn't a switch
+    assert any("ca_core_news_sm" in d for d in degraded())
+
+    c.post("/api/settings", json={"language": "en"})
+    assert degraded() == ["no pude leer los subtítulos"]
+
+    c.post("/api/settings", json={"language": "ca"})                       # still missing: said again
+    nlp.tokenize("Bon dia")
+    assert any("ca_core_news_sm" in d for d in degraded())
