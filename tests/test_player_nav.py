@@ -42,7 +42,7 @@ def _run(names, script):
         *[_src(n) for n in names],
         script,
     ])
-    out = subprocess.run(["node", "-e", code], capture_output=True, text=True)
+    out = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8")
     assert out.returncode == 0, out.stderr
     return json.loads(out.stdout.strip().splitlines()[-1])
 

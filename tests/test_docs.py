@@ -101,6 +101,20 @@ def test_no_text_file_is_read_without_saying_utf8():
                         + "\n  ".join(faltan))
 
 
+def test_what_a_program_says_is_read_as_utf8():
+    """The same, with what ffmpeg, git, uv or node write: `text=True` alone reads it with
+    the old alphabet of Windows. Eleven tests failed there for that, and an accent in the
+    person's name could bring down the download of a language."""
+    import ast
+    bad = []
+    for py in [*(ROOT / "app").rglob("*.py"), *(ROOT / "tests").rglob("*.py")]:
+        for node in ast.walk(ast.parse(py.read_text(encoding="utf-8"))):
+            said = {k.arg for k in node.keywords} if isinstance(node, ast.Call) else set()
+            if said & {"text", "universal_newlines"} and said & {"capture_output", "stdout", "stderr"} and "encoding" not in said:
+                bad.append(f"{py.relative_to(ROOT)}:{node.lineno}")
+    assert not bad, "\n".join(bad)
+
+
 def test_the_tutorial_tells_how_the_anki_import_works():
     """It said the first field of each note was read and that what was imported
     synced by itself with Anki reviews: the former stopped being true, and the

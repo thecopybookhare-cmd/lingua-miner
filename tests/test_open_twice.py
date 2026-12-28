@@ -44,7 +44,7 @@ def _other_copy(folder, then="time.sleep(60)"):
     p = subprocess.Popen(
         [sys.executable, "-c", "import subprocess, sys, time\nfrom app import instance\n"
          f"print(instance.hold(), flush=True)\n{then}"],
-        cwd=ROOT, env={**os.environ, "LINGUAMINER_DIR": str(folder)}, stdout=subprocess.PIPE, text=True)
+        cwd=ROOT, env={**os.environ, "LINGUAMINER_DIR": str(folder)}, stdout=subprocess.PIPE, text=True, encoding="utf-8")
     return p, p.stdout.readline().strip()
 
 
@@ -156,7 +156,7 @@ def test_a_second_server_on_the_same_data_does_not_start(folder):
     assert instance.hold()
     r = subprocess.run(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--port", "0"], cwd=ROOT,
-        env={**os.environ, "LINGUAMINER_DIR": str(folder)}, capture_output=True, text=True, timeout=60)
+        env={**os.environ, "LINGUAMINER_DIR": str(folder)}, capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert r.returncode != 0
     assert "already open with this data folder" in r.stderr
     assert wav.exists(), "it cleaned the audio of the copy that is open"
@@ -166,7 +166,7 @@ def test_the_app_can_be_imported_while_it_is_open(folder):
     """The installers do it to check that it starts."""
     assert instance.hold()
     r = subprocess.run([sys.executable, "-c", "from app.main import app"], cwd=ROOT,
-                       env={**os.environ, "LINGUAMINER_DIR": str(folder)}, capture_output=True, text=True)
+                       env={**os.environ, "LINGUAMINER_DIR": str(folder)}, capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
 
 
@@ -348,6 +348,34 @@ def test_opening_it_again_while_it_closes_starts_it(folder, server):
         srv.server_close()
     threading.Thread(target=finish, daemon=True).start()
     assert desktop._who_is_open(srv.server_address[1]) == ""
+
+
+class _Closing:
+    """One that takes its time to close: at `folder` seconds it leaves the folder, at
+    `port`, the port. Each question to it takes `asking` seconds. With a clock of its own."""
+
+    def __init__(self, monkeypatch, folder, port, asking=0.0):
+        self.now = 0.0
+
+        def ask(p):
+            self.now += asking
+            return "closing"
+        monkeypatch.setattr(desktop, "time", SimpleNamespace(time=lambda: self.now, sleep=self.wait))
+        monkeypatch.setattr(instance, "hold", lambda: self.now >= folder)
+        monkeypatch.setattr(desktop, "_port_taken", lambda p: self.now < port)
+        monkeypatch.setattr(desktop, "_ask_for_window", ask)
+
+    def wait(self, secs):
+        self.now += secs
+
+
+@pytest.mark.parametrize("folder_at, port_at, asking", [(10, 11, 0.0), (1.5, 3.0, 2.0), (0, 3.0, 4.0)],
+                         ids=["slow to close", "slow to answer", "it left while being asked"])
+def test_one_that_closes_slowly_is_not_another_program(monkeypatch, folder_at, port_at, asking):
+    """The wait for the port counts from when the folder is free, and it is looked at
+    again before blaming another program: on Windows this was seen."""
+    _Closing(monkeypatch, folder_at, port_at, asking)
+    assert desktop._who_is_open(1) == ""
 
 
 def test_one_that_never_answers_is_told_apart(folder):

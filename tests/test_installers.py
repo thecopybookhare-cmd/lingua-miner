@@ -161,7 +161,7 @@ def test_the_startup_check_does_not_share_a_file_with_other_users(tmp_path):
         python.chmod(0o755)
         logs = tmp_path / f"tmp{code}"
         logs.mkdir()
-        r = subprocess.run(["bash", "-c", "set -euo pipefail\n" + check], cwd=tmp_path, text=True,
+        r = subprocess.run(["bash", "-c", "set -euo pipefail\n" + check], cwd=tmp_path, text=True, encoding="utf-8",
                            capture_output=True, env={**os.environ, "TMPDIR": str(logs)})
         assert r.returncode == code and said in r.stdout, r.stdout + r.stderr
         assert list(logs.iterdir()) == []

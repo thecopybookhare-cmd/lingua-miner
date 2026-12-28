@@ -37,7 +37,7 @@ def test_real_trim_removes_silence(tmp_path):
     media.cut_audio(str(src), 0.0, 3.0, str(out), pad=0.0, trim=True)
     dur = float(subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-         "-of", "csv=p=0", str(out)], capture_output=True, text=True).stdout)
+         "-of", "csv=p=0", str(out)], capture_output=True, text=True, encoding="utf-8").stdout)
     assert dur < 1.8                       # from 3 s to ~1.2 s (tone + 0.1 s of air)
 
 

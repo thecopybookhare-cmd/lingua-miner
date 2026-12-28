@@ -100,7 +100,7 @@ def film(name="a", *, chunks=4, length=300, tracks=None, before="", after="", en
 def ask(files=None, **plan):
     plan = {"file": str(EXT / "page-disney-subs.js"), "files": files if files is not None else film(),
             "seen": [playback(HOST + "a.m3u8")], "dur": 1200} | plan
-    r = subprocess.run(["node", "-e", PAGE], input=json.dumps(plan), capture_output=True, text=True, timeout=30)
+    r = subprocess.run(["node", "-e", PAGE], input=json.dumps(plan), capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
 

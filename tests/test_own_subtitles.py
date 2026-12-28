@@ -288,7 +288,7 @@ def test_a_film_opens_with_its_own_subtitles(c, tmp_path, ran):
     playing = Path(db.get_session(main.CON, s["id"])["media_path"])
     assert playing.suffix == ".mp4"
     heard = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=sample_rate",
-                            "-of", "csv=p=0", str(playing)], capture_output=True, text=True).stdout.split()
+                            "-of", "csv=p=0", str(playing)], capture_output=True, text=True, encoding="utf-8").stdout.split()
     assert heard == ["48000"], "the French sound, and not the dubbed one"
     # and the rest can be chosen, the ones in French first
     assert [(t["lang"], t["title"], t["forced"], t["deaf"]) for t in inside["tracks"]] == [
@@ -317,7 +317,7 @@ def surround(path):
 
 def streams(path):
     out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,channels", "-of", "json", str(path)],
-                         capture_output=True, text=True, check=True).stdout
+                         capture_output=True, text=True, encoding="utf-8", check=True).stdout
     return [(x["codec_name"], x.get("channels")) for x in json.loads(out)["streams"]]
 
 

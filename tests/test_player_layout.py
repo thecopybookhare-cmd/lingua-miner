@@ -736,7 +736,7 @@ def _run_card(script):
                             "showColumn", "hideColumn", "setPanelMode", "cardToTop", "crossWide")],
         script,
     ])
-    out = subprocess.run(["node", "-e", code], capture_output=True, text=True)
+    out = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8")
     assert out.returncode == 0, out.stderr
     return json.loads(out.stdout.strip().splitlines()[-1])
 
@@ -977,7 +977,7 @@ def _run_line_toast(script):
         _src("lineToast"), _src("hideLineToast"),
         script,
     ])
-    r = subprocess.run(["node", "-e", code], capture_output=True, text=True)
+    r = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout.strip().splitlines()[-1])
 

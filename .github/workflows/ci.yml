@@ -13,7 +13,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest]
+        part: [1]
+        parts: [1]
+        # On Windows the whole of it takes almost forty minutes: four at a time
+        include:
+          - {os: windows-latest, part: 1, parts: 4}
+          - {os: windows-latest, part: 2, parts: 4}
+          - {os: windows-latest, part: 3, parts: 4}
+          - {os: windows-latest, part: 4, parts: 4}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -36,4 +44,7 @@ jobs:
       - name: Tests (pytest)
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         # A test that hangs says where it is stuck, instead of six hours of silence
-        run: uv run --frozen pytest tests/ -q -o faulthandler_timeout=180 --durations=15
+        shell: bash
+        run: |
+          files=$(ls tests/test_*.py | awk "NR % ${{ matrix.parts }} == ${{ matrix.part }} % ${{ matrix.parts }}")
+          uv run --frozen pytest $files -q -o faulthandler_timeout=180 --durations=15

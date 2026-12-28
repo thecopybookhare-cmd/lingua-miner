@@ -127,15 +127,19 @@ def _who_is_open(port: int, secs: float = 90.0) -> str:
     "port"    no, but another program has the port
     "silent"  yes, and it doesn't answer
     """
-    t0 = time.time()
+    t0 = free = time.time()              # free: the last time somebody else had the folder
     while True:
         ours = instance.hold()
         if ours and not _port_taken(port):
             return ""
+        if not ours:
+            free = time.time()
         # Somebody else has the folder, or the port. If it is a LinguaMiner that is
         # still starting, or closing, it is a matter of waiting.
         found = _ask_for_window(port)
-        if found not in ("shown", "none") and time.time() - t0 > (3.0 if ours else secs):
+        if found not in ("shown", "none") and time.time() - (free if ours else t0) > (3.0 if ours else secs):
+            if ours and not _port_taken(port):
+                return ""                # it left while it was being asked
             found = "port" if ours else "silent"
         if found in ("shown", "none", "port", "silent"):
             instance.release()

@@ -17,7 +17,7 @@ def charts(expr, tz="Europe/Madrid"):
     code = (f"const C = require({json.dumps(str(JS))}); "
             f"process.stdout.write(JSON.stringify({expr}))")
     # the whole environment: on Windows, node doesn't start without SYSTEMROOT
-    out = subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True,
+    out = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True,
                          timeout=30, env={**os.environ, "TZ": tz})
     return json.loads(out.stdout)
 

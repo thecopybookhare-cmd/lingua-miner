@@ -34,7 +34,7 @@ MAC_SRC = "LinguaMiner-src.tar.gz"
 
 def _git(*args: str, timeout: int = 30) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], cwd=REPO_DIR,
-                          capture_output=True, text=True, timeout=timeout)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
 
 
 def is_git_checkout() -> bool:
@@ -355,7 +355,7 @@ def install_deps() -> str | None:
     # running, whichever it is.
     try:
         r = subprocess.run([uv, "sync", "--frozen", "--inexact", "--no-dev"],
-                           cwd=REPO_DIR, capture_output=True, text=True, timeout=900,
+                           cwd=REPO_DIR, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900,
                            env={**os.environ, "UV_PROJECT_ENVIRONMENT": sys.prefix})
     except (subprocess.TimeoutExpired, OSError) as e:
         return str(e)[:300]

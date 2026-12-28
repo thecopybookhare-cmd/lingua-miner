@@ -33,5 +33,5 @@ def test_a_folder_set_by_hand_is_not_touched(tmp_path):
     assert [p.name for p in mine.iterdir()] == ["models"]
     if sys.platform != "win32":             # linking there needs permissions
         assert Path(out[-1]) == (mine / "models").resolve()
-    assert not Path(out[-2]).exists()       # and it is deleted at the end
+        assert not Path(out[-2]).exists()   # and it is deleted at the end: Windows doesn't let go of an open file
     assert (mine / "models").is_dir()       # without taking the models with it

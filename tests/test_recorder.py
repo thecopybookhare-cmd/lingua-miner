@@ -131,7 +131,7 @@ def record(tmp_path, **plan):
     script = tmp_path / "chrome.js"
     script.write_text(CHROME, encoding="utf-8")
     r = subprocess.run(["node", str(script), str(EXT), json.dumps(plan)],
-                       capture_output=True, text=True, timeout=30)
+                       capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
 
@@ -257,7 +257,7 @@ def test_animated_webp(tmp_path):
       const file = (n) => {{ const c = vp8(n), h = Buffer.alloc(12); h.write('RIFF'); h.writeUInt32LE(4 + c.length, 4); h.write('WEBP', 8); return new Uint8Array(Buffer.concat([h, c])); }};
       process.stdout.write(Buffer.from(animatedWebp([{{bytes: file(5), ms: 40}}, {{bytes: file(6), ms: 1200}}], 420, 176)).toString('hex'));
     """
-    data = bytes.fromhex(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    data = bytes.fromhex(subprocess.run(["node", "-e", js], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
     assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
     assert int.from_bytes(data[4:8], "little") == len(data) - 8
     chunks, at = [], 12
@@ -298,7 +298,7 @@ def test_the_picture_has_no_bars(frame, box):
       const crop = {{ x: 0, y: 60.5 / 657, w: 1, h: 536 / 657, ratio: 1280 / 657 }};
       console.log(JSON.stringify(c.cut({frame[0]}, {frame[1]}, crop)));
     """
-    r = subprocess.run(["node", "-e", js], capture_output=True, text=True)
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
     got = json.loads(r.stdout)
     assert [round(got[k], 1) for k in "xywh"] == pytest.approx(box, abs=0.6)
@@ -355,7 +355,7 @@ def test_if_the_page_goes_away_the_recording_ends(tmp_path):
         process.exit(0);
       }});
     """
-    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert r.returncode == 0, r.stderr
     at, before, log = json.loads(r.stdout)
     assert at and before == 0 and log[0] == "stopped"

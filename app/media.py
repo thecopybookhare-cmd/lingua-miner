@@ -330,7 +330,7 @@ def _ffmpeg(cmd: list[str], src, until: float, stop=None, duration: float = 0, p
     env = {**{k: v for k, v in os.environ.items() if k.lower() != "no_proxy"}, "http_proxy": via} if via else None
     said = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")  # noqa: SIM115
     with said:                            # not a pipe: with much to say, it would fill up
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=said, text=True, env=env)
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=said, text=True, encoding="utf-8", errors="replace", env=env)
         over = threading.Event()
 
         def watch():                      # ffmpeg waiting for a site says nothing and hears nothing
@@ -432,7 +432,7 @@ def duration(src: str) -> float:
         p = subprocess.run(
             [_exe("ffprobe"), "-v", "error", "-show_entries", "format=duration",
              "-of", "default=noprint_wrappers=1:nokey=1", src],
-            capture_output=True, text=True, timeout=30)
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         return float(p.stdout.strip())
     except (ValueError, subprocess.TimeoutExpired):
         return 0.0

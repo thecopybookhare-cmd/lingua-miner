@@ -18,7 +18,7 @@ def _run(old, new, probes):
         f"const f = remap({json.dumps(old)}, {json.dumps(new)});"
         f"console.log(JSON.stringify({json.dumps(probes)}.map(f)));"
     )
-    out = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True)
+    out = subprocess.run(["node", "-e", js], capture_output=True, text=True, encoding="utf-8", check=True)
     return json.loads(out.stdout)
 
 
@@ -61,7 +61,7 @@ OVERLAP = [
 def _call(fn, segs, *args):
     js = (f"const m = require({json.dumps(str(SEGMAP))});"
           f"console.log(m.{fn}({json.dumps(segs)}, ...{json.dumps(args)}));")
-    out = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True)
+    out = subprocess.run(["node", "-e", js], capture_output=True, text=True, encoding="utf-8", check=True)
     return int(out.stdout)
 
 

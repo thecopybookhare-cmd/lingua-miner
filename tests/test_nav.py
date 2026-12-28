@@ -25,7 +25,7 @@ def nav(expr):
         f"process.stdout.write(JSON.stringify({expr}))"
     )
     out = subprocess.run(
-        ["node", "-e", code], capture_output=True, text=True, check=True, timeout=30
+        ["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True, timeout=30
     )
     return json.loads(out.stdout)
 

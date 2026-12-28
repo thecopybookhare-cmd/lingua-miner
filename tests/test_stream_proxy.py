@@ -573,7 +573,7 @@ def test_extract_audio_makes_a_16k_mono_wav_and_reports_progress(tmp_path):
                         progress=seen.append)
     probe = json.loads(subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "stream=sample_rate,channels",
-         "-of", "json", str(tmp_path / "o.wav")], capture_output=True, text=True).stdout)
+         "-of", "json", str(tmp_path / "o.wav")], capture_output=True, text=True, encoding="utf-8").stdout)
     assert probe["streams"][0] == {"sample_rate": "16000", "channels": 1}
     assert seen and seen[-1] == 1.0
     assert seen == sorted(seen) and all(0 <= p <= 1 for p in seen)
@@ -590,6 +590,6 @@ def test_extract_audio_cuts_a_window(tmp_path):
                         start=2.0, length=3.0)
     probe = json.loads(subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "stream=sample_rate,channels:format=duration",
-         "-of", "json", str(tmp_path / "o.wav")], capture_output=True, text=True).stdout)
+         "-of", "json", str(tmp_path / "o.wav")], capture_output=True, text=True, encoding="utf-8").stdout)
     assert probe["streams"][0] == {"sample_rate": "16000", "channels": 1}
     assert abs(float(probe["format"]["duration"]) - 3.0) <= 0.05

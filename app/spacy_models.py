@@ -132,7 +132,7 @@ def _pip_install(reqs: list[str]) -> None:
     uv = update._uv()
     cmd = ([uv, "pip", "install", "--python", sys.executable] if uv
            else [sys.executable, "-m", "pip", "install"])
-    r = subprocess.run(cmd + reqs, capture_output=True, text=True, timeout=900)
+    r = subprocess.run(cmd + reqs, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
     if r.returncode != 0:
         raise RuntimeError((r.stderr or r.stdout).strip()[-300:])
     importlib.invalidate_caches()        # so that import and metadata see what's new

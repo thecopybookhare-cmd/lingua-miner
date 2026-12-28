@@ -61,7 +61,7 @@ def _tailscale_ip() -> str | None:
         return None
     try:
         out = subprocess.run([exe, "ip", "-4"], capture_output=True,
-                             text=True, timeout=4)
+                             text=True, encoding="utf-8", errors="replace", timeout=4)
         lines = [ln.strip() for ln in out.stdout.splitlines() if ln.strip()]
         return lines[0] if lines else None
     except Exception:

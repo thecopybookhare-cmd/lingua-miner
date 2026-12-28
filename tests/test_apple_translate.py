@@ -104,7 +104,7 @@ def test_the_program_is_in_the_repo_and_can_run():
     """Without execute permission, git would deliver it and nobody could use it."""
     root = apple_translate.HELPER.parent.parent.parent
     out = subprocess.run(["git", "ls-files", "-s", "app/bin/macos-translate"],
-                         cwd=root, capture_output=True, text=True).stdout
+                         cwd=root, capture_output=True, text=True, encoding="utf-8").stdout
     if not out:
         pytest.skip("sin repositorio git")
     assert out.startswith("100755 ")

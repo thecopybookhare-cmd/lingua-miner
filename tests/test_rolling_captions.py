@@ -67,7 +67,7 @@ def test_every_line_is_on_screen_when_it_is_said():
     js = f"""const M = require({json.dumps(str(SEGMAP))}), L = {json.dumps(segs)}, seen = {{}};
       for (let t = 0, cur = -1; t < 30; t += 0.05) {{ cur = M.at(L, t, cur); if (cur >= 0 && !(cur in seen)) seen[cur] = t; }}
       console.log(JSON.stringify(L.map((s, i) => i in seen ? seen[i] - s.start : null)));"""
-    late = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    late = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
     assert None not in late and max(late) < 0.11
 
 

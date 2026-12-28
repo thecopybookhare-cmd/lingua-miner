@@ -166,7 +166,7 @@ FIRST = [(1.0, "line 0"), (11.0, "line 1")]
 
 def ask(files=None, setup="page.v = video()", **plan):
     plan = {"file": str(EXT / "page-web-subs.js"), "files": files or {}, "setup": setup} | plan
-    r = subprocess.run(["node", "-e", PAGE], input=json.dumps(plan), capture_output=True, text=True, timeout=40)
+    r = subprocess.run(["node", "-e", PAGE], input=json.dumps(plan), capture_output=True, text=True, encoding="utf-8", timeout=40)
     assert r.returncode == 0, r.stderr
     r = json.loads(r.stdout)
     assert r["errors"] == []                             # nothing is ever thrown into the page

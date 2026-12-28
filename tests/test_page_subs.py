@@ -69,7 +69,7 @@ NONE = {"id": "none", "none": True, "label": "No"}
 
 def ask(**plan):
     r = subprocess.run(["node", "-e", PAGE, json.dumps({"file": str(EXT / "page-subs.js")} | plan)],
-                       capture_output=True, text=True, timeout=30)
+                       capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
 

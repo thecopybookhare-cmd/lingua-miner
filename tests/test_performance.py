@@ -43,7 +43,7 @@ def test_the_gif_lasts_what_its_line_lasts(tmp_path):
                     "-pix_fmt", "yuv420p", str(src)], check=True)
     media.animated_clip(str(src), 5.0, 7.5, str(out))
     n = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_entries", "stream=nb_read_frames",
-                        "-of", "csv=p=0", str(out)], capture_output=True, text=True, check=True).stdout
+                        "-of", "csv=p=0", str(out)], capture_output=True, text=True, encoding="utf-8", check=True).stdout
     assert int(n.strip().strip(",")) in (20, 21)
 
 
