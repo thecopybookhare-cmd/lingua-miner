@@ -69,8 +69,10 @@ the auto-captions are useless, you don't have to delete the video and start
 over. Your word statuses are stored per word, not per subtitle file, so
 re-transcribing never costs you vocabulary you'd already marked.
 
-> **Lines arrive while you watch.** Whisper starts from where the video is, in
-> 5-minute windows. The first lines show up in about a minute (the first time
+> **Lines arrive while you watch.** Whisper starts from where the video is and
+> goes on to the end; what you have already watched goes last. Only in the first
+> quarter of the film does it fill that in sooner, once there are lines for the
+> next ten minutes. The first lines show up in about a minute (the first time
 > also loads the model) and the rest keep arriving as you keep watching — you
 > don't have to wait for the percentage. Press Transcribe **once**; if you
 > jump ahead, it follows you. Closing the video doesn't lose anything: pressing

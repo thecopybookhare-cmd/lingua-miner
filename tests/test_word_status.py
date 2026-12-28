@@ -92,6 +92,13 @@ def test_sync_statuses_from_anki(_up, intervals, tmp_path):
     assert r["synced"] >= 1
 
 
+@patch("app.main.anki.note_intervals", side_effect=main.anki.requests.ConnectionError("refused"))
+@patch("app.main.anki.is_up", return_value=True)
+def test_anki_closed_halfway_is_not_a_failure(_up, _intervals, tmp_path):
+    r = client(tmp_path).post("/api/anki/sync-statuses")
+    assert r.status_code == 200 and r.json() == {"synced": 0}
+
+
 @patch("app.main.anki.note_intervals")
 @patch("app.main.anki.is_up", return_value=True)
 def test_a_word_with_two_cards_does_not_flip_on_every_sync(_up, intervals, tmp_path):

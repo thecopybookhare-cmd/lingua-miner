@@ -294,7 +294,7 @@ def slow(monkeypatch):
 
 
 def test_the_bar_says_what_it_does_and_never_stands_still(env, found, slow):
-    j = _run(env, film(env, duration=160.0), start=50.0)
+    j = _run(env, film(env, duration=160.0), start=30.0)
     assert j["status"] == "done", j
     keys = list(dict.fromkeys(k for k, _, _ in slow["said"]))
     assert keys == ["job.model", "job.asking", "job.first_sound", "job.first_listen", "job.live"]

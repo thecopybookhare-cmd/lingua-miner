@@ -12,6 +12,9 @@ LEAD = 2.0        # start a bit before where the video is
 MIN_GAP = 1.0     # smaller gaps count as done
 _MERGE = 0.5      # stretches closer than this are merged
 EDGE = 2.0        # what is heard again after a window cut where the sound had got to
+EARLY = 0.25      # up to this part of the film, what went before is wanted soon too
+AHEAD = 600.0     # with lines for this long in front of the film, there is time for it
+SOON = 60.0       # lines missing this close in front of the film are being waited for
 
 
 class Moved(Exception):
@@ -32,10 +35,6 @@ def add(cov, lo, hi):
 def done(cov, dur):
     """Seconds covered within [0, dur]."""
     return sum(max(0.0, min(b, dur) - max(a, 0.0)) for a, b in cov)
-
-
-def is_covered(cov, t):
-    return any(a <= t < b for a, b in cov)
 
 
 def _gaps(cov, dur):
@@ -61,6 +60,21 @@ def gap_at(cov, t, dur):
     return gaps[0] if gaps else None
 
 
+def turn(cov, play, dur):
+    """The second to go on from with the film at `play`, or None if there is nothing left.
+
+    What is coming goes first, up to the end: whoever is halfway through wants what is left
+    of the film, and what they have already watched goes after it. Except near the beginning
+    (EARLY), where that is little: there it goes in as soon as there are lines for a while."""
+    gaps = _gaps(cov, dur)
+    if not gaps:
+        return None
+    ahead = next((max(lo, play - LEAD) for lo, hi in gaps if hi > play or hi >= dur), None)
+    if ahead is None or gaps[0][0] < play - LEAD and play < EARLY * dur and ahead - play >= AHEAD:
+        return gaps[0][0]
+    return ahead
+
+
 def keep(segs, a, w, last, chunk=CHUNK):
     """The lines kept from window [a, w] and where the next one starts."""
     if last:
@@ -79,14 +93,17 @@ def keep(segs, a, w, last, chunk=CHUNK):
 
 class Bar:
     """What the bar says meanwhile. First, how far off the first lines are, which is what is
-    being waited for; then, how much of the whole film there is.
+    being waited for; then, how much there is of what goes first (`turn`): the whole film,
+    or from where it is to the end, and after that the rest.
 
     tell(key, p, args): p, from 0 to 1, or -1 while there is nothing to measure. site: the
-    one that is asked for the sound, or nothing."""
+    one that is asked for the sound, or nothing. play: where the film is."""
 
-    def __init__(self, tell, dur: float, done: float, site: str, clock=time.monotonic):
-        self.tell, self.dur, self.done, self.site, self.clock = tell, dur, done / dur, site, clock
-        self.first, self.best = not done, 0.0
+    def __init__(self, tell, dur: float, cov: list, site: str, play: float = 0.0, clock=time.monotonic):
+        self.tell, self.dur, self.site, self.clock = tell, dur, site, clock
+        self.first, self.best = not cov, 0.0
+        self.key, self.base, self.done = "", play, 0.0
+        self._count(cov, play)
         # what part of a window's time goes in waiting for its sound: learnt from the last one
         self.share, self.began, self.came = 0.5, None, None
         self.pace, self.tick = 5.0, 0.5       # seconds of film heard per second: learnt too
@@ -135,9 +152,30 @@ class Bar:
             ticker.join()
         self.pace = (w - a) / max(time.monotonic() - began, 0.01)
 
-    def saved(self, done):
-        self.best = done if self.first else max(self.best, done)
-        self.first, self.done = False, done
+    def _count(self, cov, play) -> bool:
+        """What is counted from here on, and how much of it there is. Whether it is the
+        same as until now."""
+        was = self.key, self.base
+        gaps = _gaps(cov, self.dur)
+        if play < EARLY * self.dur:
+            self.key = "job.live"
+        elif any(hi > play for _, hi in gaps):
+            self.key = "job.live_end"
+            # it has jumped: back, or over something that isn't done
+            if play < self.base or any(self.base < hi <= play for _, hi in gaps):
+                self.base = play
+        else:
+            self.key = "job.live_before"
+        start = self.base if self.key == "job.live_end" else 0.0
+        self.size = self.dur - start
+        self.done = min(1.0, done([[max(a, start), b] for a, b in cov if b > start], self.dur) / self.size)
+        return (self.key, self.base) == was
+
+    def saved(self, cov, play):
+        """`cov` is what there is now, with the film at `play`."""
+        same = self._count(cov, play) and not self.first
+        self.best = max(self.best, self.done) if same else self.done
+        self.first = False
         if self.came is not None:
             self.share = min(0.95, (self.came - self.began) / max(self.clock() - self.began, 1e-6))
         self.began = self.came = None
@@ -146,18 +184,22 @@ class Bar:
     def _say(self, key, part, secs):
         part = min(1.0, max(0.0, part))
         if not self.first:
-            key, part = "job.live", min(1.0, self.done + part * secs / self.dur)
+            key, part = self.key, min(1.0, self.done + part * secs / self.size)
         self.best = max(self.best, part)
         self.tell(key, self.best, [round(self.best * 100)])
 
 
-def run(*, dur, start, cov, listen, save, focus=lambda: None, progress=lambda p: None,
-        first=CHUNK, reach=lambda a, w: w, clock=time.monotonic):
-    """Goes through the gaps from `start`, window by window. Returns the
-    stretches done.
+def run(*, dur, start, cov, listen, save, focus=lambda: None, where=lambda: None,
+        progress=lambda cov, play: None, first=CHUNK, reach=lambda a, w: w, clock=time.monotonic):
+    """Goes through the gaps window by window, in the order that suits whoever is watching
+    (`turn`). Returns the stretches done.
 
     listen(a, w) gives the stretch's lines in absolute time; save(lines, cov)
-    receives those that are kept and the stretches already covered.
+    receives those that are kept and the stretches already covered; progress(cov, play),
+    the same with where the film is.
+
+    start: where the film is on beginning. focus(): where it has just jumped to; where():
+    where it is as it plays. None if it isn't known.
 
     first: how much the first window advances, there and after each jump. Short ones bring
     the first lines sooner; the ones after it double, up to CHUNK, as long as whoever has
@@ -167,24 +209,25 @@ def run(*, dur, start, cov, listen, save, focus=lambda: None, progress=lambda p:
     or less if it comes slowly: then what there is gets heard already. It can raise Moved."""
     cov = [list(c) for c in cov]
     chunk, ahead = first, 0.0          # ahead: seconds of lines there are in front of the film
-    cursor = max(0.0, start - LEAD)
+    play, cursor = start, None         # cursor: where the last window got to
     while True:
-        f = focus()
-        # only jump to a real gap: not to a remainder under MIN_GAP nor to the end
-        if (f is not None and f < dur and not cursor <= f < cursor + chunk
-                and not is_covered(cov, f)):
-            hole = gap_at(cov, f, dur)
-            if hole and hole[0] <= f < hole[1]:
-                cursor, chunk, ahead = max(0.0, f - LEAD), first, 0.0
-        gap = gap_at(cov, cursor, dur)
-        if gap is None:
+        for t in (focus(), where()):
+            if t is not None and t < dur:
+                play = t
+        a = turn(cov, play, dur)
+        if a is None:
             return cov
-        lo, hi_gap = gap
-        a = cursor if lo <= cursor < hi_gap else lo
+        hole = gap_at(cov, a, dur)
+        # on the way to where the film is, a little behind it: there, nothing is skipped
+        if cursor is not None and hole[0] <= cursor <= play < cursor + chunk and play < hole[1]:
+            a = cursor
+        if a != cursor:
+            chunk, ahead = first if play - LEAD <= a < play + SOON else CHUNK, 0.0
+        lo, hi_gap = hole
         if hi_gap - a < MIN_GAP:       # minimum tail: taken as done without hearing it
             cov = add(cov, a, hi_gap)
             save([], cov)
-            progress(min(1.0, done(cov, dur) / dur))
+            progress(cov, play)
             cursor = hi_gap
             continue
         w, began = min(a + chunk + PAD, hi_gap), clock()
@@ -199,5 +242,5 @@ def run(*, dur, start, cov, listen, save, focus=lambda: None, progress=lambda p:
             chunk = min(chunk * 2, CHUNK)
         cov = add(cov, a, nxt)
         save(kept, cov)
-        progress(min(1.0, done(cov, dur) / dur))
+        progress(cov, play)
         cursor = nxt

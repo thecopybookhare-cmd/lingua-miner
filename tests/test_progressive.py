@@ -1,5 +1,7 @@
 """Transcription windows: which stretch to listen to, which lines to keep, where to go
 on."""
+import pytest
+
 from app import progressive as P
 
 
@@ -31,8 +33,6 @@ def test_add_merges_and_sorts():
     assert P.add(cov, 40.0, 120.0) == [[0.0, 200.0]]          # overlaps
     assert cov == [[0.0, 50.0], [100.0, 200.0]], "no toca la lista de entrada"
     assert P.done([[0.0, 50.0], [100.0, 200.0]], 300.0) == 150.0
-    assert P.is_covered(cov, 0.0) and P.is_covered(cov, 49.9)
-    assert not P.is_covered(cov, 50.0) and not P.is_covered(cov, 99.0)
 
 
 def test_gap_at_wraps_to_the_start():
@@ -77,7 +77,7 @@ def _run(dur, start, cov=None, focus=None, film=(10, 4), **kw):
     saved, prog = [], []
     kw |= {"focus": focus(heard)} if focus else {}
     cov = P.run(dur=dur, start=start, cov=cov or [], listen=listen,
-                save=lambda segs, c: saved.extend(segs), progress=prog.append, **kw)
+                save=lambda segs, c: saved.extend(segs), progress=lambda c, play: prog.append(P.done(c, dur) / dur), **kw)
     return lines, saved, cov, heard, prog
 
 
@@ -144,11 +144,11 @@ def test_focus_at_or_after_the_end_is_ignored():
         assert heard[1][0] == 300.0, f
 
 
-def test_focus_inside_a_sliver_is_ignored():
+def test_focus_inside_a_sliver_does_not_listen_to_it():
     cov = [[0.0, 100.0], [100.8, 200.0]]          # the 0.8 s gap counts as done
     _, _, _, heard, _ = _run(1800.0, 500.0, cov=cov,
                              focus=lambda h: (lambda: 100.3 if h else None))
-    assert heard[0][0] == 498.0 and heard[1][0] == 798.0
+    assert heard[0][0] == 498.0 and heard[1][0] == 200.0, "the next thing missing from there"
 
 
 def test_no_window_shorter_than_min_gap_is_heard():
@@ -173,6 +173,65 @@ def test_short_windows_first_and_again_after_a_jump():
           focus=lambda: jumps.pop(0) if jumps else None, first=45.0)
     assert heard[:5] == [(0.0, 60.0), (45.0, 105.0), (1998.0, 60.0), (2043.0, 105.0), (2133.0, 195.0)]
     assert max(n for _, n in heard) == P.CHUNK + P.PAD
+
+
+# ---------- what goes first ----------
+
+def _order(dur, start, speed=6.0, plays=True, reach=None, **kw):
+    """Where each window begins with the film playing meanwhile, and where the film is."""
+    now, seen = [0.0], []
+
+    def listen(a, w):
+        seen.append((a, start + now[0] * plays))
+        now[0] += (w - a) / speed
+        return []
+    P.run(dur=dur, start=start, cov=[], listen=listen, save=lambda kept, cov: None, first=30.0, clock=lambda: now[0],
+          where=lambda: start + now[0] * plays, **kw)
+    return seen
+
+
+@pytest.mark.parametrize("start", [2000.0, 3600.0, 7000.0])
+def test_past_the_first_quarter_what_is_coming_goes_first(start):
+    """Whoever is halfway through, or near the end, wants what is left of the film. What
+    they have already watched goes after it."""
+    begins = [a for a, _ in _order(7200.0, start)]
+    back = next(i for i, a in enumerate(begins) if a < start - P.LEAD)
+    assert begins[:back] == sorted(begins[:back]) and begins[0] == start - P.LEAD
+    assert begins[back - 1] + P.CHUNK + P.PAD >= 7200.0, "up to the end before going back"
+    assert begins[back] == 0.0
+
+
+def test_near_the_beginning_it_goes_both_ways():
+    """There, what went before is little: it goes in as soon as there are lines for a while."""
+    seen = _order(7200.0, 900.0)
+    back = next(i for i, (a, _) in enumerate(seen) if a < 898.0)
+    before, film = seen[back - 1][0], seen[back][1]
+    assert seen[0][0] == 898.0 and film + P.AHEAD <= before + P.CHUNK + P.PAD < 7200.0 / 2
+    assert sorted(a for a, _ in seen if a < 898.0) == [0.0, 300.0, 600.0]
+
+
+def test_the_beginning_never_leaves_the_film_without_lines():
+    """With a site, or a computer, that goes hardly faster than the film."""
+    for speed in (1.1, 1.5, 3.0):
+        upto = 0.0
+        for a, film in _order(7200.0, 900.0, speed=speed):
+            if a >= 898.0:
+                upto = a
+            else:
+                assert upto + P.CHUNK >= min(7200.0, film + P.AHEAD / 2), f"at {speed}x"
+
+
+def test_if_the_film_gets_ahead_of_the_lines_it_goes_where_the_film_is():
+    """Lines for what has already gone by are no use to anyone."""
+    seen = _order(3000.0, 1000.0, speed=0.5)
+    late = [film - a for a, film in seen if a >= 998.0 and film < 2900.0]
+    assert max(late) < 150.0 and any(b - a > 40.0 for (a, _), (b, _) in zip(seen, seen[1:], strict=False))
+
+
+def test_a_jump_to_what_is_already_there_goes_on_from_there():
+    """Back to minute 5, with lines up to 10: 10 goes first, and not the end of the film."""
+    _, _, _, heard, _ = _run(7200.0, 5000.0, cov=[[0.0, 600.0]], focus=lambda h: (lambda: 300.0 if len(h) == 1 else None))
+    assert heard[0][0] == 4998.0 and heard[1][0] == 600.0
 
 
 # ---------- when the sound comes slowly ----------
@@ -225,9 +284,9 @@ def test_a_jump_does_not_wait_for_the_sound():
 
 # ---------- what the bar says ----------
 
-def _bar(dur=1000.0, done=0.0, site="films.example"):
+def _bar(dur=1000.0, done=0.0, site="films.example", play=0.0, cov=None):
     said = []
-    return P.Bar(lambda *what: said.append(what), dur, done, site), said
+    return P.Bar(lambda *what: said.append(what), dur, cov or ([[0.0, done]] if done else []), site, play), said
 
 
 def test_the_bar_counts_first_what_is_left_for_the_first_lines():
@@ -248,16 +307,41 @@ def test_the_bar_counts_first_what_is_left_for_the_first_lines():
 def test_then_it_counts_the_whole_film_and_never_goes_back():
     bar, said = _bar()
     bar.heard(0.0, 45.0, 45.0)
-    bar.saved(0.03)
+    bar.saved([[0.0, 30.0]], 0.0)
     assert said[-1] == ("job.live", 0.03, [3])
     said.clear()
     for have in (40.0, 60.0, 90.0):
         bar.sound(30.0, 135.0, have, 1.0)
     bar.heard(30.0, 135.0, 80.0)
-    bar.saved(0.12)
+    bar.saved([[0.0, 120.0]], 0.0)
     ps = [p for _, p, _ in said]
     assert ps == sorted(ps) and ps[0] < 0.05 and 0.12 <= ps[-1] < 0.14
     assert {k for k, _, _ in said} == {"job.live"}
+
+
+def test_late_in_the_film_the_bar_counts_what_is_left_of_it():
+    """At 2:03 of 2:18 it said «2 %, 126 min left»: that was the whole film, when what was
+    wanted was a quarter of an hour."""
+    bar, said = _bar(dur=8000.0, play=7000.0)
+    bar.heard(7000.0, 7045.0, 7045.0)
+    bar.saved([[7000.0, 7250.0]], 7010.0)
+    assert said[-1] == ("job.live_end", 0.25, [25])
+    bar.heard(7250.0, 7565.0, 7500.0)
+    assert said[-1][0] == "job.live_end" and 0.25 < said[-1][1] < 0.6
+    bar.saved([[7000.0, 8000.0]], 7100.0)
+    assert said[-1] == ("job.live_before", 0.125, [12]), "and then, the rest of it"
+    bar.saved([[0.0, 1000.0], [7000.0, 8000.0]], 7400.0)
+    assert said[-1] == ("job.live_before", 0.25, [25])
+
+
+def test_the_bar_starts_again_after_a_jump():
+    bar, said = _bar(dur=8000.0, play=4000.0)
+    bar.saved([[4000.0, 5000.0]], 4100.0)
+    assert said[-1] == ("job.live_end", 0.25, [25])
+    bar.saved([[4000.0, 5000.0], [6000.0, 6200.0]], 6000.0)
+    assert said[-1] == ("job.live_end", 0.1, [10]), "from where it is now"
+    bar.saved([[3000.0, 3500.0], [4000.0, 5000.0], [6000.0, 6200.0]], 3000.0)
+    assert said[-1] == ("job.live_end", 0.34, [34])
 
 
 def test_the_bar_goes_on_from_where_it_was():
@@ -276,7 +360,7 @@ def test_the_bar_learns_what_takes_longer():
     """On a slow site nearly all the time goes in the sound: with half and half, it would
     crawl up to the middle and leap at the end of each stretch."""
     now, said = [0.0], []
-    bar = P.Bar(lambda *what: said.append(what), 1000.0, 0.0, "films.example", clock=lambda: now[0])
+    bar = P.Bar(lambda *what: said.append(what), 1000.0, [], "films.example", clock=lambda: now[0])
 
     def window(a):
         bar.sound(a, a + 45.0, a, 0.0)
@@ -285,7 +369,7 @@ def test_the_bar_learns_what_takes_longer():
         bar.heard(a, a + 40.0, a)
         now[0] += 2
         bar.heard(a, a + 40.0, a + 40.0)
-        bar.saved((a + 40) / 1000)
+        bar.saved([[0.0, a + 40]], 0.0)
     window(0.0)
     said.clear()
     window(40.0)

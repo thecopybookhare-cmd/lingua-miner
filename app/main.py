@@ -1665,12 +1665,14 @@ class PosReq(BaseModel):
 
 
 @app.post("/api/sessions/{sid}/position")
-def save_position(sid: str, req: PosReq):
+def save_position(sid: str, req: PosReq, request: Request):
     """Guarda dónde se dejó el video para reanudar la próxima vez."""
     # JSON has no infinity: once saved, the library would stop loading
     if not math.isfinite(req.pos):
         return JSONResponse({"error": "bad position"}, status_code=400)
     (db.set_film_pos if req.film else db.set_resume_pos)(CON, sid, req.pos)
+    if _is_local_client(request) and jobs.running_with_label(f"transcribe:{sid}"):
+        _TR_PLAY[sid] = req.pos          # what is coming from there is transcribed first
     return {"ok": True}
 
 
@@ -2188,6 +2190,8 @@ class FocusReq(BaseModel):
 # seek notice per session: the second the user has moved the video to; the
 # running transcription picks it up before the next window
 _TR_FOCUS: dict[str, float] = {}
+# where the video is as it plays, for the same: what is coming goes first
+_TR_PLAY: dict[str, float] = {}
 # sessions whose Whisper job must stop before its next save: the user loaded
 # their own subtitles, which win (set under db.LOCK)
 _TR_STOP: set[str] = set()
@@ -2197,7 +2201,7 @@ _TR_STOP: set[str] = set()
 def transcribe_focus(sid: str, req: FocusReq):
     running = jobs.running_with_label(f"transcribe:{sid}") is not None
     if running:
-        _TR_FOCUS[sid] = req.t
+        _TR_FOCUS[sid] = _TR_PLAY[sid] = req.t
     return {"running": running}
 
 
@@ -2230,7 +2234,7 @@ def do_transcribe(sid: str, req: TranscribeReq):
                     "un momento.", 409)
     if running:
         if req.start is not None:     # without `start`, don't move it to the beginning
-            _TR_FOCUS[sid] = req.start
+            _TR_FOCUS[sid] = _TR_PLAY[sid] = req.start
         return {"job_id": running, "already_running": True}
     if req.kept and s["srt_source"] != "whisper" and db.whisper_back(CON, sid):
         s = db.get_session(CON, sid)
@@ -2238,6 +2242,7 @@ def do_transcribe(sid: str, req: TranscribeReq):
             return {"job_id": None, "ready": True}
         req.model = s["model_size"]
     _TR_FOCUS.pop(sid, None)          # an old notice is no good for a new job
+    _TR_PLAY.pop(sid, None)
     with db.LOCK:
         _TR_STOP.discard(sid)         # same for an old job's stop order
 
@@ -2296,6 +2301,8 @@ _TR_SAYS = {
     "job.first_sound": "Primeras líneas: bajando el sonido, {0} %",
     "job.first_listen": "Primeras líneas: pasándolo a texto, {0} %",
     "job.live": "Transcrito el {0} % del vídeo. Puedes ir mirando.",
+    "job.live_end": "Transcrito el {0} % de lo que te queda. Puedes ir mirando.",
+    "job.live_before": "Lo que te queda ya está. Ahora va lo de antes: {0} % del vídeo.",
 }
 
 
@@ -2324,7 +2331,8 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
 
     def tell(key: str, p: float, args: list):
         jobs.set_progress(jid, p, _TR_SAYS[key].format(*args), key=key, args=args)
-    bar = progressive.Bar(tell, dur, had, stream.web_host(s["page_url"]).removeprefix("www.") if remote else "")
+    start = max(0.0, min(req.start or 0.0, dur))
+    bar = progressive.Bar(tell, dur, cov, stream.web_host(s["page_url"]).removeprefix("www.") if remote else "", start)
 
     def cut(src, a: float, w: float, out: Path, told, stop):
         for again in (True, False):
@@ -2382,13 +2390,14 @@ def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> di
 
     try:
         final = progressive.run(
-            dur=dur, start=max(0.0, min(req.start or 0.0, dur)), cov=cov, listen=listen,
-            save=save, focus=focus, progress=bar.saved, reach=reach,
+            dur=dur, start=start, cov=cov, listen=listen,
+            save=save, focus=focus, where=lambda: _TR_PLAY.get(sid), progress=bar.saved, reach=reach,
             # over a web page they are watching it already: the first lines, as soon as possible
             first=30.0 if _streaming_site(s) == "web" else progressive.CHUNK)
     finally:
         sound.close()
     _TR_FOCUS.pop(sid, None)
+    _TR_PLAY.pop(sid, None)
     last = db.get_session(CON, sid)
     return {"segments": len(json.loads(last["transcript_json"])) if last else 0,
             "done": final}
@@ -2790,7 +2799,10 @@ def sync_statuses():
     except Exception:
         pass
     pairs = db.cards_with_notes(CON, _lang())
-    intervals = anki.note_intervals([p["anki_note_id"] for p in pairs])
+    try:
+        intervals = anki.note_intervals([p["anki_note_id"] for p in pairs])
+    except Exception:
+        return {"synced": 0}             # closed meanwhile, or busy: next time
     statuses = db.word_statuses(CON, _lang())
     # a word with several cards counts by the one you know best: looking at them
     # one by one flipped its status back and forth on every sync

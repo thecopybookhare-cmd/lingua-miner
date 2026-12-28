@@ -294,6 +294,39 @@ def test_focus_moves_the_next_window(tmp_path, monkeypatch):
     assert sid not in main._TR_FOCUS
 
 
+def test_what_is_coming_goes_first_and_then_what_went_before(tmp_path, monkeypatch):
+    """At an hour and a half of two hours: the last half hour, and then the beginning."""
+    c = _client(tmp_path, monkeypatch)
+    sid, _ = _stream_session(c, monkeypatch, dur=7200.0)
+    said = []
+    fake = _Fake(monkeypatch, on_window=lambda o: said.append(
+        [(j["key"], j["args"]) for j in main.jobs.JOBS.values() if j["status"] == "running"][0]))
+    assert _run(c, sid, start=5400)["status"] == "done"
+    begins = [o for _, o in fake.windows]
+    back = begins.index(0)
+    assert begins[0] == 5398 and begins[:back] == sorted(begins[:back]) and begins[back - 1] > 6800
+    assert max(begins[back:]) < 5400
+    keys = list(dict.fromkeys(k for k, _ in said))
+    assert keys == ["job.first_listen", "job.live_end", "job.live_before"]
+
+
+def test_it_follows_the_film_as_it_plays(tmp_path, monkeypatch):
+    """The page says every few seconds where the film is, to resume it: with that it knows
+    that it has got ahead of the lines, without a jump."""
+    c = _client(tmp_path, monkeypatch)
+    sid, _ = _stream_session(c, monkeypatch, dur=7200.0)
+
+    def on(offset):
+        if offset == 1998:
+            assert c.post(f"/api/sessions/{sid}/position", json={"pos": 4000, "film": True}).json() == {"ok": True}
+    fake = _Fake(monkeypatch, on_window=on)
+    assert _run(c, sid, start=2000)["status"] == "done"
+    assert [o for _, o in fake.windows][:2] == [1998, 3998]
+    assert sid not in main._TR_PLAY
+    c.post(f"/api/sessions/{sid}/position", json={"pos": 4000, "film": True})
+    assert sid not in main._TR_PLAY, "nothing is kept with no transcription running"
+
+
 def test_focus_without_a_job_says_not_running(tmp_path, monkeypatch):
     c = _client(tmp_path, monkeypatch)
     sid = _file_session()
@@ -459,6 +492,10 @@ def test_guests_cannot_move_the_hosts_transcription(tmp_path, monkeypatch):
     guest = TestClient(main.app, client=("192.168.1.77", 5000))
     assert guest.post(f"/api/sessions/{sid}/transcribe/focus",
                       json={"t": 5}).status_code == 403
+    # where they are is theirs to keep, but it doesn't change what is transcribed first
+    monkeypatch.setattr(main.jobs, "running_with_label", lambda label: "j")
+    assert guest.post(f"/api/sessions/{sid}/position", json={"pos": 5}).json() == {"ok": True}
+    assert sid not in main._TR_PLAY
 
 
 def test_the_model_is_loaded_before_the_first_window(tmp_path, monkeypatch):

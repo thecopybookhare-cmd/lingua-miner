@@ -596,6 +596,8 @@ function etaText(start, p) {
   return " · " + (min < 1 ? t("job.eta_short") : t("job.eta", min));
 }
 
+const inFilm = (j) => (j.key || "").startsWith("job.live");
+
 async function pollJob(jid, label, { eta = false, onTick = null, say = jobMsg } = {}) {
   showProgress(0, label);
   let start = null;
@@ -607,9 +609,10 @@ async function pollJob(jid, label, { eta = false, onTick = null, say = jobMsg } 
     }
     const p = j.progress || 0;
     // the pace is measured once there is real progress (after loading the model), and
-    // again when what is counted is another thing: the first lines, then the whole film
-    const film = j.key === "job.live";
-    if (start && start.film !== film) start = null;
+    // again when what is counted is another thing: the first lines, what is left of the
+    // film, the rest of it; or when it is counted from somewhere else, after a jump
+    const film = inFilm(j) && j.key;
+    if (start && (start.film !== film || p < start.p)) start = null;
     if (eta && !start && (film || p >= 0.03)) start = { p, film, t: Date.now() };
     const left = eta ? etaText(start, p) : "", what = say(j, label);
     showProgress(p, left ? what.replace(/\.$/, "") + left : what);
@@ -752,9 +755,9 @@ async function followLive(sid, jid, label) {
   if (!SEGS.length) renderSegs();                // "the first lines are coming…"
   // lines for what has already gone by don't show: unsaid, it looks as if nothing worked
   const say = (j, l) => {
-    const upTo = j.key === "job.live" && LIVE === me && SESSION?.id === sid ? linesBehind() : "";
+    const upTo = inFilm(j) && LIVE === me && SESSION?.id === sid ? linesBehind() : "";
     $("progress-pill").classList.toggle("stays", !!upTo);
-    return upTo ? t("job.behind", j.args[0], upTo, backKey()) : jobMsg(j, l);
+    return upTo ? t("job.behind", upTo, backKey()) : jobMsg(j, l);
   };
   const res = await pollJob(jid, label, { eta: true, say, onTick: (j) => {
     if (LIVE !== me || SESSION?.id !== sid) return false;
