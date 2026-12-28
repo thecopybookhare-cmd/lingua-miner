@@ -205,9 +205,11 @@ def test_the_windows_line_installs_and_updates():
     # winget doesn't refresh it. Without an administrator, Git goes to the user's folder
     assert steps[1] == '$env:Path += ";$env:ProgramFiles\\Git\\cmd;$env:LOCALAPPDATA\\Programs\\Git\\cmd"'
     assert steps[2].startswith("git clone --depth 1 https://github.com/thecopybookhare-cmd/lingua-miner ")
-    # the last step runs always: with a copy already there, it is what updates it
-    assert steps[-1] == '& "$HOME\\LinguaMiner\\LinguaMiner-Setup.cmd"'
-    assert steps[2].endswith('"$HOME\\LinguaMiner"') and len(steps) == 4
+    assert steps[2].endswith('"$HOME\\LinguaMiner"') and len(steps) == 5
+    # With a copy already there the clone stops, and the copy may be older than the
+    # file of the last step (1.36.1): it has to be updated before that file is opened.
+    assert steps[3] == 'git -C "$HOME\\LinguaMiner" pull --ff-only'
+    assert steps[4] == '& "$HOME\\LinguaMiner\\LinguaMiner-Setup.cmd"'
 
 
 def test_the_windows_line_is_not_what_trojans_paste():

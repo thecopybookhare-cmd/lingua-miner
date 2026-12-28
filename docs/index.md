@@ -18,7 +18,7 @@ speaker's voice. Free and open source, for Windows, Mac and Linux.
 or 11 ([step by step](install-guide.html#windows)).
 
 ```powershell
-winget install --id Git.Git -e --source winget --accept-source-agreements --accept-package-agreements; $env:Path += ";$env:ProgramFiles\Git\cmd;$env:LOCALAPPDATA\Programs\Git\cmd"; git clone --depth 1 https://github.com/thecopybookhare-cmd/lingua-miner "$HOME\LinguaMiner"; & "$HOME\LinguaMiner\LinguaMiner-Setup.cmd"
+winget install --id Git.Git -e --source winget --accept-source-agreements --accept-package-agreements; $env:Path += ";$env:ProgramFiles\Git\cmd;$env:LOCALAPPDATA\Programs\Git\cmd"; git clone --depth 1 https://github.com/thecopybookhare-cmd/lingua-miner "$HOME\LinguaMiner"; git -C "$HOME\LinguaMiner" pull --ff-only; & "$HOME\LinguaMiner\LinguaMiner-Setup.cmd"
 ```
 
 **Mac and Linux:** open Terminal, paste this line and press Enter. The Mac needs
