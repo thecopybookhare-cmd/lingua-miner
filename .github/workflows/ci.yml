@@ -39,6 +39,21 @@ jobs:
       - name: Lint (ruff)
         run: uv run --frozen ruff check app/ tests/
 
+      # The one the app brings, which is what most people hear their films with. Without it
+      # the tests that cut and listen are skipped, and nobody notices
+      - name: Get the app's ffmpeg
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          uv run --frozen python - <<'PY'
+          import os
+          from static_ffmpeg import run
+          ffmpeg, _ = run.get_or_fetch_platform_executables_else_raise()
+          with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as f:
+              f.write(os.path.dirname(ffmpeg) + "\n")
+          PY
+
       # It runs even if ruff fails: a lint error hid four broken tests for a week
       # (v1.33.0–v1.33.2), because pytest never got to run.
       - name: Tests (pytest)

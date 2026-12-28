@@ -1,4 +1,6 @@
 """Where Whisper hears the film of any web page: from what its own player asked for."""
+import shutil
+
 import pytest
 
 from app import webaudio
@@ -466,6 +468,8 @@ def odd_film(tmp_path):
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
     from app import media
+    if not shutil.which(media._exe("ffmpeg")):
+        pytest.skip("no ffmpeg")
     site = tmp_path / "site"
     site.mkdir()
     (site / "key").write_bytes(bytes(range(16)))

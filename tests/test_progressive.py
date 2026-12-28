@@ -381,14 +381,16 @@ def test_the_bar_moves_while_whisper_says_nothing():
     """It hands over the text of half a minute at once: until then, by its own pace."""
     import time
     bar, said = _bar(dur=100.0)
-    bar.pace, bar.tick = 100.0, 0.02
+    bar.pace, bar.tick, began = 20.0, 0.02, time.monotonic()
     with bar.listening(0.0, 30.0) as heard:
-        time.sleep(0.25)
+        # by what is seen and not by the clock: a busy computer takes its time
+        while len({p for _, p, _ in said}) < 6 and time.monotonic() - began < 20:
+            time.sleep(0.01)
         heard(29.0)
-        time.sleep(0.05)
+    took = time.monotonic() - began
     ps = [p for _, p, _ in said]
     assert len(set(ps)) > 5 and ps == sorted(ps) and ps[-1] <= 1.0
-    assert 60 < bar.pace < 110, "and it learns it for the next one"
+    assert bar.pace == pytest.approx(30 / took, rel=0.5) and bar.pace != 20.0, "and it learns it for the next one"
     n = len(said)
     time.sleep(0.06)
     assert len(said) == n, "it stops with it"
