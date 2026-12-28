@@ -629,7 +629,7 @@ function embedRelease() {
 // (app/config.py; tests/test_store.py checks it), or, until there is a first one, to
 // that of the folder that comes with the app. Messages the app doesn't know
 // are ignored, so a newer extension does no harm.
-const EXT_MIN = "1.46.0";
+const EXT_MIN = "2.0.0";
 let EMBED_EXT_WARNED = false;
 
 function verLess(a, b) {
