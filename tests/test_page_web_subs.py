@@ -101,6 +101,8 @@ function seen(url, o = {}) {                             // the page asked for t
   const e = { name: new URL(url, HOST).href, startTime: now(), initiatorType: "fetch", contentType: "", responseStatus: 200, ...o };
   entries.push(e); watchers.forEach((f) => f({ getEntries: () => [e] })); }
 function say(el, text) { el.own = text; sights.forEach((s) => { if (s.on.some((r) => r === el || r.contains(el))) s.f([{ target: el }]); }); }
+// something new on the page: the browser says it of the place where it is
+function put(at, el) { at.add(el); sights.forEach((s) => { if (s.on.some((r) => r === at || r.contains(at))) s.f([{ target: at, addedNodes: [el] }]); }); }
 
 const page = { currentSrc: "" };
 const location = new URL(plan.at || HOST + "watch");
@@ -124,8 +126,8 @@ const box = vm.createContext({ console, Promise, URL, TextDecoder, AbortSignal, 
     return { ok: !(f.status >= 400), status: f.status || 200, url: f.final || u, headers: { get: () => f.type || null }, body: { getReader: () => ({
       cancel: async () => {}, read: async () => (at < bytes.length ? { done: false, value: bytes.slice(at, at += size) } : { done: true }) }) } }; } });
 box.window = box; box.top = {};
-const run = (code) => new Function("page", "body", "El", "Text", "video", "track", "texts", "talk", "cue", "seen", "say", "later", "files", "window", "location", "HOST", code)
-  (page, body, El, Text, video, track, texts, talk, cue, seen, say, later, files, box, location, HOST);
+const run = (code) => new Function("page", "body", "El", "Text", "video", "track", "texts", "talk", "cue", "seen", "say", "put", "later", "files", "window", "location", "HOST", code)
+  (page, body, El, Text, video, track, texts, talk, cue, seen, say, put, later, files, box, location, HOST);
 run(plan.setup || "page.v = video()");
 for (let i = 0; i < (plan.copies || 1); i++) vm.runInContext(fs.readFileSync(plan.file, "utf8"), box);
 let have = "";
@@ -1463,15 +1465,16 @@ def test_the_line_that_was_already_there_is_hidden_too():
     assert r["answers"][-1]["state"] == "ok" and r["hidden"] == ["x9"]
 
 
-def test_a_box_that_is_new_with_each_line_is_hidden_from_the_first():
-    """As React does: the one before is gone. A long film has more than a thousand."""
+@pytest.mark.parametrize("place", ["page.over", "page.at"], ids=["in a layer", "next to the video"])
+def test_a_box_that_is_new_with_each_line_is_hidden_from_the_first(place):
+    """As React does: the one before is gone. A long film has more than a thousand. Next to
+    the video, what changes is what holds the video (28 Dec 2026, a player with a row for
+    each speaker: both lines were there, its own and ours)."""
     each = """page.v.currentTime = i / 2; const n = Math.floor(i / 2);
-      if (i % 2 === 0) { const el = new El('div', {class: 'z' }, [440, 620, 400, 60]); el.own = page.said[n % 10]; page.over.add(el); say(page.over, ''); page.el = el; }
+      if (i % 2 === 0) { const el = new El('div', {class: 'z' }, [440, 620, 400, 60]); el.add(new El('span', {}, [440, 620, 400, 60])); el.kids[0].own = page.said[n % 10]; put(PLACE, el); page.el = el; }
       else page.el.drop();
-      (page.notes = page.notes || []).push(i % 2 ? null : 'data-linguaminer-line' in page.el.attrs);"""
+      (page.notes = page.notes || []).push(i % 2 ? null : [page.el, ...page.el.kids].some((x) => 'data-linguaminer-line' in x.attrs));""".replace("PLACE", place)
     setup = screen("{class: 'x9'}") + "page.el.drop();" + FILE
-    # what changes is what it is in: the browser says so of the place, and here of the new one
-    each = each.replace("say(page.over, '')", "say(el, el.own)")
     r = ask({HOST + "en.vtt": OWN}, setup, each=each, asks=240)
     marks = [x for x in r["notes"] if x is not None]
     assert len(marks) == 120 and marks[10:] == [True] * 110

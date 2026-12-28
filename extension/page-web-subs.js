@@ -1084,7 +1084,10 @@
           // the page changed under it: the next one
         }
       };
-      const eye = new MutationObserver((changes) => see([...new Set(changes.map((c) => (c.target.nodeType === 3 ? c.target.parentNode : c.target)))]));
+      // Of a line that is new, the browser says where it has been put, and that may be what
+      // holds the video: the line is what has been added
+      const eye = new MutationObserver((changes) => see([...new Set(changes.flatMap((c) => [c.target, ...(c.addedNodes || [])])
+        .map((x) => (x.nodeType === 3 ? x.parentNode : x)))]));
       watch = { film, eye, see, boxes, places: new Set() };
     }
     for (const [el, box] of watch.boxes) follow(v, el, box);          // one may be hidden without changing
