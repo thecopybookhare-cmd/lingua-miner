@@ -1,9 +1,11 @@
 """faster-whisper transcription with word timestamps + spaCy tokens."""
+import logging
 import threading
 from contextlib import contextmanager
 
-from . import jobs, nlp
+from . import hub, jobs, net, nlp
 
+_log = logging.getLogger(__name__)
 _MODELS: dict[str, object] = {}
 _USERS = 0
 _USERS_LOCK = threading.Lock()
@@ -26,6 +28,22 @@ def in_use():
                 _MODELS.clear()
 
 
+# what faster-whisper reads of a model
+_FILES = ("config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*")
+
+
+def _folder(name: str) -> str:
+    """Where that model is, downloading it the first time."""
+    try:
+        return hub.fetch(name if "/" in name else f"Systran/faster-whisper-{name}", _FILES)
+    except Exception as e:
+        if not (net.is_offline(e) or hub.refused(e)):
+            raise
+        _log.warning("el modelo de voz %s no baja: %s", name, e)
+        raise jobs.JobError("err.model_fetch", "No se pudo descargar el modelo de voz de Hugging Face. "
+                            "Comprueba tu conexión o prueba dentro de un rato.") from e
+
+
 def _model(key: str, language: str | None = None):
     from faster_whisper import WhisperModel
 
@@ -34,7 +52,7 @@ def _model(key: str, language: str | None = None):
     models = languages.PROFILES[code]["whisper_models"]
     cache_key = (code, key)
     if cache_key not in _MODELS:
-        _MODELS[cache_key] = WhisperModel(models.get(key) or key,
+        _MODELS[cache_key] = WhisperModel(_folder(models.get(key) or key),
                                           device="cpu", compute_type="int8")
     return _MODELS[cache_key]
 

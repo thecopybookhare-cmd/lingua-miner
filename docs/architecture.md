@@ -55,7 +55,7 @@ is long. Searching for the path of the route is the quickest way in.
 | Why a word is said that way in its line, by an AI model | `explain.py` |
 | Opening links and playing them | `stream.py`, `ytdlp.py`, `youtube.py`, `media.py` |
 | Listening to the video of any other page | `webaudio.py`, and `door.py`: what a page brings only goes out to the internet, never to this computer or its network |
-| Listening to a video and writing its subtitles | `transcribe.py`, `progressive.py`, `feed.py` (the sound, as it comes), `webaudio.py` (the film of a web page) |
+| Listening to a video and writing its subtitles | `transcribe.py`, `hub.py` (its models, from Hugging Face), `progressive.py`, `feed.py` (the sound, as it comes), `webaudio.py` (the film of a web page) |
 | Cards and Anki | `anki.py`, `anki_designs.py`, `apkg.py` |
 | Netflix and Disney+ | `asbws.py`, `ankiproxy.py`, `asbsettings.py` |
 | Pronunciation | `piper_tts.py`, `tts.py`, `ipa.py` |

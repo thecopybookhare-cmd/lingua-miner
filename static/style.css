@@ -1816,7 +1816,7 @@ body.embed:has(#progress-pill:not([hidden])) #embed-left { top: 76px; }
 }
 #embed-ask[hidden] { display: none; }
 #ea-close { float: right; margin: -4px -6px 4px 8px; }
-#ea-text { margin: 0 0 10px; font-weight: 600; }
+#ea-text { margin: 0 0 10px; font-weight: 600; overflow-wrap: anywhere; }
 #ea-options { display: flex; flex-direction: column; gap: 6px; }
 #ea-options button { display: block; text-align: left; font-weight: 600; white-space: normal; height: auto; padding: 8px 12px; }
 #ea-options small { display: block; margin-top: 2px; font-weight: 400; color: var(--dim); }

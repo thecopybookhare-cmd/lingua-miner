@@ -139,8 +139,8 @@ def _download(spec: dict) -> None:
     if spec.get("zip"):
         _download_and_convert(spec["zip"], dest)
     elif spec.get("repo"):
-        from huggingface_hub import snapshot_download
-        snapshot_download(repo_id=spec["repo"], local_dir=str(dest))
+        from . import hub
+        hub.fetch(spec["repo"], dest=dest)
 
 
 def _download_and_convert(zip_url: str, dest: Path) -> None:
