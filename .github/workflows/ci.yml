@@ -15,6 +15,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
@@ -34,4 +35,5 @@ jobs:
       # (v1.33.0–v1.33.2), because pytest never got to run.
       - name: Tests (pytest)
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: uv run --frozen pytest tests/ -q
+        # A test that hangs says where it is stuck, instead of six hours of silence
+        run: uv run --frozen pytest tests/ -q -o faulthandler_timeout=180 --durations=15

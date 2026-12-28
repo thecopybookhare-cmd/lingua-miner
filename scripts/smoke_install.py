@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+from difflib import SequenceMatcher
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -70,11 +71,12 @@ def _tail(log: Path) -> str:
 
 
 SPEECH = {}
+SENTENCE = "Quan vivia a Girona volia aprendre català mirant sèries."
 
 
 def voice():
     from app import config, piper_tts
-    name = piper_tts.speak("Quan vivia a Girona volia aprendre català mirant sèries.")
+    name = piper_tts.speak(SENTENCE)
     assert name, "Piper made no sound (speak() returned '')"
     SPEECH["path"] = str(config.MEDIA_DIR / name)
     return name
@@ -88,10 +90,12 @@ def transcription():
     dur = len(decode_audio(path)) / 16000
     segs = transcribe.transcribe("smoke", path, "small", dur)
     text = " ".join(s["text"] for s in segs).lower()
-    # the Piper voice is low quality and Whisper small isn't perfect: it heard
-    # «xirona» for «Girona». What matters is that it recognises speech.
-    heard = [w for w in ("quan", "vivia", "girona", "aprendre", "català", "sèries") if w in text]
-    assert len(heard) >= 3, f"only recognised {heard} in: {text!r}"
+    # The Piper voice is low quality and comes out different every time, and Whisper
+    # small isn't perfect: it heard «xirona», or «vivir hi ergiró na» for «vivia a
+    # Girona». What matters is that it recognises speech: any other sentence, or what
+    # Whisper makes up when there is only noise, stays below 0.3.
+    alike = SequenceMatcher(None, SENTENCE.lower(), text, autojunk=False).ratio()
+    assert alike >= 0.6, f"only {alike:.0%} alike: {text!r}"
     return f"«{text[:60]}»"
 
 
