@@ -3109,15 +3109,19 @@ $("set-import").onchange = async (e) => {
   if (!f) return;
   try {
     const data = JSON.parse(await f.text());
+    // Only the export envelope has metadata. A bare legacy word map can
+    // contain a word literally named "language".
+    const wrapped = data.statuses && typeof data.statuses === "object" && !Array.isArray(data.statuses);
     const r = await api("/api/words/import", {
       method: "POST",
-      body: JSON.stringify({ statuses: data.statuses || data, overwrite: false }),
+      body: JSON.stringify({ statuses: wrapped ? data.statuses : data, overwrite: false,
+                             language: wrapped ? data.language : undefined }),
     });
     if (r.error) { toast(errMsg(r), "err"); return; }
     toast(t("ts.imported", r.imported, r.skipped), "ok");
     if (SESSION) openSession(SESSION.id, { reload: true });
   } catch { toast(t("ts.bad_json"), "err"); }
-  e.target.value = "";
+  finally { e.target.value = ""; }
 };
 
 // ---------- word panel (Language Reactor) ----------

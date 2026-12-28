@@ -5315,10 +5315,12 @@ def cards_export_apkg(all: int = 0):
 @app.get("/api/words/export")
 def words_export():
     import time
+    code = _lang()
     return JSONResponse(
         {"version": 1,
          "exported_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-         "statuses": db.word_statuses(CON, _lang())},
+         "language": code,
+         "statuses": db.word_statuses(CON, code)},
         headers={"Content-Disposition":
                  "attachment; filename=linguaminer-paraules.json"})
 
@@ -5380,11 +5382,19 @@ async def words_import_list(file: UploadFile = File(...)):
 class ImportReq(BaseModel):
     statuses: dict
     overwrite: bool = False
+    language: str | None = None
 
 
 @app.post("/api/words/import")
 def words_import(req: ImportReq):
-    current = db.word_statuses(CON, _lang())
+    code = _lang()
+    if req.language is not None and req.language != code:
+        source = languages.PROFILES.get(req.language, {}).get("name", req.language)
+        target = languages.PROFILES[code]["name"]
+        return _err("err.word_import_language",
+                    f"Esta lista de palabras es de {source}, pero estás estudiando {target}. No se importó nada.",
+                    args=(source, target))
+    current = db.word_statuses(CON, code)
     imported = skipped = 0
     for lemma, st in req.statuses.items():
         lm = str(lemma).strip().lower()
@@ -5394,7 +5404,7 @@ def words_import(req: ImportReq):
         if not req.overwrite and lm in current:
             skipped += 1
             continue
-        db.set_word_status(CON, lm, st, _lang())
+        db.set_word_status(CON, lm, st, code)
         imported += 1
     return {"imported": imported, "skipped": skipped}
 
