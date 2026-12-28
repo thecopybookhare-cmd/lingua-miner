@@ -105,6 +105,7 @@ function say(el, text) { el.own = text; sights.forEach((s) => { if (s.on.some((r
 function put(at, el) { at.add(el); sights.forEach((s) => { if (s.on.some((r) => r === at || r.contains(at))) s.f([{ target: at, addedNodes: [el] }]); }); }
 
 const page = { currentSrc: "" };
+const pass = (ms) => { time += ms; };                    // nothing happens for a while
 const location = new URL(plan.at || HOST + "watch");
 const box = vm.createContext({ console, Promise, URL, TextDecoder, AbortSignal, location, document: doc,
   setTimeout: later, performance: { now },
@@ -126,8 +127,8 @@ const box = vm.createContext({ console, Promise, URL, TextDecoder, AbortSignal, 
     return { ok: !(f.status >= 400), status: f.status || 200, url: f.final || u, headers: { get: () => f.type || null }, body: { getReader: () => ({
       cancel: async () => {}, read: async () => (at < bytes.length ? { done: false, value: bytes.slice(at, at += size) } : { done: true }) }) } }; } });
 box.window = box; box.top = {};
-const run = (code) => new Function("page", "body", "El", "Text", "video", "track", "texts", "talk", "cue", "seen", "say", "put", "later", "files", "window", "location", "HOST", code)
-  (page, body, El, Text, video, track, texts, talk, cue, seen, say, put, later, files, box, location, HOST);
+const run = (code) => new Function("page", "body", "El", "Text", "video", "track", "texts", "talk", "cue", "seen", "say", "put", "later", "pass", "files", "window", "location", "HOST", code)
+  (page, body, El, Text, video, track, texts, talk, cue, seen, say, put, later, pass, files, box, location, HOST);
 run(plan.setup || "page.v = video()");
 for (let i = 0; i < (plan.copies || 1); i++) vm.runInContext(fs.readFileSync(plan.file, "utf8"), box);
 let have = "";
@@ -610,6 +611,44 @@ def test_a_service_with_the_subtitles_of_every_language():
     assert states(r) == ["ok"] and lines(r["answers"][0])[0][1].endswith(" 2") and len(r["fetched"]) == 2
     r = ask(files, listed + f"seen('{SERVICE[2]['url']}', {{contentType: 'text/plain'}})", asks=40)
     assert states(r) == ["ok"] and lines(r["answers"][0])[0][1].endswith(" 3")
+
+
+# as vidy.st has it (28 Dec 2026): the address says nothing, and next to it goes the name of
+# the file, which isn't one
+NAMED = [{"id": f"k{n}", "url": f"https://subtitles.film.example/download?id=k{n}", "flagUrl": "https://flags.example/US/24.png", "format": "srt",
+          "encoding": "UTF-8", "display": name, "language": lang, "media": "The film", "release": f"DVDRip.x264-{n}", "releases": [f"x264-{n}", f"x264-{n}.srt"],
+          "origin": "DVD", "fileName": f"DVDRip.x264-{n}.srt"} for n, lang, name in ((1, "sv", "Swedish"), (2, "en", "English"), (3, "en", "English"))]
+SEARCH = "https://subtitles.film.example/search?id=tt1"
+NAMED_FILES = {SEARCH: json.dumps(NAMED), **{x["url"]: srt([(a, b, f"{t} {x['id']}") for a, b, t in L]) for x in NAMED}}
+
+
+@pytest.mark.parametrize("rows", [NAMED, [{"fileName": x["fileName"], **x} for x in NAMED],
+                                  [{"language": x["language"], "file_name": x["fileName"], "download_url": x["url"]} for x in NAMED]],
+                         ids=["vidy", "the name first", "other keys"])
+def test_the_name_of_a_file_is_not_its_address(rows):
+    r = ask(NAMED_FILES | {SEARCH: json.dumps(rows)}, f"video(); seen('{SEARCH}', {{contentType: 'application/json'}})", asks=40)
+    assert states(r) == ["ok"] and r["fetched"] == [SEARCH, NAMED[1]["url"]]
+
+
+def test_a_name_is_better_than_nothing():
+    rows = [{"language": "en", "name": "film.en.srt"}]
+    r = ask({HOST + "subs/list": json.dumps(rows), HOST + "subs/film.en.srt": srt(L)}, "video(); seen('subs/list')", asks=40)
+    assert states(r) == ["ok"]
+
+
+def test_the_one_put_on_later_takes_the_place_of_the_first():
+    """The list is there before anyone has chosen: the first one in the language is only
+    good until the player puts on another, of another copy of the film."""
+    say = f"video(); seen('{SEARCH}', {{contentType: 'application/json'}})"
+    put = lambda n: f"seen('{NAMED[n]['url']}', {{contentType: 'text/plain'}})"      # noqa: E731
+    said = lambda r: [lines(a)[0][1].split()[-1] for a in r["answers"]]              # noqa: E731
+    r = ask(NAMED_FILES, say, asks=60, then={"30": put(2)})
+    assert said(r) == ["k2", "k3"] and len({a["key"] for a in r["answers"]}) == 2
+    # the same one, or one in another language: nothing changes
+    assert said(ask(NAMED_FILES, say, asks=60, then={"30": put(1)})) == ["k2"]
+    assert said(ask(NAMED_FILES, say, asks=60, then={"30": put(0)})) == ["k2"]
+    # if it can't be read, the one there was
+    assert said(ask({k: v for k, v in NAMED_FILES.items() if k != NAMED[2]["url"]}, say, asks=60, then={"30": put(2)})) == ["k2"]
 
 
 def test_a_film_with_the_address_of_its_subtitles_is_not_read():
@@ -1488,6 +1527,46 @@ def test_only_the_line_is_hidden_and_not_the_layer_it_is_in():
     # in a component of its own, where a style of the page has no say: all of it
     setup = screen("{class: 'line'}") + "page.el.drop(); const own = new El('my-lines', {class: 'own'}, [0, 0, 1280, 720]); page.over.add(own); own.shadow().add(page.el);" + FILE
     assert ask({HOST + "en.vtt": OWN}, setup, each=EACH, asks=24)["hidden"] == ["own"]
+
+
+# The same film in another quality, or from another server: a new address in the same <video>,
+# and the page doesn't ask again for the file, which it has (vidy.st, 28 Dec 2026)
+STILL = "page.v.currentTime = i / 2;"
+
+
+def after_a_change(dur, each=EACH, then=None, asks=120, files=None):
+    """What there is for the film, when three minutes later it has another address."""
+    change = f"page.v.currentSrc = 'blob:2'; page.v.duration = {dur};"
+    r = ask({HOST + "en.vtt": OWN} | (files or {}), screen("{class: 'x9'}") + "seen('en.vtt');", each=each, asks=asks,
+            then={"20": "pass(180000)", "21": change, **(then or {})})
+    return [(a["film"], a["state"], len(lines(a)) if a["state"] == "ok" and not a.get("partial") else None) for a in r["answers"]], r
+
+
+@pytest.mark.parametrize("each", [EACH, STILL], ids=["drawn", "not drawn"])
+def test_another_quality_of_the_film_keeps_its_subtitles(each):
+    assert after_a_change(600, each)[0] == [("w1", "ok", 150), ("w2", "ok", 150)]
+
+
+def test_another_server_with_another_copy_of_the_film():
+    """It doesn't last the same: what says it is the page, which goes on drawing its lines."""
+    got, r = after_a_change(606)
+    assert got[0] == ("w1", "ok", 150) and got[-1] == ("w2", "ok", 150) and r["hidden"] == ["x9"]
+
+
+def test_the_next_episode_does_not_keep_those_of_the_one_before():
+    # it doesn't last the same, and nothing is drawn
+    assert after_a_change(640, STILL)[0] == [("w1", "ok", 150), ("w2", "none", None)]
+    # what it draws are lines of the one before, from another moment («previously»)
+    recap = "page.v.currentTime = i / 2 + (i > 20 ? 400 : 0); " + EACH.split(";", 1)[1]
+    long = vtt(*[(4 * k, 4 * k + 3, SAID[k % 10] if k < 40 else f"I don't know {k}") for k in range(150)])
+    assert ("w2", "ok", 150) not in after_a_change(640, recap, files={HOST + "en.vtt": long})[0]
+    # it lasts the same, and has its own
+    other = vtt(*[(5 * k, 5 * k + 3, f"I don't know what it is for {k}") for k in range(100)])
+    got = after_a_change(600, STILL, then={"24": "seen('e2.vtt')"}, files={HOST + "e2.vtt": other})[0]
+    assert got == [("w1", "ok", 150), ("w2", "ok", 100)]
+    # it lasts the same, and is on another page
+    then = {"21": "page.v.currentSrc = 'blob:2'; location.href = HOST + 'watch/2';"}
+    assert after_a_change(600, STILL, then=then)[0] == [("w1", "ok", 150), ("w2", "none", None)]
 
 
 def test_lines_of_the_page_in_another_language_are_hidden_too():

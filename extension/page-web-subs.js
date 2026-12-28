@@ -228,10 +228,21 @@
   // service answers, with the format apart: «…/id/12?format=srt»
   const FORMAT = "(?:vtt|webvtt|srt|ass|ssa|sbv|ttml2?|dfxp)(?![a-z\\d])";
   const IN_FORMAT = new RegExp(`\\.${FORMAT}|[?&](?:format|fmt|type|ext|extension|output)=${FORMAT}`, "i");
+  // Next to the address may go the name the file had («fileName»), which leads nowhere: it
+  // says that the address is of subtitles, when this one doesn't
+  const ITS_NAME = /name$|^(?:title|label|release|display|media)$/i;
+  const ITS_ADDRESS = /^(?:(?:file|download|sub(?:title)?s?)[-_]?)?(?:url|uri|src|href|link|file|path|download)$/i;
+  const IS_FORMAT = new RegExp(`^${FORMAT}$|${IN_FORMAT.source}`, "i");
+  function addressIn(x) {
+    const all = Object.entries(x).filter(([, v]) => typeof v === "string" && v.length < 4000);
+    const may = all.filter(([, v]) => /^(?:https?:|[^\s:]*$)/i.test(v)), said = may.filter(([, v]) => IN_FORMAT.test(v));
+    return (said.find(([k]) => !ITS_NAME.test(k)) || (all.some(([, v]) => IS_FORMAT.test(v))
+      && may.find(([k, v]) => ITS_ADDRESS.test(k) && /^(?:https?:)?\/./i.test(v))) || said[0] || [])[1];
+  }
   function filesSaid(text, base) {
     const found = [];
     walk(parse(text), (x) => {
-      const url = Object.values(x).find((v) => typeof v === "string" && v.length < 4000 && /^(?:https?:|[^\s:]*$)/i.test(v) && IN_FORMAT.test(v));
+      const url = addressIn(x);
       if (!url) return false;
       const by = (...keys) => keys.map((k) => x[k]).find(Boolean), lang = by("srclang", "language", "lang", "languageCode", "locale", "code");
       found.push({ url: new URL(url, base).href, lang: (lang && lang.id) || lang, label: by("label", "name", "title", "display") || (lang && lang.label), kind: x.kind });
@@ -1151,7 +1162,7 @@
     const src = v.currentSrc || `object ${Math.round(v.duration)}`;
     let film = films.find((f) => f.v === v && f.src === src);
     if (!film) {
-      films.push(film = { id: `w${++count}`, v, src, tracks: new Map(), lists: new Map(), inside: new Set(), said: [], given: {}, part: {}, left: MAX_BYTES,
+      films.push(film = { id: `w${++count}`, v, src, page: location.href, tracks: new Map(), lists: new Map(), inside: new Set(), said: [], given: {}, part: {}, left: MAX_BYTES,
         from: films.length ? now() - BEFORE : 0 });
       if (films.length > 6) films.shift();
     }
@@ -1168,6 +1179,30 @@
     for (const x of all) if (x.rank === t.rank) x.other = t.from && x.from === t.from ? Infinity : now() + 5000;
     t.other = Infinity;
     return true;
+  }
+
+  // Another quality or server of the same film has another address, and the page doesn't ask
+  // again for a file it has. It is the same one if the page goes on drawing its lines, two at
+  // least and when they were said there (a «previously» has them at another moment); or,
+  // when nothing else has been found, if it lasts the same on the same page and the file
+  // was one the player asks for on its own: a track goes away with its video.
+  function before(film, lang, late) {
+    const drawn = [...(watch ? watch.boxes.values() : [])].flatMap((b) => b.cues.slice(-10)).filter((c) => letters(c.text).length > 5);
+    for (const f of [...films].reverse()) {
+      const t = f !== film && f.given[lang];
+      if (!t) continue;
+      const when = new Map();         // each line, and the times it is said
+      if (drawn.length > 1)
+        for (const [, h, m, s, said] of t.text.matchAll(/^(\d+):(\d+):([\d.]+) -->.*\n((?:.+\n?)*)/gm))
+          when.set(letters(said), [...(when.get(letters(said)) || []), h * 3600 + m * 60 + +s]);
+      const kept = new Set(drawn.map((c) => ({ said: letters(c.text), at: c.start }))
+        .filter((c) => (when.get(c.said) || []).some((x) => Math.abs(x - c.at) < 60)).map((c) => c.said));
+      const apart = t.loose || f.said.some((x) => x.url === t.url);
+      if (kept.size < 2 && !(late && apart && f.page === film.page && Math.abs(f.dur - film.dur) < 1)) continue;
+      Object.assign(film, { from: f.from, said: f.said, tracks: f.tracks });       // for the one put on later
+      return t;
+    }
+    return null;
   }
 
   // The ad that goes before in the same <video>, with the film's tracks already there:
@@ -1225,7 +1260,8 @@
     if (unknown.length) return unknown.map((x) => soFar(film, x, lang)).find(Boolean) || null;
     if (loading(film, lang)) return null;
     watchScreen(film);
-    if (now() - film.since < (SITE.wait || WAIT)) return null;
+    const late = now() - film.since >= (SITE.wait || WAIT), was = before(film, lang, late);
+    if (was || !late) return was;
     const some = parts(film, all), last = film.part[lang], many = some[lang] && some[lang].cues.length;
     if (many && (!last || (many > last.many && now() - last.at > 5000)))
       film.part[lang] = { n: `part${many}`, many, at: now(), label: some[lang].label, text: vtt(some[lang].cues), partial: true };
@@ -1255,6 +1291,19 @@
     }
     look();
   });
+  // Of the ones a service has, the first in the language is given before anyone chooses.
+  // If the player puts on another later, it is that one: each is of a copy of the film.
+  function putOn(film, lang) {
+    const now = film.given[lang];
+    if (!now || !film.said.length) return null;
+    const last = [...asked.values()].filter((f) => !f.list && f.at >= film.from).map((f) => film.tracks.get(f.url) || {})
+      .filter((t) => t.lang === lang && !t.guess && film.said.some((x) => x.url === t.url)).pop();
+    if (!last || last === now || !usable(last)) return null;
+    if (last.text) return last;
+    attempt(last, (t) => readTrack(film, t));
+    return null;
+  }
+
   function look() {
     try {
       const { lang, have } = question || {};
@@ -1262,7 +1311,7 @@
       if (!v) return;
       const film = filmOf(v);
       if (watch && watch.film !== film) stopWatching();
-      const t = film.given[lang] || find(film, lang);
+      const t = putOn(film, lang) || film.given[lang] || find(film, lang);
       if (!t) return;
       if (t.text && !t.partial) { film.given[lang] = t; watchScreen(film); }       // the player goes on drawing its own
       const key = [film.id, lang, t.state || "ok", t.n || (t.langs || []).join("+")].join("/");
