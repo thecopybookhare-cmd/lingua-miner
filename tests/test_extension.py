@@ -94,9 +94,12 @@ def test_never_grabs_netflix_media():
 
 
 def test_what_it_records_goes_nowhere_but_the_app():
-    """The only request it makes is for the subtitle file, to Netflix itself."""
-    assert "fetch(" not in _code("background.js", "recorder.js", "record.js", "webp.js", "content.js",
+    """The only request it makes is for the subtitle file, to Netflix itself. And one to the
+    app on this computer, with nothing in it: that the extension is installed."""
+    assert "fetch(" not in _code("recorder.js", "record.js", "webp.js", "content.js",
                                     "web-video.js", "web-site.js")
+    assert re.findall(r"fetch\(.*", _code("background.js")) == [
+        'fetch(`http://127.0.0.1:${port}/api/extension/hello`, { method: "POST" });']
     for banned in ("XMLHttpRequest", "WebSocket", "sendBeacon", "eval(", "new Function"):
         assert banned not in _code(), banned
 

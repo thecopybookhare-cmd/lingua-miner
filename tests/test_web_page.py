@@ -30,12 +30,13 @@ def run_js(tmp_path, code, *args):
 BACKGROUND = r"""
 const fs = require("fs"), vm = require("vm");
 const [ext, plan] = [process.argv[2], JSON.parse(process.argv[3])];
-const log = [], clicks = [], heard = [], updated = new Set();
+const log = [], clicks = [], heard = [], starts = [], updated = new Set();
 let gesture = false, turn = 0;
 const looks = plan.looks;                       // what each look at the tab finds
 const chrome = {
-  runtime: { lastError: null, onInstalled: { addListener() {} }, onMessage: { addListener: (f) => heard.push(f) },
-             sendMessage: async () => {} },
+  runtime: { lastError: null, onInstalled: { addListener: (f) => starts.push(f) }, onStartup: { addListener: (f) => starts.push(f) },
+             onMessage: { addListener: (f) => heard.push(f) }, sendMessage: async () => {} },
+  storage: { local: { get: async (d) => ({ ...d, ...plan.saved }) } },
   action: { setBadgeText: async ({ text }) => { log.push("badge " + text); }, onClicked: { addListener: (f) => clicks.push(f) } },
   tabs: { create() {}, onRemoved: { addListener() {} }, get: async () => ({ title: "The tab" }),
           onUpdated: { addListener: (f) => updated.add(f), removeListener: (f) => updated.delete(f) },
@@ -61,6 +62,7 @@ if (!plan.store) chrome.scripting = { executeScript(o, cb) {
   return what === "page-web-subs.js" ? Promise.reject(new Error("no file")) : Promise.resolve([]);
 } };
 const box = vm.createContext({ chrome, console, setTimeout: (f, ms) => setTimeout(f, ms / 100), clearTimeout, Promise, Object, JSON, Date, URL,
+  fetch: async (url, how) => { log.push(["fetch", url, how]); if (plan.closed-- > 0) throw new TypeError("Failed to fetch"); },
   crypto: { randomUUID: () => "pass-" + Math.random() } });
 vm.runInContext(fs.readFileSync(ext + "/background.js", "utf8"), box);
 const say = (m, tab = 7) => new Promise((ok) => { for (const f of heard) f({ dest: "background", ...m }, { tab: { id: tab } }, ok); });
@@ -68,7 +70,7 @@ const rest = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const click = (url = "https://films.example/x") => {
   gesture = true; clicks.forEach((f) => f({ id: 7, url })); gesture = false; };
 (async () => {
-  const out = await new Function("w", `with (w) { return (async () => { ${plan.steps || "click();"} })(); }`)({ click, say, rest, updated });
+  const out = await new Function("w", `with (w) { return (async () => { ${plan.steps || "click();"} })(); }`)({ click, say, rest, updated, starts });
   await rest(60);
   console.log(JSON.stringify({ log, out: out ?? null }));
   process.exit(0);
@@ -89,6 +91,30 @@ def click(tmp_path, *looks, **plan):
 
 def types(log):
     return [x[0] if isinstance(x, list) else x for x in log]
+
+
+@node
+@pytest.mark.parametrize("saved, port", [({}, 8977), ({"port": 9001}, 9001)])
+def test_it_tells_the_app_it_is_installed(tmp_path, saved, port):
+    """On installing or reloading it, and when Chrome starts."""
+    log = click(tmp_path, saved=saved, steps="""
+      starts[0]({ reason: "update" }); await rest(5); starts[1](); await rest(5);""")["log"]
+    assert log == [["fetch", f"http://127.0.0.1:{port}/api/extension/hello", {"method": "POST"}]] * 2
+
+
+@node
+@pytest.mark.parametrize("closed, times", [(2, 3), (1000, 20)])
+def test_it_tells_the_app_again_while_it_opens(tmp_path, closed, times):
+    """Reloaded two seconds before the app answered, it told nobody and the app kept saying
+    that it was missing. With the app closed, it gives up: Chrome's next start tells it."""
+    log = click(tmp_path, closed=closed, steps="""
+      starts[0]({ reason: "update" }); await rest(2000);""")["log"]
+    assert types(log) == ["fetch"] * times
+
+
+@node
+def test_a_click_tells_the_app_nothing(tmp_path):
+    assert "fetch" not in types(click(tmp_path, [frame(film=FILM)])["log"])
 
 
 @node

@@ -32,7 +32,7 @@ const send = (from, m) => new Promise((ok, no) => {
   if (!open) later(() => reply(undefined), 1);
 });
 const runtime = (who) => ({
-  sendMessage: (m) => send(who, m), lastError: null, onInstalled: { addListener() {} },
+  sendMessage: (m) => send(who, m), lastError: null, onInstalled: { addListener() {} }, onStartup: { addListener() {} },
   onMessage: { addListener: (f) => listeners.push([who, f]) },
   getContexts: async () => (recorder ? [{}] : []) });
 const base = { console, setTimeout: later, clearTimeout, Promise, Object, JSON, Math, Uint8Array, DataView,

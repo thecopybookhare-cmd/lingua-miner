@@ -14,7 +14,26 @@ const WELCOME = "https://thecopybookhare-cmd.github.io/lingua-miner/extension.ht
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === "install") chrome.tabs.create({ url: WELCOME });   // on update, no
+  hello();
 });
+chrome.runtime.onStartup.addListener(hello);
+
+// Chrome doesn't tell the app which extensions it has: this one says it is here, and
+// nothing else. Without it, the app kept asking for it until a video was opened.
+// For about a minute: the app, just opened, takes a few seconds to answer. Reading the
+// port each time also keeps Chrome from stopping this page between tries.
+async function hello() {
+  for (let left = 20; left > 0; left--) {
+    try {
+      const { port } = await chrome.storage.local.get({ port: 8977 });
+      await fetch(`http://127.0.0.1:${port}/api/extension/hello`, { method: "POST" });
+      return;
+    } catch (e) {
+      await new Promise((ok) => setTimeout(ok, 3000));
+    }
+  }
+  // the app is closed: the next time Chrome starts, or when it opens over a video
+}
 
 const waiting = new Set();         // tabs where a card is waiting for the click
 const late = new Map();            // where one has just stopped, and until when the click is for it

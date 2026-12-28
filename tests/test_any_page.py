@@ -41,6 +41,42 @@ def csp(c, query):
     return r.headers["content-security-policy"]
 
 
+# ---------- the extension says it is installed ----------
+
+def ext_ticked(c):
+    st = c.get("/api/netflix/guide").json()
+    return st["ext"], st["sites"]
+
+
+def test_the_extension_is_ticked_before_any_video(env):
+    """It was only ticked once it opened over a video: whoever had just installed it was
+    told that it was missing."""
+    assert ext_ticked(env) == (False, [])
+    r = env.post("/api/extension/hello", headers=EXT)
+    assert r.status_code == 200 and r.headers["access-control-allow-origin"] == EXT["Origin"]
+    assert ext_ticked(env) == (True, []), "installed, but it hasn't opened over any site yet"
+
+
+def test_the_app_remembers_the_hello(env, monkeypatch):
+    env.post("/api/extension/hello", headers=EXT)
+    monkeypatch.setattr(main, "_NF_STATE", main._nf_fresh())        # the app, opened again
+    assert ext_ticked(env) == (True, [])
+
+
+@pytest.mark.parametrize("origin", [PAGE, "null", None, "http://127.0.0.1:8977", "http://testserver",
+                                    "chrome-extension://short"])
+def test_only_an_extension_says_hello(env, origin):
+    r = env.post("/api/extension/hello", headers={"Origin": origin} if origin else {})
+    assert r.status_code == 403 and "access-control-allow-origin" not in r.headers
+    assert ext_ticked(env) == (False, [])
+
+
+def test_guests_do_not_say_hello(env):
+    guest = TestClient(main.app, client=("192.168.1.77", 5000))
+    assert guest.post("/api/extension/hello", headers=EXT).status_code == 403
+    assert ext_ticked(env) == (False, [])
+
+
 # ---------- the ticket ----------
 
 def test_a_ticket_lets_that_page_frame_the_app_and_no_other(env):

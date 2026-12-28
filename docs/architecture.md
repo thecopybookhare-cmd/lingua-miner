@@ -157,7 +157,8 @@ the site's page
   overlay.html      a transparent iframe that belongs to the extension
     LinguaMiner     http://127.0.0.1:8977/?embed=netflix, the same page as always
 
-background.js       the icon, and permission to record the tab
+background.js       the icon, and permission to record the tab. On installing it and when
+                    Chrome starts, tells the app it is there (/api/extension/hello)
 recorder.html       records, out of sight, and closes when the line ends or the tab goes away
 
 content.js -> overlay -> /api/streaming/open    the subtitles

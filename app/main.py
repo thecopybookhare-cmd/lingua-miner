@@ -232,6 +232,8 @@ _ADMIN_POSTS = {
     "/api/streaming/open", "/api/streaming/title", "/api/streaming/clip", "/api/streaming/film",
     # letting a page frame the app, and opening its video here
     "/api/streaming/ticket", "/api/streaming/link", "/api/streaming/link/take",
+    # the extension of the host's Chrome, not a guest's
+    "/api/extension/hello",
     # opens a Finder / Explorer window on the host, or brings the app's to the front
     "/api/netflix/reveal-extension", "/api/netflix/open", "/api/chrome/open",
     "/api/window/show",
@@ -275,8 +277,8 @@ def _host_allowed(request) -> bool:
 
 
 # Routes that already check the Origin themselves (asbplayer arrives from its
-# own website or extension, not from the app; tickets are for the extension).
-_OWN_ORIGIN_CHECK = {"/ankiconnect", "/api/streaming/ticket"}
+# own website or extension, not from the app; tickets and hello are for the extension).
+_OWN_ORIGIN_CHECK = {"/ankiconnect", "/api/streaming/ticket", "/api/extension/hello"}
 
 
 def _cross_site(request) -> bool:
@@ -4067,11 +4069,13 @@ def _nf_fresh() -> dict:
 _NF_STATE = _nf_fresh()
 
 
-def _nf_ext_seen(site: str) -> None:
+def _nf_ext_seen(site: str = "") -> None:
+    """site: the one it has opened the app over, "" if it only says it is installed."""
     with _NF_LOCK:
         first = not _NF_STATE["ext_seen"]
         _NF_STATE["ext_seen"] = time.time()
-        _NF_STATE["sites"].add(site)
+        if site:
+            _NF_STATE["sites"].add(site)
     if first:
         _note_ext(True)
 
@@ -5068,6 +5072,17 @@ def streaming_session(site: _SITE, episode: str = Query(pattern=_EPISODE)):
     return {"session_id": s["id"] if s else None,
             "own": bool(s and _own_lines(s)),
             "unfinished": _unfinished(s) if s else ""}
+
+
+@app.post("/api/extension/hello")
+def extension_hello(request: Request):
+    """The extension is installed (background.js). Until it opened over a video, the app
+    said that it was missing."""
+    origin = request.headers.get("origin")
+    if not tickets.from_extension(origin):
+        return _err("err.cross_site", "petición de otra web rechazada", 403)
+    _nf_ext_seen()
+    return JSONResponse({"ok": True}, headers=ankiproxy.cors_headers(origin))
 
 
 class TicketReq(BaseModel):

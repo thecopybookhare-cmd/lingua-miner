@@ -76,6 +76,9 @@ Only to the LinguaMiner app on the same computer, at `http://127.0.0.1` (port 89
 unless you change it). The extension never sends anything to the internet, to the
 developer or to anyone else.
 
+When you add it, and each time Chrome starts, it tells the app that it is installed, and
+nothing else: that is how the app knows whether you still have to add it.
+
 ### What the extension stores
 
 One setting, the app's port, in Chrome's storage on your computer.
@@ -207,6 +210,9 @@ los detalles de la extensión, en `chrome://extensions`.
 Solo a la app LinguaMiner, en el mismo ordenador, en `http://127.0.0.1` (puerto 8977,
 si no lo cambias). La extensión nunca envía nada a internet, ni al desarrollador, ni a
 nadie más.
+
+Al añadirla, y cada vez que se abre Chrome, le dice a la app que está instalada, y nada
+más: así la app sabe si todavía te falta ponerla.
 
 ### Qué guarda la extensión
 

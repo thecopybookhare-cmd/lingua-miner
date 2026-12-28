@@ -39,7 +39,7 @@ function guideDone(step) {
   }
 }
 
-// Is everything there? The extension is only known while an episode is open: with
+// Is everything there? An extension added with the app closed isn't known yet: with
 // episodes in the library, it has worked already.
 const guideFinished = () => guideSteps().every((s) =>
   guideDone(s) || (s === "ext" && GUIDE.nf?.episodes > 0));
@@ -204,8 +204,8 @@ function renderGuide() {
   gdSet("gd-state", "textContent", key ? t(key) : "");
   $("gd-state").classList.toggle("ok", done);
   $("gd-back").hidden = s === "how";
-  // the extension isn't ticked until an episode is opened: to those who had added
-  // it, "Continue without this" said they'd left something out
+  // the extension may be there without being ticked (added with the app closed): to
+  // those who had added it, "Continue without this" said they'd left something out
   const last = s === steps.at(-1), ext = s === "ext";
   const free = s === "how" || s === "where" || ext || (s === "lang" && GUIDE.busy);
   gdSet("gd-next", "textContent", t(last ? "gd.close" : done || free ? "gd.next" : "gd.skip"));
@@ -231,7 +231,8 @@ function guideShow(on, alone = on) {
 
 function guidePoll() {
   if (document.hidden || PAGE !== "biblioteca" || VIEW !== "list") return;
-  if (GUIDE_WAITS.includes(GUIDE.step) && !guideDone(GUIDE.step)) refreshOnboarding();
+  const waits = !guideDone(GUIDE.step) || (GUIDE.step === "how" && !GUIDE.nf?.ext);
+  if (GUIDE_WAITS.includes(GUIDE.step) && waits) refreshOnboarding();
 }
 
 // Where they left off: saved with no notices and without repainting Settings
@@ -257,7 +258,8 @@ async function syncGuide(st) {
     guideShow(false);
     return false;
   }
-  if (GUIDE.where === "netflix") GUIDE.nf = await api("/api/netflix/guide").catch(() => GUIDE.nf);
+  // the list of the first step has the extension, whatever they are going to watch
+  if (GUIDE.where === "netflix" || GUIDE.step === null || GUIDE.step === "how") GUIDE.nf = await api("/api/netflix/guide").catch(() => GUIDE.nf);
   if (fresh && !SETTINGS?.guide) guideSave({ guide: "on" });
   // they return with their first card made: to what's missing
   if (GUIDE.step === "first" && before && !before.has_cards && st.has_cards) GUIDE.step = null;

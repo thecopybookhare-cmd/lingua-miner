@@ -226,15 +226,30 @@ def test_a_download_in_progress_is_picked_up_after_reloading(tmp_path):
 
 @needs_node
 def test_the_extension_step_does_not_look_unfinished(tmp_path):
-    """It isn't seen until an episode is opened: it told someone who had done it right
-    to keep waiting."""
+    """Added with the app closed, it isn't ticked yet: it told someone who had done it
+    right to keep waiting."""
     body, pic, state, label = page(tmp_path, """
         GUIDE.where = "netflix"; guideGo("ext"); await refreshOnboarding();
         return [$("gd-body").innerHTML, $("gd-pic").innerHTML, $("gd-state").textContent, $("gd-next").textContent];""")
     # its icon is behind the puzzle piece, and the first card needs it
     assert "pieza de puzle" in body and "i-puzzle" in pic
-    assert "al abrir un episodio" in state and "sigue" in state
+    assert "sola al añadirla" in state and "chrome://extensions" in state and "sigue" in state
     assert label == "Siguiente"
+
+
+@needs_node
+@pytest.mark.parametrize("where", ["null", '"own"', '"netflix"'])
+def test_the_first_list_ticks_the_extension(tmp_path, where):
+    """It only asked after choosing Netflix: whoever had just added it saw it missing in
+    the first screen, and it stayed that way with the language ready."""
+    code = f"""
+        GUIDE.where = {where}; guideGo("how"); await refreshOnboarding();
+        VIEW = "list"; PAGE = "biblioteca";
+        let n = 0; const real = refreshOnboarding; refreshOnboarding = () => {{ n++; }}; guidePoll();
+        refreshOnboarding = real;
+        return [/data-need="ext" class="done"/.test($("gd-body").innerHTML), n];"""
+    assert page(tmp_path, code, READY) == [False, 1], "it keeps asking while it is missing"
+    assert page(tmp_path, code, READY, **{"/api/netflix/guide": {**NF, "ext": True}}) == [True, 0]
 
 
 @needs_node
