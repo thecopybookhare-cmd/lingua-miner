@@ -200,13 +200,14 @@ def test_every_page_gives_the_same_windows_line():
 
 def test_the_windows_line_installs_and_updates():
     line = _windows_line("docs/install-guide.md")
-    steps = [s.strip() for s in line.split(";")]
+    steps = [s.strip() for s in line.split("; ")]
     assert "--source winget" in steps[0]               # not the Store, which asks for its own terms
-    assert steps[1:3] == ['$env:Path += "', '$env:ProgramFiles\\Git\\cmd"']   # winget doesn't refresh it
-    assert steps[3].startswith("git clone --depth 1 https://github.com/thecopybookhare-cmd/lingua-miner ")
+    # winget doesn't refresh it. Without an administrator, Git goes to the user's folder
+    assert steps[1] == '$env:Path += ";$env:ProgramFiles\\Git\\cmd;$env:LOCALAPPDATA\\Programs\\Git\\cmd"'
+    assert steps[2].startswith("git clone --depth 1 https://github.com/thecopybookhare-cmd/lingua-miner ")
     # the last step runs always: with a copy already there, it is what updates it
     assert steps[-1] == '& "$HOME\\LinguaMiner\\LinguaMiner-Setup.cmd"'
-    assert steps[3].endswith('"$HOME\\LinguaMiner"') and len(steps) == 5
+    assert steps[2].endswith('"$HOME\\LinguaMiner"') and len(steps) == 4
 
 
 def test_the_windows_line_is_not_what_trojans_paste():

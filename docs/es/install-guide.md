@@ -45,7 +45,7 @@ texto. Solo es un sitio donde pegar una línea, y solo te hará falta esta vez.
 ### 2. Pega esta línea y pulsa Intro
 
 ```powershell
-winget install --id Git.Git -e --source winget --accept-source-agreements --accept-package-agreements; $env:Path += ";$env:ProgramFiles\Git\cmd"; git clone --depth 1 https://github.com/thecopybookhare-cmd/lingua-miner "$HOME\LinguaMiner"; & "$HOME\LinguaMiner\LinguaMiner-Setup.cmd"
+winget install --id Git.Git -e --source winget --accept-source-agreements --accept-package-agreements; $env:Path += ";$env:ProgramFiles\Git\cmd;$env:LOCALAPPDATA\Programs\Git\cmd"; git clone --depth 1 https://github.com/thecopybookhare-cmd/lingua-miner "$HOME\LinguaMiner"; & "$HOME\LinguaMiner\LinguaMiner-Setup.cmd"
 ```
 
 Cópiala entera, haz clic derecho dentro de la ventana para pegarla y pulsa `Intro`.
