@@ -580,6 +580,36 @@ def test_the_text_of_an_xml():
     assert lines(a)[:2] == [(1.0, "you & me <3 0"), (11.0, "you & me <3 1")]
 
 
+@pytest.mark.parametrize("url", ["https://sub.example/c/ab12/id/123?format=srt&encoding=UTF-8", "https://cdn.example/f/9?id=2&type=vtt",
+                                 "https://subs.films.example/12/9", "https://dl.opensubtitles.example/download/12"])
+def test_the_format_or_the_server_may_say_what_it_is(url):
+    """Sites that ask a service for them: nothing in the name of the file."""
+    r = ask({url: srt(lines_of(text="I don't know what it is for {}"))}, f"video(); seen('{url}', {{contentType: 'text/plain'}})", asks=40)
+    assert states(r) == ["ok"] and r["fetched"] == [url]
+
+
+def test_not_everything_from_a_page_with_that_name_is_looked_at():
+    r = ask({}, "video(); for (const u of ['me', 'api/list', 'x?format=json', 'x?type=srtp']) seen(u)", at="https://subs.example/watch", asks=40)
+    seen = ask({}, "video(); for (const u of ['https://subs.example/me', 'https://a.example/x?format=json', 'https://substance.example/9']) seen(u)",
+               at="https://subs.example/watch", asks=40)
+    assert r["fetched"] == seen["fetched"] == []
+
+
+SERVICE = [{"id": str(n), "url": f"https://sub.example/c/a/id/{n}?format=srt&encoding=UTF-8", "flagUrl": "https://flags.example/x.png", "format": "srt",
+            "display": name, "language": lang} for n, lang, name in ((1, "es", "Spanish"), (2, "en", "English"), (3, "en", "English"), (4, "fr", "French"))]
+
+
+def test_a_service_with_the_subtitles_of_every_language():
+    """Before any is turned on in the player, the first in the language; then, the one it has
+    put on: those of a service are of different copies of the film, each with its times."""
+    files = {"https://sub.example/search?id=7": json.dumps(SERVICE), **{x["url"]: srt([(a, b, f"{t} {x['id']}") for a, b, t in L]) for x in SERVICE}}
+    listed = "video(); seen('https://sub.example/search?id=7', {contentType: 'application/json'});"
+    r = ask(files, listed, asks=40)
+    assert states(r) == ["ok"] and lines(r["answers"][0])[0][1].endswith(" 2") and len(r["fetched"]) == 2
+    r = ask(files, listed + f"seen('{SERVICE[2]['url']}', {{contentType: 'text/plain'}})", asks=40)
+    assert states(r) == ["ok"] and lines(r["answers"][0])[0][1].endswith(" 3")
+
+
 def test_a_film_with_the_address_of_its_subtitles_is_not_read():
     r = ask({HOST + "play?subs=1&lang=en": {"body": WHOLE, "type": "video/mp4"}}, "video(); seen('play?subs=1&lang=en')", asks=40)
     assert "ok" not in states(r) and len(r["fetched"]) == 1

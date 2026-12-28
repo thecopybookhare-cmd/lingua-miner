@@ -224,14 +224,17 @@
       for (let i = kids.length - 1; i >= 0; i--) left.push(kids[i]);
     }
   }
-  // It may be a list of files, each with its language (PeerTube, Brightcove)
+  // It may be a list of files, each with its language (PeerTube, Brightcove), or what a
+  // service answers, with the format apart: «…/id/12?format=srt»
+  const FORMAT = "(?:vtt|webvtt|srt|ass|ssa|sbv|ttml2?|dfxp)(?![a-z\\d])";
+  const IN_FORMAT = new RegExp(`\\.${FORMAT}|[?&](?:format|fmt|type|ext|extension|output)=${FORMAT}`, "i");
   function filesSaid(text, base) {
     const found = [];
     walk(parse(text), (x) => {
-      const url = Object.values(x).find((v) => typeof v === "string" && v.length < 4000 && /\.(?:vtt|srt|ass|ssa|ttml|dfxp)(?:[?#]|$)/i.test(v));
+      const url = Object.values(x).find((v) => typeof v === "string" && v.length < 4000 && /^(?:https?:|[^\s:]*$)/i.test(v) && IN_FORMAT.test(v));
       if (!url) return false;
       const by = (...keys) => keys.map((k) => x[k]).find(Boolean), lang = by("srclang", "language", "lang", "languageCode", "locale", "code");
-      found.push({ url: new URL(url, base).href, lang: (lang && lang.id) || lang, label: by("label", "name", "title") || (lang && lang.label), kind: x.kind });
+      found.push({ url: new URL(url, base).href, lang: (lang && lang.id) || lang, label: by("label", "name", "title", "display") || (lang && lang.label), kind: x.kind });
       return true;
     });
     return found.slice(0, 200);
@@ -716,7 +719,9 @@
       auto: AUTO.test(label), not: t.not || /thumb|sprite|storyboard/i.test(`${said.kind} ${label}`), data: /metadata|chapters/i.test(`${said.kind} ${label}`) });
   }
   const choose = (all, lang) => all.filter((t) => (!lang || t.lang === lang) && usable(t)).sort((a, b) => score(b) - score(a))[0];
-  const score = (t) => (t.guess ? 0 : 100) + (t.auto ? 0 : 50) + (t.data ? 0 : 20) + (t.cc ? 0 : 10) + t.rank;
+  // `on`: the page has asked for it. Among several of a service, each for a copy of the film
+  // with its own times, it is the one its player has put on
+  const score = (t) => (t.guess ? 0 : 100) + (t.auto ? 0 : 50) + (t.data ? 0 : 20) + (t.cc ? 0 : 10) + (t.on ? 5 : 0) + t.rank;
   const usable = (t) => !t.not && !t.forced && !t.part && !t.soon && !t.pictures && !gaveUp(t) && !(t.other > now());
 
   // 1. what the player declares
@@ -800,7 +805,9 @@
 
   // 3. loose files. Only what may be subtitles, by its address or by what the server
   // says: the rest of what the page asks for is not looked at.
-  const SUBS = /\.(?:vtt|webvtt|srt|ass|ssa|sbv|ttml2?|dfxp)(?![a-z\d])|sub(?:title|s(?![a-z]))|caption|timed[-_]?text|text[-_]?track|transcript/i;
+  const SUBS = /sub(?:title|s(?![a-z]))|caption|timed[-_]?text|text[-_]?track|transcript/i;
+  // or by its server, if it is another one: sub.example.com, opensubtitles
+  const SERVER = /(?:^|[.-])subs?\d*[.-]|subtitle|caption/i;
   const SAYS = /vtt|srt|subrip|ttml|x-(?:ass|ssa)/i;
   const OTHER = /\.(?:m?js|css|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp4|m4[sav]|cmf[tva]|ts|aac|mp3|webm|wasm)$|comment|danmaku|chat|vast|vmap|\bads?\b/i;
   const LISTS = /^https?:.*(?:\.(?:m3u8|mpd)(?![a-z\d])|\/(?:manifest|playlist|master)(?:[/?(]|$))/i;
@@ -808,11 +815,12 @@
   function keep(e) {
     const { name, startTime, initiatorType, contentType, responseStatus } = e;
     if (!/^https?:/.test(name) || name.length > 4000 || responseStatus >= 400 || (mine.has(name) && !asked.has(name))) return;
-    const { pathname, search } = new URL(name);
+    const { pathname, search, hostname } = new URL(name), asks = pathname + search;
+    const called = SUBS.test(asks) || IN_FORMAT.test(asks) || (hostname !== location.hostname && SERVER.test(hostname));
     const isIt = LISTS.test(name) || /mpegurl/i.test(contentType), byScript = /^(?:fetch|xmlhttprequest|track|other)$/.test(initiatorType);
     // Chrome says «application/xml» of a TTML and of a DASH list, and nothing of the
     // types it doesn't know, as the one of the .srt files (seen in Chrome 155)
-    if (OTHER.test(pathname) || !(isIt || SAYS.test(contentType) || (byScript && (contentType === "application/xml" || SUBS.test(pathname + search))))) return;
+    if (OTHER.test(pathname) || !(isIt || SAYS.test(contentType) || (byScript && (contentType === "application/xml" || called)))) return;
     asked.delete(name);
     asked.set(name, { url: name, at: startTime, list: isIt });
     if (asked.size > 500) asked.delete(asked.keys().next().value);
@@ -835,6 +843,7 @@
       const same = url.split("?")[0].replace(/\d+/g, "#");
       const t = track(film, url, { url, rank: 1, label: decodeURIComponent(new URL(url).pathname.split("/").pop()), lang: "", loose: alike[same] = alike[same] || [] });
       if (t.loose) { t.loose = alike[same]; t.loose.push(t); }
+      t.on = true;
       return t;
     }).concat(film.said.map((x) => track(film, x.url, { ...x, rank: 2 })));
   }
