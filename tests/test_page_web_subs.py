@@ -1568,6 +1568,15 @@ def test_how_its_letters_look_is_not_what_it_is():
     assert ask({HOST + "en.vtt": OWN}, screen(real) + FILE, each=EACH, asks=24)["hidden"] == []
 
 
+@pytest.mark.parametrize("said,hidden", [(SAID, ["x9"]), (DICHO, []), (["Film: the second part"], [])], ids=["a line", "not read", "title"])
+def test_a_line_of_the_film_in_a_layer_with_another_name(said, hidden):
+    """Among the controls, say: by its name it was left there, under ours (28 Dec 2026)."""
+    setup = screen("{class: 'x9'}", said).replace("{class: 'layer'}", "{class: 'controls-layer'}")
+    assert ask({HOST + "en.vtt": OWN}, setup + FILE, each=EACH, asks=80)["hidden"] == hidden
+    # what is called so itself is not one, whatever it says
+    assert ask({HOST + "en.vtt": OWN}, screen("{class: 'video-title'}", said) + FILE, each=EACH, asks=24)["hidden"] == []
+
+
 # The same film in another quality, or from another server: a new address in the same <video>,
 # and the page doesn't ask again for the file, which it has (vidy.st, 28 Dec 2026)
 STILL = "page.v.currentTime = i / 2;"

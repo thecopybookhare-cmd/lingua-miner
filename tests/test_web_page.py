@@ -839,6 +839,8 @@ def test_the_pages_line_goes_away_without_leaving_the_page(tmp_path):
     assert "[data-linguaminer-line]" in css.split("{")[0], "what page-web-subs.js finds out by itself"
     # TED's, in the language of the page: by what it says, only after several lines
     assert "media-controller #subtitles-container" in css.split("{")[0]
+    # what Chrome draws: a player that turned its track on again had it there all the time
+    assert "video::-webkit-media-text-track-container" in css.split("{")[0]
     # a transition of the page's own goes over an !important: each line faded under ours
     assert "transition: none !important" in css.split("{")[1]
 

@@ -1013,14 +1013,17 @@
   }
 
   // the biggest element around what changed that has the line and nothing else
-  function boxOf(node, v) {
-    const at = around(v), chain = [];
+  function boxOf(node, film) {
+    const { v } = film, at = around(v), chain = [];
+    const odd = (els) => ODD.test(els.map(nameOfBox).join(" ").replace(LOOKS, ""));
     if (!node || at.includes(node) || (node.closest && node.closest(CONTROLS))) return null;
     for (let el = node; el && !at.includes(el) && !el.querySelector(CONTROLS); el = el.parentNode) chain.push(el);
     const called = CALLED.test([...chain, chain.length && chain[chain.length - 1].host].map(nameOfBox).join(" "));
     while (chain.length && !lineOf(chain[chain.length - 1], v, called)) chain.pop();
-    if (!chain.length || ODD.test(chain.map(nameOfBox).join(" ").replace(LOOKS, ""))) return null;
+    if (!chain.length) return null;
     const el = chain[chain.length - 1];
+    // what it is in may be called anything («controls»), if what it says is a line of the film
+    if (odd(chain) && (odd(chain.slice(0, 1)) || !read(film, drawn(el)))) return null;
     return { el, called, name: `${el.localName} ${nameOfBox(el)}` };
   }
   const nameOfBox = (el) => (el && el.getAttribute ? `${el.id} ${el.getAttribute("class") || ""}` : "");
@@ -1095,7 +1098,7 @@
           for (const node of nodes.slice(0, 50)) {
             let el = node;
             while (el && !boxes.has(el)) el = el.parentNode;
-            const found = !el && boxOf(node, v);
+            const found = !el && boxOf(node, watch.film);
             if (found) {
               // one that is made again with each line goes on where the one before was
               const [gone, was] = [...boxes].find(([x, b]) => !x.isConnected && b.name === found.name) || [];
