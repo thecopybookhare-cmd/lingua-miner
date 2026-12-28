@@ -54,7 +54,7 @@ def build_from_lines(lines, db_path: Path):
     con.execute("CREATE INDEX ix_form ON forms(form)")
     con.commit()
     con.close()
-    tmp.replace(db_path)          # atomic: a cut doesn't leave a half-built index
+    config.put_in_place(tmp, db_path)          # atomic: a cut doesn't leave a half-built index
 
 
 def _con():

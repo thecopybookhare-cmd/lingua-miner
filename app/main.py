@@ -1278,7 +1278,8 @@ def health():
             "translator": translate.is_downloaded(),
             # what is degraded right now: the frontend shows it so the user knows
             # it isn't normal and can report it
-            "degraded": failures.active(translate.is_downloaded())}
+            "degraded": failures.active(translate.is_downloaded()),
+            "degraded_keys": failures.keys(translate.is_downloaded())}
 
 
 @app.post("/api/window/show")
@@ -1466,7 +1467,7 @@ def _make_thumb(full: dict, thumb: Path, failed: Path) -> None:
             else:
                 media.snapshot(_stream_src(full),
                                max(1.0, (full["duration_secs"] or 10) * 0.12), str(part))
-        part.replace(thumb)           # whole: the library may be asking right now
+        config.put_in_place(part, thumb)           # whole: the library may be asking right now
     except Exception:
         # dead/slow URL: mark it so it isn't retried on every load
         failed.touch()

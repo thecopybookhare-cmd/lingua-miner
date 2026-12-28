@@ -3,6 +3,7 @@ import os
 import re
 import sys
 import threading
+import time
 from pathlib import Path
 
 # Another port, for tests only: the extension and asbplayer look for 8977.
@@ -141,12 +142,28 @@ def read_settings() -> dict:
         return {}
 
 
+LOCKED_WAITS = (0.1, 0.3, 1, 2, 4, 8)
+
+
+def put_in_place(part: Path, path: Path) -> None:
+    """Gives a file just written its real name, all at once: a cut halfway never passes
+    for a good one. On Windows the antivirus looks at what has just been written, and
+    meanwhile it can't be renamed: a moment later, it can."""
+    for wait in LOCKED_WAITS:
+        try:
+            part.replace(path)
+            return
+        except PermissionError:
+            time.sleep(wait)
+    part.replace(path)
+
+
 def write_whole(path: Path, text: str) -> None:
     """Writes the file whole or not at all: one cut halfway passes for installed."""
     part = path.with_name(f"{path.name}.{os.getpid()}.part")
     try:
         part.write_text(text, encoding="utf-8")
-        part.replace(path)
+        put_in_place(part, path)
     finally:
         part.unlink(missing_ok=True)
 

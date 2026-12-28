@@ -124,13 +124,24 @@ async function refreshAnki() {
 // Say what is broken. Without this, someone with the translator down sees the
 // cards with no translation and assumes the app is like that, and nobody
 // reports what they think is normal.
-let DEG_HIDDEN = false;
+// Not over a video of another page: it would cover the picture. Closed, it doesn't
+// come back until what is wrong is something else.
+const DEG_CLOSED = "lm-notice-closed";
 async function refreshDegraded() {
-  if (DEG_HIDDEN) return;
+  if (EMBED) return;
   const h = await api("/api/health").catch(() => null);
-  const list = h?.degraded || [];
-  const box = $("degraded");
-  box.hidden = !list.length;
+  if (h) showNotices(h);
+}
+function showNotices(h) {
+  const list = (h.degraded || []).map((msg, i) => {
+    const [key, code] = h.degraded_keys?.[i] || [];
+    return key ? t(key, langName(code)) : msg;
+  });
+  const box = $("degraded"), what = JSON.stringify(h.degraded || []);
+  let closed = null;
+  try { closed = localStorage.getItem(DEG_CLOSED); } catch (e) { /* private window */ }
+  box.dataset.what = what;
+  box.hidden = !list.length || closed === what;
   if (!list.length) return;
   $("degraded-msg").textContent = list.length === 1
     ? list[0] : t("deg.several", list.length);
@@ -195,7 +206,10 @@ $("set-apkg").onclick = async () => {
   toast(t("apkg.done", n), "ok");
 };
 
-$("degraded-hide").onclick = () => { DEG_HIDDEN = true; $("degraded").hidden = true; };
+$("degraded-hide").onclick = () => {
+  $("degraded").hidden = true;
+  try { localStorage.setItem(DEG_CLOSED, $("degraded").dataset.what); } catch (e) { /* private window */ }
+};
 $("degraded-report").onclick = async () => {
   const h = await api("/api/health").catch(() => null);
   const what = (h?.degraded || []).join("; ");
@@ -1233,8 +1247,8 @@ function linesReplaced(sid, n) {
 }
 
 // name of the study language in the interface language ("French")
-function activeLangName() {
-  const lc = SETTINGS?.language || "ca";
+function activeLangName() { return langName(SETTINGS?.language || "ca"); }
+function langName(lc) {
   const ln = t("lang." + lc);
   if (ln !== "lang." + lc) return ln;
   return (SETTINGS?.languages || []).find((l) => l.code === lc)?.name || lc;  // no i18n key → profile name

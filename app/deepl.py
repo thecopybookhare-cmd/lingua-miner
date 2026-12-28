@@ -85,7 +85,7 @@ def _write(d: dict):
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(d, f)
-    tmp.replace(config.DEEPL_PATH)
+    config.put_in_place(tmp, config.DEEPL_PATH)
 
 
 def remove():

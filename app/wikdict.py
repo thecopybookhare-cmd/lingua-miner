@@ -76,7 +76,7 @@ def build_from_lines(lines, db_path: Path):
     con.close()
     # atomic rename: an interruption halfway through building doesn't leave a
     # half index that would later look valid
-    tmp.replace(db_path)
+    config.put_in_place(tmp, db_path)
 
 
 # WikDict stores the part of speech in Spanish inside the lexentry
@@ -163,7 +163,7 @@ def build_from_wikdict(src: Path, db_path: Path):
     finally:
         out.close()
         inp.close()
-    tmp.replace(db_path)
+    config.put_in_place(tmp, db_path)
 
 
 # «問題 问题 [wen4 ti2] {man6 tai4} /question/problem/ # nota»: traditional,
@@ -222,7 +222,7 @@ def build_from_cedict(text: str, db_path: Path, code: str):
     con.execute("CREATE INDEX ix_gw ON glosses(word)")
     con.commit()
     con.close()
-    tmp.replace(db_path)
+    config.put_in_place(tmp, db_path)
 
 
 def build(jsonl_text: str, db_path: Path):
@@ -316,9 +316,12 @@ def _cons() -> list:
                        for u, end in ((_url_for(code, base), ""),
                                       (_extra_url_for(code, base), "-wd")) if u]
             found = _FOUND[key] = {} if first else _FOUND.get(key, {})
+            wrong = None
             for url, dbp in sources:
                 if dbp not in found and dbp.exists():
-                    _add(key, found, url, dbp)
+                    wrong = _add(key, found, url, dbp) or wrong
+            if wrong:
+                _say(key, sources, found, wrong)
             _publish(key, sources, found)
             missing = [s for s in sources if not s[1].exists()]
             if missing:
@@ -334,15 +337,29 @@ def _cons() -> list:
     return v if isinstance(v, list) else ([v] if v is not None else [])
 
 
-def _add(key: tuple, found: dict, url: str, dbp: Path):
-    try:
-        found[dbp] = _open(url, dbp, key[0])
-        failures.forget(f"wikdict-{key}-{dbp.stem}")
-    except Exception as e:                             # noqa: BLE001
-        failures.warn_once(
-            f"wikdict-{key}-{dbp.stem}",
-            f"sin glosas del Wikcionario para {key[0]} (base {key[1]}): el "
-            "popup se quedará sin definiciones", e)
+def _add(key: tuple, found: dict, url: str, dbp: Path, pauses=()) -> Exception | None:
+    """pauses: how long to wait before each new try. Returns what went wrong."""
+    for wait in (*pauses, None):
+        try:
+            found[dbp] = _open(url, dbp, key[0])
+            return None
+        except Exception as e:                         # noqa: BLE001
+            if wait is None:
+                return e
+            time.sleep(wait)
+
+
+def _say(key: tuple, sources: list, found: dict, wrong: Exception | None):
+    """One notice for the language, whatever number of files are missing."""
+    name = f"wikdict-{key}"
+    failures.forget(name)
+    if wrong is None:
+        return
+    some = any(dbp in found for _, dbp in sources)
+    failures.warn_once(
+        name, f"El diccionario ({key[0]}) no se ha podido descargar{' entero' if some else ''}: "
+        f"{'algunas' if some else 'las'} palabras salen sin definición", wrong,
+        say=["deg.dict_some" if some else "deg.dict_none", key[0]])
 
 
 def _publish(key: tuple, sources: list, found: dict):
@@ -353,13 +370,15 @@ def _publish(key: tuple, sources: list, found: dict):
 
 
 def _fetch(key: tuple, sources: list, missing: list, found: dict):
+    wrong = None
     try:
         for url, dbp in missing:
-            _add(key, found, url, dbp)
+            wrong = _add(key, found, url, dbp, failures.PAUSES) or wrong
             with _LOCK:
                 _publish(key, sources, found)
             with _FOLDS_LOCK:
                 _FOLDS.pop(key, None)      # the accent-free index was made without this source
+        _say(key, sources, found, wrong)
     finally:
         if all(dbp in found for _, dbp in missing):
             _FAILED_AT.pop(key, None)

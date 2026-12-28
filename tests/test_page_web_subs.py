@@ -1288,15 +1288,20 @@ def heard_by_youtube(lang, kind=""):
     return f"https://www.youtube.com/api/timedtext?v=x&hl=es&lang={lang}&kind={kind}&fmt=json3"
 
 
-def youtube(on="", has=("fr/asr",), answers=True):
+def youtube(on="", has=("fr/asr",), answers=True, asleep=False):
     """Its player as it was on 26 Dec 2026: it has loaded its subtitles before the click,
-    and has emptied the list of what the page asked for. on: the ones it shows."""
+    and has emptied the list of what the page asked for. on: the ones it shows.
+    asleep: with the subtitles off, its part that knows about them isn't loaded, and
+    only what the page was made with says which ones there are. "deaf": nor that."""
     tracks = [{"languageCode": x.split("/")[0], "kind": x.split("/")[1]} for x in has]
     return f"""const at = new El('div', {{class: 'html5-video-player'}}), all = {json.dumps(tracks)}; body.add(at);
       page.v = video({{}}, at); page.calls = []; let on = all.find((t) => t.languageCode + '/' + t.kind === '{on}');
       const load = (t) => {{ if ({json.dumps(answers)}) later(() => seen('https://www.youtube.com/api/timedtext?v=x&hl=es&lang=' + t.languageCode
         + '&kind=' + t.kind + '&fmt=json3', {{initiatorType: 'xmlhttprequest'}}), 300); }};
-      at.getOption = (_, name, how) => (name === 'track' ? on || {{}} : how && how.includeAsr ? all : all.filter((t) => t.kind !== 'asr'));
+      page.asleep = {json.dumps(bool(asleep))};
+      at.getOption = (_, name, how) => (page.asleep ? undefined : name === 'track' ? on || {{}} : how && how.includeAsr ? all : all.filter((t) => t.kind !== 'asr'));
+      if ({json.dumps(asleep != "deaf")}) at.getPlayerResponse = () => ({{ captions: {{ playerCaptionsTracklistRenderer: {{ captionTracks: all }} }} }});
+      at.loadModule = (name) => {{ page.calls.push('load ' + name); if ({json.dumps(asleep != "deaf")}) later(() => {{ page.asleep = false; }}, 1200); }};
       at.setOption = (_, name, x) => {{ page.calls.push(name === 'reload' ? name : x.languageCode ? x.languageCode + '/' + x.kind : 'off');
         if (name === 'track') on = x.languageCode ? x : null; if (on) load(on); }};"""
 
@@ -1328,7 +1333,27 @@ def test_youtube_without_that_language_is_left_alone():
 
 def test_youtube_that_does_not_answer_is_asked_once():
     r = ask({}, youtube(has=("fr/asr",), answers=False), asks=60, **TUBE)
-    assert r["calls"] == ["fr/asr", "off"] and states(r) == [("none", [])]
+    assert r["calls"] == ["fr/asr", "off"]
+    (a,) = r["answers"]                                  # it has them: it isn't said that there are none
+    assert (a["state"], a["has"]) == ("failed", True)
+
+
+def test_youtube_with_its_subtitles_off():
+    """The click came before they were ever on: the player didn't know its own list yet,
+    and «there are none in English» was said of a video that had them."""
+    r = ask({heard_by_youtube("fr", "asr"): ROLLING}, youtube(asleep=True), **TUBE)
+    assert states(r) == ["ok"] and "partial" not in r["answers"][0]
+    assert r["calls"] == ["load captions", "fr/asr", "off"]
+
+
+def test_youtube_with_its_subtitles_off_and_without_that_language():
+    r = ask({}, youtube(asleep=True, has=("es/asr", "en/")), **TUBE)
+    assert r["calls"] == [] and states(r) == [("none", ["en", "es"])]
+
+
+def test_youtube_when_its_subtitles_are_turned_on_later():
+    r = ask({heard_by_youtube("fr", "asr"): ROLLING}, youtube(asleep="deaf"), asks=50, then={"30": "page.asleep = false"}, **TUBE)
+    assert states(r) == [("none", []), "ok"]
 
 
 def test_the_language_of_the_page_is_not_the_one_of_its_subtitles():

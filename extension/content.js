@@ -346,7 +346,7 @@
     subsKey = d.key;
     if (WEB && d.state === "ok") { part = !!d.partial; showOurs(); }
     post({ type: "subs", id: watchId, lang, state: d.state, label: d.label,
-           format: d.format, text: d.text, langs: d.langs, partial: d.partial, missed: d.missed });
+           format: d.format, text: d.text, langs: d.langs, partial: d.partial, missed: d.missed, has: d.has });
   });
 
   // ---------- the line of a card ----------

@@ -74,7 +74,7 @@ function webWhy() {
   const d = EMBED_SUBS || {};
   if (d.state === "pictures") return t("embed.subs_pictures", name, webHost());
   const missed = d.missed ? " " + t("embed.web_missed") : "";
-  if (d.state !== "none") return t("embed.web_failed", webHost()) + missed;
+  if (d.state !== "none") return (d.has ? t("embed.web_unread", name, webHost()) : t("embed.web_failed", webHost())) + missed;
   const langs = (Array.isArray(d.langs) ? d.langs : []).slice(0, 6).map(webLang).filter(Boolean);
   return t("embed.web_none", name, webHost()) + (langs.length ? " " + t("embed.web_langs", langs.join(", ")) : "") + missed;
 }

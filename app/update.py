@@ -161,7 +161,7 @@ def _apply_mac() -> dict:
         part = folder / "descarga"
         if not _download(f"{MAC_RELEASE}/{MAC_SRC}", sha, part):
             return {"error": "el archivo llegó dañado; vuelve a intentarlo"}
-        part.replace(folder / f"{latest}.tar.gz")       # the launcher looks for this name
+        config.put_in_place(part, folder / f"{latest}.tar.gz")       # the launcher looks for this name
         # While the app is still open, `open` would only bring it to the front. And
         # just after closing, macOS sometimes still thinks it is open and fails:
         # it is repeated once.

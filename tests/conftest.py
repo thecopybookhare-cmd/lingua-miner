@@ -108,7 +108,8 @@ def no_wikdict_download(monkeypatch):
     well as Spanish ones; seeding it with None for every combination leaves
     lookup() returning [] without touching the network.
     """
-    from app import languages, nouns, slang, wikdict
+    from app import failures, languages, nouns, slang, wikdict
+    monkeypatch.setattr(failures, "PAUSES", ())          # nor waits to ask again
     seeded = {(c, b): None for c in languages.PROFILES for b in ("es", "en")}
     monkeypatch.setattr(wikdict, "_CONS", seeded)
     # the accent-free index is built with the connections in _CONS: another

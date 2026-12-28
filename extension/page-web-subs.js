@@ -924,12 +924,20 @@
     // and loads them again, with the options of its public API (seen on 26 Dec 2026;
     // https://developers.google.com/youtube/iframe_api_reference). Then it goes back to
     // the ones that were on, or to none.
+    // If they have never been on, the part of it that knows about them isn't loaded and
+    // its list is empty: what the page was made with says which ones there are, and that
+    // part is asked for.
     host: /(?:^|\.)youtube(?:-nocookie)?\.com$/,
-    langs: (v) => tubeSubs(tube(v)).map((t) => code(t.languageCode)),
+    langs: (v) => [...tubeSubs(tube(v)), ...tubeTold(tube(v))].map((t) => code(t.languageCode)),
     load: (v, lang) => {
-      const p = tube(v), [t] = tubeSubs(p).filter((x) => code(x.languageCode) === lang).sort((a, b) => (a.kind === "asr") - (b.kind === "asr"));
-      if (!t) return false;
-      const on = () => p.getOption("captions", "track") || {}, before = on();
+      const p = tube(v), mine = (x) => code(x.languageCode) === lang;
+      const [t] = tubeSubs(p).filter(mine).sort((a, b) => (a.kind === "asr") - (b.kind === "asr"));
+      if (!t) {
+        if (tubeSubs(p).length || !tubeTold(p).some(mine) || typeof p.loadModule !== "function") return false;
+        if (woken !== v.currentSrc) { woken = v.currentSrc; p.loadModule("captions"); }
+        return null;
+      }
+      const on = () => p.getOption("captions", "track") || {}, before = woken === v.currentSrc ? {} : on();
       const same = (a, b) => a.languageCode === b.languageCode && a.kind === b.kind && !a.translationLanguage === !b.translationLanguage;
       if (same(before, t)) { p.setOption("captions", "reload", true); return true; }
       p.setOption("captions", "track", t);
@@ -939,6 +947,12 @@
   }];
   const tube = (v) => around(v).find((el) => typeof el.getOption === "function" && typeof el.setOption === "function");
   const tubeSubs = (p) => list(p && p.getOption("captions", "tracklist", { includeAsr: true })).filter((t) => t && t.languageCode);
+  const tubeTold = (p) => {
+    const said = p && typeof p.getPlayerResponse === "function" && p.getPlayerResponse();
+    const { playerCaptionsTracklistRenderer: all } = (said && said.captions) || {};
+    return list(all && all.captionTracks).filter((t) => t && t.languageCode);
+  };
+  let woken = "";                 // the video whose subtitles were off, and were asked for from here
   const SITE = SITES.find((s) => s.host.test(location.hostname)) || {};
 
   // ---------- 5. a part ----------
@@ -1155,14 +1169,19 @@
   }
 
   // A player that can be asked to load them: once for each language. True while it does.
+  // SITE.load says true if it has been asked, null if it isn't ready yet and false if it
+  // hasn't got them: it is looked at again, they may be turned on later.
   function loading(film, lang) {
     if (!SITE.load) return false;
-    const asked = film.asked = film.asked || {};
-    if (!(lang in asked)) {
-      asked[lang] = -Infinity;
-      try { if (SITE.load(film.v, lang)) asked[lang] = now(); } catch (e) { /* it isn't as it was */ }
+    const all = film.asked = film.asked || {}, a = all[lang] = all[lang] || { again: 0, from: now() };
+    if (!a.done && now() >= a.again) {
+      let r = false;
+      try { r = SITE.load(film.v, lang); } catch (e) { /* it isn't as it was */ }
+      if (r) Object.assign(a, { done: true, from: now() });
+      a.soon = r === null;
+      a.again = now() + (a.soon ? 0 : 3000);
     }
-    return now() - asked[lang] < WAIT;
+    return (a.done || a.soon) && now() - a.from < WAIT;
   }
 
   // the track in that language, null while it is still looking, or {state}
@@ -1206,6 +1225,7 @@
     if (left.length) return { state: left.every((x) => x.pictures) ? "pictures" : "failed" };
     let more = [];
     try { more = SITE.langs ? SITE.langs(film.v) : []; } catch (e) { /* only the ones that were seen */ }
+    if (more.includes(lang)) return { state: "failed", has: true };      // there are, and they couldn't be read
     return { state: "none", langs: [...new Set([...all.filter((x) => x.lang && !x.not && !x.forced).map((x) => x.lang), ...Object.keys(some), ...more])]
       .filter((l) => l !== lang).sort() };
   }

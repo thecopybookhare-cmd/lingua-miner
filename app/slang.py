@@ -126,7 +126,7 @@ def build(lines, db_path: Path):
     con.commit()
     con.execute("VACUUM")
     con.close()
-    tmp.replace(db_path)         # atomic: an interruption doesn't leave a half-built index
+    config.put_in_place(tmp, db_path)         # atomic: an interruption doesn't leave a half-built index
 
 
 # ---------- the download ----------

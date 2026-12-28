@@ -48,7 +48,7 @@ def build(txt: str, db_path: Path):
     con.execute("CREATE INDEX ix_lemma ON forms(lemma)")
     con.commit()
     con.close()
-    part.replace(db_path)         # atomic: a cut doesn't leave a half-built index
+    config.put_in_place(part, db_path)         # atomic: a cut doesn't leave a half-built index
 
 
 def _has_tag_column(dbp: Path) -> bool:
