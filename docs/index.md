@@ -76,7 +76,7 @@ and having words explained by an AI model are optional, and you set them up your
 ### Using it
 
 - [Install it, step by step](install-guide.html) ([en español](es/install-guide.html))
-- [How to use it](tutorial.html), with a clip for each part
+- [How to use it](tutorial.html) ([en español](es/tutorial.html)), with a clip for each part
 - [Take it to the next level](next-level.html) ([en español](es/next-level.html)): better
   translations with DeepL, and an AI that explains each word
 - [Everything it does](features.html)

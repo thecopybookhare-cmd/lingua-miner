@@ -125,6 +125,39 @@ def test_the_tutorial_tells_how_the_anki_import_works():
         assert pieza in txt, pieza
 
 
+def test_the_spanish_tutorial_keeps_up_with_the_english_one():
+    """The same sections, pictures and keys, and each page links to the other."""
+    english = (ROOT / "docs" / "tutorial.md").read_text(encoding="utf-8")
+    spanish = (ROOT / "docs" / "es" / "tutorial.md").read_text(encoding="utf-8")
+
+    def shape(txt):
+        return (re.findall(r"^(#{2,3}(?: \d+\.)?) ", txt, re.M),
+                [Path(p).name for p in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", txt)],
+                [k.replace("espacio", "space") for k in re.findall(r"^\| (`.+?) \|", txt, re.M)])
+
+    assert shape(spanish) == shape(english)
+    assert "](es/tutorial.md)" in english.split("\n## ")[0]
+    assert "](../tutorial.md)" in spanish.split("\n## ")[0]
+    assert "](es/tutorial.html)" in (ROOT / "docs" / "index.md").read_text(encoding="utf-8")
+
+
+def test_the_spanish_tutorial_uses_the_names_of_the_interface():
+    txt = " ".join((ROOT / "docs" / "es" / "tutorial.md").read_text(encoding="utf-8").split())
+    js = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    es = js[js.index("\n  es: {"):js.index("\n  ca: {")]
+    for key in ("src.title", "nav.library", "hero.open", "hero.online", "hero.import",
+                "pl.transcribe", "pl.more", "pl.transcribe_instead", "pl.attach_menu",
+                "set.sec_rec", "set.rec_level", "set.rec_high", "set.rec_all",
+                "wp.more", "wp.create", "wp.edit_first", "hero.text", "nav.reader",
+                "rd.mode", "rd.auto", "rd.undo", "panel.words", "words.level_btn",
+                "pl.condensed_dl", "nav.level", "level.load_h", "level.from_anki",
+                "level.by_freq", "level.choose", "level.from_app", "level.import",
+                "set.ui_lang", "set.study_lang", "set.base_lang", "set.share_row",
+                "set.sec_update", "set.sec_keys"):
+        name = re.search(rf'"{re.escape(key)}": "([^"]+)"', es)[1]
+        assert name in txt, f"{key}: «{name}»"
+
+
 # ---------- the pages the extension links to ----------
 
 def test_extension_page_says_what_is_missing():
