@@ -14,7 +14,7 @@ def test_userdict_import_lookup_remove(tmp_path, monkeypatch):
 
     info = userdict.import_file(str(src / "t.ifo"))
     assert info["entries"] == 2 and info["name"] == "TestDic"
-    assert userdict.lookup("gos") == [("perro domèstic", "TestDic")]   # HTML fuera
+    assert userdict.lookup("gos") == [("perro domèstic", "TestDic")]   # HTML out
     assert userdict.lookup("nope") == []
     assert [d["name"] for d in userdict.list_dicts()] == ["TestDic"]
     userdict.remove(info["slug"])

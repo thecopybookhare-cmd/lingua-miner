@@ -1,9 +1,9 @@
-"""Español como idioma de estudio, y RTVE Play como fuente.
+"""Spanish as a study language, and RTVE Play as a source.
 
-Añadirlo destapó tres fallos que ya afectaban a otros idiomas: «Ver online»
-buscaba siempre subtítulos en catalán, RTVE no entrega su lista de subtítulos
-si no se le pide, y el asistente de primer arranque no daba nunca por listo
-un idioma sin diccionario Apertium que descargar.
+Adding it uncovered three bugs that already affected other languages: "Watch
+online" always looked for Catalan subtitles, RTVE doesn't hand over its
+subtitle list unless asked, and the first-run assistant never considered ready
+a language with no Apertium dictionary to download.
 """
 import sqlite3
 import sys
@@ -20,7 +20,7 @@ def _set(tmp_path, monkeypatch, lang, base="en"):
     monkeypatch.setattr(config, "SETTINGS_PATH", p)
 
 
-# ---------- perfil ----------
+# ---------- profile ----------
 
 def test_spanish_is_activable_with_english_base_only():
     assert "es" in L.activable()
@@ -29,7 +29,8 @@ def test_spanish_is_activable_with_english_base_only():
 
 
 def test_spanish_never_falls_back_to_spanish_base(tmp_path, monkeypatch):
-    """Con la interfaz en español, "auto" pediría base es: tiene que caer al inglés."""
+    """With the interface in Spanish, "auto" would ask for base es: it has to fall
+    back to English."""
     p = tmp_path / "settings.json"
     p.write_text('{"language": "es", "ui_lang": "es"}', encoding="utf-8")
     monkeypatch.setattr(config, "SETTINGS_PATH", p)
@@ -54,7 +55,7 @@ def test_spanish_glosses_come_from_the_small_wikdict_file():
     assert u.startswith("https://download.wikdict.com/") and u.endswith("es-en.sqlite3")
 
 
-# ---------- glosas desde WikDict ----------
+# ---------- glosses from WikDict ----------
 
 def _fake_wikdict(path):
     con = sqlite3.connect(path)
@@ -82,8 +83,8 @@ def test_wikdict_sqlite_becomes_the_usual_gloss_index(tmp_path, monkeypatch):
         ("es", "en"): sqlite3.connect(str(dbp), check_same_thread=False)})
     _set(tmp_path, monkeypatch, "es")
     assert wikdict.lookup("gato") == [("cat, tomcat", "noun"), ("jack", "noun")]
-    assert wikdict.lookup("casa") == [("house, home", "noun")]   # mismo grupo, otro orden
-    assert wikdict.lookup("trabajar") == [("work", "")]          # fila sin lexentry
+    assert wikdict.lookup("casa") == [("house, home", "noun")]   # same group, another order
+    assert wikdict.lookup("trabajar") == [("work", "")]          # row without lexentry
     assert wikdict.lookup("Madrid") == [("Madrid", "name")]
     assert not (tmp_path / "wikdict-es-en.part").exists()
 
@@ -109,7 +110,7 @@ class _Resp:
 
 
 def test_kaikki_is_indexed_on_the_fly_and_old_jsonl_removed(tmp_path, monkeypatch):
-    """Antes el JSONL entero (hasta ~1 GB) se guardaba y no se borraba nunca."""
+    """Before, the whole JSONL (up to ~1 GB) was saved and never deleted."""
     monkeypatch.setattr(config, "MODELS_DIR", tmp_path)
     _set(tmp_path, monkeypatch, "de")
     monkeypatch.setattr(wikdict, "_CONS", {})
@@ -134,7 +135,7 @@ def test_wikdict_download_goes_through_the_sqlite_path(tmp_path, monkeypatch):
     assert not list(tmp_path.glob("*.src.part")), "la descarga temporal debe borrarse"
 
 
-# ---------- subtítulos del propio vídeo ----------
+# ---------- the video's own subtitles ----------
 
 def test_subs_follow_the_study_language_not_catalan(tmp_path, monkeypatch):
     _set(tmp_path, monkeypatch, "es")
@@ -152,7 +153,7 @@ def test_subs_accept_regional_variants():
 
 
 def test_extract_asks_for_the_subtitle_list(monkeypatch):
-    """RTVE solo consulta su API de subtítulos con writesubtitles activado."""
+    """RTVE only queries its subtitle API with writesubtitles turned on."""
     seen = {}
 
     class FakeYDL:
@@ -175,7 +176,7 @@ def test_extract_asks_for_the_subtitle_list(monkeypatch):
 
 
 def test_rtve_video_resolves_with_spanish_subtitles(tmp_path, monkeypatch):
-    """Forma real de RTVE: mp4 progresivos sin altura ni códecs, DASH y HLS."""
+    """RTVE's real shape: progressive mp4 with no height or codecs, DASH and HLS."""
     _set(tmp_path, monkeypatch, "es")
     info = {"title": "¿Somos gregarios?", "duration": 1855.2, "formats": [
         {"protocol": "http", "url": "http://rtve/2.mp4", "ext": "mp4"},
@@ -196,8 +197,8 @@ def test_rtve_video_resolves_with_spanish_subtitles(tmp_path, monkeypatch):
 
 
 def test_radio_with_mp3_and_hls_opens_as_podcast(monkeypatch):
-    """RTVE Play Radio sirve mp3 y HLS. Con el HLS primero se abría como un
-    vídeo sin imagen."""
+    """RTVE Play Radio serves mp3 and HLS. With the HLS first it opened as a video
+    with no picture."""
     info = {"title": "Episodio", "duration": 1884, "formats": [
         {"protocol": "m3u8_native", "url": "https://rtve/a.m3u8",
          "manifest_url": "https://rtve/a.m3u8", "ext": "mp4"},
@@ -212,10 +213,11 @@ def test_radio_with_mp3_and_hls_opens_as_podcast(monkeypatch):
     assert r["best_url"] == "https://rtve/a.mp3"
 
 
-# ---------- asistente de primer arranque ----------
+# ---------- first-run assistant ----------
 
 def test_setup_is_ready_without_apertium_or_forms(tmp_path, monkeypatch):
-    """Sin bidix_url ni forms_url no hay nada que bajar: el paso está hecho."""
+    """Without bidix_url or forms_url there is nothing to download: the step is
+    done."""
     import app.main as main
     monkeypatch.setattr(config, "MODELS_DIR", tmp_path)
     for code in ("es", "de", "ja"):
@@ -234,7 +236,7 @@ def test_setup_still_waits_for_catalan_dictionaries(tmp_path, monkeypatch):
 
 
 def test_streamed_subtitles_keep_their_accents(monkeypatch):
-    """RTVE manda "text/vtt" sin charset y requests lo leía como Latin-1."""
+    """RTVE sends "text/vtt" without a charset and requests read it as Latin-1."""
     import requests
 
     import app.main as main
@@ -242,7 +244,7 @@ def test_streamed_subtitles_keep_their_accents(monkeypatch):
 
     class R:
         content = body
-        text = body.decode("latin-1")             # lo que daba requests
+        text = body.decode("latin-1")             # what requests gave
     monkeypatch.setattr(requests, "get", lambda *a, **k: R())
     tj, kind = main._stream_subs_transcript({"subs_url": "https://rtve/sub.vtt"})
     assert kind == "youtube_subs"
@@ -251,7 +253,7 @@ def test_streamed_subtitles_keep_their_accents(monkeypatch):
     assert texto == "Sí, la canción del año.", texto
 
 
-# ---------- subtítulos troceados en HLS (radio de RTVE) ----------
+# ---------- subtitles chopped up in HLS (RTVE radio) ----------
 
 _PLAYLIST = """#EXTM3U
 #EXT-X-TARGETDURATION:6
@@ -282,7 +284,7 @@ Nos jugamos todos.
 
 
 def test_hls_subtitle_playlist_is_read_fragment_by_fragment(monkeypatch):
-    """Antes se parseaba la lista .m3u8 como si fuera el subtítulo: 0 líneas."""
+    """Before, the .m3u8 list was parsed as if it were the subtitle: 0 lines."""
     pages = {"https://rne/vtt/x.m3u8": _PLAYLIST, "https://rne/0/sub.vtt": _SEG0,
              "https://rne/vtt/1/sub.vtt": _SEG1}
     monkeypatch.setattr(stream, "_get_text", lambda u: pages[u])

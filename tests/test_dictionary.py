@@ -27,7 +27,7 @@ def test_metadix_tags_g_and_v():
     assert d.lookup("aigua") == [("agua", "n")]
 
 
-# apertium-fra-spa invierte los lados: <l>=francés, <r>=español → src="l"
+# apertium-fra-spa swaps the sides: <l>=French, <r>=Spanish → src="l"
 FR_BIDIX = """<?xml version="1.0"?>
 <dictionary>
   <section id="main" type="standard">
@@ -43,6 +43,6 @@ def test_lookup_french_to_spanish_left_oriented():
     assert d.lookup("chat") == [("gato", "n")]
     assert d.lookup("manger") == [("comer", "vblex")]
     assert d.lookup("EAU") == [("agua", "n")]        # case-insensitive
-    # con la orientación por defecto (src="r") se indexaría al revés
+    # with the default orientation (src="r") it would be indexed backwards
     d_r = Dictionary(parse_bidix(FR_BIDIX))
     assert d_r.lookup("gato") == [("chat", "n")]

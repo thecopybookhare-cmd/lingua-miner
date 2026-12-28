@@ -1,13 +1,13 @@
-"""Canario semanal: ¿«Ver online» sigue funcionando con YouTube?
+"""Weekly canary: does "Watch online" still work with YouTube?
 
-YouTube cambia y rompe yt-dlp cada pocos meses, y la app falla en silencio:
-el último fallo así (v1.34.1) dejó «Ver online» en 0:00 para todo el mundo
-durante semanas, y solo lo reportó una persona. Esto lo prueba cada lunes
-desde una instalación limpia, con lo que se baja hoy un usuario nuevo.
+YouTube changes and breaks yt-dlp every few months, and the app fails silently:
+the last such failure (v1.34.1) left "Watch online" at 0:00 for everyone for
+weeks, and only one person reported it. This tests it every Monday from a clean
+install, with what a new user downloads today.
 
-Salida: 0 funciona · 1 roto (el workflow abre un issue) · 2 no concluyente
-(YouTube pidió verificar que no somos un bot: pasa con las IPs de GitHub y
-no dice nada de la app). El informe sale en inglés: es el cuerpo del issue.
+Exit: 0 works · 1 broken (the workflow opens an issue) · 2 inconclusive
+(YouTube asked to verify we are not a bot: it happens with GitHub's IPs and says
+nothing about the app). The report comes out in English: it is the issue body.
 """
 import sys
 import urllib.request
@@ -25,12 +25,12 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0"
 
 def check(url: str) -> tuple[str, str]:
     stream._CACHE.clear()
-    # Lo que hace la app: probar los clientes de YouTube en orden. Medir uno
-    # solo daría «roto» donde la app funciona con el siguiente.
+    # What the app does: try the YouTube clients in order. Measuring just one
+    # would give "broken" where the app works with the next one.
     r = stream.resolve(url)
     if not r.get("formats") and not r.get("needs_download"):
         try:
-            stream._extract(url)             # resolve() se traga el error; aquí se ve
+            stream._extract(url)             # resolve() swallows the error; here it shows
         except Exception as e:  # noqa: BLE001
             msg = str(e)
             if "not a bot" in msg or "Sign in to confirm" in msg:
@@ -74,8 +74,8 @@ def main() -> int:
     if not deno:
         lines.append("- ❌ Deno is missing: yt-dlp can't solve YouTube's challenge")
     print("\n".join(lines))
-    # Un vídeo que funciona basta: otro puede fallar por motivos suyos
-    # (retirado, restringido). Sin Deno está roto aunque alguno pase hoy.
+    # One video that works is enough: another may fail for reasons of its own
+    # (removed, restricted). Without Deno it is broken even if one passes today.
     if deno and "ok" in results:
         return 0
     if not deno or "broken" in results:

@@ -1,13 +1,13 @@
-"""Contracciones partidas por el tokenizador («d» + «els», «a» + «l»): las dos
-piezas se leen juntas, sin hueco, en todas las vistas del texto.
+"""Contractions split by the tokenizer («d» + «els», «a» + «l»): the two pieces
+read together, with no gap, in every view of the text.
 
-tokenHtml() marca la juntura (nsr en la pieza de la izquierda, nsl en la de la
-derecha) y el CSS les quita el relleno de ese lado. La regla solo existía
-para el subtítulo sobre el vídeo (#overlay-ca): en la transcripción y en el
-lector, «dels» se veía «d els».
+tokenHtml() marks the joint (nsr on the left piece, nsl on the right one) and
+the CSS removes their padding on that side. The rule only existed for the
+subtitle over the video (#overlay-ca): in the transcript and in the reader,
+«dels» looked like «d els».
 
-La prueba pinta cada vista con el código de la página (fakebrowser) y calcula
-con style.css el relleno y el margen con que acaba cada pieza.
+The test paints each view with the page's code (fakebrowser) and works out from
+style.css the padding and margin each piece ends up with.
 """
 import json
 import re
@@ -20,7 +20,7 @@ from tests.fakebrowser import needs_node, run_page
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
-# «Dels avis.» tal como lo parte spaCy en catalán: «D» + «els», sin espacio
+# «Dels avis.» as spaCy splits it in Catalan: «D» + «els», with no space
 SEG = {"start": 0.0, "end": 2.0, "text": "Dels avis.", "tokens": [
     {"t": "D", "ws": "", "is_word": True, "lemma": "de"},
     {"t": "els", "ws": " ", "is_word": True, "lemma": "el"},
@@ -28,22 +28,22 @@ SEG = {"start": 0.0, "end": 2.0, "text": "Dels avis.", "tokens": [
     {"t": ".", "ws": "", "is_word": False},
 ]}
 
-# vista: (cómo la pinta la página, id del elemento donde queda el texto)
+# view: (how the page paints it, id of the element where the text ends up)
 VIEWS = {
     "subtítulo sobre el vídeo": ("CUR = 0; renderOverlay();", "overlay-ca"),
     "transcripción": ("renderSegs();", "subs"),
     "lector": ("renderReader();", "reader-page"),
 }
 
-# ---------- el HTML: cada palabra con la cadena de elementos que la contiene ----------
+# ---------- the HTML: each word with the chain of elements containing it ----------
 
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link",
         "meta", "source", "track", "wbr"}
 
 
 class _Tree(HTMLParser):
-    """Recorre HTML apuntando, para cada id y para cada palabra (.t), los
-    elementos que la contienen: (etiqueta, id, clases), de fuera adentro."""
+    """Walks the HTML recording, for each id and for each word (.t), the elements
+    that contain it: (tag, id, classes), from outside in."""
 
     def __init__(self, prefix=()):
         super().__init__()
@@ -74,7 +74,7 @@ class _Tree(HTMLParser):
 
 
 def _page_chain(box_id: str) -> list:
-    """Los elementos de index.html que envuelven a `box_id`, él incluido."""
+    """The elements of index.html that wrap `box_id`, itself included."""
     p = _Tree()
     p.feed((STATIC / "index.html").read_text(encoding="utf-8"))
     return p.ids[box_id]
@@ -85,18 +85,18 @@ def _words(html: str, box_id: str) -> dict[str, list]:
     p.feed(html)
     return {w["text"]: w["chain"] for w in p.words}
 
-# ---------- el CSS: la cascada, solo para el espacio a los lados ----------
+# ---------- the CSS: the cascade, only for the space at the sides ----------
 
 SIDES = ("padding-left", "padding-right", "margin-left", "margin-right")
-# lo que no sabe leer: si una regla que llega a una palabra lo usa, la prueba
-# falla en vez de dar por buena una cascada que no ha calculado
+# what it can't read: if a rule that reaches a word uses it, the test fails
+# instead of accepting a cascade it hasn't computed
 UNKNOWN_PROPS = re.compile(r"^(padding|margin)-(inline|block)")
 STATE = re.compile(r":(hover|focus|active|focus-visible|focus-within)\b")
 COMPOUND = re.compile(r"^([a-z][a-z0-9-]*|\*)?((?:[#.][\w-]+)*)$", re.I)
 
 
 def _compound(text: str):
-    """«span#x.a.b» → ("span", ["x"], ["a", "b"]); None si no lo sabe leer."""
+    """"span#x.a.b" → ("span", ["x"], ["a", "b"]); None if it can't read it."""
     m = COMPOUND.match(text)
     if not m:
         return None
@@ -123,13 +123,13 @@ def _expand(prop: str, value: str) -> dict[str, str]:
 
 
 def _rules() -> list[tuple[list[str], dict, list[str]]]:
-    """(selectores, {lado: (valor, !important)}, propiedades sin leer) de cada
-    regla de style.css, en orden; también las de dentro de @media."""
+    """(selectors, {side: (value, !important)}, unread properties) of each rule in
+    style.css, in order; also those inside @media."""
     css = re.sub(r"/\*.*?\*/", "", (STATIC / "style.css").read_text(encoding="utf-8"),
                  flags=re.S)
     out = []
     for m in re.finditer(r"([^{}]*)\{([^{}]*)\}", css):
-        sel = m.group(1).rsplit(";", 1)[-1].strip()      # tras un @import …;
+        sel = m.group(1).rsplit(";", 1)[-1].strip()      # after an @import …;
         if not sel or sel.startswith("@"):
             continue
         sides, unknown = {}, []
@@ -151,14 +151,14 @@ def _rules() -> list[tuple[list[str], dict, list[str]]]:
 
 
 def _specificity(sel: str, chain: list):
-    """La especificidad de `sel` si casa con el último elemento de `chain`
-    (solo descendientes); None si no casa; "?" si llega a él con una sintaxis
-    que la prueba no sabe evaluar."""
+    """The specificity of `sel` if it matches the last element of `chain`
+    (descendants only); None if it doesn't match; "?" if it reaches it with a
+    syntax the test can't evaluate."""
     if STATE.search(sel):
-        return None                      # :hover y compañía: no es el reposo
+        return None                      # :hover and company: not the resting state
     if "::" in sel:
-        return None                      # ::before y compañía: otra caja, no la palabra
-    # ¿puede llegar al elemento? Se mira su último tramo sin pseudoclases
+        return None                      # ::before and company: another box, not the word
+    # can it reach the element? Its last segment is checked without pseudo-classes
     last = re.split(r"\s*[>+~]\s*|\s+", sel)[-1]
     loose = _compound(re.sub(r"::?[\w-]+(\([^)]*\))?|\[[^\]]*\]", "", last))
     if loose is None or not _hit(loose, chain[-1]):
@@ -179,7 +179,7 @@ def _specificity(sel: str, chain: list):
 
 
 def _computed(chain: list, side: str) -> str:
-    """Lo que gana la cascada para `side` en el último elemento de `chain`."""
+    """What wins the cascade for `side` on the last element of `chain`."""
     best = None
     for order, (selectors, sides, unknown) in enumerate(_rules()):
         for sel in selectors:
@@ -201,7 +201,7 @@ def _px(value: str) -> float:
     assert m, f"valor que la prueba no sabe medir: {value!r}"
     return float(m.group())
 
-# ---------- la prueba ----------
+# ---------- the test ----------
 
 
 @needs_node
@@ -215,15 +215,15 @@ def test_contraction_pieces_have_no_gap_between_them(tmp_path, view):
     words = _words(html, box)
     d, els = words["D"], words["els"]
 
-    # la página marca la juntura y no deja ningún espacio entre las piezas
+    # the page marks the joint and leaves no space between the pieces
     assert "nsr" in d[-1][2] and "nsl" in els[-1][2]
     assert re.search(r">D</span><span class=\"t [^\"]*\bnsl\b", html), html
 
-    # el lado de fuera conserva el relleno de la vista: la cascada se aplica
+    # the outer side keeps the view's padding: the cascade is applied
     assert _px(_computed(d, "padding-left")) > 0
     assert _px(_computed(els, "padding-right")) > 0
 
-    # y en la juntura no queda hueco
+    # and no gap is left at the joint
     gaps = {f"«D» {s}": _computed(d, s) for s in ("padding-right", "margin-right")}
     gaps |= {f"«els» {s}": _computed(els, s) for s in ("padding-left", "margin-left")}
     assert all(_px(v) == 0 for v in gaps.values()), f"{view}: {gaps}"

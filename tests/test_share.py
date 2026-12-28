@@ -5,7 +5,7 @@ def test_status_shape_when_stopped():
     s = share.status()
     assert s["running"] is False
     assert s["port"] == config.PORT + 1 == share.SHARE_PORT
-    assert s["urls"] == []                       # sin servidor, sin URLs
+    assert s["urls"] == []                       # no server, no URLs
     assert isinstance(s["tailscale"], bool)
 
 
@@ -17,4 +17,4 @@ def test_qr_svg_is_svg():
 def test_lan_ips_returns_list():
     ips = share._lan_ips()
     assert isinstance(ips, list)
-    assert all("127." not in ip for ip in ips)   # nunca loopback
+    assert all("127." not in ip for ip in ips)   # never loopback

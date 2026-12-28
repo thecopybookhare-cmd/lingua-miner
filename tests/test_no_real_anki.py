@@ -1,10 +1,10 @@
-"""Ningún test habla con un Anki de verdad.
+"""No test talks to a real Anki.
 
-En el Mac del usuario, su Anki escucha en 8767, uno de los puertos que prueba
-la app (config.ANKI_PORTS). Las notas que pasan por /ankiconnect piden los
-mazos y crean el del idioma (anki.ensure_deck): una prueba que no simulara
-AnkiConnect podía crear un mazo en su colección. Se prueba contra 8765, que
-en su Mac está libre, para no tocar su Anki ni para ver el fallo.
+On the user's Mac, their Anki listens on 8767, one of the ports the app
+tries (config.ANKI_PORTS). Notes that go through /ankiconnect ask for the
+decks and create the language's one (anki.ensure_deck): a test that didn't
+fake AnkiConnect could create a deck in their collection. Testing is against 8765,
+which is free on their Mac, so as not to touch their Anki even to see the failure.
 """
 import pytest
 import requests

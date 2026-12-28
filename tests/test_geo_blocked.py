@@ -1,9 +1,9 @@
-"""Vídeos que el sitio no deja ver desde esta conexión (bloqueo por país).
+"""Videos the site won't let you watch from this connection (country block).
 
-Medido desde EE. UU. con RTVE: de un programa bloqueado, yt-dlp solo saca dos
-mp4 sin altura ni códecs, y los dos responden 403 ("fvod in US"). La app los
-tomaba por audio y abría el vídeo como podcast: sin imagen, en 0:00 y sin
-ningún error. Importar fallaba con un «HTTP Error 403: Forbidden» crudo.
+Measured from the US with RTVE: for a blocked programme, yt-dlp only gets two
+mp4s with no height or codecs, and both answer 403 ("fvod in US"). The app took
+them for audio and opened the video as a podcast: no picture, at 0:00 and with
+no error at all. Importing failed with a raw "HTTP Error 403: Forbidden".
 """
 import time
 
@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 import app.main as main
 from app import config, jobs, stream, youtube, ytdlp
 
-# Lo que yt-dlp devuelve de RTVE para un programa bloqueado (EE. UU.)
+# What yt-dlp returns from RTVE for a blocked programme (US)
 _RTVE_OUTSIDE = {"title": "Colón ADN", "duration": 6370, "formats": [
     {"format_id": "0", "protocol": "http", "ext": "mp4",
      "url": "http://rtve-mediavod-lote3.rtve.es/resources/a.mp4"},
@@ -31,11 +31,11 @@ def _fresh_cache():
 
 
 def test_bare_mp4s_are_video_not_a_podcast(monkeypatch):
-    """Donde sí se pueden ver, esos mp4 son un vídeo, no audio."""
+    """Where they can be watched, those mp4s are a video, not audio."""
     monkeypatch.setattr(stream, "_extract", lambda u: _RTVE_OUTSIDE)
     r = stream.resolve("https://www.rtve.es/play/videos/x/16281015/")
     assert r["is_audio"] is False and r["is_hls"] is False
-    assert r["best_url"].endswith("b.mp4")             # el último: el mejor
+    assert r["best_url"].endswith("b.mp4")             # the last one: the best
     assert r["formats"] == [{"height": 0, "label": "MP4", "url": r["best_url"]}]
 
 
@@ -54,8 +54,8 @@ def _yt_info(url):
 
 
 def test_youtube_403_retries_with_the_fallback_client(monkeypatch):
-    """El formato 18 de los clientes por defecto puede dar 403 en un vídeo
-    que con tv_simply responde 206: no es un bloqueo por país."""
+    """Format 18 from the default clients can give 403 on a video that with
+    tv_simply answers 206: it isn't a country block."""
     def fake_extract(u, extractor_args=None):
         return _yt_info("https://gv/tv.mp4" if extractor_args else "https://gv/default.mp4")
     monkeypatch.setattr(stream, "_extract", fake_extract)
@@ -81,7 +81,7 @@ def test_blocked_result_is_not_cached(monkeypatch):
 
 
 def test_hls_is_not_probed_twice(monkeypatch):
-    """El HLS ya pasó por _browser_can_load: no hace falta otra petición."""
+    """The HLS already went through _browser_can_load: no other request needed."""
     info = {"title": "t", "duration": 10, "formats": [
         {"protocol": "m3u8_native", "height": 720, "vcodec": "avc1",
          "acodec": "mp4a", "url": "https://c/v.m3u8",
@@ -203,8 +203,8 @@ def test_other_import_errors_pass_through(tmp_path, monkeypatch):
 
 
 def test_stream_cache_follows_the_study_language(tmp_path, monkeypatch):
-    """Los subtítulos elegidos dependen del idioma: la caché no puede
-    devolver los del idioma anterior."""
+    """The chosen subtitles depend on the language: the cache can't return those of
+    the previous language."""
     info = {"title": "t", "duration": 10, "formats": [
         {"height": 360, "vcodec": "avc1", "acodec": "mp4a", "protocol": "https",
          "format_note": "360p", "url": "u360"}],

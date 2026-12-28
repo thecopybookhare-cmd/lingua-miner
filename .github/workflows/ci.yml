@@ -2,24 +2,36 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "prueba/windows"]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   lint-and-test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest]
+        part: [1]
+        parts: [1]
+        # On Windows the whole of it takes almost forty minutes: four at a time
+        include:
+          - {os: windows-latest, part: 1, parts: 4}
+          - {os: windows-latest, part: 2, parts: 4}
+          - {os: windows-latest, part: 3, parts: 4}
+          - {os: windows-latest, part: 4, parts: 4}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
 
-      # Las versiones exactas de uv.lock, las mismas que reciben los usuarios.
-      # --locked falla si alguien cambió pyproject.toml sin regenerar el lock.
+      # The exact versions of uv.lock, the same ones users get.
+      # --locked fails if someone changed pyproject.toml without regenerating the lock.
       - name: Install deps (uv.lock)
         id: deps
         run: uv sync --locked --python 3.12
@@ -27,8 +39,27 @@ jobs:
       - name: Lint (ruff)
         run: uv run --frozen ruff check app/ tests/
 
-      # Corre aunque falle ruff: un error de lint escondió cuatro tests rotos
-      # durante una semana (v1.33.0–v1.33.2), porque pytest nunca llegaba a correr.
+      # The one the app brings, which is what most people hear their films with. Without it
+      # the tests that cut and listen are skipped, and nobody notices
+      - name: Get the app's ffmpeg
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          uv run --frozen python - <<'PY'
+          import os
+          from static_ffmpeg import run
+          ffmpeg, _ = run.get_or_fetch_platform_executables_else_raise()
+          with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as f:
+              f.write(os.path.dirname(ffmpeg) + "\n")
+          PY
+
+      # It runs even if ruff fails: a lint error hid four broken tests for a week
+      # (v1.33.0–v1.33.2), because pytest never got to run.
       - name: Tests (pytest)
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: uv run --frozen pytest tests/ -q
+        # A test that hangs says where it is stuck, instead of six hours of silence
+        shell: bash
+        run: |
+          files=$(ls tests/test_*.py | awk "NR % ${{ matrix.parts }} == ${{ matrix.part }} % ${{ matrix.parts }}")
+          uv run --frozen pytest $files -q -o faulthandler_timeout=180 --durations=15

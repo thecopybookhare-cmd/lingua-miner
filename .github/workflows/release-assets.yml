@@ -1,7 +1,9 @@
 name: Release assets
 
-# El instalador de doble clic para Windows va adjunto a cada release, así
-# «releases/latest/download/LinguaMiner-Setup.cmd» apunta siempre a él.
+# bootstrap.sh finds the Mac app in the latest release. The .cmd is kept: there are
+# links to it, and whoever installed with it still uses it. The Windows .exe is
+# built and tested in windows-exe.yml but not published while it isn't signed:
+# Defender takes it for a trojan. On Windows the guide gives a line to paste.
 on:
   release:
     types: [published]
@@ -24,3 +26,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: gh release upload "$TAG" LinguaMiner-Setup.cmd --clobber --repo "${{ github.repository }}"
+
+  mac-app:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - name: Build
+        run: installer/mac/build.sh
+      # SHA256SUMS at the end: while it is missing, bootstrap.sh and the app assume
+      # this version has no Mac files yet.
+      - name: Attach the Mac app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          gh release upload "$TAG" dist/LinguaMiner-mac.zip dist/LinguaMiner-src.tar.gz --clobber --repo "${{ github.repository }}"
+          gh release upload "$TAG" dist/SHA256SUMS --clobber --repo "${{ github.repository }}"

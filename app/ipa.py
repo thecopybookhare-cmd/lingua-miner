@@ -11,7 +11,7 @@ def _run_ipa(text: str, voice: str) -> str:
         return ""
     try:
         out = subprocess.run([exe, "-q", "--ipa", "-v", voice, text],
-                             capture_output=True, text=True, timeout=5)
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5)
         s = " ".join(out.stdout.split())
         return f"/{s}/" if s else ""
     except Exception:

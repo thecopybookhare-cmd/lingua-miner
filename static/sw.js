@@ -1,17 +1,24 @@
-// Service worker de LinguaMiner. Convierte la web en PWA instalable y da un
-// arranque offline del "shell". Nunca cachea /api/ ni /media/ (dinámicos y
-// pesados). CACHE va atado a la versión de pyproject (lo garantiza test_assets).
-const CACHE = "linguaminer-1.45.2";
+// LinguaMiner service worker. It makes the web app an installable PWA and gives
+// an offline start of the "shell". It never caches /api/ or /media/ (dynamic and
+// heavy). CACHE is tied to the pyproject version (test_assets guarantees it).
+const CACHE = "linguaminer-2.0.0";
 const SHELL = [
   "/",
   "/index.html",
   "/app.js",
   "/nav.js",
   "/embed.js",
+  "/embed-web.js",
   "/i18n.js",
   "/segmap.js",
+  "/sync.js",
+  "/explain.js",
+  "/best.js",
+  "/compare.js",
+  "/dictation.js",
   "/charts.js",
   "/pages.js",
+  "/guide.js",
   "/style.css",
   "/favicon.png",
   "/manifest.webmanifest",
@@ -37,15 +44,16 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;          // solo mismo origen
+  if (url.origin !== self.location.origin) return;          // same origin only
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/media/")) return;
 
-  // Navegaciones: red primero, index.html cacheado como fallback offline.
+  // Navigations: network first, cached index.html as offline fallback.
   if (req.mode === "navigate") {
     e.respondWith(
       fetch(req, { cache: "no-cache" })
         .then((res) => {
-          caches.open(CACHE).then((c) => c.put("/index.html", res.clone()));
+          const copy = res.clone();        // now: once the page reads it, it can't be copied
+          caches.open(CACHE).then((c) => c.put("/index.html", copy));
           return res;
         })
         .catch(() => caches.match("/index.html").then((r) => r || caches.match("/")))
@@ -53,10 +61,10 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
-  // Recursos estáticos: RED primero (el servidor es local → sin latencia real)
-  // con no-cache para saltar la caché HTTP del navegador; la caché del SW es
-  // solo fallback offline. Antes era stale-while-revalidate y el primer
-  // arranque tras actualizar servía el shell viejo — el ?v= no bastaba.
+  // Static assets: network FIRST (the server is local → no real latency), with
+  // no-cache to skip the browser's HTTP cache; the SW cache is only an offline
+  // fallback. It used to be stale-while-revalidate and the first start after
+  // updating served the old shell; the ?v= wasn't enough.
   e.respondWith(
     fetch(req, { cache: "no-cache" })
       .then((res) => {

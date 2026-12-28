@@ -1,9 +1,11 @@
 """LinguaMiner — FastAPI backend + static frontend."""
 import json
 import logging
+import math
 import os
 import re
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
@@ -12,30 +14,43 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated, Literal
 from urllib.parse import unquote as url_unquote
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, File, Request, UploadFile, WebSocket
+from fastapi import FastAPI, File, Form, Query, Request, UploadFile, WebSocket
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import (
     anki,
     ankiproxy,
+    apple_translate,
     asbws,
+    basics,
+    colloquial,
     config,
+    counterpart,
     db,
+    deepl,
     dictionary,
+    door,
     examples,
+    explain,
+    expressions,
     failures,
+    feed,
     forms,
+    french_bases,
     imgsize,
+    instance,
     ipa,
     jobs,
     languages,
     media,
+    net,
     nlp,
     nouns,
     piper_tts,
@@ -43,13 +58,17 @@ from . import (
     progressive,
     sample,
     share,
+    slang,
     spacy_models,
+    spanish,
     stream,
     subs,
     textimport,
+    tickets,
     translate,
     tts,
     userdict,
+    verbforms,
     vocab,
     wikdict,
     wordlist,
@@ -58,10 +77,10 @@ from . import (
 
 
 def _gc_media():
-    """Cada preview deja cm-*.mp3/.jpg/.gif aunque se cancele la tarjeta, y
-    cada pronunciación un wav; sin esto MEDIA_DIR crece para siempre. Se
-    borran los cm-* de más de 1 día que ninguna tarjeta referencia y los wav
-    de voz de más de 30 días (cacheados por hash: se regeneran solos)."""
+    """Every preview leaves cm-*.mp3/.jpg/.gif even if the card is cancelled, and
+    every pronunciation a wav; without this MEDIA_DIR grows for ever. Deletes
+    the cm-* older than 1 day that no card references and the voice wavs older
+    than 30 days (cached by hash: they regenerate by themselves)."""
     import time
     now = time.time()
     try:
@@ -85,20 +104,35 @@ def _gc_media():
 
 
 def _warm_models():
-    """Precarga en background lo ya descargado para que el primer popup no
-    espere a cargar el motor de traducción / el bidix. Nunca dispara
-    descargas nuevas: solo toca recursos ya presentes en disco."""
+    """Preloads in the background what is already downloaded, so the first popup
+    doesn't wait for the translation engine / the bidix to load. Never starts
+    new downloads: it only touches resources already on disk."""
     prof = languages.profile()
     try:
         if translate.is_downloaded():
-            translate.translate("hola")            # carga el motor CT2
+            translate.translate("hola")            # loads the CT2 engine
     except Exception:
         pass
     try:
         if (config.MODELS_DIR / prof["bidix_file"]).exists():
-            _dict()                                # carga el bidix en memoria
+            _dict()                                # loads the bidix into memory
     except Exception:
         pass
+    try:
+        # the language model, the frequencies and the expressions: without this
+        # the first word looked up took a second and a half
+        nlp.tokenize("Hola.")
+        nlp.zipf("hola")
+        expressions.in_sentence("Hola.", _book())
+    except Exception:
+        pass
+    try:
+        if languages.active_code() == "fr":
+            with languages.held("fr"):
+                if french_bases.tidy(CON, config.APP_DIR, _means_something):
+                    _META_CACHE.clear()
+    except Exception:
+        _log.exception("the French words couldn't be put under their real base")
     try:
         _gc_media()
     except Exception:
@@ -106,19 +140,31 @@ def _warm_models():
 
 
 def _sweep_whisper_wavs():
-    """Al arrancar no hay trabajos en marcha: los whisper-*.wav que queden en
-    DL_DIR son de una ventana que se cortó al cerrar la app (≈10 MB cada uno)."""
+    """On start-up no jobs are running: any whisper-*.wav left in DL_DIR comes
+    from a window that was cut off when the app closed (≈10 MB each)."""
     try:
-        for f in config.DL_DIR.glob("whisper-*.wav"):
-            f.unlink(missing_ok=True)
+        for f in [*config.DL_DIR.glob("whisper-*.wav"), *config.DL_DIR.glob("whisper-*.part")]:
+            # A recent one may be in use: on a disk without locks the app can still
+            # be open twice (see instance.py).
+            if time.time() - f.stat().st_mtime > 3600:
+                f.unlink(missing_ok=True)
     except OSError:
         pass
 
 
+_STARTED = False
+
+
 @asynccontextmanager
 async def lifespan(_app):
-    _sweep_whisper_wavs()
-    threading.Thread(target=_warm_models, daemon=True).start()
+    global _STARTED
+    if not instance.hold():
+        raise RuntimeError("LinguaMiner is already open with this data folder. Close it "
+                           "first, or give this one another folder with LINGUAMINER_DIR.")
+    if not _STARTED:                  # share mode starts a second server in this process
+        _STARTED = True
+        _sweep_whisper_wavs()
+        threading.Thread(target=_warm_models, daemon=True).start()
     yield
 
 
@@ -126,58 +172,81 @@ _log = logging.getLogger("cards")
 
 from . import diagnostics  # noqa: E402
 
-diagnostics.install()          # capturar el log aunque no se arranque por el lanzador
+diagnostics.install()          # capture the log even if not started through the launcher
 
 app = FastAPI(title="LinguaMiner", lifespan=lifespan)
 
 
+# the sites where the extension puts LinguaMiner over the video (?embed=<site>)
+_EMBED_SITES = {"netflix": "https://www.netflix.com",
+                "disney": "https://www.disneyplus.com"}
+
+
 @app.middleware("http")
 async def no_stale_ui(request, call_next):
-    """Sin esto el navegador cachea index.html/app.js heurísticamente y
-    puede servir UI vieja días después de una actualización. no-cache =
-    revalidar siempre (ETag -> 304, gratis en localhost)."""
+    """Without this the browser caches index.html/app.js heuristically and may
+    serve an old UI days after an update. no-cache = always revalidate
+    (ETag -> 304, free on localhost)."""
     resp = await call_next(request)
     p = request.url.path
+    site = request.query_params.get("embed") if p == "/" else None
+    # any other page: only with a ticket (tickets.py)
+    page = tickets.take(request.query_params.get("ticket")) if site == "web" else ()
+    if site in _EMBED_SITES or page:
+        _nf_ext_seen(site)                            # the extension opens it: it works
+        # a page with Cross-Origin-Embedder-Policy only takes frames that say this
+        resp.headers["Cross-Origin-Embedder-Policy"] = "credentialless"
+        resp.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
     if p == "/" or p.endswith((".html", ".js", ".css")):
         resp.headers["Cache-Control"] = "no-cache"
     if p == "/" or p.endswith(".html"):
-        # el overlay de Netflix mete la app en un iframe (extensión → Netflix);
-        # ninguna otra web puede enmarcarla para engañar con clics
+        # the overlay puts the app in an iframe (extension → Netflix or Disney+);
+        # no other site may frame it to trick people into clicking
         resp.headers["Content-Security-Policy"] = "frame-ancestors " + " ".join(
-            ["'self'", "chrome-extension:", "https://www.netflix.com",
+            ["chrome-extension:", *page] if page else
+            ["'self'", "chrome-extension:", *_EMBED_SITES.values(),
              *config.EMBED_ORIGINS])
     return resp
 
 
-# Endpoints de administración: con el modo compartir activo, los invitados de
-# la red solo estudian (ver, minar, diccionario). Importar rutas del disco,
-# tocar settings, disparar descargas o parar el compartir queda reservado al
-# equipo anfitrión.
+# Admin endpoints: with share mode on, guests on the network can only study
+# (watch, mine, dictionary). Importing paths from disk, touching settings,
+# starting downloads or stopping sharing is reserved for the host machine.
 _ADMIN_POSTS = {
     "/api/userdict/import", "/api/userdict/upload", "/api/userdict/remove",
     "/api/share/start", "/api/share/stop",
+    "/api/deepl", "/api/deepl/remove",
+    # it is the host's key that pays
+    "/api/explain", "/api/explain/remove", "/api/explain/models", "/api/explain/word",
     "/api/settings", "/api/anki/deck", "/api/anki/port",
+    "/api/anki/design", "/api/anki/design/own",
     "/api/setup/download", "/api/words/import", "/api/words/import-list",
     "/api/sessions/upload", "/api/sessions/youtube", "/api/sessions/stream",
-    "/api/sessions/text",
+    "/api/sessions/text", "/api/sessions/paste", "/api/sessions/url",
     "/api/sessions/sample",
     "/api/update/apply", "/api/words/seed-anki",
-    # el puente de asbplayer llega a tu colección de Anki entera
+    # the asbplayer bridge reaches your entire Anki collection
     "/ankiconnect",
-    # crear sesiones y mover el Netflix del anfitrión
+    # creating sessions and moving the host's Netflix
     "/api/asbplayer/open", "/api/asbplayer/seek", "/api/asbplayer/capture",
-    # abre una ventana del Finder / Explorador en el anfitrión
-    "/api/netflix/reveal-extension", "/api/netflix/open",
+    "/api/streaming/open", "/api/streaming/title", "/api/streaming/clip", "/api/streaming/film",
+    # letting a page frame the app, and opening its video here
+    "/api/streaming/ticket", "/api/streaming/link", "/api/streaming/link/take",
+    # the extension of the host's Chrome, not a guest's
+    "/api/extension/hello",
+    # opens a Finder / Explorer window on the host, or brings the app's to the front
+    "/api/netflix/reveal-extension", "/api/netflix/open", "/api/chrome/open",
+    "/api/window/show",
 }
 
 
 def _err(key: str, msg: str, code: int = 400, args: tuple | list = ()):
-    """Error con clave de traducción además del texto.
+    """Error with a translation key besides the text.
 
-    `error` sigue siendo el castellano de siempre (respaldo y logs);
-    `error_key`+`error_args` es lo que el navegador traduce. Sin esto, quien
-    usa la app en inglés recibía los avisos en español justo cuando algo
-    fallaba, que es cuando más falta hace entenderlos.
+    `error` is still the usual Spanish (fallback and logs);
+    `error_key`+`error_args` is what the browser translates. Without this,
+    someone using the app in English got the warnings in Spanish just when
+    something failed, which is when understanding them matters most.
     """
     return JSONResponse(
         {"error": msg, "error_key": key, "error_args": list(args)},
@@ -185,15 +254,15 @@ def _err(key: str, msg: str, code: int = 400, args: tuple | list = ()):
 
 
 def _is_local_client(request) -> bool:
-    if config.TRUST_ALL_CLIENTS:      # Docker: ver config.TRUST_ALL_CLIENTS
+    if config.TRUST_ALL_CLIENTS:      # Docker: see config.TRUST_ALL_CLIENTS
         return True
     host = request.client.host if request.client else ""
     return host in ("127.0.0.1", "::1", "testclient")
 
 
 def _host_allowed(request) -> bool:
-    """Anti DNS-rebinding: el Host debe ser localhost, una IP privada/tailnet
-    o un nombre MagicDNS de Tailscale — nunca un dominio de terceros."""
+    """Anti DNS-rebinding: the Host must be localhost, a private/tailnet IP or a
+    Tailscale MagicDNS name, never a third-party domain."""
     import ipaddress
     host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]")
     if not host or host in ("localhost", "testserver"):
@@ -207,26 +276,30 @@ def _host_allowed(request) -> bool:
         return False
 
 
-# Rutas que ya comprueban el Origin por su cuenta (asbplayer llega desde su
-# propia web o extensión, no desde la app).
-_OWN_ORIGIN_CHECK = {"/ankiconnect"}
+# Routes that already check the Origin themselves (asbplayer arrives from its
+# own website or extension, not from the app; tickets and hello are for the extension).
+_OWN_ORIGIN_CHECK = {"/ankiconnect", "/api/streaming/ticket", "/api/extension/hello"}
 
 
 def _cross_site(request) -> bool:
-    """Anti CSRF: ¿lo manda una web ajena desde el navegador de este equipo?
+    """Anti CSRF: is it sent by a foreign site from this machine's browser?
 
-    El navegador de quien usa la app es cliente local con Host localhost, así
-    que una web cualquiera que tenga abierta pasa _host_allowed y
-    _is_local_client. Un POST sin cuerpo, un formulario o una subida
-    multipart no necesitan preflight CORS: sin esto, cualquier página podía
-    activar el modo compartir (la app entera abierta a la red) o lanzar la
-    actualización. Las peticiones que cambian algo deben venir de la propia
-    app; sin Origin (curl, programas de escritorio) se aceptan, como hasta
-    ahora."""
-    if request.method in ("GET", "HEAD", "OPTIONS"):
-        return False
+    The browser of whoever uses the app is a local client with Host localhost,
+    so any website they have open passes _host_allowed and _is_local_client. A
+    POST with no body, a form or a multipart upload need no CORS preflight:
+    without this, any page could turn on share mode (the whole app open to the
+    network) or start the update. Requests that change something must come from
+    the app itself; without Origin (curl, desktop programs) they are accepted,
+    as until now."""
     if request.url.path in _OWN_ORIGIN_CHECK:
         return False
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        # Another page can't read the answer, but it can ask thousands of times
+        # with an <img>, and some answers leave a file or save a setting. The
+        # browser says where the request comes from. "/" stays open: the
+        # extension frames it.
+        return (request.headers.get("sec-fetch-site") == "cross-site"
+                and request.url.path.startswith(("/api/", "/media")))
     origin = request.headers.get("origin")
     if origin is None:
         return False
@@ -242,12 +315,16 @@ async def guest_gate(request, call_next):
         return _err("err.cross_site", "petición de otra web rechazada", 403)
     if not _is_local_client(request):
         p = request.url.path
-        # borrar sesiones es una acción de administración: el único DELETE de
-        # la API. Los invitados de la red solo estudian, no tocan la biblioteca.
+        # deleting sessions is an admin action: the only DELETE in the API. Guests
+        # on the network only study, they don't touch the library.
         gated = ((request.method == "POST"
                   and (p in _ADMIN_POSTS or p.endswith("/transcribe")
-                       # mover el salto de la transcripción es cosa del anfitrión
-                       or p.endswith("/transcribe/focus")))
+                       # moving where the transcription jumps to is the host's business
+                       or p.endswith("/transcribe/focus")
+                       # his film's subtitles, on their time for everyone
+                       or p.endswith(("/sync", "/autosync", "/autosync/heard"))
+                       # replaces the transcript, and there is no way back
+                       or p.endswith(("/subtitles", "/track"))))
                  or request.method == "DELETE")
         if gated:
             return _err("err.host_only",
@@ -260,8 +337,19 @@ try:
     db.backup_daily(CON, config.APP_DIR)
 except Exception:
     pass
+
+
+def _follow_folder() -> None:
+    for sid in db.follow_folder(CON, config.APP_DIR):
+        (config.MEDIA_DIR / f"thumb-{sid}.failed").unlink(missing_ok=True)
+
+
+try:
+    _follow_folder()             # after the backup
+except Exception:
+    logging.getLogger("cards").exception("the sessions couldn't follow the data folder")
 STATIC = Path(__file__).resolve().parent.parent / "static"
-_DICTS: dict = {}   # bidix por idioma
+_DICTS: dict = {}   # bidix per language
 
 
 
@@ -275,40 +363,451 @@ def _dict():
     return _DICTS[code]
 
 
+def _forget_failed_dictionaries() -> None:
+    """What couldn't be loaded (a word looked up offline) stayed empty until
+    restarting, and Download said "done" without asking for anything."""
+    for code in [c for c, d in _DICTS.items() if d.empty]:
+        _DICTS.pop(code, None)
+    forms.forget_failure()
+    nouns.forget_failure()
+
+
+def _book():
+    """The bidix, if translating into Spanish: with an English base it has no place."""
+    return _dict() if languages.spanish_sources_active() else None
+
+
 def _senses(selection: str, lemma: str, d=None) -> list[tuple[str, str]]:
-    """Acepciones del bidix: lema primero (palabra única) para que un
-    homógrafo superficial (p. ej. el acrónimo ETS) no tape al lema."""
+    """Senses from the bidix: lemma first (single word) so that a surface
+    homograph (e.g. the acronym ETS) doesn't hide the lemma."""
     d = d or _dict()
     if " " in selection.strip():
         return d.lookup(selection) or d.lookup(lemma)
     return d.lookup(lemma) or d.lookup(selection)
 
 
+# They are in almost any sentence: «a» being there doesn't say «avoir» is «a»
+_TINY = {"a", "al", "de", "del", "en", "el", "la", "los", "las", "lo", "le", "un", "una", "no", "se", "que", "y", "o",
+         "es", "me", "te", "su", "mi", "tu", "por", "con", "si"}
+
+
+def _es_words(text: str) -> set[str]:
+    return set(re.findall(r"[^\W\d_]+", text.lower(), re.UNICODE))
+
+
+# Same with these verbs: «es» doesn't say «kommen» is «ser», its sixth sense
+_ANYWHERE = {"ser", "estar", "haber", "tener", "ir", "hacer", "dar", "poder"}
+
+
+def _said_sense(senses, words: set[str], sure: int = 1) -> int | None:
+    """The sense the translated sentence says: better the word, in whatever form
+    («escalera» in «escaleras»), than another starting the same («escala»).
+    sure: how many of the first ones count even if they are in _ANYWHERE."""
+    for close in (True, False):
+        for i, (es, _p) in enumerate(senses):
+            parts = _es_words(es)
+            if not parts or parts <= _TINY or (i >= sure and parts <= _ANYWHERE):
+                continue
+            if all(spanish.inflected(p, words) for p in parts) if close else expressions.echoes(es, words):
+                return i
+    return None
+
+
 def _active_sense(senses, sentence_es: str, word_es: str) -> int:
-    """WSD ligero: la acepción cuya 1.ª palabra aparece en la traducción
-    de la frase (o coincide con word_es) se preselecciona en el popup."""
+    """The sentence's sense: the one its translation says; if it says none, the
+    one the translator gives for the word alone; failing that, the first."""
     if not senses:
         return -1
-    import re
-    words = set(re.findall(r"[^\W\d_]+", sentence_es.lower(), re.UNICODE))
-    for i, (es, _p) in enumerate(senses):
-        head = (es.lower().split() or [""])[0]
-        if head and (head in words or
-                     (len(head) >= 5 and
-                      any(w.startswith(head[:-1]) for w in words))):
-            return i
-    wl = word_es.strip().lower()
-    if wl:
-        for i, (es, _p) in enumerate(senses):
-            if es.strip().lower() == wl:
-                return i
+    for words in (_es_words(sentence_es), _es_words(word_es)):
+        at = _said_sense(senses, words)
+        if at is not None:
+            return at
     return 0
 
 
+def _best_first(senses: list, pos: str) -> list:
+    """Those of the part of speech the word has in the sentence go first; proper
+    names last. «avez» started with «depósito», and «va» with «Aller»."""
+    kind = _kind(pos)
+    return sorted(senses, key=lambda x: 0 if _kind(x[1]) == kind else 2 if _kind(x[1]) == "name" else 1)
+
+
+def _everyday(selection: str, senses: list, info: dict) -> list:
+    """The most used words, with their usual meaning first (basics.py)."""
+    kind = _kind(info["pos"])
+    first = next((b for t in dict.fromkeys((info["gloss_key"], info["lemma"], selection))
+                  if (b := basics.senses(languages.active_code(), t, kind))), [])
+    info["everyday"] = len(first)
+    have = {_bare(es) for es, _ in first}
+    return first + [x for x in senses if _bare(x[0]) not in have]
+
+
+def _book_senses(selection: str, info: dict,
+                 sentence_es: str) -> tuple[list[tuple[str, str]], str, bool]:
+    """(senses, translation of the word, do they come from WikDict?).
+
+    The senses are the bidix ones. If it doesn't have the word, WikDict's
+    translations («sournois»: astuto, marrullero, insidioso…). In that case,
+    what the translator says of the word alone, which is often made up
+    («sournoise» → «asquerosa», «ficelée» → «aceituna»), is only kept if the
+    translated sentence says it too; if not, the word becomes the sense the
+    sentence uses (or the first). It is what goes on the card."""
+    lemma, key, word_es = info["lemma"], info["gloss_key"], info["word_es"]
+    info["book_first"] = False
+    words = set(re.findall(r"[^\W\d_]+", sentence_es.lower(), re.UNICODE))
+    if info.get("other") and languages.spanish_sources_active():
+        def said(term):
+            return any(expressions.echoes(es, words, conjugated=False) for es, _ in
+                       _dict().lookup(term) + wikdict.translations(term))
+        if said(info["other"]["gloss_key"]) and not said(key):
+            info.update(info["other"])
+            key, word_es = info["gloss_key"], info["word_es"]
+    if info.get("as_verb"):
+        selection = lemma = key          # «je me barre»: barrer, not la barra
+    senses = []
+    if languages.spanish_sources_active():
+        senses = _best_first(_senses(selection, lemma) or (
+            _senses(selection, key) if key != lemma else []), info["pos"])
+    kind = _kind(info["pos"])
+    tr = next((t for term in dict.fromkeys((key, lemma, selection))
+               if (t := wikdict.translations(term, kind))), [])
+    if senses:
+        return _both_books(senses, tr, info, words, sentence_es)
+    if not tr:
+        return [], word_es, False
+    mt = word_es.strip(" .")
+    low, pos = mt.lower(), info["pos"]
+    found = [x for x in tr if x[0].lower() == low]
+    said = set(re.findall(r"[^\W\d_]+", low, re.UNICODE)) <= words
+    first = None
+    if not mt or low == selection.strip().lower():
+        pass
+    elif found:
+        # translator and dictionary agree: «fly» is volar, and not huir, which comes
+        # first. But «mayo» is not the verb «may» if the sentence doesn't say it,
+        # and with small words the translator, without it, is not to be trusted
+        if pos not in _GRAMMAR:
+            first = next((x for x in found if x[1] == kind), found[0] if said else None)
+    elif said or (pos == "AUX" and info.get("mt")):
+        # the sentence says it; or it is an auxiliary, where it is right more often
+        # than the list («can»: cerrar, despedir, echar… and poder at the end)
+        first = (mt, tr[0][1])
+    if first:
+        tr = [first] + [x for x in tr if x[0].lower() != low]
+    if info.get("mt"):
+        word_es = tr[max(_active_sense(tr[:8], sentence_es, ""), 0)][0]
+    return tr, word_es, True
+
+
+def _both_books(senses: list, tr: list, info: dict, words: set[str],
+                sentence_es: str) -> tuple[list[tuple[str, str]], str, bool]:
+    """The bidix ones plus those WikDict adds.
+
+    The bidix has few («dupe» → ingenuo, and nothing else), and WikDict's
+    («engañado») stayed hidden under «Más sobre esta palabra». They go after,
+    up to three; but if the translated sentence says one of them and none from
+    the bidix, that is the right one: it goes first, and onto the card."""
+    word_es = info["word_es"]
+    if info.get("as_verb"):              # the translator reads it as another word
+        word_es = senses[max(_active_sense(senses[:8], sentence_es, ""), 0)][0]
+    have = {_bare(es) for es, _ in senses}
+    new = [x for x in tr if _bare(x[0]) not in have]
+    if not new or info["pos"] in _GRAMMAR:
+        return senses, word_es, False
+    if not any(expressions.echoes(es, words) for es, _ in senses):
+        said = next((x for x in new if expressions.echoes(x[0], words)), None)
+        if said:
+            info["book_first"] = True
+            return [said, *senses], said[0], True
+    return senses + new[:max(0, 3 - len(senses))], word_es, True
+
+
+# spaCy (NOUN), Apertium (n) and Wiktionary (noun) say the same
+_POS_KIND = {"NOUN": "noun", "n": "noun", "PROPN": "name", "np": "name",
+             "VERB": "verb", "AUX": "verb", "vblex": "verb", "vbser": "verb",
+             "vbhaver": "verb", "vbmod": "verb", "ADJ": "adj", "ADV": "adv",
+             "INTJ": "intj", "ij": "intj", "ADP": "prep", "PRON": "pron", "DET": "det",
+             "CCONJ": "conj", "SCONJ": "conj", "PART": "particle", "NUM": "num"}
+
+
+_GRAMMAR = {"ADP", "DET", "PRON", "CCONJ", "SCONJ", "PART"}
+
+
+def _kind(pos: str) -> str:
+    return _POS_KIND.get(pos, pos)
+
+
+def _bare(es: str) -> str:
+    return es.strip(" .¡!¿?").lower()
+
+
+def _said(es: str, words: set[str]) -> bool:
+    """Does the translated sentence say any of the sense's synonyms?"""
+    return any(w and w <= words for part in es.lower().split(",")
+               if (w := set(re.findall(r"[^\W\d_]+", part, re.UNICODE))))
+
+
+def _word_senses(selection: str, info: dict,
+                 sentence_es: str) -> tuple[list[tuple[str, str]], str, bool]:
+    """(senses, the card's one, any from WikDict?), already ordered and with the
+    sentence's one chosen (_settle)."""
+    senses, word_es, from_wd = _all_senses(selection, info, sentence_es)
+    if languages.spanish_sources_active():
+        if not info["slang_first"] and not info["book_first"]:
+            senses = _everyday(selection, senses, info)
+        senses, word_es, from_wd = _by_the_line(selection, info, senses, word_es, from_wd, sentence_es)
+        senses, word_es = _settle(senses, word_es, info, sentence_es)
+    if info["pos"] == "PROPN" and selection.islower() and senses:
+        # «relou»: the analyser doesn't know it, but in lowercase it is not a proper name
+        kind = _kind(senses[info.get("at", 0)][1])
+        info["pos"] = {"noun": "NOUN", "verb": "VERB", "adj": "ADJ", "adv": "ADV", "intj": "INTJ"}.get(kind, "PROPN")
+    return senses, word_es, from_wd
+
+
+def _by_the_line(selection: str, info: dict, senses: list, word_es: str, from_wd: bool,
+                 sentence_es: str) -> tuple[list[tuple[str, str]], str, bool]:
+    """If the translated line says none of the senses, what it says instead.
+
+    The word of the line that stands for this one (counterpart.py) can be a sense
+    of another reading («caus»: «cau», madriguera, and «caure», caer), one of the
+    list said with another word of the family («tort»: perjuicio, and the line
+    says «perjudicar») or one the dictionary doesn't have («soudés»: unido)."""
+    pos, sentence = info["pos"], info.get("sentence", "")
+    same = (senses, word_es, from_wd)
+    info["by_line"] = ""
+    if pos in _GRAMMAR or pos in ("NUM", "INTJ", "EXPR") or not sentence or len(expressions.split(selection)) > 1:
+        return same
+    words, everyday = _es_words(sentence_es), info.get("everyday", 0)
+    if _said_sense([*senses, (word_es, "")], words, len(senses) if pos == "AUX" else max(1, everyday)) is not None:
+        return same
+    said = counterpart.find(selection, sentence, sentence_es)
+    if not said:
+        return same
+    for key, kind in counterpart.readings(selection, sentence, info["gloss_key"].lower(), pos):
+        if any(_kind(p) in (_kind(kind), "") and " " not in es and spanish.inflected(es, {said.word})
+               for es, p in _dict().lookup(key) + wikdict.translations(key)):
+            other = {**info, "gloss_key": key, "pos": kind, "headword": key if key != selection.strip().lower() else "",
+                     "as_verb": True, "other": None, "reflexive": False}
+            found = _all_senses(selection, other, sentence_es)
+            if found[0]:
+                info.update(other)
+                if not info["slang_first"] and not info["book_first"]:
+                    return _everyday(selection, found[0], info), *found[1:]
+                return found
+    # In Catalan the dictionary's first one is nearly always right, and the line is
+    # the local model's, which is weak («em sembla» → «es mentira»)
+    if pos not in ("NOUN", "VERB", "ADJ", "PROPN") or (senses and (everyday or languages.active_code() == "ca")):
+        return same
+    near = next((x for x in senses[:8] if spanish.related(x[0], said.word)), None)
+    if near:
+        info["slang_first"], info["book_first"] = False, True
+        return [near, *(x for x in senses if x is not near)], near[0], from_wd
+    if _of_another(selection, sentence, info, said.word):
+        return same
+    kinds = [_kind(pos), *([_kind(senses[0][1])] if senses else ["noun", "adj", "verb"])]
+    new = next(((es, kind) for kind in kinds if (es := counterpart.sense(said, kind, _dict()))), None)
+    if not new:
+        return same
+    info["by_line"] = new[0]
+    info["slang_first"], info["book_first"] = False, True
+    return [new, *senses], new[0], from_wd
+
+
+def _of_another(selection: str, sentence: str, info: dict, said: str) -> bool:
+    """Does another word of the sentence translate as that one?"""
+    mine = {selection.strip().lower(), info["lemma"].lower(), info["gloss_key"].lower()}
+    for t in nlp.tokenize(sentence):
+        keys = {(t["lemma"] or "").lower(), t["t"].lower()}
+        if t["is_word"] and t["pos"] not in _GRAMMAR and not keys & mine and any(
+                spanish.inflected(es.removesuffix(" de"), {said})
+                for key in keys for es, _ in _dict().lookup(key) + wikdict.translations(key)):
+            return True
+    return False
+
+
+def _all_senses(selection: str, info: dict,
+                sentence_es: str) -> tuple[list[tuple[str, str]], str, bool]:
+    """Those from _book_senses and, beside them, the slang or colloquial ones.
+
+    Slang only goes first, and onto the card, if something supports it: it is
+    verlan and is spelt like another word («vénère», from énervé, not from
+    vénérer), there is no other sense, the translated sentence says it, or it
+    has the part of speech the word has in the sentence and the others don't
+    («c'est galère»). Otherwise it goes after, with its label: «casse» is
+    nearly always to break, not a robbery.
+
+    Leaves in info["slang"] the label and English definition of each one, and in
+    info["slang_first"] whether the first is the right one."""
+    senses, word_es, from_wd = _book_senses(selection, info, sentence_es)
+    info["slang"], info["slang_first"], info["own_form"] = {}, False, False
+    form, lemma = selection.strip().lower(), info["lemma"].lower()
+    own = slang.lookup(form)
+    if not own and form.endswith("s"):         # «vénères»: the plural isn't always there
+        own = [x for x in slang.lookup(form[:-1]) if x["label"] == "verlan"]
+    found = own + [x for t in dict.fromkeys((info["gloss_key"].lower(), lemma))
+                   if t != form for x in slang.lookup(t)]
+    if not found or (senses and info["pos"] in _GRAMMAR):
+        return senses, word_es, from_wd
+    words = set(re.findall(r"[^\W\d_]+", sentence_es.lower(), re.UNICODE))
+    mt = word_es.strip()
+    if not senses and mt and mt.lower() != form and _said(mt, words):
+        senses = [(mt, "")]                # «soûlée»: drunk, and the sentence says so
+    have = {_bare(es) for es, _ in senses}
+    new: list[dict] = []
+    for x in found:
+        # if it starts with what is already there («comer, preocuparse»), nothing new
+        main_word = _bare(x["es"].split(",")[0])
+        if main_word not in have:
+            have.add(main_word)
+            new.append(x)
+    pos = _kind(info["pos"])
+    itself = info.get("reflexive", False)      # «je me casse», not «je casse»
+    ranked = sorted(new, key=lambda x: (
+        x["refl"] != itself, not _said(x["es"], words), x["pos"] != pos))
+    if not ranked:
+        return senses, word_es, from_wd
+    info["slang"] = {x["es"]: x for x in ranked}
+    verlan = next((x for x in own if x["label"] == "verlan"), None)
+    info["own_form"] = bool(verlan and form != info["gloss_key"].lower())
+    book_said = any(_said(es, words) for es, _ in senses)
+    top = ranked[0]
+    first = (not senses or info["own_form"] or (not book_said and (
+        _said(top["es"], words) or (itself and top["refl"])
+        or (top["pos"] == pos and all(_kind(p) != pos for _, p in senses)))))
+    if info["own_form"]:
+        ranked.sort(key=lambda x: x is not verlan)
+        info["pos"], info["headword"] = verlan["pos"].upper(), ""
+    extra = [(x["es"], x["pos"]) for x in ranked]
+    if first:
+        info["slang_first"] = True
+        return extra[:3] + senses, extra[0][0], from_wd
+    return senses[:3] + extra[:2] + senses[3:], word_es, from_wd
+
+
+def _sense_rows(senses: list, info: dict) -> list[dict]:
+    """The senses as the page asks for them, with their label if slang."""
+    rows = []
+    for es, p in senses[:8]:
+        x = (info.get("slang") or {}).get(es)
+        rows.append({"es": es, "pos": p, **(
+            {"label": x["label"], "en": x["en"]} if x else {})})
+    return rows
+
+
+def _active(senses: list, info: dict, sentence_es: str, word_es: str) -> int:
+    """The one the popup highlights; _word_senses has already decided it (info["at"])."""
+    if not senses:
+        return -1
+    return info["at"] if "at" in info else _active_sense(senses[:_SHOWN], sentence_es, word_es)
+
+
+_SHOWN = 5                # the ones that fit in the popup
+_ARTICLE = re.compile(r"^(?:el|la|los|las|un|una) ")
+_PARTICIPLE = re.compile(r"^[^\W\d_]+[ai]d[oa]s?$")
+_HAVE = {"he", "has", "ha", "hemos", "habéis", "han", "había", "habías", "habían", "haya", "hayas", "hayan"}
+# «Me gusta esa chica»: for «fille», the dictionary has «chico»
+_PEOPLE = set("""chico hijo hermano amigo niño gato perro primo tío abuelo novio vecino alumno compañero muchacho
+ suegro cuñado sobrino nieto esposo médico abogado camarero enfermero cocinero maestro criado loco enano mago
+ empleado desconocido extranjero dueño bebito cachorro""".split())
+
+
+def _settle(senses: list, word_es: str, info: dict, sentence_es: str) -> tuple[list, str]:
+    """(senses, the card's one), and in info["at"] which it is: the highlighted one.
+
+    The translated sentence rules. If it says no sense, the one the translator
+    gives if the dictionary has it too. If the dictionary doesn't have it but
+    the sentence does, it is added in front («embarassada» → «embarazada», and
+    not «embarazar»). And if nothing supports it, the dictionary's first: the
+    translator, with the word alone, makes things up («Klappe» → «la bola»)."""
+    info["at"] = 0
+    if not senses or info.get("slang_first") or info.get("book_first"):
+        return senses, word_es
+    if info["pos"] == "EXPR":            # «faire semblant»: several go on the card
+        info["at"] = _active_sense(senses[:_SHOWN], sentence_es, word_es)
+        return senses, word_es
+    words, guess = _es_words(sentence_es), _ARTICLE.sub("", _bare(word_es))
+    if guess in (info["gloss_key"].lower(), info["lemma"].lower()) and not any(
+            _bare(es) == guess and _kind(p) != "name" for es, p in senses):
+        guess = ""                       # it gave the word back: it doesn't know it
+    pos, theirs = info["pos"], _es_words(guess)
+    everyday = info.get("everyday", 0)
+    at = _said_sense(senses, words, len(senses) if pos == "AUX" else max(1, everyday))
+    if _PARTICIPLE.search(guess) and guess in words and not words & _HAVE:
+        # «Estoy embarazada»: that is the word, and not «embarazar»
+        at = next((i for i, (es, _) in enumerate(senses) if _bare(es) == guess), None)
+        if at is None:
+            senses, at = [(guess, ""), *senses], 0
+    if at is None and everyday:
+        at = 0                           # for these, the translator gets it wrong without the sentence
+    if at is None and guess:
+        at = next((i for i, (es, _) in enumerate(senses) if _bare(es) == guess), None)
+        if at is None:
+            at = _said_sense(senses, theirs)
+    if at is None and pos in _GRAMMAR:
+        return senses, word_es or senses[0][0]
+    if at is None and any(len(w) >= 4 for w in theirs) and expressions.echoes(guess, words):
+        senses, at = [(guess, ""), *senses], 0
+    at = at or 0
+    es, p = senses[at]
+    if pos == "NOUN" and es.lower() in _PEOPLE and es.lower() not in words:
+        if words & {es[:-1].lower() + "a", es[:-1].lower() + "as"}:
+            es = es[:-1] + "a"
+            senses = [*senses[:at], (es, p), *senses[at + 1:]]
+    if at >= _SHOWN:                     # one that wasn't visible got highlighted
+        senses, at = [senses[at], *senses[:at], *senses[at + 1:]], 0
+    info["at"] = at
+    # «el perro»: with its article, if the translator says the same
+    return senses, word_es if _bare(es) == guess and _ARTICLE.match(_bare(word_es)) else es
+
+
+def _expression(selection: str, sentence: str, senses: list, sentence_es: str, by_line: str = "") -> dict | None:
+    """The expression in the sentence that the word is part of, or None.
+
+    first: it goes ahead of the word, and onto the card. It goes after if the
+    translated sentence says the word and not the expression («c'est pas
+    possible» → «no es posible», and not «imposible»), unless it is an idiom
+    from idioms.py (those it translates literally) or is joined with hyphens:
+    the «peut» of «peut-être» is never «puede».
+
+    by_line: what _by_the_line took from the translated line. It belongs to the
+    whole expression («à la pointe»: a la vanguardia), whose own translation
+    («al estado del arte») the line doesn't say."""
+    if len(expressions.split(selection)) != 1:
+        return None                          # the popup is already the expression's
+    try:
+        found = expressions.find(selection, sentence, _book())
+    except Exception as e:                              # noqa: BLE001
+        failures.warn_once("expressions", "sin expresiones en la ventana", e)
+        return None
+    words = set(re.findall(r"[^\W\d_]+", sentence_es.lower(), re.UNICODE))
+    # the translations the sentence says: «turn off» has «cerrar, salir,
+    # apagar…», and in «Apaga la luz» the right one can't stay behind
+    says = [[es for es in x.get("all") or x["es"].split(", ")
+             if expressions.echoes(es, words)] for x in found]
+    said = [bool(s) for s in says]
+    best = next((n for n, x in enumerate(found) if said[n] or not x["doubtful"]), None)
+    if best is None:
+        return None
+    word_said = any(expressions.echoes(es, words) for es, _ in senses[:5] if es != by_line)
+    first = found[best]["sure"] or found[best]["joined"] or not word_said or (said[best] and not found[best]["doubtful"])
+    x = found[best]
+    es = x["es"]
+    if x.get("all"):
+        own = x["all"]
+        if x["sure"]:                    # its own, and WikDict's only if the sentence says them
+            own = es.split(", ")
+            # the most precise first: «ha dejado caer» says «dejar caer», not «dejarlo»
+            says[best].sort(key=lambda es: -len(es.split()))
+        es = ", ".join(list(dict.fromkeys(says[best] + own))[:3])
+    if first and by_line and not said[best] and not x["sure"]:
+        es = f"{by_line}, {es}"
+    return {"entry": x["entry"], "es": es, "label": x["label"], "en": x["en"], "first": first}
+
+
 def _word_es(selection: str, lemma: str) -> str:
-    """Traducción de la palabra conservando conjugación: si 'Ets' no es
-    nombre propio se traduce 'ets' -> 'eres'; si aun así no cambia, cae
-    al lema."""
+    """Translation of the word keeping the conjugation: if 'Ets' is not a proper
+    name, translates 'ets' -> 'eres'; if it still doesn't change, falls back to
+    the lemma."""
     w = selection
     if not forms.known_exact(w) and forms.knows_lower(w):
         w = w.lower()
@@ -322,15 +821,19 @@ def _word_es(selection: str, lemma: str) -> str:
 
 
 def _word_info(selection: str, sentence: str) -> dict:
-    """Lema (clave del estado), categoría, forma de diccionario y traducción.
+    """Lemma (status key), part of speech, dictionary form and translation.
 
-    En alemán la forma de diccionario lleva artículo y singular («Handschuhe»
-    → «der Handschuh») o es el infinitivo del verbo separable («fängt … an» →
-    «anfangen»). Se traduce esa forma y no la palabra suelta: «fängt» a secas
-    es «captura», y la tarjeta enseñaba eso."""
+    In German the dictionary form carries article and singular («Handschuhe» →
+    «der Handschuh») or is the infinitive of the separable verb («fängt … an» →
+    «anfangen»). That form is translated and not the word alone: «fängt» on its
+    own is «captura», and the card showed that."""
     si = nlp.selection_info(selection, sentence)
     lemma, pos = si["lemma"], si["pos"]
-    headword, key, word_es = "", lemma, ""
+    phrase = _phrase_info(selection, sentence)
+    if phrase:
+        return phrase
+    # «clau1»: the form dictionary numbers the homographs
+    headword, key, word_es = "", re.sub(r"(?<=[^\W\d_])\d+$", "", lemma), ""
     prof = languages.profile()
     if pos == "NOUN" and prof.get("noun_articles"):
         hw = nouns.headword(selection, lemma)
@@ -338,32 +841,126 @@ def _word_info(selection: str, sentence: str) -> dict:
             headword, key, genus = hw
             word_es = _noun_es(key, genus)
     elif si["separable"] or (pos in ("VERB", "AUX") and prof.get("verb_purpose")):
-        # El verbo suelto se traduce mal («weiß» → «Blancos», «diskutiere» →
-        # «Discuta»): va en infinitivo, que es además la forma que se estudia
+        # The verb alone translates badly («weiß» → «Blancos», «diskutiere» →
+        # «Discuta»): it goes in the infinitive, which is also the form studied
         if si["separable"] or lemma != selection.strip().lower():
             headword = lemma
         word_es = _verb_es(lemma, si["separable"])
-    if not word_es:
-        # «Adeu» por «adéu»: la glosa y la traducción salen de la entrada con
-        # acento. La clave del estado de la palabra sigue siendo el lema.
+    itself = slang.reflexive(selection, sentence) and slang.infinitive(selection)
+    reflexive, other = bool(itself), None
+    if itself:
+        # «je me barre»: spaCy says «barre», and «barra» came out
+        key, pos = itself, "VERB"
+        headword = "" if itself == selection.strip().lower() else itself
+    if not itself:
+        # «il dupe personne»: spaCy says adverb, and «ingenuo» came out; «Mets ton
+        # manteau», noun, and «plato» came out
+        verb = next((v for v in verbforms.misread(selection, sentence, lemma, pos)
+                     if _is_verb(v)), "")
+        if verb:
+            if not (nlp.after_subject(selection, sentence) or verbforms.sure(selection)):
+                # «une confiance aveugle»: spaCy gets it wrong the other way round. If the
+                # sentence says «ciega», _book_senses comes back to this
+                other = {"pos": pos, "headword": headword, "gloss_key": key,
+                         "as_verb": False, "other": None}
+                if word_es:
+                    other["word_es"] = word_es
+            if prof.get("verb_purpose"):
+                word_es = _verb_es(verb)
+            itself, headword, key, pos = verb, verb, verb, "VERB"
+            reflexive = False
+        elif pos == "VERB" and lemma != selection.strip().lower() and nlp.found_verb(selection, sentence) and _is_verb(lemma):
+            itself, headword, key = lemma, lemma, lemma     # «souviens» alone came out as «recuerdo»
+    if not word_es and not itself:
+        itself = _only_a_verb(selection, sentence, lemma, pos)
+        if itself:
+            headword, key, pos = itself, itself, "VERB"
+    if not word_es and not itself:
+        # «Adeu» for «adéu»: the gloss and the translation come from the accented
+        # entry. The word status key is still the lemma.
         entry = _respelled(pos, key, lemma, selection)
         if entry:
             key, word_es = entry, translate.translate(entry)
-    word_es = word_es or _word_es(selection, lemma)
+        elif not headword and not _known_word(lemma, selection):
+            # «tu kiffes»: spaCy says «kiffe», a noun, which is in no dictionary; as a
+            # verb it is «kiffer», which is
+            alt = next(((a, p) for a, p in nlp.other_lemmas(selection, sentence)
+                        if a != lemma and _known_word(a)), None)
+            if alt:
+                headword, key, pos = alt[0], alt[0], alt[1]
+    mt = not word_es
+    word_es = word_es or _word_es(selection, key if headword == key else lemma)
     return {"lemma": lemma, "pos": pos, "headword": headword,
-            "gloss_key": key, "word_es": word_es}
+            "gloss_key": key, "word_es": word_es, "mt": mt,
+            "reflexive": reflexive, "as_verb": bool(itself), "other": other, "sentence": sentence}
+
+
+def _phrase_info(selection: str, sentence: str) -> dict | None:
+    """_word_info for several words that are a dictionary expression:
+    «fait semblant» → faire semblant, «fingir, simular»."""
+    if len(expressions.split(selection)) < 2:
+        return None
+    try:
+        x = next(iter(expressions.find(selection, sentence, _book())), None)
+    except Exception as e:                              # noqa: BLE001
+        failures.warn_once("expressions", "sin expresiones en la tarjeta", e)
+        return None
+    if not x:
+        return None
+    entry = x["entry"]
+    same = entry.lower() == selection.strip().lower().replace("’", "'")
+    return {"lemma": entry.lower(), "pos": "EXPR", "headword": "" if same else entry,
+            "gloss_key": entry, "word_es": x["es"], "mt": False,
+            "reflexive": False, "as_verb": False}
+
+
+_FR_DETERMINERS = (r"(?:une?|ma|mon|mes|ta|ton|tes|sa|son|ses|des|cet|cette|ces|nos|vos|leurs?"
+                   r"|chaque|quelles?)")
+
+
+def _only_a_verb(selection: str, sentence: str, lemma: str, pos: str) -> str:
+    """The infinitive of a form that is in no dictionary, or ''.
+
+    «la roue tourne»: spaCy says «tourn», an adjective, and the accent that
+    seemed to be missing made it «tourné», «agrio». Not so with a name («Marie»
+    isn't marier), a noun («une copine») or a feminine («prête», from «prêt»)."""
+    word = selection.strip().lower()
+    if pos == "PROPN" or _known_word(lemma, selection) or re.search(
+            rf"\b{_FR_DETERMINERS}\s+{re.escape(word)}\b", sentence, re.I):
+        return ""
+    verb = next((v for v in verbforms.infinitives(word) if _is_verb(v)), "")
+    if not verb or pos in ("VERB", "AUX"):
+        return verb
+    base = re.sub(r"(?:es|e|s)$", "", word)
+    adjective = base != word and any(
+        _kind(p) == "adj" for _, p in _dict().lookup(base) + wikdict.lookup(base) + wikdict.translations(base))
+    return "" if adjective else verb
+
+
+def _means_something(word: str) -> bool:
+    """Does a dictionary give it a meaning of its own, and not just «plural of…»? With
+    no dictionary there is no way to know, and the answer is yes."""
+    return bool(not wikdict._cons() or _dict().lookup(word) or wikdict.meanings(wikdict.lookup(word, limit=12)))
+
+
+def _is_verb(word: str) -> bool:
+    """Does any dictionary list it as a verb?"""
+    rows = _dict().lookup(word) + wikdict.lookup(word) + wikdict.translations(word)
+    return (bool(basics.senses(languages.active_code(), word, "verb"))
+            or any(_kind(p) == "verb" for _, p in rows)
+            or any(x["pos"] == "verb" for x in slang.lookup(word)))
 
 
 def _respelled(pos: str, *terms: str, only_one: bool = False) -> str:
-    """La entrada de una palabra escrita sin sus acentos: «Adeu» → «adéu».
+    """The entry for a word written without its accents: «Adeu» → «adéu».
 
-    Netflix escribe «Adeu», el diccionario solo conoce «adéu», y el
-    traductor, con la palabra sin acento, se inventaba «adeo». Una palabra
-    que existe no se toca: «te» tiene entrada y no pasa a «té», y «més» no
-    tiene glosas pero sí está en el bidix (ver _known_word). Si hay varias
-    («italia»: «italià» e «itàlia»), gana la de la categoría de la palabra y,
-    si no, la más frecuente; con only_one, ninguna. Si el diccionario falla,
-    '': todo se hace como antes."""
+    Netflix writes «Adeu», the dictionary only knows «adéu», and the
+    translator, given the unaccented word, made up «adeo». A word that exists
+    is left alone: «te» has an entry and doesn't become «té», and «més» has no
+    glosses but is in the bidix (see _known_word). If there are several
+    («italia»: «italià» and «itàlia»), the one with the word's part of speech
+    wins and, failing that, the most frequent; with only_one, none. If the
+    dictionary fails, '': everything is done as before."""
     terms = tuple(t for t in dict.fromkeys(terms) if t)
     want = _GLOSS_POS.get(pos or "", set())
     try:
@@ -379,14 +976,14 @@ def _respelled(pos: str, *terms: str, only_one: bool = False) -> str:
 
 
 def _known_word(*terms: str) -> bool:
-    """La palabra existe aunque no tenga glosas.
+    """The word exists even if it has no glosses.
 
-    El diccionario de glosas del catalán tiene unas 3.200 palabras: le faltan
-    «més», «placa» o «sòl», que tienen gemela con acento («mes», «plaça»,
-    «sol»), y sin esto pasaban a ser esas. El bidix de Apertium las conoce.
-    Como va por lemas, cuentan todos los de la forma en el diccionario de
-    formas («salva» → «salvar»), sin el número con que Softcatalà distingue
-    los homógrafos («angles» → «angle1»)."""
+    The Catalan gloss dictionary has about 3,200 words: it lacks «més»,
+    «placa» or «sòl», which have an accented twin («mes», «plaça», «sol»), and
+    without this they turned into those. Apertium's bidix knows them. Since it
+    works on lemmas, all the lemmas of the form in the forms dictionary count
+    («salva» → «salvar»), without the number Softcatalà uses to tell
+    homographs apart («angles» → «angle1»)."""
     lemmas = set(terms)
     for t in terms:
         lemmas |= {lemma for lemma, _ in forms.lookup(t)}
@@ -395,8 +992,8 @@ def _known_word(*terms: str) -> bool:
     return any(d.lookup(x) or wikdict.lookup(x, limit=1) for x in lemmas if x)
 
 
-# Palabras del texto: letras, con el punt volat dentro («pel·lícula»); los
-# apóstrofos y guiones las separan («D'acord» → «D», «acord»).
+# Words in the text: letters, with the punt volat inside («pel·lícula»);
+# apostrophes and hyphens split them («D'acord» → «D», «acord»).
 _LETTERS = re.compile(r"[^\W\d_]+(?:·[^\W\d_]+)*")
 
 
@@ -407,12 +1004,12 @@ def _same_case(word: str, like: str) -> str:
 
 
 def _respell_text(text: str) -> str:
-    """El texto con las palabras escritas sin sus acentos corregidas.
+    """The text with words written without their accents corrected.
 
-    El traductor deja «Adeu» tal cual («D'acord. Adeu.» → «De acuerdo.
-    Adeu.»); con «Adéu» dice «Adiós». Solo se cambia la que no existe y tiene
-    una única entrada con acentos: «Italia» podría ser «italià» o «itàlia» y
-    se queda como está."""
+    The translator leaves «Adeu» as is («D'acord. Adeu.» → «De acuerdo.
+    Adeu.»); with «Adéu» it says «Adiós». Only a word that doesn't exist and
+    has a single accented entry is changed: «Italia» could be «italià» or
+    «itàlia», so it stays as it is."""
     try:
         maybe = wikdict.respellable({m.group(0) for m in _LETTERS.finditer(text)})
     except Exception:                                  # noqa: BLE001
@@ -426,18 +1023,32 @@ def _respell_text(text: str) -> str:
 
 
 def _sentence_es(text: str) -> str:
-    """translate.sentence() con las palabras escritas sin sus acentos ya
-    corregidas (ver _respell_text). La línea original no cambia."""
-    return translate.sentence(_respell_text(text))
+    """translate.sentence() with words written without their accents already
+    corrected (see _respell_text). The original line doesn't change."""
+    return translate.sentence(colloquial.plain(_respell_text(text)))
+
+
+def _card_es(text: str, context: str = "") -> str:
+    """The sentence that goes on the card: DeepL if there's a key, and if not
+    (or if it fails) the local translator."""
+    return deepl.translate(text, context) or _sentence_es(text)
+
+
+def _around(segs: list, first: int, last: int | None = None) -> str:
+    """The two lines before and the one after: context for DeepL."""
+    last = first if last is None else last
+    near = segs[max(first - 2, 0):first] + segs[last + 1:last + 2]
+    return "\n".join(x.get("text", "") for x in near)
 
 
 def _noun_es(lemma: str, genus: str) -> str:
-    """Traducción de un sustantivo en forma de diccionario.
+    """Translation of a noun in dictionary form.
 
-    Suelto, el traductor inventa («Imkerei» → «Apionabos», «Hund» →
-    «Perros»); con «der» lo lee como genitivo («der Honig» → «de la miel»).
-    Con el indefinido acierta («ein Schlüssel» → «una llave», no «la clave»),
-    y se pasa al definido: así dice también el género en español."""
+    On its own, the translator makes things up («Imkerei» → «Apionabos»,
+    «Hund» → «Perros»); with «der» it reads it as genitive («der Honig» → «de
+    la miel»). With the indefinite article it gets it right («ein Schlüssel» →
+    «una llave», not «la clave»), and that is turned into the definite one:
+    that way it also gives the gender in Spanish."""
     ind = (languages.profile().get("noun_indefinite") or {}).get(genus)
     out = translate.translate(f"{ind} {lemma}" if ind else lemma).strip().rstrip(".:;,")
     if not ind:
@@ -458,10 +1069,10 @@ def _strip_lead(out: str, leads: tuple[str, ...]) -> str:
 
 
 def _verb_es(lemma: str, particle: str = "") -> str:
-    """Traducción del infinitivo. Suelto, el traductor lo toma por imperativo
-    o por sustantivo («aufstehen» → «Levántate», «fernsehen» → «Televisión»);
-    en «um aufzustehen» / «um zu wissen» sale el infinitivo («para
-    levantarse», «para saber») y se quita el «para»."""
+    """Translation of the infinitive. On its own, the translator takes it for
+    an imperative or a noun («aufstehen» → «Levántate», «fernsehen» →
+    «Televisión»); in «um aufzustehen» / «um zu wissen» the infinitive comes
+    out («para levantarse», «para saber») and the «para» is removed."""
     prof = languages.profile()
     if particle and lemma.startswith(particle) and prof.get("separable_purpose"):
         phrase = prof["separable_purpose"].format(p=particle, v=lemma[len(particle):])
@@ -474,27 +1085,28 @@ def _verb_es(lemma: str, particle: str = "") -> str:
 
 
 def _lower1(s: str) -> str:
-    """«Gente» → «gente»: el traductor pone mayúscula a lo que traduce suelto."""
+    """«Gente» → «gente»: the translator capitalises what it translates alone."""
     return s[:1].lower() + s[1:] if s[:1].isupper() and s[1:2].islower() else s
 
 
 def _card_word(info: dict) -> str:
-    """Traducción para la tarjeta: con la forma de diccionario delante si la
-    hay («der Handschuh — el guante»), que es lo que hay que memorizar."""
+    """Translation for the card: with the dictionary form in front if there is
+    one («der Handschuh — el guante»), which is what has to be memorised."""
     if info["headword"]:
         return f"{info['headword']} — {info['word_es']}"
     return info["word_es"]
 
 
 def _seg_index(segs: list, idx: int, start: float | None) -> int:
-    """Índice de la línea que empieza en `start`.
+    """Index of the line that starts at `start`.
 
-    Las líneas llegan mientras el usuario mira (Whisper por ventanas) y se
-    insertan antes de otras: el número que el navegador tiene puede apuntar
-    ya a otra línea. El inicio no cambia. Sin `start`, vale idx; con él, la
-    línea que empieza ahí. Si ninguna empieza ahí (una pasada nueva reemplazó
-    la transcripción) devuelve -1: nunca otra línea con ese número. OJO: -1
-    en una lista de Python es la ÚLTIMA línea; quien llame lo comprueba."""
+    Lines arrive while the user is watching (Whisper in windows) and get
+    inserted before others: the number the browser has may already point to a
+    different line. The start doesn't change. Without `start`, idx is used;
+    with it, the line that starts there. If none starts there (a new pass
+    replaced the transcript) it returns -1: never another line with that
+    number. CAREFUL: -1 in a Python list is the LAST line; callers must check
+    for it."""
     if start is None:
         return idx
     if 0 <= idx < len(segs) and abs(segs[idx]["start"] - start) <= 0.001:
@@ -505,96 +1117,149 @@ def _seg_index(segs: list, idx: int, start: float | None) -> int:
     return -1
 
 
-def _segment_es(sid: str, idx: int, start: float | None = None) -> str:
-    return _segment_es_at(sid, idx, start)[1]
+# Version of the translations stored per line: earlier ones (unmarked) were
+# made without splitting the sentences and sometimes have only one.
+_ES_V = 2
 
 
-def _segment_es_at(sid: str, idx: int,
-                   start: float | None = None) -> tuple[int, str]:
-    """(índice final, text_es cacheado del segmento); lo crea si falta.
+def _es_old(seg: dict) -> bool:
+    return (bool(seg.get("text_es")) and seg.get("es_by") != "deepl"
+            and seg.get("es_v") != _ES_V)
 
-    El índice se resuelve con `start` contra la lectura de aquí, y otra vez
-    contra la del lock: una ventana de Whisper puede haber movido las líneas
-    entre la lectura del endpoint y esta, o durante la traducción.
 
-    La traducción (lenta) corre fuera del lock; la escritura relee el
-    transcript dentro para no pisar traducciones concurrentes ni resucitar
-    un transcript viejo si una retranscripción se cruzó por medio."""
+def _segment_es_at(sid: str, idx: int, start: float | None = None,
+                   best: bool = False) -> tuple[int, str, str]:
+    """(final index, the segment's text_es, who translated it); creates it if
+    missing.
+
+    best: the line of a word being looked up. With a DeepL key, DeepL is asked
+    even if there is already a local translation, and the result is saved: next
+    time it doesn't use up quota. The double line and the rest of the episode,
+    never.
+
+    The index is resolved with `start` against this read, and again against
+    the one under the lock: a Whisper window may have moved the lines between
+    the endpoint's read and this one, or during the translation.
+
+    The (slow) translation runs outside the lock; the write re-reads the
+    transcript inside it so as not to overwrite concurrent translations or
+    revive an old transcript if a retranscription got in between."""
     s = db.get_session(CON, sid)
     if not s:
-        return idx, ""
+        return idx, "", ""
     segs = json.loads(s["transcript_json"])
     idx = _seg_index(segs, idx, start)
     if not 0 <= idx < len(segs):
-        return idx, ""
+        return idx, "", ""
     base = languages.base_code()
-    # el caché guarda en qué idioma base se tradujo ("es" si no está marcado,
-    # que es lo que eran las traducciones históricas); otra base lo invalida
-    if segs[idx].get("text_es") and segs[idx].get("es_b", "es") == base:
-        return idx, segs[idx]["text_es"]
-    text = segs[idx]["text"]
-    es = _sentence_es(text)
+    # the cache records which base language it was translated into ("es" if
+    # unmarked, which is what old translations were); another base invalidates it
+    text, by = segs[idx]["text"], segs[idx].get("es_by", "")
+    have = (segs[idx].get("text_es") or "") if segs[idx].get("es_b", "es") == base else ""
+    old = _es_old(segs[idx])
+    if have and not old and (by == "deepl" or not best):
+        return idx, have, by
+    es = deepl.translate(text, _around(segs, idx)) if best else ""
+    by = "deepl" if es else ""
+    if not es and have and not old:
+        return idx, have, ""
+    es = es or _sentence_es(text)
+    if not es:
+        return idx, have, ""
     with db.LOCK:
         s2 = db.get_session(CON, sid)
         if not s2:
-            return idx, es
+            return idx, es, by
         segs2 = json.loads(s2["transcript_json"])
         idx = _seg_index(segs2, idx, start)
         if not 0 <= idx < len(segs2) or segs2[idx].get("text") != text:
-            return idx, es                 # retranscrito entre medias: no pisar
-        if not segs2[idx].get("text_es") or segs2[idx].get("es_b", "es") != base:
+            return idx, es, by             # retranscribed meanwhile: don't overwrite
+        if (by or not segs2[idx].get("text_es") or _es_old(segs2[idx])
+                or segs2[idx].get("es_b", "es") != base):
             segs2[idx]["text_es"] = es
             segs2[idx]["es_b"] = base
+            segs2[idx]["es_v"] = _ES_V
+            segs2[idx].pop("es_by", None)
+            if by:
+                segs2[idx]["es_by"] = by
             db.update_transcript(CON, sid, json.dumps(segs2), s2["model_size"],
                                  s2["srt_source"], s2.get("tok_version") or 0)
-    return idx, es
+    return idx, es, by
 
 
 DEFAULT_SETTINGS = {
     "deck": "LinguaMiner::Mining", "anki_port": None, "language": "ca",
-    # mazo de cada idioma: «deck» es el del idioma activo, y al cambiar de
-    # idioma se guarda aquí y se recupera el del nuevo
+    # did someone choose it, or is it the default? The guide doesn't allow
+    # downloading until one is chosen: Catalan came preselected, and whoever
+    # didn't notice downloaded it
+    "language_chosen": False,
+    # the setup guide: "on" from the first launch until it is finished or closed
+    # ("done"), and whether Netflix or own videos are going to be watched
+    "guide": "", "guide_where": "",
+    # each language's deck: "deck" is the active language's one, and on switching
+    # language it is saved here and the new one's is restored
     "deck_by_lang": {},
     "sub_scale": 1.0, "dual_default": False, "autopause_default": False,
+    # the translation under the line comes blurred, until it is asked for
+    "dual_blur": False,
     "speed_default": 1.0, "ipa_enabled": True, "online_enabled": False,
-    # "auto" = el navegador decide (i18n.js); quien ya tenga un idioma guardado
-    # lo conserva, esto solo afecta a instalaciones nuevas
-    # "auto" = el navegador decide (i18n.js); quien ya tenga un idioma guardado
-    # lo conserva, esto solo afecta a instalaciones nuevas
+    # looks on GitHub for a new version, once a week
+    "update_notice": True,
+    # "the Chrome extension is missing", at the top of the library, until it is closed
+    "ext_notice": True,
+    "ext_seen": False,        # the extension has already opened the app once
+    # "auto" = the browser decides (i18n.js); anyone who already has a saved
+    # language keeps it, this only affects new installs
+    # "auto" = the browser decides (i18n.js); anyone who already has a saved
+    # language keeps it, this only affects new installs
     "audio_trim": False, "ui_lang": "auto", "base_language": "auto",
-    # oraciones por tarjeta: 1 = la de la palabra; 2 = + la anterior; 3 = + la siguiente
+    # sentences per card: 1 = the word's; 2 = + the previous one; 3 = + the next
     "card_sentences": 1,
     "card_examples": 2,
-    # zipf mínimo para recomendar una palabra (0-7). Solo se recomiendan
-    # palabras frecuentes y que no sean nombres propios (nivel de vocabulario).
+    # minimum zipf to recommend a word (0-7). Only frequent words that aren't
+    # proper nouns are recommended (vocabulary level).
     "rec_min_zipf": 3.5,
-    # al pasar de página en el lector, ¿las palabras que quedaron sin tocar
-    # pasan a conocidas? Apagado: se activa a mano y siempre se puede deshacer.
+    # when turning the page in the reader, do the words left untouched become
+    # known? Off: it is turned on by hand and can always be undone.
     "reader_mark_known": False,
-    # plantilla de las tarjetas en Anki: "reading" (palabra y frase delante)
-    # o "listening" (delante solo imagen y audio, para entrenar el oído)
+    # card template in Anki: "reading" (word and sentence on the front) or
+    # "listening" (only image and audio on the front, to train the ear)
     "card_layout": "reading",
     "keymap": {"prev": "a", "next": "d", "replay": "s", "mine": "q",
                "subs": "w", "browser": "g", "copy": "c", "dual": "e",
-               "autopause": "p", "fullscreen": "f", "recommended": "r"},
+               "reveal": "v", "autopause": "p", "dictation": "t", "fullscreen": "f", "recommended": "r"},
 }
+
+
+def _keymap(chosen: dict) -> dict:
+    """The default keys with the ones the person chose on top. An action that came in a
+    later version may bring a letter they had already put on another one: theirs stays,
+    and the new action takes a free one. Two on the same key, and no key could be
+    changed again (they can't repeat). K and Y have a fixed use in the player."""
+    km = {**DEFAULT_SETTINGS["keymap"], **chosen}
+    for act in km:
+        if act not in chosen and km[act] in chosen.values():
+            taken = {*km.values(), "k", "y"}
+            km[act] = next((c for c in string.ascii_lowercase if c not in taken), km[act])
+    return km
 
 
 def _settings() -> dict:
     s = {k: (dict(v) if isinstance(v, dict) else v)
          for k, v in DEFAULT_SETTINGS.items()}
-    if config.SETTINGS_PATH.exists():
-        saved = json.loads(config.SETTINGS_PATH.read_text(encoding="utf-8"))
-        for k, v in saved.items():
-            if k == "keymap" and isinstance(v, dict):
-                s["keymap"].update(v)
-            else:
-                s[k] = v
+    saved = config.read_settings()
+    for k, v in saved.items():
+        if k == "keymap" and isinstance(v, dict):
+            s["keymap"] = _keymap(v)
+        else:
+            s[k] = v
+    # existing users chose their language before this flag existed
+    s["language_chosen"] = saved.get("language_chosen", "language" in saved)
     return s
 
 
 def _save_settings(s: dict):
-    config.SETTINGS_PATH.write_text(json.dumps(s), encoding="utf-8")
+    config.write_settings(s)
 
 
 def _lang() -> str:
@@ -613,22 +1278,29 @@ def _fmt_ts(secs: float) -> str:
 def health():
     return {"ok": True, "anki": anki.is_up(_settings().get("anki_port")),
             "translator": translate.is_downloaded(),
-            # lo que está degradado ahora mismo: el frontend lo enseña para
-            # que el usuario sepa que no es normal y pueda reportarlo
-            "degraded": failures.active()}
+            # what is degraded right now: the frontend shows it so the user knows
+            # it isn't normal and can report it
+            "degraded": failures.active(translate.is_downloaded()),
+            "degraded_keys": failures.keys(translate.is_downloaded())}
+
+
+@app.post("/api/window/show")
+def window_show():
+    """What the app asks when it is opened again (desktop.py)."""
+    return {"window": instance.show_window()}
 
 
 def _setup_checks() -> dict:
-    """Estado de preparación para el asistente de primer arranque."""
+    """Readiness status for the first-run wizard."""
     import shutil
     prof = languages.profile()
     dl = config.MODELS_DIR
-    # Un idioma sin diccionario Apertium ni tabla de formas que bajar (todos
-    # menos el catalán y el francés) los tiene «listos» por definición. Antes
-    # se miraba solo si existía el archivo, que nunca llega a existir: el
-    # asistente se quedaba pidiendo una descarga que no descargaba nada.
+    # A language with no Apertium dictionary or forms table to download (all
+    # except Catalan and French) has them "ready" by definition. Before, it only
+    # checked whether the file existed, which never happens: the wizard kept
+    # asking for a download that downloaded nothing.
     return {
-        "ffmpeg": media.ffmpeg_available(),   # PATH o binario estático descargable
+        "ffmpeg": media.ffmpeg_available(),   # PATH or downloadable static binary
         "espeak": bool(shutil.which("espeak-ng") or shutil.which("espeak")),
         "spacy": spacy_models.available(prof["spacy"]),
         "translator": translate.is_downloaded(),
@@ -642,11 +1314,28 @@ def _setup_checks() -> dict:
     }
 
 
+def _apps_there() -> dict:
+    """Anki and a browser of Chrome's family, for the list of what there is to have. Only
+    where they are usually installed: not finding one means offering its page, nothing else."""
+    if sys.platform == "darwin":
+        def there(*names):
+            return any((root / f"{n}.app").exists() for n in names
+                       for root in (Path("/Applications"), Path.home() / "Applications"))
+        return {"anki": there("Anki"), "chrome": there(*MAC_CHROMES)}
+    if sys.platform == "win32":
+        found = any((Path(r) / p).is_file()
+                    for k, p in (("LOCALAPPDATA", "Programs/Anki/anki.exe"), ("ProgramFiles", "Anki/anki.exe"))
+                    if (r := os.environ.get(k)))
+    else:
+        found = bool(shutil.which("anki"))
+    return {"anki": found, "chrome": bool(_chrome_commands())}
+
+
 @app.get("/api/diagnostics")
 def diagnostics_report(request: Request, extra: str = ""):
-    """Informe para reportar un problema. NO se envía nada: devuelve el texto
-    y la URL de GitHub con el issue redactado, para que el usuario lo lea,
-    lo edite si quiere y decida él si lo manda."""
+    """Report for reporting a problem. NOTHING is sent: it returns the text and
+    the GitHub URL with the issue drafted, so the user can read it, edit it if
+    they like and decide whether to send it."""
     if not _is_local_client(request):
         return _err("err.host_only", "solo desde el equipo anfitrión", 403)
     from . import diagnostics
@@ -657,36 +1346,49 @@ def diagnostics_report(request: Request, extra: str = ""):
 @app.get("/api/setup-status")
 def setup_status():
     c = _setup_checks()
-    # "listo para minar" = lo esencial (media + traducción); Anki y espeak
-    # son deseables pero la app funciona en cola / sin IPA.
+    # "ready to mine" = the essentials (media + translation); Anki and espeak
+    # are desirable but the app works with a queue / without IPA.
     ready = c["ffmpeg"] and c["translator"] and c["dictionary"]
-    return {"checks": c, "ready": ready,
-            "has_sessions": len(db.list_sessions(CON)) > 0}
+    return {"checks": c, "ready": ready, "apps": _apps_there(),
+            "has_sessions": len(db.list_sessions(CON)) > 0,
+            "has_cards": db.has_cards(CON),
+            "job": jobs.running_with_label("setup")}
 
 
 @app.post("/api/setup/download")
 def setup_download():
-    """Pre-descarga traductor + diccionarios (evita la sorpresa del primer uso)."""
+    """Pre-downloads translator + dictionaries (avoids the first-use surprise)."""
+    if running := jobs.running_with_label("setup"):    # the page was reloaded
+        return {"job_id": running}
+
     def work(jid):
         prof = languages.profile()
+        _forget_failed_dictionaries()
         if not spacy_models.available(prof["spacy"]):
             jobs.set_progress(jid, 0.05, f"Modelo lingüístico {prof['name']}…",
                               key="job.spacy", args=(prof["name"],))
             try:
-                # A la carpeta de datos, no al venv: `uv sync` y recrear el
-                # venv se llevaban los que instalaba `spacy download`
+                # Into the data folder, not the venv: `uv sync` and recreating the
+                # venv wiped out the ones `spacy download` installed
                 spacy_models.install(prof["spacy"])
                 nlp.forget_models()
             except Exception as e:
-                # Es opcional: sin él se sigue con el tokenizador regex. Que
-                # no baje no puede llevarse por delante el job entero
-                # (traductor y diccionarios incluidos).
+                # It's optional: without it the regex tokenizer is still used. A
+                # failed download mustn't take down the whole job (translator
+                # and dictionaries included).
                 _log.warning("modelo spaCy %s no disponible: %s — sigo con el "
                              "tokenizador regex", prof["spacy"], e)
         jobs.set_progress(jid, 0.1, "Descargando el traductor…",
                           key="job.translator")
         if not translate.is_downloaded():
-            translate.download()
+            try:
+                translate.download()
+            except Exception as e:
+                if net.is_offline(e):
+                    _log.warning("el traductor no baja, sin conexión: %s", e)
+                    raise jobs.JobError("err.no_net", "No se pudo descargar. Comprueba "
+                                        "tu conexión y vuelve a intentarlo.") from e
+                raise
         if prof.get("bidix_url"):
             jobs.set_progress(jid, 0.6, "Diccionario de acepciones…",
                               key="job.bidix")
@@ -694,14 +1396,15 @@ def setup_download():
         if prof.get("forms_url"):
             jobs.set_progress(jid, 0.75, "Diccionario de formas (~66 MB)…",
                               key="job.forms")
-            forms.lookup("hola")      # dispara descarga+build
+            forms.lookup("hola")      # triggers download+build
         if prof.get("noun_lexicon"):
             jobs.set_progress(jid, 0.85, "Sustantivos: género y plurales…",
                               key="job.nouns")
-            nouns.lookup("Hund")      # dispara descarga+build
+            nouns.lookup("Hund")      # triggers download+build
         jobs.set_progress(jid, 0.9, "Glosas del Wikcionario…",
                           key="job.gloss")
-        wikdict.lookup("hola")
+        wikdict.prepare()
+        slang.prepare()
         jobs.set_progress(jid, 0.95, "Voz neural (Piper)…",
                           key="job.voice")
         try:
@@ -709,12 +1412,15 @@ def setup_download():
                 piper_tts.download()
         except Exception:
             pass                          # degrada a espeak
+        translate.forget_failure()
+        piper_tts.forget_failure()
+        failures.forget_language()
         return {"ok": True}
 
     return {"job_id": jobs.start(work, label="setup")}
 
 
-# ---------- modo compartir (red local / tailnet) ----------
+# ---------- sharing mode (local network / tailnet) ----------
 
 @app.get("/api/share/status")
 def share_status():
@@ -736,9 +1442,9 @@ def share_qr(url: str):
     return Response(share.qr_svg(url), media_type="image/svg+xml")
 
 
-# caché de stats de la home: releer todas las transcripciones en cada
-# carga hacía la biblioteca cada vez más lenta. Se invalida al cambiar
-# la transcripción (updated_at) o cualquier estado de palabra (ws_version).
+# cache of the home page stats: re-reading every transcript on each load made
+# the library slower and slower. It is invalidated when the transcript
+# (updated_at) or any word status (ws_version) changes.
 _META_CACHE: dict = {}
 
 
@@ -748,20 +1454,74 @@ def _ws_version() -> str:
     return f"{r[0] or ''}|{r[1]}"
 
 
+_THUMBS_NOW: dict = {}            # session -> thread making its thumbnail
+_THUMBS_LOCK = threading.Lock()
+_THUMBS_SLOTS = threading.Semaphore(2)
+_THUMBS_WAIT = 1.0                # seconds the library waits for the new ones
+
+
+def _make_thumb(full: dict, thumb: Path, failed: Path) -> None:
+    part = thumb.with_name(f"part-{thumb.name}")
+    try:
+        with _THUMBS_SLOTS:
+            if full["source_type"] == "asbplayer":
+                _card_picture(full, part)
+            else:
+                media.snapshot(_stream_src(full),
+                               max(1.0, (full["duration_secs"] or 10) * 0.12), str(part))
+        config.put_in_place(part, thumb)           # whole: the library may be asking right now
+    except Exception:
+        # dead/slow URL: mark it so it isn't retried on every load
+        failed.touch()
+    finally:
+        part.unlink(missing_ok=True)
+        _THUMBS_NOW.pop(full["id"], None)
+
+
+def _card_picture(full: dict, out: Path) -> None:
+    """An episode on a site has no video of ours to take a frame from: its
+    thumbnail is the picture of its first card."""
+    image = next(x["image_file"] for x in json.loads(full["transcript_json"]) if x.get("image_file"))
+    still = out.with_suffix(".img")
+    try:
+        still.write_bytes(imgsize.first_frame((config.MEDIA_DIR / Path(image).name).read_bytes()))
+        media.snapshot(str(still), 0, str(out))
+    finally:
+        still.unlink(missing_ok=True)
+
+
+def _thumb_mark(sid: str, source_type: str) -> Path:
+    """The "don't retry" mark. That of an episode on a site only says that it has no
+    picture yet: it goes away with its first card."""
+    return config.MEDIA_DIR / f"thumb-{sid}.{'nopic' if source_type == 'asbplayer' else 'failed'}"
+
+
+def _missing_thumbs(rows: list[dict]) -> None:
+    """Makes the missing thumbnails aside. That of a video of your own takes a
+    moment and gets there in time; a link that didn't answer took 45 seconds with
+    the whole library waiting, and now its card comes without a picture."""
+    new = []
+    with _THUMBS_LOCK:
+        for r in rows:
+            sid = r["id"]
+            thumb = config.MEDIA_DIR / f"thumb-{sid}.jpg"
+            failed = _thumb_mark(sid, r["source_type"])
+            if sid in _THUMBS_NOW or thumb.exists() or failed.exists():
+                continue
+            if full := db.get_session(CON, sid):
+                th = _THUMBS_NOW[sid] = threading.Thread(
+                    target=_make_thumb, args=(full, thumb, failed), daemon=True)
+                th.start()
+                new.append(th)
+    limit = time.monotonic() + _THUMBS_WAIT
+    for th in new:
+        th.join(max(0.0, limit - time.monotonic()))
+
+
 def _session_meta(row: dict, statuses: dict, wsv: str) -> dict:
-    """Thumbnail (lazy) + comprehension stats for the home cards."""
+    """Thumbnail + comprehension stats for the home cards."""
     sid = row["id"]
     thumb = config.MEDIA_DIR / f"thumb-{sid}.jpg"
-    failed = config.MEDIA_DIR / f"thumb-{sid}.failed"
-    if not thumb.exists() and not failed.exists():
-        full = db.get_session(CON, sid)
-        try:
-            media.snapshot(_stream_src(full),
-                           max(1.0, (full["duration_secs"] or 10) * 0.12),
-                           str(thumb))
-        except Exception:
-            # URL muerta/lenta: marcar para no reintentar en cada carga
-            failed.touch()
     row["thumb"] = f"/media/thumb-{sid}.jpg" if thumb.exists() else None
     key = (id(CON), sid, row.get("updated_at"), wsv)
     cached = _META_CACHE.get(key)
@@ -797,8 +1557,9 @@ def _session_meta(row: dict, statuses: dict, wsv: str) -> dict:
 def sessions():
     statuses = db.word_statuses(CON, _lang())
     wsv = _ws_version()
-    return [_session_meta(r, statuses, wsv)
-            for r in db.list_sessions(CON, languages.active_code())]
+    rows = db.list_sessions(CON, languages.active_code())
+    _missing_thumbs(rows)
+    return [_session_meta(r, statuses, wsv) for r in rows]
 
 
 @app.get("/api/sessions/{sid}")
@@ -807,61 +1568,86 @@ def session_detail(sid: str):
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
     s["transcript"] = json.loads(s.pop("transcript_json"))
+    s["kept"] = bool(s.pop("whisper_kept"))       # what was transcribed can come back
     if s["transcript"] and (s.get("tok_version") or 0) < nlp.TOK_VERSION:
-        from_subs = s.get("srt_source") in ("youtube_subs", "youtube_auto", "srt")
+        from_subs = s.get("srt_source") in ("youtube_subs", "youtube_auto", "srt", "track")
         for seg in s["transcript"]:
             if from_subs:
-                # Sesiones abiertas antes del arreglo: «… gegrillt!" sub9» y
-                # «(Handy)». No se borra ningún segmento (las tarjetas apuntan
-                # a su índice): si no queda nada, se deja como estaba.
+                # Sessions opened before the fix: «… gegrillt!" sub9» and «(Handy)».
+                # No segment is deleted (cards point to its index): if nothing
+                # is left, it stays as it was.
                 clean = subs.strip_annotations(re.sub(r"\s+sub\d+$", "", seg["text"]))
                 seg["text"] = clean or seg["text"]
             seg["tokens"] = nlp.tokenize(seg["text"])
             if seg.get("text_es") and _respell_text(seg["text"]) != seg["text"]:
-                # traducida con «Adeu» tal cual: el frontend la vuelve a pedir
+                # translated with «Adeu» as is: the frontend asks for it again
                 seg.pop("text_es")
                 seg.pop("es_b", None)
         db.update_transcript(CON, sid, json.dumps(s["transcript"]),
                              s["model_size"], s["srt_source"],
                              nlp.TOK_VERSION)
         s["tok_version"] = nlp.TOK_VERSION
+    for seg in s["transcript"]:
+        if _es_old(seg):
+            seg.pop("text_es")             # the page asks for it again on arrival
     s["word_statuses"] = db.word_statuses(CON, _lang())
-    # un trabajo que ya recibió la orden de parar (.srt propio) no se sigue
+    # don't follow a job that was already told to stop (own .srt)
     s["live_job"] = (None if sid in _TR_STOP
                      else jobs.running_with_label(f"transcribe:{sid}"))
     if s["source_type"] == "url":
         s["media_url"] = s["media_path"]
-        s["is_hls"] = ".m3u8" in s["media_path"].lower()   # enlace HLS directo
+        s["is_hls"] = ".m3u8" in s["media_path"].lower()   # direct HLS link
     elif s["source_type"] == "stream":
-        s["media_url"] = ""            # el frontend pide /stream-url (URL fresca)
+        s["media_url"] = ""            # the frontend asks for /stream-url (fresh URL)
     else:
         s["media_url"] = "/media-file/" + sid
     return s
 
 
+_SUBS_OF = re.compile(r"(\.[A-Za-z][\w-]*)?\.(srt|vtt)", re.I)      # «.srt», «.ca.vtt»
+
+
+def _own_files(s: dict) -> list[Path]:
+    """The copies LinguaMiner keeps of a session's video or book: the one it plays,
+    the original it was converted from and its subtitles.
+
+    Only what is in the downloads folder: we never touch external paths. We
+    compare resolved paths, to avoid surprises with links. And nothing if another
+    session uses them (the same YouTube video imported twice is one file)."""
+    kinds = ("local", "youtube", "text")
+    if s["source_type"] not in kinds or not s["media_path"]:
+        return []
+    mp = Path(s["media_path"]).resolve()
+    if config.DL_DIR.resolve() not in mp.parents:
+        return []
+    others = CON.execute("SELECT media_path FROM sessions WHERE id<>? AND source_type IN (?,?,?)",
+                         (s["id"], *kinds)).fetchall()
+    if any(Path(r[0] or "").stem == mp.stem for r in others):
+        return []
+    return [f for f in mp.parent.iterdir() if f.is_file() and (
+        f.stem == mp.stem
+        or f.name.startswith(mp.stem) and _SUBS_OF.fullmatch(f.name[len(mp.stem):]))]
+
+
 @app.delete("/api/sessions/{sid}")
 def delete_session(sid: str):
-    """Borra una sesión de la biblioteca: fila + tarjetas + media asociada
-    (miniatura y, en local/youtube, el archivo descargado). Acción de
-    administración (ver guest_gate): los invitados no pueden borrar."""
+    """Deletes a library session: row + cards + associated media (thumbnail,
+    condensed audio and the copies in the downloads folder). An admin action (see
+    guest_gate): guests can't delete."""
     s = db.get_session(CON, sid)
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
     db.delete_session(CON, sid)
-    # miniatura + su marca de "no reintentar"
-    for name in (f"thumb-{sid}.jpg", f"thumb-{sid}.failed"):
+    _WEB_MEDIA.pop(sid, None)
+    # thumbnail + its "don't retry" mark
+    names = (f"thumb-{sid}.jpg", f"thumb-{sid}.failed", f"thumb-{sid}.nopic", f"condensed-{sid}.mp3")
+    try:
+        own = _own_files(s)
+    except OSError:
+        own = []
+    for f in [*(config.MEDIA_DIR / n for n in names), *own]:
         try:
-            (config.MEDIA_DIR / name).unlink(missing_ok=True)
-        except OSError:
-            pass
-    # el archivo descargado solo se borra si vive dentro de DL_DIR: nunca
-    # tocamos rutas externas (url/stream son URLs; un local podría, en teoría,
-    # apuntar fuera). Comparamos rutas resueltas para evitar sorpresas.
-    if s["source_type"] in ("local", "youtube"):
-        try:
-            mp = Path(s["media_path"]).resolve()
-            if config.DL_DIR.resolve() in mp.parents and mp.is_file():
-                mp.unlink()
+            f.unlink(missing_ok=True)
         except OSError:
             pass
     return {"ok": True}
@@ -870,24 +1656,75 @@ def delete_session(sid: str):
 @app.get("/media-file/{sid}")
 def media_file(sid: str):
     s = db.get_session(CON, sid)
-    if not s:
+    if not s or not Path(s["media_path"]).is_file():
         return JSONResponse({"error": "not found"}, status_code=404)
     return FileResponse(s["media_path"])
 
 
 class PosReq(BaseModel):
     pos: float
+    film: bool = False                   # the second of a film on its page, not a line of the reader
 
 
 @app.post("/api/sessions/{sid}/position")
-def save_position(sid: str, req: PosReq):
+def save_position(sid: str, req: PosReq, request: Request):
     """Guarda dónde se dejó el video para reanudar la próxima vez."""
-    db.set_resume_pos(CON, sid, req.pos)
+    # JSON has no infinity: once saved, the library would stop loading
+    if not math.isfinite(req.pos):
+        return JSONResponse({"error": "bad position"}, status_code=400)
+    (db.set_film_pos if req.film else db.set_resume_pos)(CON, sid, req.pos)
+    if _is_local_client(request) and jobs.running_with_label(f"transcribe:{sid}"):
+        _TR_PLAY[sid] = req.pos          # what is coming from there is transcribed first
     return {"ok": True}
 
 
+class SyncReq(BaseModel):
+    offset: float = Field(ge=-36_000, le=36_000)
+    rate: float = Field(1.0, ge=0.5, le=2)
+
+
+def _on_film(t: float, offset: float = 0.0, rate: float = 1.0) -> float:
+    """When what a line has at `t` is said in the film (sub_offset, sub_rate)."""
+    return max(0.0, t * rate + offset)
+
+
+@app.post("/api/sessions/{sid}/sync")
+def save_sync(sid: str, req: SyncReq):
+    """How far this film's subtitles are, for the next time too."""
+    with _ASB_LOCK:
+        s = db.get_session(CON, sid)
+        if not s:
+            return JSONResponse({"error": "not found"}, status_code=404)
+        db.set_sync(CON, sid, req.offset, req.rate)
+        if not _streaming_site(s):
+            return {"ok": True}
+        # What the extension recorded for a line while it was elsewhere is the voice of
+        # another one: it is recorded again when it is needed.
+        segs, again = json.loads(s["transcript_json"]), []
+        for seg in segs:
+            moved = _on_film(seg["start"], req.offset, req.rate) - _on_film(seg["start"], s["sub_offset"], s["sub_rate"])
+            if abs(moved) > 0.5 and (seg.get("audio_file") or seg.get("image_file")):
+                seg.pop("audio_file", None)
+                seg.pop("image_file", None)
+                again.append(seg["start"])
+        if not again:
+            return {"ok": True}
+        db.update_transcript(CON, sid, json.dumps(segs), s["model_size"], s["srt_source"], s["tok_version"])
+    return {"ok": True, "again": again}
+
+
+def _sync_follows(sid: str, old: list, new: list):
+    """The subtitles were loaded again. If they are other ones, how far the ones before
+    were says nothing about them."""
+    def lines(segs):
+        return {(round(x["start"], 1), x["text"]) for x in segs}
+    a, b = lines(old), lines(new)
+    if len(a & b) * 2 < min(len(a), len(b)) or not a:
+        db.set_sync(CON, sid, 0.0, 1.0)
+
+
 def _norm(s: str) -> str:
-    """minúsculas sin acentos, para buscar 'cami' y encontrar 'camí'."""
+    """lowercase without accents, so searching 'cami' finds 'camí'."""
     import unicodedata
     return "".join(c for c in unicodedata.normalize("NFD", (s or "").lower())
                    if unicodedata.category(c) != "Mn")
@@ -895,8 +1732,8 @@ def _norm(s: str) -> str:
 
 @app.get("/api/search")
 def search(q: str):
-    """Busca `q` en los subtítulos de toda la biblioteca del idioma activo.
-    Devuelve, por sesión, las líneas que coinciden (con índice y tiempo)."""
+    """Searches for `q` in the subtitles of the whole library of the active
+    language. Returns, per session, the matching lines (with index and time)."""
     needle = _norm(q).strip()
     if len(needle) < 2:
         return {"results": []}
@@ -924,11 +1761,11 @@ def search(q: str):
 
 @app.post("/api/sessions/text")
 async def upload_text(file: UploadFile = File(...)):
-    """Importa un libro o artículo (.txt, .epub) como sesión de lectura.
+    """Imports a book or article (.txt, .epub) as a reading session.
 
-    Reutiliza toda la maquinaria de subtítulos: las frases van al mismo formato
-    de segmentos, así que el tokenizado, los estados de palabra, la
-    recomendación i+1 y las tarjetas funcionan sin una segunda ruta.
+    Reuses all the subtitle machinery: sentences go into the same segment
+    format, so tokenizing, word statuses, i+1 recommendation and cards work
+    without a second path.
     """
     nombre = Path(file.filename or "texto").name or "texto"
     if not nombre.lower().endswith((".txt", ".epub")):
@@ -937,6 +1774,28 @@ async def upload_text(file: UploadFile = File(...)):
     with dest.open("wb") as f:
         shutil.copyfileobj(file.file, f)
 
+    return {"job_id": _read_job(dest, nombre)}
+
+
+class PasteReq(BaseModel):
+    text: str
+    title: str = ""
+
+
+@app.post("/api/sessions/paste")
+def paste_text(req: PasteReq):
+    """An article copied from somewhere. It is kept as a .txt, and from there on it is one."""
+    text = textimport.clean_pasted(req.text[:textimport.MAX_CHARS])
+    if not text:
+        return _err("err.paste_empty", "no hay texto que leer")
+    title = " ".join(textimport.clean_pasted(req.title[:500]).split())[:120]
+    dest = config.DL_DIR / (uuid.uuid4().hex[:6] + "-pasted.txt")
+    dest.write_bytes(text.encode())
+    return {"job_id": _read_job(dest, dest.name, title or textimport.title_of(text))}
+
+
+def _read_job(dest: Path, nombre: str, title: str = "") -> str:
+    """Makes the reading session of a file already in the downloads folder."""
     def work(jid):
         from .transcribe import tokens_for_existing
         jobs.set_progress(jid, 0.2, "Leyendo el texto…", key="job.reading")
@@ -951,41 +1810,142 @@ async def upload_text(file: UploadFile = File(...)):
                           key="job.sentences", args=(len(segs),))
         sid = db.create_session(
             CON, language=languages.active_code(),
-            # el nombre real, no el del temporal: dest lleva un prefijo
-            # aleatorio para no pisar archivos y salía en la biblioteca
-            title=textimport.title_from(dest, crudo, nombre),
+            # the real name, not the temporary file's: dest has a random prefix so
+            # as not to overwrite files, and it showed up in the library
+            title=title or textimport.title_from(dest, crudo, nombre),
             source_type="text", media_path=str(dest), srt_source="text",
             model_size="-", duration_secs=float(len(segs)),
-            transcript_json=json.dumps(tokens_for_existing(segs)))
+            transcript_json=json.dumps(tokens_for_existing(segs)),
+            tok_version=nlp.TOK_VERSION)
         return {"session_id": sid, "sentences": len(segs)}
 
-    return {"job_id": jobs.start(work, label="text")}
+    return jobs.start(work, label="text")
 
 
 @app.post("/api/sessions/upload")
-async def upload(file: UploadFile = File(...)):
-    """Guarda el archivo y delega remux+análisis a un job con progreso
-    (los .mkv grandes tardan minutos: sin job parecía colgado)."""
+def upload(file: UploadFile = File(...)):
+    """Saves the file and hands remux+analysis to a job with progress (large
+    .mkv files take minutes: without a job it looked hung).
+
+    Not `async`: that way it runs in its own thread, and copying a big video
+    doesn't stop everything else."""
     safe_name = Path(file.filename or "video").name or "video"
+    if safe_name.lower().endswith(subs.FILES):
+        return _err("err.only_subs", "eso son solo los subtítulos: abre primero el vídeo y adjúntalos después")
     dest = config.DL_DIR / (uuid.uuid4().hex[:6] + "-" + safe_name)
     with dest.open("wb") as f:
         shutil.copyfileobj(file.file, f)
     fname = safe_name
 
     def work(jid):
-        jobs.set_progress(jid, 0.3, "Convirtiendo el video si hace falta…",
-                          key="job.converting")
-        playable = media.ensure_browser_playable(dest, config.DL_DIR)
-        jobs.set_progress(jid, 0.8, "Analizando el video…", key="job.analysing")
+        def told(p: float):
+            jobs.set_progress(jid, 0.05 + 0.75 * p, "Convirtiendo el video si hace falta…", key="job.converting")
+        told(0)
+        lang = languages.active_code()
+        tags = languages.sub_tags(lang)
+        tracks, secs = media.inside(dest)
+        files = media.lines_files(media.lines_in(tracks, tags), config.DL_DIR / f"lines-{jid}")
+        try:
+            sound = media.sound_in(tracks, tags)
+            playable = media.ensure_browser_playable(dest, config.DL_DIR, sound, files, secs, told,
+                                                     silent=media.unheard(tracks, sound))
+            jobs.set_progress(jid, 0.8, "Analizando el video…", key="job.analysing")
+            track, segs = _best_lines(files, lang)
+        finally:
+            for f in files:
+                f.unlink(missing_ok=True)
+        # lines of a track have in model_size its number, to know which one is on
         sid = db.create_session(
-            CON, language=languages.active_code(), title=fname, source_type="local",
-            media_path=str(playable), srt_source="none", model_size="-",
+            CON, language=lang, title=fname, source_type="local",
+            media_path=str(playable), srt_source="track" if segs else "none",
+            model_size=str(track["index"]) if segs else "-",
             duration_secs=media.duration(str(playable)),
-            transcript_json="[]")
+            transcript_json=json.dumps(segs), tok_version=nlp.TOK_VERSION if segs else 0)
         sidecar = _find_sidecar_subs(dest)
         return {"session_id": sid, "has_sidecar_subs": bool(sidecar)}
 
     return {"job_id": jobs.start(work, label="upload")}
+
+
+def _best_lines(files: dict[Path, dict], lang: str) -> tuple[dict | None, list]:
+    """The first of these tracks with the whole film in it, and its lines. Many files carry
+    the signs apart without saying so, and next to the dialogue it shows: they are few."""
+    from .transcribe import tokens_for_existing
+    read = []
+    for path, track in files.items():
+        try:
+            read.append((track, subs.read_file(path.read_bytes(), path.name, lang)))
+        except Exception as e:                          # noqa: BLE001 - the video opens without them
+            _log.warning("los subtítulos %s del vídeo no se pudieron leer: %s", track["index"], e)
+    most = max((len(segs) for _, segs in read), default=0)
+    for track, segs in read:
+        if segs and len(segs) * 3 >= most:
+            return track, tokens_for_existing(segs)
+    return None, []
+
+
+def _original(s: dict) -> Path | None:
+    """The file a person opened, which stays in the downloads folder next to the one it was
+    converted to. None: it isn't there, or the session has none."""
+    mp = Path(s["media_path"])
+    if s["source_type"] != "local" or mp.parent.resolve() != config.DL_DIR.resolve():
+        return None
+    return next((f for f in mp.parent.iterdir()
+                 if f.stem == mp.stem and f.suffix.lower() not in (*media.BROWSER_OK, ".srt", ".vtt")),
+                mp if mp.is_file() else None)
+
+
+@app.get("/api/sessions/{sid}/tracks")
+def session_tracks(sid: str):
+    """The subtitles the video carries inside, those in the language studied first."""
+    s = db.get_session(CON, sid)
+    if not s:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    src = _original(s)
+    tracks = media.inside(src)[0] if src else []
+    tags = languages.sub_tags(s["language"])
+    return {"tracks": [{k: t[k] for k in ("index", "lang", "title", "forced", "deaf")}
+                       for t in sorted(media.readable(tracks), key=lambda t: not media.in_language(t, tags))],
+            "pictures": media.only_pictures(tracks)}
+
+
+class TrackReq(BaseModel):
+    index: int
+
+
+@app.post("/api/sessions/{sid}/track")
+def choose_track(sid: str, req: TrackReq):
+    """Puts on another of them. In a job: the whole film has to be read to find its lines."""
+    s = db.get_session(CON, sid)
+    if not s:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    src = _original(s)
+    tracks, secs = media.inside(src) if src else ([], 0.0)
+    track = next((t for t in media.readable(tracks) if t["index"] == req.index), None)
+    if not track:
+        return _err("err.track_gone", "el archivo original ya no está, o no trae esos subtítulos", 404)
+
+    def work(jid):
+        from .transcribe import tokens_for_existing
+
+        def told(p: float):
+            pct = round(p * 100)
+            jobs.set_progress(jid, p, f"Leyendo los subtítulos… {pct} %", key="job.track", args=(pct,))
+        told(0)
+        files = media.lines_files([track], config.DL_DIR / f"lines-{jid}")
+        try:
+            media.read_lines(src, files, secs, told)
+            segs = [x for f in files if f.exists() for x in subs.read_file(f.read_bytes(), f.name, s["language"])]
+        finally:
+            for f in files:
+                f.unlink(missing_ok=True)
+        if not segs:
+            raise jobs.JobError("err.track_empty", "Esos subtítulos están vacíos o no se pueden leer.")
+        _replace_lines(sid, tokens_for_existing(segs), "track", str(req.index))
+        return {"segments": len(segs)}
+
+    label = f"track:{sid}:{req.index}"
+    return {"job_id": jobs.running_with_label(label) or jobs.start(work, label=label)}
 
 
 class UrlReq(BaseModel):
@@ -994,8 +1954,8 @@ class UrlReq(BaseModel):
 
 @app.post("/api/sessions/url")
 def url_session(req: UrlReq):
-    """Video online por enlace directo (.mp4/.m3u8): streaming sin descarga.
-    ffmpeg corta audio/fotograma de las tarjetas leyendo la misma URL."""
+    """Online video by direct link (.mp4/.m3u8): streaming without download.
+    ffmpeg cuts the cards' audio/frame by reading the same URL."""
     url = req.url.strip()
     if not url.startswith(("http://", "https://")):
         return _err("err.bad_url", "la URL debe empezar por http(s)://")
@@ -1021,8 +1981,8 @@ def url_session(req: UrlReq):
 
 
 def _stream_subs_transcript(r: dict) -> tuple[str, str]:
-    """Descarga y tokeniza los subtítulos (idioma de estudio) de un stream resuelto.
-    Devuelve (transcript_json, srt_source). '' si no hay."""
+    """Downloads and tokenizes the subtitles (study language) of a resolved
+    stream. Returns (transcript_json, srt_source). '' if there are none."""
     if not r.get("subs_url"):
         return "[]", "none"
     try:
@@ -1043,8 +2003,8 @@ def _stream_subs_transcript(r: dict) -> tuple[str, str]:
 
 @app.post("/api/sessions/stream")
 def stream_session(req: UrlReq):
-    """«Ver online» inteligente: YouTube/3cat/directo → streaming sin descarga.
-    Resuelve la URL reproducible con yt-dlp y crea la sesión."""
+    """Smart "watch online": YouTube/3cat/direct → streaming without download.
+    Resolves the playable URL with yt-dlp and creates the session."""
     url = req.url.strip()
     if not url.startswith(("http://", "https://")):
         return _err("err.bad_url", "la URL debe empezar por http(s)://")
@@ -1052,7 +2012,7 @@ def stream_session(req: UrlReq):
     def work(jid):
         jobs.set_progress(jid, 0.3, "Resolviendo el enlace…",
                           key="job.resolving")
-        # enlace directo a un archivo → sesión url normal (streaming directo)
+        # direct link to a file → normal url session (direct streaming)
         if stream.is_direct(url):
             dur = media.duration(url)
             if dur <= 0:
@@ -1066,10 +2026,13 @@ def stream_session(req: UrlReq):
                 srt_source="none", model_size="-", duration_secs=dur,
                 transcript_json="[]")
             return {"session_id": sid}
-        # sitio soportado (YouTube, 3cat…) → resolver stream progresivo
+        # supported site (YouTube, 3cat…) → resolve a progressive stream
         r = stream.resolve(url)
         if r.get("blocked"):
             raise jobs.JobError("err.geo_blocked", ytdlp.BLOCKED_MSG)
+        if r.get("offline"):
+            raise jobs.JobError("err.link_offline", "No se pudo abrir el enlace. "
+                                "Comprueba tu conexión.")
         if r.get("needs_download"):
             raise jobs.JobError(
                 "err.no_direct_format",
@@ -1086,7 +2049,8 @@ def stream_session(req: UrlReq):
             CON, language=languages.active_code(), title=r["title"], source_type="stream",
             media_path=r["best_url"], srt_source=srt_source, model_size="-",
             duration_secs=r["duration"], transcript_json=transcript,
-            page_url=url, stream_height=r["best_height"])
+            page_url=url, stream_height=r["best_height"],
+            tok_version=nlp.TOK_VERSION)
         return {"session_id": sid}
 
     return {"job_id": jobs.start(work, label="stream")}
@@ -1094,7 +2058,7 @@ def stream_session(req: UrlReq):
 
 @app.get("/api/sessions/{sid}/stream-url")
 def session_stream_url(sid: str, height: int = 0):
-    """URL fresca de stream (las de yt-dlp caducan) + alturas disponibles."""
+    """Fresh stream URL (yt-dlp ones expire) + available heights."""
     s = db.get_session(CON, sid)
     if not s or s["source_type"] != "stream":
         return _err("err.not_stream", "no es una sesión de streaming")
@@ -1104,14 +2068,14 @@ def session_stream_url(sid: str, height: int = 0):
         return _err("err.link_gone",
                     "el enlace ya no está disponible o cambió", 502)
     if stream.resolve(s["page_url"]).get("proxy"):
-        url = f"/api/sessions/{sid}/media?height={h}"   # ver session_media
+        url = f"/api/sessions/{sid}/media?height={h}"   # see session_media
     if height and height != s["stream_height"]:
         db.set_stream_height(CON, sid, height)
     return {"url": url, "height": h, "heights": heights, "is_hls": is_hls}
 
 
-# Del archivo de origen solo pasan las cabeceras que describen el archivo:
-# nada de cookies ni cabeceras de seguridad de otro sitio.
+# From the source file only the headers that describe the file are passed on:
+# no cookies and no security headers from another site.
 _MEDIA_HEADERS = ("Content-Type", "Content-Length", "Content-Range",
                   "Accept-Ranges", "Last-Modified", "ETag")
 
@@ -1120,10 +2084,10 @@ _HTTP = None
 
 
 def _http():
-    """Una sola sesión HTTP para pedir esos archivos: reusa las conexiones.
-    ok.ru está lejos y el reproductor pide el vídeo en decenas de trozos; con
-    una conexión nueva por trozo, cada uno tardaba ~1,7 s en empezar (con la
-    misma, ~0,4 s) y el vídeo, 16 s en arrancar."""
+    """A single HTTP session for requesting those files: it reuses connections.
+    ok.ru is far away and the player asks for the video in dozens of chunks;
+    with a new connection per chunk, each took ~1.7 s to start (with the same
+    one, ~0.4 s) and the video, 16 s to start playing."""
     global _HTTP
     if _HTTP is None:
         import requests
@@ -1133,9 +2097,9 @@ def _http():
 
 @app.get("/api/sessions/{sid}/media")
 def session_media(sid: str, request: Request, height: int = 0):
-    """El archivo de un stream servido por la app, para los sitios que solo lo
-    dan al navegador con que se extrajo (ver stream._agent_bound). Reenvía el
-    Range del reproductor para que pueda saltar por el vídeo."""
+    """The file of a stream served by the app, for sites that only give it to the
+    browser it was extracted with (see stream._agent_bound). Forwards the
+    player's Range so it can seek through the video."""
     import requests
     s = db.get_session(CON, sid)
     if not s or s["source_type"] != "stream" or not s.get("page_url"):
@@ -1145,7 +2109,7 @@ def session_media(sid: str, request: Request, height: int = 0):
     if request.headers.get("range"):
         extra["Range"] = request.headers["range"]
     up = None
-    for fresh in (False, True):            # la URL guardada pudo caducar
+    for fresh in (False, True):            # the saved URL may have expired
         url, headers = stream.upstream(s["page_url"], h, fresh=fresh)
         if not url:
             break
@@ -1216,18 +2180,22 @@ def youtube_import(req: YoutubeReq):
 class TranscribeReq(BaseModel):
     model: str = config.DEFAULT_WHISPER
     use_sidecar: bool = False
-    start: float | None = None   # segundo del vídeo por donde empezar (sin él, 0)
+    start: float | None = None   # video second to start from (without it, 0)
+    kept: bool = False           # what was already transcribed will do, whatever its model
+    again: bool = False          # what was already transcribed won't do: from scratch
 
 
 class FocusReq(BaseModel):
     t: float
 
 
-# aviso de salto por sesión: el segundo al que el usuario ha movido el vídeo;
-# la transcripción en marcha lo recoge antes de la siguiente ventana
+# seek notice per session: the second the user has moved the video to; the
+# running transcription picks it up before the next window
 _TR_FOCUS: dict[str, float] = {}
-# sesiones cuyo trabajo de Whisper debe parar antes de su próximo guardado: el
-# usuario cargó sus propios subtítulos, que ganan (se pone bajo db.LOCK)
+# where the video is as it plays, for the same: what is coming goes first
+_TR_PLAY: dict[str, float] = {}
+# sessions whose Whisper job must stop before its next save: the user loaded
+# their own subtitles, which win (set under db.LOCK)
 _TR_STOP: set[str] = set()
 
 
@@ -1235,7 +2203,7 @@ _TR_STOP: set[str] = set()
 def transcribe_focus(sid: str, req: FocusReq):
     running = jobs.running_with_label(f"transcribe:{sid}") is not None
     if running:
-        _TR_FOCUS[sid] = req.t
+        _TR_FOCUS[sid] = _TR_PLAY[sid] = req.t
     return {"running": running}
 
 
@@ -1249,29 +2217,42 @@ def do_transcribe(sid: str, req: TranscribeReq):
                     f"modelo «{req.model}» no disponible para este idioma",
                     args=(req.model,))
 
-    # ya hay una transcripción en curso para esta sesión: devolver esa misma en
-    # vez de lanzar otro Whisper (dos modelos a la vez se pelean por la CPU y
-    # todo parece colgado — pasaba al pulsar el botón varias veces). Si el
-    # usuario ha movido el vídeo, esa misma sigue por donde está ahora.
+    if _streaming_site(s) not in ("", "web"):
+        # Netflix, Disney+: their films are protected, and their lines come from the site
+        return _err("err.web_protected", "ese vídeo está protegido: LinguaMiner no puede escucharlo", 409)
+
+    # there is already a transcription running for this session: return that one
+    # instead of starting another Whisper (two models at once fight over the CPU
+    # and everything looks hung; this happened when pressing the button several
+    # times). If the user has moved the video, that one carries on from where it
+    # is now.
     label = f"transcribe:{sid}"
     running = jobs.running_with_label(label)
     if running and sid in _TR_STOP:
-        # se está parando (el usuario cargó sus subtítulos): ni se engancha a
-        # él ni se lanza otro encima; que espere a que termine la ventana
+        # it is stopping (the user loaded their subtitles): neither attach to it nor
+        # start another on top; let it wait for the window to finish
         return _err("err.transcribe_stopping",
                     "La transcripción anterior se está parando. Prueba en "
                     "un momento.", 409)
     if running:
-        if req.start is not None:     # sin `start` no se manda al principio
-            _TR_FOCUS[sid] = req.start
+        if req.start is not None:     # without `start`, don't move it to the beginning
+            _TR_FOCUS[sid] = _TR_PLAY[sid] = req.start
         return {"job_id": running, "already_running": True}
-    _TR_FOCUS.pop(sid, None)          # un aviso viejo no vale para un trabajo nuevo
+    if req.kept and s["srt_source"] != "whisper" and db.whisper_back(CON, sid):
+        s = db.get_session(CON, sid)
+        if not _unfinished(s):
+            return {"job_id": None, "ready": True}
+        req.model = s["model_size"]
+    _TR_FOCUS.pop(sid, None)          # an old notice is no good for a new job
+    _TR_PLAY.pop(sid, None)
     with db.LOCK:
-        _TR_STOP.discard(sid)         # idem la orden de parar de un trabajo viejo
+        _TR_STOP.discard(sid)         # same for an old job's stop order
 
     def work(jid):
+        from . import transcribe as T
         try:
-            return _transcribe_work(jid, s, req, sid)
+            with T.in_use():
+                return _transcribe_work(jid, s, req, sid)
         finally:
             with db.LOCK:
                 _TR_STOP.discard(sid)
@@ -1280,7 +2261,7 @@ def do_transcribe(sid: str, req: TranscribeReq):
 
 
 def _stop_if_replaced(sid: str):
-    """Para el trabajo si el usuario cargó subtítulos propios mientras tanto."""
+    """Stops the job if the user loaded their own subtitles in the meantime."""
     if sid in _TR_STOP:
         raise jobs.JobError(
             "err.transcribe_replaced",
@@ -1296,10 +2277,11 @@ def _transcribe_work(jid: str, s: dict, req: TranscribeReq, sid: str):
                 sidecar.read_text(encoding="utf-8", errors="replace")))
         db.update_transcript(CON, sid, json.dumps(segs), "-", "srt",
                              nlp.TOK_VERSION)
+        _sync_follows(sid, json.loads(s["transcript_json"] or "[]"), segs)
         return {"segments": len(segs)}
     dur = s["duration_secs"] or 0
     if not dur:
-        # sin duración no hay ventanas que planear: todo de una vez
+        # without a duration there are no windows to plan: all at once
         src, tmp = _whisper_source(jid, s)
         try:
             segs = T.transcribe(jid, src, req.model, 0)
@@ -1310,120 +2292,365 @@ def _transcribe_work(jid: str, s: dict, req: TranscribeReq, sid: str):
             _stop_if_replaced(sid)
             db.save_whisper(CON, sid, json.dumps(segs), req.model, "[]",
                             nlp.TOK_VERSION)
+            db.set_sync(CON, sid, 0.0, 1.0)
         return {"segments": len(segs)}
     return _transcribe_windows(jid, s, req, dur)
 
 
+_TR_SAYS = {
+    "job.asking": "Pidiendo el sonido a {0}…",
+    "job.asking_slow": "{0} tarda en dar el sonido. Puedes pausar el vídeo mientras.",
+    "job.first_sound": "Primeras líneas: bajando el sonido, {0} %",
+    "job.first_listen": "Primeras líneas: pasándolo a texto, {0} %",
+    "job.live": "Transcrito el {0} % del vídeo. Puedes ir mirando.",
+    "job.live_end": "Transcrito el {0} % de lo que te queda. Puedes ir mirando.",
+    "job.live_before": "Lo que te queda ya está. Ahora va lo de antes: {0} % del vídeo.",
+}
+
+
 def _transcribe_windows(jid: str, s: dict, req: TranscribeReq, dur: float) -> dict:
-    """Whisper por ventanas desde donde está el vídeo, guardando cada una."""
+    """Whisper in windows from where the video is, saving each one."""
     from . import transcribe as T
     sid = s["id"]
     cov = [list(c) for c in json.loads(s.get("whisper_done") or "[]")]
-    # sigue si es el mismo modelo y queda trabajo; si no, empieza de cero y el
-    # primer guardado reemplaza la transcripción en vez de mezclarse con ella
-    follows = (s["srt_source"] == "whisper" and s["model_size"] == req.model
+    # carries on if it's the same model and there is work left; if not, it starts
+    # from scratch and the first save replaces the transcript instead of mixing
+    # with it
+    follows = (not req.again and s["srt_source"] == "whisper" and s["model_size"] == req.model
                and bool(cov) and progressive.gap_at(cov, 0.0, dur) is not None)
     if not follows:
         cov = []
     fresh = [not follows]
-    stat = {"sources": None, "good": 0, "refetched": False}
-    is_stream = s.get("source_type") == "stream" and bool(s.get("page_url"))
-    lang = s.get("language") or None     # el de la sesión, no el activo
-    # la primera vez el modelo se descarga: que el mensaje lo diga
-    # al reanudar, la barra arranca donde se quedó, no en 0 %
-    p0 = min(1.0, progressive.done(cov, dur) / dur) if cov and dur else 0.0
-    jobs.set_progress(jid, p0, "Cargando modelo… (la primera vez se descarga)",
+    ears = _Ears(s)
+    remote = _heard_remotely(s)
+    lang = s.get("language") or None     # the session's, not the active one
+    # the first time the model gets downloaded: let the message say so
+    # on resuming, the bar starts where it left off
+    had = progressive.done(cov, dur) if cov else 0.0
+    jobs.set_progress(jid, min(1.0, had / dur) if had else -1, "Cargando modelo… (la primera vez se descarga)",
                       key="job.model")
     T._model(req.model, lang)
-    jobs.set_progress(jid, p0, "Preparando las primeras líneas…",
-                      key="job.live_first")
 
-    def fetch(a: float, w: float, out: Path):
-        """Baja [a, w] al wav `out` de la primera fuente que responda."""
-        failure = None
-        while True:
-            if stat["sources"] is None:
-                stat["sources"] = _whisper_sources(s)
-            srcs = stat["sources"]
-            order = list(range(stat["good"], len(srcs))) + list(range(stat["good"]))
-            for i in order:
-                try:
-                    # timeout corto: una ventana colgada no congela el trabajo
-                    media.extract_audio(srcs[i], str(out), w - a, timeout=600,
-                                        start=a, length=w - a)
-                    stat["good"] = i
-                    return
-                except (subprocess.CalledProcessError, OSError) as e:
-                    out.unlink(missing_ok=True)
-                    failure = e
-                    _log.warning("no se pudo bajar el audio para Whisper (%s): %s",
-                                 s.get("page_url") or s["media_path"],
-                                 getattr(e, "stderr", "") or e)
-            # ok.ru deja de contestar si se extrae a menudo: una vez más por
-            # trabajo, para las URL caducadas, y no se insiste
-            if not is_stream or stat["refetched"]:
-                raise jobs.JobError(
-                    "err.audio_fetch",
-                    "No pude bajar el audio de este vídeo. Ábrelo otra vez y "
-                    "vuelve a probar.") from failure
-            stat["refetched"] = True
-            stream.forget(s["page_url"])
-            stat["sources"] = None
+    def tell(key: str, p: float, args: list):
+        jobs.set_progress(jid, p, _TR_SAYS[key].format(*args), key=key, args=args)
+    start = max(0.0, min(req.start or 0.0, dur))
+    bar = progressive.Bar(tell, dur, cov, stream.web_host(s["page_url"]).removeprefix("www.") if remote else "", start)
+
+    def cut(src, a: float, w: float, out: Path, told, stop):
+        for again in (True, False):
+            try:
+                # short timeout: a hung window doesn't freeze the job
+                return media.extract_audio(src, str(out), w - a, told, timeout=1200 if sound.slow else 600,
+                                           start=a, length=w - a, stop=stop)
+            except media.Gap:
+                # a piece didn't come: once more, and if it doesn't come either, without
+                # it. The rest of the film is worth more than a few seconds. Nor again if it
+                # comes slowly: it has been listened to already.
+                if not again or sound.slow:
+                    _log.info("%s: something is missing in the sound between %d and %d s", stream.web_host(s["page_url"]), a, w)
+                    return None
+
+    def fetch(a: float, w: float, out: Path, told, stop):
+        """Downloads [a, w] to the wav `out` from the first source that responds."""
+        ears.hear(lambda src: cut(src, a, w, out, told, stop), out, stop)
+
+    sound = feed.Feed(fetch, config.DL_DIR / f"whisper-{sid}")
+
+    def reach(a: float, w: float) -> float:
+        def waiting(have, waited):
+            _stop_if_replaced(sid)
+            if sid in _TR_FOCUS and not sound.near(_TR_FOCUS[sid]):
+                raise progressive.Moved
+            bar.sound(a, w, have, waited)
+        _stop_if_replaced(sid)
+        return sound.reach(a, w, min(dur, a + progressive.CHUNK + progressive.PAD), waiting)
 
     def listen(a: float, w: float):
-        _stop_if_replaced(sid)
-        out = config.DL_DIR / f"whisper-{sid}-{a:.0f}.wav"
-        try:
-            fetch(a, w, out)
-            return T.transcribe_window(req.model, str(out), a, language=lang)
-        finally:
-            out.unlink(missing_ok=True)
+        with bar.listening(a, w) as heard:
+            return T.transcribe_window(req.model, str(sound.file), a, language=lang, on_seg=heard)
+
+    def focus() -> float | None:
+        t = _TR_FOCUS.pop(sid, None)
+        return None if t is None or sound.near(t) else t
 
     def save(kept, cov_now):
-        with db.LOCK:                       # relee: una traducción puede haberse colado
-            _stop_if_replaced(sid)          # y un .srt subido gana a Whisper
+        with db.LOCK:                       # re-read: a translation may have slipped in
+            _stop_if_replaced(sid)          # and an uploaded .srt beats Whisper
             cur = db.get_session(CON, sid)
-            if not cur:               # borrada mientras se transcribía: se para
+            if not cur:               # deleted while being transcribed: stop
                 raise jobs.JobError(
                     "err.session_gone",
                     "La sesión se borró mientras se transcribía.")
             base = [] if fresh[0] else json.loads(cur["transcript_json"] or "[]")
+            if fresh[0]:          # what they were moved by was for the lines of before
+                db.set_sync(CON, sid, 0.0, 1.0)
             fresh[0] = False
             segs = sorted(base + kept, key=lambda g: g["start"])
             db.save_whisper(CON, sid, json.dumps(segs), req.model,
                             json.dumps(cov_now), nlp.TOK_VERSION)
         jobs.bump(jid)
 
-    def progress(p):
-        pct = round(p * 100)
-        jobs.set_progress(jid, p, f"Transcrito el {pct} %. Puedes ir mirando.",
-                          key="job.live", args=(pct,))
-
-    final = progressive.run(
-        dur=dur, start=max(0.0, min(req.start or 0.0, dur)), cov=cov, listen=listen,
-        save=save, focus=lambda: _TR_FOCUS.pop(sid, None), progress=progress)
+    try:
+        final = progressive.run(
+            dur=dur, start=start, cov=cov, listen=listen,
+            save=save, focus=focus, where=lambda: _TR_PLAY.get(sid), progress=bar.saved, reach=reach,
+            # over a web page they are watching it already: the first lines, as soon as possible
+            first=30.0 if _streaming_site(s) == "web" else progressive.CHUNK)
+    finally:
+        sound.close()
     _TR_FOCUS.pop(sid, None)
+    _TR_PLAY.pop(sid, None)
     last = db.get_session(CON, sid)
     return {"segments": len(json.loads(last["transcript_json"])) if last else 0,
             "done": final}
 
 
-def _whisper_sources(s: dict) -> list:
-    """De dónde puede oír Whisper el audio, por orden de preferencia: de un
-    stream, el HLS si el sitio lo da y luego el archivo más ligero que suene
-    bien (stream.pick_listen_height); de un archivo local, él mismo.
+class _Ears:
+    """Where a session's film is heard from, for one job."""
 
-    Una sola extracción (`resolve`) por llamada: ok.ru deja de contestar si se
-    le pide a ráfagas, y un fallo no se cachea. Sin formatos, error al momento."""
-    if s.get("source_type") != "stream" or not s.get("page_url"):
+    def __init__(self, s: dict):
+        self.s, self.sources, self.good, self.refetched = s, None, 0, False
+
+    def hear(self, cut, out: Path, stop=None):
+        """cut(source) writes a stretch of it to `out`: from the first source that
+        responds, beginning with the last one that did."""
+        s, failure = self.s, None
+        while True:
+            if self.sources is None:
+                own = [] if self.refetched else _page_sources(s)
+                self.sources = own or _whisper_sources(s)
+                if not own and _streaming_site(s) == "web":
+                    self.refetched = True            # a page is extracted a single time
+            for i in [*range(self.good, len(self.sources)), *range(self.good)]:
+                try:
+                    cut(self.sources[i])
+                    self.good = i
+                    return
+                except (subprocess.CalledProcessError, OSError) as e:
+                    out.unlink(missing_ok=True)
+                    if stop and stop.is_set():
+                        return
+                    failure = e
+                    _log_unheard(s, self.sources[i], e)
+            # ok.ru stops answering if extracted often: once more per job, for
+            # expired URLs, and no further attempts
+            if not _heard_remotely(s) or self.refetched:
+                raise _unheard(s) from failure
+            self.refetched = True
+            stream.forget(s["page_url"])
+            self.sources, self.good = None, 0
+
+
+_CLIP_MAX = 60.0                    # seconds: the extension cuts itself off before
+
+
+class AutosyncReq(BaseModel):
+    t: float = Field(0.0, ge=0, le=1_000_000)      # where the film is: that part has to be right
+    frames: float | None = Field(None, ge=.9, le=1.1)      # the speed the frames say (static/sync.js)
+
+
+def _to_sync(sid: str, tab: bool = False):
+    """(session, lines) of the one whose subtitles are going to be put on time, or the
+    answer that says why not. tab: it is what the tab plays that is going to be heard."""
+    s = db.get_session(CON, sid)
+    if not s:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    segs = json.loads(s["transcript_json"] or "[]")
+    if s["source_type"] == "text" or not segs:
+        return _err("err.no_subs", "esta sesión no tiene subtítulos", 409)
+    if s["source_type"] == "asbplayer" and _streaming_site(s) != "web":
+        return _err("err.web_protected", "ese vídeo está protegido: LinguaMiner no puede escucharlo", 409)
+    # they came from the sound the site gives: hearing it again would say that all is well.
+    # What the tab plays is another matter, and it is what the person is watching
+    if s["srt_source"] == "whisper" and not (tab and _streaming_site(s) == "web"):
+        return _err("err.sync_heard", "Estas líneas ya salieron de escuchar el vídeo", 409)
+    return s, segs
+
+
+@app.post("/api/sessions/{sid}/autosync")
+def autosync_session(sid: str, req: AutosyncReq):
+    """Whisper hears two stretches of the film and says how far its subtitles are
+    (app/autosync.py). It changes nothing: the browser, with the answer, does."""
+    found = _to_sync(sid)
+    if not isinstance(found, tuple):
+        return found
+    label = f"autosync:{sid}"
+    running = jobs.running_with_label(label)
+    return {"job_id": running or jobs.start(_autosync_work, *found, req.t, req.frames, label=label)}
+
+
+@app.post("/api/sessions/{sid}/autosync/heard")
+def autosync_heard(sid: str, at: float = Form(ge=0, le=1_000_000), start: float = Form(0.0, ge=0),
+                   end: float = Form(le=_CLIP_MAX), frames: float | None = Form(None, ge=.9, le=1.1),
+                   audio: UploadFile = File()):
+    """The same, with what the extension heard in the tab: on a page that doesn't say
+    where its sound is, that is all there is. The good part of `audio` goes from `start`
+    to `end`, and begins at the second `at` of the film."""
+    found = _to_sync(sid, tab=True)
+    if not isinstance(found, tuple):
+        return found
+    if end <= start:
+        return _err("err.hear_failed", "No se pudo escuchar lo que suena en la pestaña.", 400)
+    label = f"autosync:{sid}"
+    if running := jobs.running_with_label(label):
+        return {"job_id": running}
+    raw = config.DL_DIR / f"sync-{sid}-{uuid.uuid4().hex[:8]}.webm"
+    with raw.open("wb") as f:
+        shutil.copyfileobj(audio.file, f)
+    return {"job_id": jobs.start(_autosync_heard, *found, raw, at, start, end, frames, label=label)}
+
+
+# What was found in each bit heard: (which lines, [(second of the lines, how late)]). Two
+# of them say whether the subtitles drift.
+_SYNC_HEARD: dict[str, tuple[tuple, list]] = {}
+
+
+def _sync_says(s: dict, segs: list, found: list, pace: float | None, frames: float | None) -> dict:
+    """The answer, with what was found now in one bit or two (the last one is where the film
+    is) and in the ones of before."""
+    from . import autosync
+    which = (len(segs), segs[0]["start"], segs[-1]["end"])
+    known, before = _SYNC_HEARD.pop(s["id"], (which, []))
+    before = before if known == which else []
+    both = autosync.fit(*found) if len(found) > 1 else None
+    offset, rate, whole = (*both, True) if both else autosync.again(
+        found[-1], before, segs[-1]["end"] - segs[0]["start"], s["sub_rate"] or 1.0, pace, frames)
+    while len(_SYNC_HEARD) >= 20:
+        del _SYNC_HEARD[next(iter(_SYNC_HEARD))]
+    _SYNC_HEARD[s["id"]] = (which, [*before, *found][-10:])
+    return {"offset": round(offset, 2), "rate": rate, "whole": whole}
+
+
+def _autosync_heard(jid: str, s: dict, segs: list, raw: Path, at: float, start: float, end: float,
+                    frames: float | None = None) -> dict:
+    from . import autosync
+    from . import transcribe as T
+    lang, wav = s.get("language") or None, raw.with_suffix(".wav")
+    try:
+        with T.in_use():
+            jobs.set_progress(jid, -1, "Cargando modelo… (la primera vez se descarga)", key="job.model")
+            T._model(config.DEFAULT_WHISPER, lang)
+            jobs.set_progress(jid, .5, "Comparando lo que se ha oído con los subtítulos…", key="job.sync_compare")
+            # from the start: it has no index, and it can't be jumped into
+            media.extract_audio(str(raw), str(wav), timeout=60, length=end)
+            if media.silent(str(wav)):         # Chrome can silence a tab, and its player doesn't know
+                raise jobs.JobError("err.hear_muted", "No llega ningún sonido.")
+            heard = T.transcribe_window(config.DEFAULT_WHISPER, str(wav), at - start, language=lang)
+    except (subprocess.CalledProcessError, OSError) as e:
+        _log.warning("lo que sonaba en la pestaña no se pudo leer: %s", str(getattr(e, "stderr", "") or e)[-400:])
+        raise jobs.JobError("err.hear_failed", "No se pudo escuchar lo que suena en la pestaña.") from e
+    finally:
+        raw.unlink(missing_ok=True)
+        wav.unlink(missing_ok=True)
+    words = [(x, w["start"]) for g in heard for w in g["words"] if w["start"] >= at for x in autosync.words(w["w"])]
+    here = autosync.find(words, segs)
+    if not here:
+        raise jobs.JobError("err.sync_lost", "Lo que se oye no coincide con estos subtítulos.")
+    if s["srt_source"] == "whisper":
+        # it goes at the film's own speed; and if a part was out of place, the others needn't be
+        _log.info("lines transcribed from %s: at second %d, the tab says them %+.1f s from where they are",
+                  stream.web_host(s["page_url"]), at, here[1])
+        return {"offset": round(here[1], 2), "rate": 1.0, "whole": False}
+    return _sync_says(s, segs, [here], autosync.pace(words, segs, here), frames)
+
+
+def _autosync_work(jid: str, s: dict, segs: list, t: float, frames: float | None = None) -> dict:
+    from . import autosync
+    from . import transcribe as T
+    lang = s.get("language") or None          # the session's, not the active one
+    length = s["duration_secs"] or segs[-1]["end"]
+    wav, ears, tried = config.DL_DIR / f"sync-{s['id']}-{jid}.wav", _Ears(s), 0
+
+    def found(places: list[float], until: int):
+        """The first of these stretches where what is heard is in the subtitles."""
+        nonlocal tried
+        for a in places:
+            if tried >= until:
+                return None
+            tried += 1
+            jobs.set_progress(jid, tried / (until + 2), "Escuchando un trozo del vídeo…", key="job.sync")
+            try:
+                ears.hear(lambda src, a=a: media.extract_audio(
+                    src, str(wav), timeout=240, start=a, length=autosync.LISTEN), wav)
+                heard = T.transcribe_window(config.DEFAULT_WHISPER, str(wav), a, language=lang)
+            finally:
+                wav.unlink(missing_ok=True)
+            words = [(x, w["start"]) for g in heard for w in g["words"] for x in autosync.words(w["w"])]
+            if got := autosync.find(words, segs):
+                return a, got, autosync.pace(words, segs, got)
+        return None
+
+    with T.in_use():
+        jobs.set_progress(jid, -1, "Cargando modelo… (la primera vez se descarga)", key="job.model")
+        T._model(config.DEFAULT_WHISPER, lang)
+        here = found(autosync.places(segs, t, length), autosync.TRIES - 2)
+        if not here:
+            raise jobs.JobError("err.sync_lost", "Lo que se oye no coincide con estos subtítulos.")
+        try:
+            there = found(autosync.far(segs, here[0], length), tried + 2)
+        except jobs.JobError:                # the site stopped answering: what was heard counts
+            there = None
+    return _sync_says(s, segs, [there[1], here[1]] if there else [here[1]], here[2], frames)
+
+
+def _heard_remotely(s: dict) -> bool:
+    """Whether its sound has to be asked for on the internet: a stream, or the film of
+    a web page the extension is on."""
+    return bool(s.get("page_url")) and (s.get("source_type") == "stream" or _streaming_site(s) == "web")
+
+
+def _unheard(s: dict) -> jobs.JobError:
+    if _streaming_site(s) == "web":
+        site = stream.web_host(s["page_url"]).removeprefix("www.")
+        return jobs.JobError("err.web_audio", f"{site} no entrega a LinguaMiner el sonido de este vídeo.", (site,))
+    return jobs.JobError(
+        "err.audio_fetch",
+        "No pude bajar el audio de este vídeo. Ábrelo otra vez y vuelve a probar.")
+
+
+def _log_unheard(s: dict, src, e: Exception):
+    said = str(getattr(e, "stderr", "") or e)
+    if _streaming_site(s) == "web":       # its address can carry the person's session there
+        said = re.sub(r"https?://\S+", lambda m: stream.web_host(m[0]), said)
+        said = re.sub(r"(?<=with url: )\S+", "…", said)
+    _log.warning("no se pudo bajar el audio para Whisper (%s): %s", s.get("page_url") or s["media_path"], said)
+
+
+def _page_sources(s: dict) -> list:
+    """For the film of a web page, what its own player had asked for; it goes before
+    asking the site again with yt-dlp (_whisper_sources). Nothing for the others."""
+    if _streaming_site(s) != "web":
+        return []
+    from . import webaudio
+    try:
+        return webaudio.sources(web_media(s["id"]), s["page_url"], _web_agent(s["id"]),
+                                s.get("language") or "", public=stream.is_public,
+                                duration=s.get("duration_secs") or 0, via=door.url())
+    except webaudio.Protected:
+        raise jobs.JobError(
+            "err.web_protected", "ese vídeo está protegido: LinguaMiner no puede escucharlo") from None
+
+
+def _whisper_sources(s: dict) -> list:
+    """Where Whisper can hear the audio from, in order of preference: for a
+    stream, the HLS if the site offers it and then the lightest file that
+    sounds good (stream.pick_listen_height); for a local file, the file itself.
+
+    A single extraction (`resolve`) per call: ok.ru stops answering if asked
+    in bursts, and a failure isn't cached. No formats, immediate error."""
+    if not _heard_remotely(s):
         return [s["media_path"]]
+    if _streaming_site(s) == "web":       # a page nobody chose to open in the app
+        via = door.url()
+        found = stream.heard(s["page_url"], s.get("language") or "", via) if stream.is_public(s["page_url"]) else []
+        found = [media.Remote(u, headers, via) for u, headers in found if stream.is_public(u)]
+        if not found:
+            raise _unheard(s)
+        return found
     r = stream.resolve(s["page_url"])
     fmts = (r or {}).get("formats") or []
     if not fmts:
-        raise jobs.JobError(
-            "err.audio_fetch",
-            "No pude bajar el audio de este vídeo. Ábrelo otra vez y vuelve "
-            "a probar.")
+        raise _unheard(s)
     listen = r.get("listen")
     sources = [media.Remote(listen["url"], listen["headers"])] if listen else []
     h = stream.pick_listen_height(fmts)
@@ -1434,13 +2661,13 @@ def _whisper_sources(s: dict) -> list:
 
 
 def _whisper_source(jid: str, s: dict) -> tuple[str, Path | None]:
-    """Lo que oye Whisper cuando no hay duración que planear, y el archivo
-    temporal que hay que borrar después: un archivo local, tal cual; de un
-    stream, su audio entero bajado antes a un wav (Whisper abría la URL
-    guardada, que caduca y no lleva las cabeceras que pide ok.ru)."""
-    if s.get("source_type") != "stream" or not s.get("page_url"):
+    """What Whisper hears when there is no duration to plan, and the temporary
+    file to delete afterwards: a local file, as is; for a stream, its whole
+    audio downloaded to a wav first (Whisper opened the saved URL, which
+    expires and doesn't carry the headers ok.ru asks for)."""
+    if not _heard_remotely(s):
         return s["media_path"], None
-    sources = _whisper_sources(s)
+    sources = _page_sources(s) or _whisper_sources(s)
     tmp = config.DL_DIR / f"whisper-{s['id']}.wav"
 
     def report(p: float):
@@ -1457,19 +2684,15 @@ def _whisper_source(jid: str, s: dict) -> tuple[str, Path | None]:
         except (subprocess.CalledProcessError, OSError) as e:
             tmp.unlink(missing_ok=True)
             failure = e
-            _log.warning("no se pudo bajar el audio para Whisper (%s): %s",
-                         s["page_url"], getattr(e, "stderr", "") or e)
-    raise jobs.JobError(
-        "err.audio_fetch",
-        "No pude bajar el audio de este vídeo. Ábrelo otra vez y vuelve "
-        "a probar.") from failure
+            _log_unheard(s, src, e)
+    raise _unheard(s) from failure
 
 
 def _stream_src(s: dict, height: int | None = None) -> str:
-    """De dónde lee ffmpeg el vídeo de una sesión. Los streams tienen URL
-    caducable: se re-resuelve una fresca (de la altura de la sesión, o de la
-    pedida). Si el sitio solo la sirve al navegador con que se extrajo
-    (ok.ru), va con sus cabeceras."""
+    """Where ffmpeg reads a session's video from. Streams have an expiring URL: a
+    fresh one is re-resolved (of the session's height, or the requested one).
+    If the site only serves it to the browser it was extracted with (ok.ru), it
+    goes with its headers."""
     src = s["media_path"]
     if s.get("source_type") == "stream" and s.get("page_url"):
         h = (s.get("stream_height") or 0) if height is None else height
@@ -1482,8 +2705,8 @@ def _stream_src(s: dict, height: int | None = None) -> str:
 
 @app.post("/api/sessions/{sid}/condensed")
 def do_condensed(sid: str):
-    """Audio condensado (solo diálogo) para escucha pasiva — el mp3 queda en
-    la biblioteca de medios y se descarga desde el navegador."""
+    """Condensed audio (dialogue only) for passive listening — the mp3 stays in
+    the media library and is downloaded from the browser."""
     s = db.get_session(CON, sid)
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -1495,8 +2718,8 @@ def do_condensed(sid: str):
         jobs.set_progress(jid, 0.05, "Preparando audio condensado…",
                           key="job.condensing")
         src = _stream_src(s)
-        ranges = [(g["start"], g["end"]) for g in segs
-                  if g.get("end", 0) > g.get("start", 0)]
+        ranges = [tuple(_on_film(g[k], s["sub_offset"], s["sub_rate"]) for k in ("start", "end"))
+                  for g in segs if g.get("end", 0) > g.get("start", 0)]
         name = f"condensed-{sid}.mp3"
         jobs.set_progress(jid, 0.15, "Extrayendo el diálogo (puede tardar)…",
                           key="job.extracting")
@@ -1518,22 +2741,34 @@ def job_status(jid: str):
 
 
 @app.post("/api/sessions/{sid}/subtitles")
-async def attach_subtitles(sid: str, file: UploadFile = File(...)):
-    """User-provided .srt/.vtt — replaces the transcript, no Whisper needed."""
+def attach_subtitles(sid: str, file: UploadFile = File(...)):
+    """User-provided file (subs.FILES) — replaces the transcript, no Whisper needed.
+
+    Not `async`: analysing the text takes seconds, and in the server's loop
+    nothing else answered meanwhile, not even the video."""
     s = db.get_session(CON, sid)
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
     from .transcribe import tokens_for_existing
-    text = (await file.read()).decode("utf-8", errors="replace")
-    segs = tokens_for_existing(subs.parse_subtitles(text))
+    segs = tokens_for_existing(subs.read_file(file.file.read(), file.filename or "", s["language"]))
     if not segs:
         return _err("err.no_subs", "no se han encontrado subtítulos en el archivo")
-    with db.LOCK:                 # el trabajo de Whisper lo ve antes de guardar
+    _replace_lines(sid, segs, "srt")
+    return {"segments": len(segs)}
+
+
+def _replace_lines(sid: str, segs: list, source: str, which: str = "-"):
+    """Other subtitles instead of the ones there. What was transcribed is kept."""
+    with db.LOCK:                 # the Whisper job sees it before saving
+        s = db.get_session(CON, sid)
+        if not s:                 # deleted while they were being read
+            return
         if jobs.running_with_label(f"transcribe:{sid}"):
             _TR_STOP.add(sid)
-        db.update_transcript(CON, sid, json.dumps(segs), "-", "srt",
+        db.keep_whisper(CON, sid)
+        db.update_transcript(CON, sid, json.dumps(segs), which, source,
                              nlp.TOK_VERSION)
-    return {"segments": len(segs)}
+        _sync_follows(sid, json.loads(s["transcript_json"] or "[]"), segs)
 
 
 # ---------- word statuses (Migaku-style) ----------
@@ -1556,8 +2791,8 @@ def set_word_status(req: WordStatusReq):
 def sync_statuses():
     """Migaku-style: Anki interval >= 21 days -> known, else learning.
 
-    Lo que marcas a mano se queda como lo dejaste. Vuelve a seguir a Anki si
-    haces otra tarjeta, o si marcaste «aprendiendo» y Anki dice lo mismo.
+    What you mark by hand stays as you left it. It follows Anki again if you
+    make another card, or if you marked "learning" and Anki says the same.
     """
     if not anki.is_up(_settings().get("anki_port")):
         return {"synced": 0}
@@ -1566,14 +2801,17 @@ def sync_statuses():
     except Exception:
         pass
     pairs = db.cards_with_notes(CON, _lang())
-    intervals = anki.note_intervals([p["anki_note_id"] for p in pairs])
+    try:
+        intervals = anki.note_intervals([p["anki_note_id"] for p in pairs])
+    except Exception:
+        return {"synced": 0}             # closed meanwhile, or busy: next time
     statuses = db.word_statuses(CON, _lang())
-    # una palabra con varias tarjetas cuenta por la que mejor te sabes: mirarlas
-    # una a una la cambiaba de estado y vuelta en cada sincronización
+    # a word with several cards counts by the one you know best: looking at them
+    # one by one flipped its status back and forth on every sync
     best: dict[str, int] = {}
     for p in pairs:
         iv = intervals.get(p["anki_note_id"])
-        lema = (p["lema"] or "").strip().lower()      # como la guarda set_word_status
+        lema = (p["lema"] or "").strip().lower()      # the way set_word_status stores it
         if iv is not None and lema:
             best[lema] = max(iv, best.get(lema, 0))
     by_hand = db.words_by_hand(CON, _lang())
@@ -1600,10 +2838,10 @@ class LookupReq(BaseModel):
     sentence: str = ""
     session_id: str = ""
     segment_index: int = -1
-    seg_start: float | None = None    # inicio de esa línea: ver _seg_index
+    seg_start: float | None = None    # start of that line: see _seg_index
 
 
-# Categoría de spaCy (UD) → las de las glosas (kaikki y WikDict usan las mismas)
+# spaCy (UD) category → the gloss ones (kaikki and WikDict use the same ones)
 _GLOSS_POS = {
     "NOUN": {"noun"}, "PROPN": {"name", "noun"}, "VERB": {"verb"},
     "AUX": {"verb"}, "ADJ": {"adj", "participle"}, "ADV": {"adv"},
@@ -1611,98 +2849,182 @@ _GLOSS_POS = {
     "SCONJ": {"conj"}, "PRON": {"pron"}, "DET": {"det", "article"},
     "NUM": {"num"}, "INTJ": {"intj"}, "PART": {"particle"},
 }
-# Palabras gramaticales: una glosa de otra categoría es de un homógrafo
-# («pero» conjunción frente a «pero», un tipo de manzana).
+# Grammatical words: a gloss of another category belongs to a homograph
+# («pero» the conjunction vs «pero», a kind of apple).
 _CLOSED_POS = {"ADP", "CCONJ", "SCONJ", "PRON", "DET", "AUX", "PART"}
 
 
 def _rank_glosses(glosses: list[tuple[str, str]], pos: str,
                   words: tuple[str, ...] = ()) -> list[tuple[str, str]]:
-    """Ordena las glosas por la categoría que spaCy le da a la palabra.
+    """Sorts the glosses by the category spaCy gives the word.
 
-    El Wikcionario mezcla homógrafos y el orden no los distingue: «pero» salía
-    como «apple» antes que nada, y «como» como «Como» (la ciudad). Las de la
-    misma categoría van primero; en palabras gramaticales se quitan las de
-    otra categoría conocida (la traducción de la palabra ya va arriba), y una
-    glosa en mayúscula igual a la palabra en minúscula es un nombre propio."""
+    Wiktionary mixes homographs and the order doesn't tell them apart: «pero»
+    came out as «apple» before anything else, and «como» as «Como» (the city).
+    Those of the same category go first; for grammatical words, those of
+    another known category are removed (the word's translation is already on
+    top), and a capitalised gloss equal to the lowercase word is a proper
+    noun."""
     low = {w.strip().lower() for w in words
            if w and w.strip() and w.strip() == w.strip().lower()}
     glosses = [(g, p) for g, p in glosses
                if not (g[:1].isupper() and g.strip().lower() in low)]
     want = _GLOSS_POS.get(pos or "")
+    # the verb «été» only has «Participio pasado de être»: «Verano» doesn't replace it
+    real = wikdict.meanings(glosses) or glosses
+    if not want or any(p in want for _, p in real):
+        glosses = real
     if not want:
         return glosses
     match = [x for x in glosses if x[1] in want]
     if pos in _CLOSED_POS:
-        rest = [x for x in glosses if not x[1]]          # sin categoría: puede valer
+        rest = [x for x in glosses if not x[1]]          # no category: may be valid
     else:
         rest = [x for x in glosses if x[1] not in want]
     return match + rest
 
 
 def _definition(selection: str, lemma: str, pos: str) -> str:
-    """Todas las glosas del Wikcionario, para el reverso de la tarjeta.
+    """All the Wiktionary glosses, for the back of the card.
 
-    El popup las enseñaba («clipping of Trabant (East German make of car)»)
-    pero no llegaban a Anki, y el traductor no sabe de palabras así: «Trabi»
-    salía como «Trabi»."""
+    The popup showed them («clipping of Trabant (East German make of car)»)
+    but they didn't reach Anki, and the translator doesn't know words like
+    that: «Trabi» came out as «Trabi»."""
     return _html_lines(_definition_text(selection, lemma, pos))
 
 
 def _definition_text(selection: str, lemma: str, pos: str) -> str:
-    """Las glosas, una por línea: lo que se ve (y se puede editar) en el editor."""
+    """The glosses, one per line: what is seen (and can be edited) in the editor."""
     try:
-        # En alemán el lema de spaCy falla con los plurales («handschuhe»);
-        # la tabla de sustantivos da la entrada del diccionario («Handschuh»).
+        # In German spaCy's lemma fails with plurals («handschuhe»);
+        # the noun table gives the dictionary entry («Handschuh»).
         hit = nouns.lookup(selection) or nouns.lookup(lemma)
         glosses = ((wikdict.lookup(hit[0], limit=12) if hit else [])
                    or wikdict.lookup(lemma, limit=12)
                    or wikdict.lookup(selection, limit=12))
-        if not glosses:                                # «Adeu» → las de «adéu»
+        if not glosses:                                # «Adeu» → those of «adéu»
             entry = _respelled(pos, hit[0] if hit else "", lemma, selection)
             glosses = wikdict.lookup(entry, limit=12) if entry else []
     except Exception:                                  # noqa: BLE001
         return ""
-    glosses = _rank_glosses(glosses, pos, (lemma, selection))
-    return "\n".join(g.replace("\n", " ") for g, _ in glosses)
+    lines, said = [], set()
+    for g, _ in _rank_glosses(glosses, pos, (lemma, selection)):
+        items = {x.strip(" .\n").lower() for x in re.split("[,;]", g)}
+        if not items <= said:                          # «Corona.» and, below, «corona»
+            lines.append(g.replace("\n", " "))
+        said |= items
+    return "\n".join(lines)
 
 
 @app.post("/api/lookup")
-def lookup(req: LookupReq):
+def lookup(req: LookupReq, request: Request):
     """Instant word info for the Migaku-style popup (no media generated)."""
     info = _word_info(req.selection, req.sentence)
     lemma, pos = info["lemma"], info["pos"]
     z = nlp.zipf(req.selection)
-    es_src = languages.spanish_sources_active()   # bidix/glosas son fuentes es
-    senses = _senses(req.selection, lemma) if es_src else []
-    word_es = info["word_es"]
-    sentence_es = ""
+    sentence_es = by = ""
     if req.session_id and req.segment_index >= 0:
-        sentence_es = _segment_es(req.session_id, req.segment_index,
-                                  req.seg_start)
+        _, sentence_es, by = _segment_es_at(req.session_id, req.segment_index,
+                                            req.seg_start, best=True)
     if not sentence_es and req.sentence:
         sentence_es = _sentence_es(req.sentence)
-    # las glosas ya no dependen del español: wikdict elige el extracto del
-    # Wikcionario que toque según la base activa (es o en)
+    senses, word_es, from_wd = _word_senses(req.selection, info, sentence_es)
+    pos = info["pos"]
+    # glosses no longer depend on Spanish: wikdict picks the Wiktionary extract
+    # that matches the active base (es or en)
     glosses = (wikdict.lookup(info["gloss_key"], limit=12)
                or wikdict.lookup(lemma, limit=12)
                or wikdict.lookup(req.selection, limit=12))
-    glosses = _rank_glosses(glosses, pos, (lemma, req.selection))
+    if from_wd:
+        # WikDict's groups are already above, one by one
+        have = {es.lower() for es, _ in senses}
+        glosses = [(g, p) for g, p in glosses
+                   if not {x.strip().lower() for x in g.split(", ")} <= have]
+    glosses = [] if info["own_form"] else _rank_glosses(glosses, pos, (lemma, req.selection))
     userdefs = userdict.lookup(lemma) or userdict.lookup(req.selection)
     return {
         "selection": req.selection,
         "lemma": lemma, "pos": pos, "headword": info["headword"],
         "zipf": z, "freq_rank": nlp.freq_badge(z),
         "grammar": nlp.grammar(req.selection, req.sentence),
-        "senses": [{"es": es, "pos": p} for es, p in senses[:8]],
-        "active": _active_sense(senses[:8], sentence_es, word_es),
+        "senses": _sense_rows(senses, info),
+        "active": _active(senses, info, sentence_es, word_es),
+        "expression": _expression(req.selection, req.sentence, senses, sentence_es, info.get("by_line", "")),
         "glosses": [{"es": g, "pos": p} for g, p in glosses[:4]],
         "userdefs": [{"text": d, "source": s} for d, s in userdefs[:4]],
         "word_es": word_es,
-        "sentence_es": sentence_es,
+        "sentence_es": sentence_es, "sentence_by": by,
         "ipa": ipa.ipa(req.selection),
         "tts": piper_tts.available(),
+        # verlan spelled like a form of another word
+        "own_form": info["own_form"],
+        # what's missing may arrive in a minute: the page doesn't take it as final
+        "pending": wikdict.pending() or slang.pending(),
+        # is there an AI model to ask? Not for guests: the host's key pays
+        "explain": _is_local_client(request) and explain.enabled(),
     }
+
+
+class ExplainReq(BaseModel):
+    selection: str
+    session_id: str
+    segment_index: int
+    seg_start: float | None = None    # start of that line: see _seg_index
+
+
+def _explain_err(e: explain.Trouble):
+    return _err(f"err.explain_{e.why}", f"no se pudo explicar: {e.why}",
+                502 if e.why in ("credit", "limit", "busy", "net", "off", "slow", "refused") else 400, e.about)
+
+
+@app.post("/api/explain/word")
+def explain_word(req: ExplainReq):
+    """What the AI model of the person's own says of a word in its line. Asked once: the
+    answer is kept."""
+    s, word = db.get_session(CON, req.session_id), req.selection.strip()
+    segs = json.loads(s["transcript_json"]) if s else []
+    i = _seg_index(segs, req.segment_index, req.seg_start)
+    if not word or not 0 <= i < len(segs):
+        return _err("err.line_gone", "Esa línea ya no está en la transcripción.", 404)
+    before, line, after = (segs[k]["text"] if 0 <= k < len(segs) else "" for k in (i - 1, i, i + 1))
+    try:
+        key = explain.memo(word, line)
+        text = db.explanation(CON, key)
+        if not text:
+            text = explain.explain(word, line, before, after)
+            db.keep_explanation(CON, key, req.session_id, text)
+    except explain.Trouble as e:
+        return _explain_err(e)
+    if _explain_cards(req.session_id, i, word, text):
+        return {"text": text}
+    return {"text": text, "kept": False}
+
+
+def _explained(line: str, word: str) -> str:
+    """What the AI has already said of that word in that line, or nothing. It never asks."""
+    try:
+        return db.explanation(CON, explain.memo(word.strip(), line)) or ""
+    except explain.Trouble:
+        return ""
+
+
+def _explain_cards(sid: str, i: int, word: str, text: str) -> bool:
+    """The explanation into the cards of that word already made without notes. Those made
+    later take it by themselves (_mine). False if one of them was left without it."""
+    kept, notes = True, _html_lines(text)
+    if not db.cards_without_notes(CON, sid, i, word):
+        return True
+    with _FLUSH_LOCK:                 # one on its way to Anki would arrive without it
+        for c in db.cards_without_notes(CON, sid, i, word):
+            try:
+                if c["anki_note_id"] and not anki.add_notes(c["anki_note_id"], notes):
+                    kept = False
+                    continue
+            except Exception as e:                      # noqa: BLE001
+                _log.warning("explanation for the card already made: %s", e)
+                kept = False
+                continue
+            db.set_card_notes(CON, c["id"], notes)
+    return kept
 
 
 class UserDictReq(BaseModel):
@@ -1716,17 +3038,17 @@ def userdict_list():
 
 
 def _as_path(raw: str) -> Path:
-    """Ruta escrita a mano, y por tanto pegada de donde sea.
+    """A path typed by hand, and therefore pasted from anywhere.
 
-    Los gestores de archivos de Linux (Nautilus, Files de Zorin) copian
-    `file:///home/…` en vez de la ruta; macOS y algunos terminales copian la
-    ruta entre comillas. Las dos cosas llegaban tal cual a Path() y fallaban
-    con «no encuentro ese archivo» teniendo el archivo delante."""
+    Linux file managers (Nautilus, Zorin's Files) copy `file:///home/…`
+    instead of the path; macOS and some terminals copy the path in quotes.
+    Both reached Path() as they were and failed with "no encuentro ese
+    archivo" with the file right there."""
     t = (raw or "").strip()
     if len(t) >= 2 and t[0] == t[-1] and t[0] in "\"'":
-        t = t[1:-1].strip()                       # comillas de copiar-pegar
+        t = t[1:-1].strip()                       # quotes from copy-paste
     if t.startswith("file://"):
-        t = url_unquote(urlparse(t).path)         # URI → ruta, y %20 → espacio
+        t = url_unquote(urlparse(t).path)         # URI → path, and %20 → space
     return Path(t).expanduser()
 
 
@@ -1746,13 +3068,13 @@ def userdict_import(req: UserDictReq):
 
 @app.post("/api/userdict/upload")
 async def userdict_upload(files: list[UploadFile] = File(...)):
-    """Importar sin escribir rutas: el navegador manda el archivo.
+    """Import without typing paths: the browser sends the file.
 
-    StarDict no es un archivo sino un conjunto (.ifo + .dict + .idx), así que
-    se aceptan varios y se guardan juntos en un temporal — pyglossary lee el
-    .ifo y encuentra sus hermanos al lado. Yomitan viene en un .zip y basta
-    con uno. El temporal se borra siempre: lo que queda es el sqlite ya
-    indexado."""
+    StarDict isn't one file but a set (.ifo + .dict + .idx), so several are
+    accepted and saved together in a temporary folder; pyglossary reads the
+    .ifo and finds its siblings next to it. Yomitan comes in a .zip and one is
+    enough. The temporary folder is always deleted: what remains is the
+    already indexed sqlite."""
     tmp = Path(tempfile.mkdtemp(prefix="userdict-"))
     try:
         saved = []
@@ -1785,8 +3107,8 @@ def userdict_remove(req: UserDictReq):
 
 @app.get("/api/conjugation")
 def conjugation_table(lemma: str):
-    """Tabla de conjugación del verbo (del diccionario de formas, offline).
-    {} si no hay formas (idioma sin diccionario o no es verbo conocido)."""
+    """Conjugation table of the verb (from the forms dictionary, offline).
+    {} if there are no forms (language without dictionary or unknown verb)."""
     from . import conjugation
     return conjugation.table(lemma)
 
@@ -1801,17 +3123,17 @@ def translate_segment(sid: str, idx: int, start: float | None = None):
     idx = _seg_index(segs, idx, start)
     if not 0 <= idx < len(segs):
         return JSONResponse({"error": "bad index"}, status_code=400)
-    idx, es = _segment_es_at(sid, idx, start)
+    idx, es, _ = _segment_es_at(sid, idx, start)
     return {"index": idx, "text_es": es}
 
 
 # ---------- cards ----------
 
-# Fin de oración: el signo final, con comillas o paréntesis detrás si los hay.
-# «...» no cuenta: en subtítulos marca que la frase sigue en la línea siguiente.
+# End of sentence: the final mark, with quotes or brackets after it if any.
+# «...» doesn't count: in subtitles it means the sentence goes on in the next line.
 _SENT_END = re.compile(r'[.!?。！？]["»”’)\]]*\s*$')
-_MAX_LINES_PER_SENTENCE = 4     # subtítulos automáticos: no traen puntuación
-_MAX_PAUSE = 2.0                # una pausa así ya es otra frase, diga lo que diga el punto
+_MAX_LINES_PER_SENTENCE = 4     # automatic subtitles: no punctuation
+_MAX_PAUSE = 2.0                # a pause like that is another sentence, whatever the full stop says
 _MAX_CONTEXT_SECS = 30.0
 
 
@@ -1821,44 +3143,44 @@ def _ends_sentence(text: str) -> bool:
 
 
 def _sentence_bounds(segs: list, idx: int) -> tuple[int, int]:
-    """(primera, última) línea de la oración que contiene la línea idx.
+    """(first, last) line of the sentence that contains line idx.
 
-    Una línea de subtítulo no es una oración: ZDF parte «Die Imkerei ist
-    eine Kunst, die meist von Generation zu» / «Generation weitergegeben
-    wird.», y la tarjeta se quedaba con media frase. Si en unas pocas líneas
-    no aparece el final (subtítulos automáticos, sin puntuación), se queda
-    con la línea sola."""
-    def joined(a, b):        # ¿b sigue a a sin pausa?
+    A subtitle line is not a sentence: ZDF splits «Die Imkerei ist eine Kunst,
+    die meist von Generation zu» / «Generation weitergegeben wird.», and the
+    card was left with half a sentence. If the end doesn't show up within a
+    few lines (automatic subtitles, no punctuation), it keeps the line
+    alone."""
+    def joined(a, b):        # does b follow a without a pause?
         return segs[b]["start"] - segs[a]["end"] <= _MAX_PAUSE
     lo = idx
     while (lo > 0 and idx - lo < _MAX_LINES_PER_SENTENCE - 1 and joined(lo - 1, lo)
            and not _ends_sentence(segs[lo - 1]["text"])):
         lo -= 1
     if lo > 0 and joined(lo - 1, lo) and not _ends_sentence(segs[lo - 1]["text"]):
-        lo = idx                                   # no se encontró el inicio
+        lo = idx                                   # the start wasn't found
     hi = idx
     while (hi < len(segs) - 1 and hi - lo < _MAX_LINES_PER_SENTENCE - 1
            and joined(hi, hi + 1) and not _ends_sentence(segs[hi]["text"])):
         hi += 1
     if hi < len(segs) - 1 and joined(hi, hi + 1) and not _ends_sentence(segs[hi]["text"]):
-        hi = idx                                   # no se encontró el final
+        hi = idx                                   # the end wasn't found
     return lo, hi
 
 
 def _context_range(segs: list, idx: int, sentences: int = 1,
                    pad_before: int = 0, pad_after: int = 0) -> tuple[int, int]:
-    """Líneas que entran en la tarjeta: la oración de la palabra y, según el
-    ajuste «card_sentences», la anterior (2) y la siguiente (3). Los ⏪+ / +⏩
-    del editor añaden una línea más por cada pulsación.
+    """Lines that go on the card: the word's sentence and, depending on the
+    "card_sentences" setting, the previous one (2) and the next one (3). The
+    editor's ⏪+ / +⏩ add one more line per press.
 
-    Hay quien estudia con dos oraciones por tarjeta para entender el
-    contexto (lo pidieron en Reddit, así lo hacían en Yomitan)."""
+    Some people study with two sentences per card to understand the context
+    (it was requested on Reddit, that's how they did it in Yomitan)."""
     lo, hi = _sentence_bounds(segs, idx)
     if sentences >= 2 and lo > 0:
         lo = _sentence_bounds(segs, lo - 1)[0]
     if sentences >= 3 and hi < len(segs) - 1:
         hi = _sentence_bounds(segs, hi + 1)[1]
-    # que el contexto automático no se coma medio episodio
+    # so the automatic context doesn't eat half an episode
     while segs[hi]["end"] - segs[lo]["start"] > _MAX_CONTEXT_SECS and (lo < idx or hi > idx):
         if hi > idx and (hi - idx >= idx - lo):
             hi -= 1
@@ -1872,16 +3194,16 @@ def _card_sentences() -> int:
 
 
 def _html_lines(text: str) -> str:
-    """Texto del editor (una cosa por línea) a HTML para Anki, escapado:
-    lo que escribe el usuario no puede romper la plantilla."""
+    """Editor text (one item per line) to HTML for Anki, escaped: what the user
+    writes can't break the template."""
     import html
     return "<br>".join(html.escape(x.strip()) for x in (text or "").splitlines()
                        if x.strip())
 
 
 def _examples_for(lemma: str, session_id: str, frase: str) -> list[str]:
-    """Otras frases de tus vídeos y libros con la misma palabra («card_examples»
-    como máximo). Las que ya están en la tarjeta no cuentan."""
+    """Other sentences from your videos and books with the same word
+    ("card_examples" at most). Those already on the card don't count."""
     n = _settings().get("card_examples")
     n = 2 if n is None else int(n)
     if n <= 0 or not lemma:
@@ -1898,39 +3220,26 @@ class PreviewReq(BaseModel):
     session_id: str
     segment_index: int
     selection: str
-    pad_before: int = 0   # líneas de más antes del contexto (⏪+)
+    pad_before: int = 0   # extra lines before the context (⏪+)
     pad_after: int = 0
-    offset: float = 0.0   # desfase subtítulo↔media en segundos (srt desajustado)
+    offset: float = 0.0   # subtitle↔media offset in seconds (out-of-sync srt)
+    rate: float = Field(1.0, ge=0.5, le=2)      # and how much longer the film lasts
     seg_start: float | None = None
 
 
-def _build_preview(s: dict, segment_index: int, selection: str,
-                   pad_before: int = 0, pad_after: int = 0,
-                   offset: float = 0.0) -> dict:
-    segs = json.loads(s["transcript_json"])
+def _cut_media(s: dict, segs: list, segment_index: int, desde: int, hasta: int,
+               offset: float = 0.0, rate: float = 1.0) -> tuple[str, str, str]:
+    """The audio, the screenshot and the GIF of a card, cut from the video: the
+    name of each file, or "" for whatever didn't come out."""
     seg = segs[segment_index]
-
-    # Un libro no tiene de dónde cortar audio ni sacar un fotograma: sin esta
-    # rama se lanzaban tres ffmpeg contra un .txt, fallaban los tres y la
-    # tarjeta salía muda. La voz la pone Piper, que ya está para pronunciar.
-    if s.get("source_type") == "text":
-        return _text_preview(s, segs, segment_index, selection, pad_before, pad_after)
-    # Netflix: el audio y la imagen los pone asbplayer (de la tecla, o al enviar)
-    if s.get("source_type") == "asbplayer":
-        return _text_preview(s, segs, segment_index, selection, pad_before, pad_after,
-                             netflix=True)
-
-    desde, hasta = _context_range(segs, segment_index, _card_sentences(),
-                                  pad_before, pad_after)
-    frase = " ".join(x["text"] for x in segs[desde:hasta + 1])
-    # el audio cubre todo el contexto; la imagen y el GIF, la línea de la
-    # palabra: si no, con la oración anterior delante la captura mostraba
-    # otra escena
-    start = max(0.0, segs[desde]["start"] + offset)
-    end = max(0.0, segs[hasta]["end"] + offset)
-    vstart = max(0.0, seg["start"] + offset)
-    vend = max(vstart + 0.1, seg["end"] + offset)
-    mid = max(0.0, (seg["start"] + seg["end"]) / 2 + offset)
+    # the audio covers the whole context; the image and GIF, the word's line: if
+    # not, with the previous sentence in front the screenshot showed another
+    # scene
+    start = _on_film(segs[desde]["start"], offset, rate)
+    end = _on_film(segs[hasta]["end"], offset, rate)
+    vstart = _on_film(seg["start"], offset, rate)
+    vend = max(vstart + 0.1, _on_film(seg["end"], offset, rate))
+    mid = _on_film((seg["start"] + seg["end"]) / 2, offset, rate)
 
     src = _stream_src(s)
 
@@ -1939,9 +3248,10 @@ def _build_preview(s: dict, segment_index: int, selection: str,
     clip_name = f"cm-{base}.gif"
     MAX_GIF = 6.0
 
-    # Streams: descargar UNA ventana local y sacar de ahí captura + GIF. Sin
-    # esto el GIF decodificaba varios segundos de HD desde el stream (minutos)
-    # y agotaba el timeout → la tarjeta caía a solo-imagen «en algunos momentos».
+    # Streams: download ONE local window and take screenshot + GIF from it.
+    # Without this the GIF decoded several seconds of HD from the stream
+    # (minutes) and used up the timeout → the card fell back to image only "at
+    # some moments".
     win_path = None
     if s.get("source_type") == "stream":
         win_dur = min(max(0.1, vend - vstart), MAX_GIF) + 0.5
@@ -1953,7 +3263,7 @@ def _build_preview(s: dict, segment_index: int, selection: str,
             _log.warning("ventana de stream falló (%s); intento directo", e)
 
     video_src = win_path or src
-    # en la ventana los tiempos son relativos (empieza en 0); directo usa originales
+    # inside the window times are relative (starts at 0); direct uses the originals
     win_content = min(max(0.1, vend - vstart), MAX_GIF)
     snap_ts = min(max(0.0, mid - vstart), win_content - 0.1) if win_path else mid
     gif_start, gif_end = (0.0, win_content) if win_path else (vstart, vstart + win_content)
@@ -1988,27 +3298,55 @@ def _build_preview(s: dict, segment_index: int, selection: str,
                 Path(win_path).unlink(missing_ok=True)
             except OSError:
                 pass
+    return (audio_name if audio_ok else "", image_name if image_ok else "",
+            clip_name if clip_ok else "")
+
+
+def _build_preview(s: dict, segment_index: int, selection: str,
+                   pad_before: int = 0, pad_after: int = 0,
+                   offset: float = 0.0, rate: float = 1.0) -> dict:
+    segs = json.loads(s["transcript_json"])
+    seg = segs[segment_index]
+
+    # A book has nowhere to cut audio from or grab a frame: without this branch
+    # three ffmpeg runs were launched against a .txt, all three failed and the
+    # card came out mute. Piper, already there for pronunciation, does the voice.
+    if s.get("source_type") == "text":
+        return _text_preview(s, segs, segment_index, selection, pad_before, pad_after)
+    # Netflix: asbplayer supplies the audio and image (on the key, or on sending)
+    if s.get("source_type") == "asbplayer":
+        return _text_preview(s, segs, segment_index, selection, pad_before, pad_after,
+                             netflix=True)
+
+    desde, hasta = _context_range(segs, segment_index, _card_sentences(),
+                                  pad_before, pad_after)
+    frase = " ".join(x["text"] for x in segs[desde:hasta + 1])
+    audio_name, image_name, clip_name = _cut_media(s, segs, segment_index, desde, hasta, offset, rate)
 
     info = _word_info(selection, seg["text"])
+    info["sentence"] = frase             # the one frase_es translates: it can be several lines
     lemma, pos = info["lemma"], info["pos"]
     z = nlp.zipf(selection)
-    senses = _senses(selection, lemma) if languages.spanish_sources_active() else []
-    frase_es = _sentence_es(frase)
+    frase_es = _card_es(frase, _around(segs, desde, hasta))
+    senses, info["word_es"], _ = _word_senses(selection, info, frase_es)
+    pos = info["pos"]
     word_es = info["word_es"]
     return {
         "paraula": selection,
         "lema": lemma, "pos": pos, "headword": info["headword"],
         "paraula_es": _card_word(info),
-        "senses": [{"es": es, "pos": p} for es, p in senses[:8]],
-        "active": _active_sense(senses[:8], frase_es, word_es),
+        "senses": _sense_rows(senses, info),
+        "active": _active(senses, info, frase_es, word_es),
         "frase": frase,
         "frase_es": frase_es,
-        "definicio": _definition_text(selection, lemma, pos),
+        # vénérer's one is not «vénère»'s
+        "definicio": "" if info["own_form"] else _definition_text(
+            selection, info["gloss_key"], pos),
         "exemples": "\n".join(_examples_for(lemma, s["id"], frase)),
         "freq_zipf": z, "freq_rank": nlp.freq_badge(z),
-        "audio_file": audio_name if audio_ok else "",
-        "image_file": image_name if image_ok else "",
-        "clip_file": clip_name if clip_ok else "",
+        "audio_file": audio_name,
+        "image_file": image_name,
+        "clip_file": clip_name,
         "font": f"{s['title']} @ {_fmt_ts(seg['start'])}",
     }
 
@@ -2016,14 +3354,14 @@ def _build_preview(s: dict, segment_index: int, selection: str,
 def _text_preview(s: dict, segs: list, idx: int, selection: str,
                   pad_before: int = 0, pad_after: int = 0,
                   netflix: bool = False) -> dict:
-    """Tarjeta desde un libro: frase, traducción y voz neural. Sin imagen.
+    """Card from a book: sentence, translation and neural voice. No image.
 
-    Las frases del contexto («card_sentences») y los ⏪+ / +⏩ del editor
-    funcionan igual que en vídeo.
+    The context sentences ("card_sentences") and the editor's ⏪+ / +⏩ work
+    the same as with video.
 
-    netflix: sesión de asbplayer. Sin voz sintética: si la línea se capturó
-    con la tecla trae su audio y su imagen; si no, asbplayer los graba al
-    enviar la tarjeta (_asb_after_card).
+    netflix: asbplayer session. No synthetic voice: if the line was captured
+    with the key it brings its audio and image; if not, asbplayer records them
+    when the card is sent (_asb_after_card).
     """
     desde, hasta = _context_range(segs, idx, _card_sentences(), pad_before, pad_after)
     frase = " ".join(x["text"] for x in segs[desde:hasta + 1])
@@ -2041,39 +3379,42 @@ def _text_preview(s: dict, segs: list, idx: int, selection: str,
     info = _word_info(selection, frase)
     lemma, pos = info["lemma"], info["pos"]
     z = nlp.zipf(selection)
-    senses = _senses(selection, lemma) if languages.spanish_sources_active() else []
-    frase_es = _sentence_es(frase)
+    frase_es = _card_es(frase, _around(segs, desde, hasta))
+    senses, info["word_es"], _ = _word_senses(selection, info, frase_es)
+    pos = info["pos"]
     word_es = info["word_es"]
     return {
         "paraula": selection,
         "lema": lemma, "pos": pos, "headword": info["headword"],
         "paraula_es": _card_word(info),
-        "senses": [{"es": es, "pos": p} for es, p in senses[:8]],
-        "active": _active_sense(senses[:8], frase_es, word_es),
+        "senses": _sense_rows(senses, info),
+        "active": _active(senses, info, frase_es, word_es),
         "frase": frase,
         "frase_es": frase_es,
-        "definicio": _definition_text(selection, lemma, pos),
+        # vénérer's one is not «vénère»'s
+        "definicio": "" if info["own_form"] else _definition_text(
+            selection, info["gloss_key"], pos),
         "exemples": "\n".join(_examples_for(lemma, s["id"], frase)),
         "freq_zipf": z, "freq_rank": nlp.freq_badge(z),
         "audio_file": audio_name,
         "image_file": image_name,
         "clip_file": "",
-        # en un libro el "@ 07:16" no significa nada: va el número de frase
+        # in a book "@ 07:16" means nothing: the sentence number goes there
         "font": (f"{s['title']} @ {_fmt_ts(segs[idx]['start'])}" if netflix
                  else f"{s['title']} · {idx + 1}/{len(segs)}"),
     }
 
 
 def _resolve_index(s: dict, idx: int, start: float | None) -> int:
-    """segment_index del navegador → el de ahora (ver _seg_index)."""
+    """The browser's segment_index → the current one (see _seg_index)."""
     return _seg_index(json.loads(s["transcript_json"]), idx, start)
 
 
 def _bad_index(s: dict, idx: int, start: float | None = None):
     n = len(json.loads(s["transcript_json"]))
     if idx == -1 and start is not None:
-        # _seg_index: con inicio y sin línea que empiece ahí, la transcripción
-        # se reemplazó entre medias; no se sirve otra línea en su lugar
+        # _seg_index: with a start and no line starting there, the transcript was
+        # replaced meanwhile; no other line is served in its place
         return _err("err.line_gone",
                     "Esa línea ya no está en la transcripción.")
     if not 0 <= idx < n:
@@ -2084,7 +3425,7 @@ def _bad_index(s: dict, idx: int, start: float | None = None):
 
 
 @app.post("/api/cards/preview")
-def card_preview(req: PreviewReq):
+def card_preview(req: PreviewReq, request: Request):
     s = db.get_session(CON, req.session_id)
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -2092,8 +3433,9 @@ def card_preview(req: PreviewReq):
     bad = _bad_index(s, idx, req.seg_start)
     if bad:
         return bad
-    return _build_preview(s, idx, req.selection,
-                          req.pad_before, req.pad_after, req.offset)
+    p = _build_preview(s, idx, req.selection, req.pad_before, req.pad_after, req.offset, req.rate)
+    line = json.loads(s["transcript_json"])[idx]["text"]
+    return {**p, "notes": _explained(line, req.selection) if _is_local_client(request) else ""}
 
 
 class MineReq(BaseModel):
@@ -2102,12 +3444,14 @@ class MineReq(BaseModel):
     selection: str
     paraula_es: str = ""
     offset: float = 0.0
+    rate: float = Field(1.0, ge=0.5, le=2)
     seg_start: float | None = None
+    replay: bool = True           # see _mine
 
 
 @app.post("/api/cards/mine")
 def card_mine(req: MineReq):
-    """Minado one-shot: preview + alta + envío a Anki, sin panel."""
+    """One-shot mining: preview + create + send to Anki, without a panel."""
     s = db.get_session(CON, req.session_id)
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -2115,29 +3459,162 @@ def card_mine(req: MineReq):
     bad = _bad_index(s, idx, req.seg_start)
     if bad:
         return bad
-    p = _build_preview(s, idx, req.selection, offset=req.offset)
+    return _mine(s, idx, req.selection, req.paraula_es, req.offset, req.rate, req.replay)
+
+
+def _mine(s: dict, idx: int, selection: str, paraula_es: str = "", offset: float = 0.0,
+          rate: float = 1.0, replay: bool = True) -> dict:
+    """The card of a word in line idx, made and on its way to Anki. replay: over a page and
+    still without voice, asbplayer may play the line again to record it."""
+    p = _build_preview(s, idx, selection, offset=offset, rate=rate)
     active_es = (p["senses"][p["active"]]["es"]
                  if p["senses"] and p["active"] >= 0 else "")
-    paraula_es = req.paraula_es or p["paraula_es"] or active_es
+    paraula_es = paraula_es or p["paraula_es"] or active_es
     cid = db.create_card(
-        CON, session_id=req.session_id, segment_index=idx,
+        CON, session_id=s["id"], segment_index=idx,
         paraula=p["paraula"], lema=p["lema"], pos=p["pos"],
         paraula_es=paraula_es, frase=p["frase"], frase_es=p["frase_es"],
         freq_rank=p["freq_rank"], audio_file=p["audio_file"],
         image_file=p["clip_file"] or p["image_file"], font=p["font"],
         language=_lang(),
         definicio=_html_lines(p["definicio"]),
-        exemples=_html_lines(p["exemples"]))
+        exemples=_html_lines(p["exemples"]),
+        # looked up now and not before: the audio takes a while, and it may have come meanwhile
+        notes=_html_lines(_explained(json.loads(s["transcript_json"])[idx]["text"], selection)))
     if p["lema"]:
         db.mark_learning_if_new(CON, p["lema"], _lang())
     _flush()
     st = db.card_status(CON, cid)
-    netflix = _asb_after_card(req.session_id, idx, cid,
-                              bool(p["audio_file"]), p["frase"])
+    netflix = _asb_after_card(s["id"], idx, cid, bool(p["audio_file"]), p["frase"]) if replay else ""
     return {"card_id": cid, "sent_now": st == "sent", "duplicate": st == "duplicate",
+            "voiced": not st,             # see _voice_to_twin
+            "voice": bool(p["audio_file"]),
             "pending": len(db.pending_cards(CON)),
             "word_status": db.word_statuses(CON, _lang()).get(p["lema"]),
             "lema": p["lema"], "paraula": p["paraula"], "netflix": netflix}
+
+
+# ---------- the cards of several words in one go ----------
+
+class BatchWord(BaseModel):
+    segment_index: int
+    selection: str
+    lemma: str = ""
+    seg_start: float | None = None
+
+
+class BriefReq(BaseModel):
+    session_id: str
+    words: list[BatchWord] = Field(max_length=50)
+
+
+class BatchReq(BaseModel):
+    session_id: str
+    words: list[BatchWord] = Field(min_length=1, max_length=50)
+    offset: float = 0.0
+    rate: float = Field(1.0, ge=0.5, le=2)
+
+
+@app.post("/api/words/brief")
+def words_brief(req: BriefReq):
+    """What each word of the list is called and means, as its card will say it: [{word (its
+    dictionary form, if it's another), es}]. DeepL isn't asked: its quota is for the lines
+    somebody looks at, and this list may be thirty nobody does."""
+    s = db.get_session(CON, req.session_id)
+    if not s:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    segs, out = json.loads(s["transcript_json"]), []
+    for w in req.words:
+        idx = _seg_index(segs, w.segment_index, w.seg_start)
+        if not 0 <= idx < len(segs):
+            out.append({"word": "", "es": ""})
+            continue
+        _, line_es, _ = _segment_es_at(s["id"], idx, segs[idx]["start"])
+        info = _word_info(w.selection, segs[idx]["text"])
+        senses, word_es, _ = _word_senses(w.selection, info, line_es)
+        at = _active(senses, info, line_es, word_es)
+        word, said, lemma = info["headword"], w.selection.strip().lower(), info["lemma"]
+        if not word and lemma != said and not _known_word(lemma):
+            word = said                  # «personne»: for spaCy its lemma is «personn»
+        out.append({"word": word, "es": word_es or (senses[at][0] if at >= 0 else "")})
+    return {"words": out}
+
+
+_BATCH_LOCK = threading.Lock()      # looking whether there is one and starting it, in one go
+# One card at a time, whoever asks for them: each one is several runs of ffmpeg, and the
+# film goes on playing meanwhile.
+_BATCH_TURN = threading.Lock()
+
+
+def _batch_label(request) -> str:
+    """One of these jobs at a time for each person: the owner and each guest."""
+    return "cards:" + ("" if _is_local_client(request) else request.client.host)
+
+
+@app.get("/api/cards/batch")
+def cards_batch_now(request: Request):
+    """The words that have a card already, and the job of whoever asks if it is running."""
+    return {"job_id": jobs.running_with_label(_batch_label(request)),
+            "words": sorted(db.carded_words(CON, _lang()))}
+
+
+@app.post("/api/cards/batch")
+def cards_batch(req: BatchReq, request: Request):
+    """The cards of several words, in the background."""
+    if not db.get_session(CON, req.session_id):
+        return JSONResponse({"error": "not found"}, status_code=404)
+    label = _batch_label(request)
+    with _BATCH_LOCK:
+        running = jobs.running_with_label(label)
+        if running:
+            return {"job_id": running, "already_running": True}
+        return {"job_id": jobs.start(_batch_work, req, label=label)}
+
+
+@app.post("/api/cards/batch/{jid}/stop")
+def cards_batch_stop(jid: str, request: Request):
+    """The one being made is finished; the rest aren't."""
+    if (jobs.get(jid) or {}).get("label") != _batch_label(request):
+        return JSONResponse({"error": "not found"}, status_code=404)
+    jobs.stop(jid)
+    return {"ok": True}
+
+
+def _batch_work(jid: str, req: BatchReq) -> dict:
+    """One card after another, each as /api/cards/mine makes it. If one fails, on to the
+    next. What is done so far is always in the job: the page takes those words off."""
+    lang, total = _lang(), len(req.words)
+    out: dict = {"total": total, "made": [], "missed": [], "stopped": False}
+    for n, w in enumerate(req.words):
+        with _BATCH_TURN:
+            # in another language, the rest would be looked up there and go to its deck
+            if jobs.stopping(jid) or _lang() != lang:
+                return {**out, "stopped": True}
+            jobs.set_progress(jid, n / total, f"Creando tarjetas: {n + 1} de {total}",
+                              key="job.cards", args=[n + 1, total])
+            where, more = _batch_card(req, w)
+        out = {**out, where: [*out[where], {"lemma": w.lemma, "word": w.selection, **more}]}
+        jobs.so_far(jid, out)
+    return out
+
+
+def _batch_card(req: BatchReq, w: BatchWord) -> tuple[str, dict]:
+    """("made", what the page wants to know of it) or ("missed", {why})."""
+    s = db.get_session(CON, req.session_id)
+    idx = _resolve_index(s, w.segment_index, w.seg_start) if s else -1
+    if not s or _bad_index(s, idx, w.seg_start):
+        return "missed", {"why": "gone"}
+    if {w.lemma.strip().lower(), w.selection.strip().lower()} & db.carded_words(CON, _lang()):
+        return "missed", {"why": "dup"}
+    try:
+        r = _mine(s, idx, w.selection, offset=req.offset, rate=req.rate, replay=False)
+    except Exception as e:                              # noqa: BLE001
+        _log.warning("una tarjeta de varias (%s): %s", w.selection, e)
+        return "missed", {"why": "failed"}
+    if r["duplicate"]:
+        return "missed", {"why": "dup"}
+    return "made", {"voice": r["voice"], "queued": not (r["sent_now"] or r["voiced"]),
+                    "lema": r["lema"], "status": r["word_status"]}
 
 
 class CardReq(BaseModel):
@@ -2153,8 +3630,8 @@ class CardReq(BaseModel):
     audio_file: str = ""
     image_file: str = ""
     font: str = ""
-    # Del editor, una cosa por línea. definicio=None: la de siempre, sacada
-    # del diccionario (clientes que no la mandan).
+    # From the editor, one item per line. definicio=None: the usual one, taken
+    # from the dictionary (clients that don't send it).
     definicio: str | None = None
     exemples: str = ""
     notes: str = ""
@@ -2167,15 +3644,16 @@ def create_card(req: CardReq):
     idx = (_resolve_index(s, req.segment_index, req.seg_start) if s
            else req.segment_index)
     resolved = idx
-    if idx < 0:         # la línea ya no está: el contenido es el del cliente,
-        idx = req.segment_index     # no se resuelve a otra línea (ni a -1)
+    if idx < 0:         # the line is gone: the content is the client's,
+        idx = req.segment_index     # it isn't resolved to another line (or -1)
     cid = db.create_card(CON, session_id=req.session_id,
                          segment_index=idx, paraula=req.paraula,
                          lema=req.lema, pos=req.pos, paraula_es=req.paraula_es,
                          frase=req.frase, frase_es=req.frase_es,
-                         freq_rank=req.freq_rank, audio_file=req.audio_file,
-                         image_file=req.image_file, font=req.font,
-                         language=_lang(),
+                         freq_rank=req.freq_rank,
+                         audio_file=req.audio_file if anki.media_path(req.audio_file) else "",
+                         image_file=req.image_file if anki.media_path(req.image_file) else "",
+                         font=req.font, language=_lang(),
                          definicio=(_definition(req.paraula, req.lema, req.pos)
                                     if req.definicio is None
                                     else _html_lines(req.definicio)),
@@ -2184,13 +3662,15 @@ def create_card(req: CardReq):
     if req.lema:
         db.mark_learning_if_new(CON, req.lema, _lang())
     _flush()
-    # Se mira ESTA tarjeta: el recuento del envío mezcla las de la cola, y una
-    # duplicada (la palabra ya está en Anki) se descarta. Antes se anunciaba
-    # «en cola», como si fuera a llegar al abrir Anki, y no llegaba nunca.
+    # THIS card is checked: the send count mixes in the queued ones, and a
+    # duplicate (the word is already in Anki) is discarded. Before, it was
+    # announced as "queued", as if it would arrive when Anki opened, and it
+    # never did.
     st = db.card_status(CON, cid)
     netflix = _asb_after_card(req.session_id, resolved, cid,
                               bool(req.audio_file), req.frase)
     return {"card_id": cid, "sent_now": st == "sent", "duplicate": st == "duplicate",
+            "voiced": not st,             # see _voice_to_twin
             "pending": len(db.pending_cards(CON)),
             "word_status": db.word_statuses(CON, _lang()).get(req.lema.strip().lower()),
             "netflix": netflix}
@@ -2201,7 +3681,7 @@ _FLUSH_LOCK = threading.Lock()
 
 def _flush() -> int:
     if not _FLUSH_LOCK.acquire(blocking=False):
-        return 0                          # ya hay un flush en marcha
+        return 0                          # a flush is already running
     try:
         return _flush_locked()
     finally:
@@ -2220,19 +3700,131 @@ def _flush_locked() -> int:
             n += 1
         except anki.AnkiError as e:
             if "duplicate" in str(e).lower():
-                db.mark_card_duplicate(CON, card["id"])
+                if not _voice_to_twin(card):
+                    db.mark_card_duplicate(CON, card["id"])
                 continue
-            # Anki contestó, pero no quiere ESTA tarjeta. Antes se cortaba
-            # aquí y todas las de detrás se quedaban sin mandar para siempre
-            # («enviando 2…», PR #16). Se salta, se dice, y se sigue.
+            # Anki answered, but doesn't want THIS card. Before, it stopped here and
+            # all the ones behind were never sent ("sending 2…", PR #16). It is
+            # skipped, reported, and on we go.
             failures.warn_once(
                 "anki-card",
                 f"Anki rechazó la tarjeta «{card.get('paraula') or card.get('frase', '')[:40]}»; "
                 "se queda en la cola y las demás se envían igual.", e)
             continue
         except Exception:
-            break                         # Anki dejó de contestar: no insistir
+            break                         # Anki stopped answering: don't insist
     return n
+
+
+# ---------- cards that came out without voice ----------
+
+def _mute(cards: list[dict]) -> set[str]:
+    """The ids of the cards that should have a voice and don't.
+
+    An empty audio_file isn't enough to know. A text has none by nature, a card
+    Anki refused isn't anywhere, and the ones asbplayer sends by itself (no
+    session) carry their audio in the note. asbplayer also records straight into
+    the note of a card made here (_asb_record), so the note has the last word; with
+    Anki closed, nothing is said of those."""
+    cards = [c for c in cards if not c["audio_file"] and c["status"] != "duplicate"
+             and c["source_type"] not in ("", "text")]
+    sent = [c["anki_note_id"] for c in cards if c["anki_note_id"]]
+    empty = None
+    if sent and anki.is_up(_settings().get("anki_port")):
+        empty = _guarded(anki.notes_without_audio, sent, default=None)
+    return {c["id"] for c in cards if not c["anki_note_id"] or (
+        c["source_type"] != "asbplayer" if empty is None else c["anki_note_id"] in empty)}
+
+
+def _give_voice(card: dict, audio: str, image: str):
+    """The voice, and the image if there is one, into a card already made: its note
+    in Anki first, so that a failure there leaves it still marked. Whoever calls
+    holds _FLUSH_LOCK: a card on its way to Anki would arrive without them."""
+    card = {**card, "audio_file": audio, "image_file": image or card["image_file"]}
+    if card["anki_note_id"]:
+        anki.update_media(card)
+    db.set_card_media(CON, card["id"], card["audio_file"], card["image_file"])
+
+
+def _voice_to_twin(card: dict) -> bool:
+    """Anki refused this card because it has that word. If what it has is this same
+    card, made before without voice, the voice goes there and this one is dropped."""
+    twins = db.twin_cards(CON, card) if card["audio_file"] else []
+    mute = _mute(twins)
+    for old in twins:
+        if old["id"] in mute:
+            try:
+                _give_voice(old, card["audio_file"], card["image_file"])
+            except Exception as e:                      # noqa: BLE001
+                _log.warning("voice for the card already made: %s", e)
+                return False
+            db.delete_card(CON, card["id"])
+            return True
+    return False
+
+
+def _card_lines(card: dict, segs: list) -> tuple[int, int, int]:
+    """Where the card's line is now, and from which line to which its sentence goes.
+    The ones that arrived later (Whisper) may have moved it. -1: it's gone, and no
+    other one is taken in its place."""
+    here, frase = card["segment_index"], card["frase"]
+    idx = next((i for i in sorted(range(len(segs)), key=lambda i: abs(i - here))
+                if f" {segs[i]['text']} " in f" {frase} "), -1)
+    if idx < 0:           # the sentence was edited: its line still shares words with it
+        same = 0 <= here < len(segs) and _asb_words(segs[here]["text"]) & _asb_words(frase)
+        return (here, here, here) if same else (-1, -1, -1)
+    lo = hi = idx
+    while lo > 0 and " ".join(x["text"] for x in segs[lo - 1:hi + 1]) in frase:
+        lo -= 1
+    while hi + 1 < len(segs) and " ".join(x["text"] for x in segs[lo:hi + 2]) in frase:
+        hi += 1
+    return idx, lo, hi
+
+
+@app.post("/api/cards/{card_id}/record-again")
+def card_record_again(card_id: str):
+    """The voice and the image of a card that came out without voice. On a site, what
+    was just recorded of its line (/api/streaming/clip, /api/asbplayer/capture); from
+    a video, cut again. It only fills in what is missing, so guests can use it too."""
+    c = db.get_card(CON, card_id)
+    s = db.get_session(CON, c["session_id"]) if c else None
+    if not s:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    closed = _err("err.anki_closed", "Anki no está abierto", 409)
+    if c["anki_note_id"] and not anki.is_up(_settings().get("anki_port")):
+        return closed
+    if not _mute([c]):
+        return {"ok": True}
+    segs = json.loads(s["transcript_json"])
+    idx, desde, hasta = _card_lines(c, segs)
+    if idx < 0:
+        return _err("err.line_gone", "Esa línea ya no está en la transcripción.", 404)
+    if s["source_type"] == "asbplayer":
+        audio, image = segs[idx].get("audio_file", ""), segs[idx].get("image_file", "")
+    else:
+        audio, still, clip = _cut_media(s, segs, idx, desde, hasta, s["sub_offset"], s["sub_rate"])
+        image = clip or still
+    if not audio:
+        return _err("err.no_voice", "no se pudo sacar la voz de esa frase", 502)
+    with _FLUSH_LOCK:
+        try:
+            _give_voice(db.get_card(CON, card_id), audio, image)    # it may be in Anki by now
+        except (anki.AnkiError, OSError) as e:
+            _log.warning("voice for the card already made: %s", e)
+            return closed
+    _flush()
+    return {"ok": True}
+
+
+def _line_start(card: dict) -> float | None:
+    """The second of its episode where the card's line is; None if it isn't known
+    which episode it was (asbplayer only gives the name of the subtitle file)."""
+    s = db.get_session(CON, card["session_id"])
+    if not s or not _episode_url(s, 0):
+        return None
+    segs = json.loads(s["transcript_json"])
+    idx = _card_lines(card, segs)[0]
+    return segs[idx]["start"] if idx >= 0 else None
 
 
 @app.post("/api/anki/flush")
@@ -2251,26 +3843,30 @@ def anki_status():
     else:
         reason = "down"
     decks = anki.invoke("deckNames") if up else []
-    # El tipo de nota que hay que elegir en asbplayer. Quien instaló antes del
-    # cambio de nombre lo tiene como «CatalaMiner», y buscaba «LinguaMiner».
+    # The note type to choose in asbplayer. Whoever installed before the rename
+    # has it as "CatalaMiner", and was looking for "LinguaMiner".
     model = _guarded(anki.model_in_use, default=config.NOTE_TYPE) if up else config.NOTE_TYPE
     return {"up": up, "port": port, "reason": reason, "diag": diag,
             "decks": decks, "deck": _settings()["deck"], "model": model,
-            "pending": len(db.pending_cards(CON))}
+            "pending": len(db.pending_cards(CON)),
+            # has any card reached it? Until then it isn't "not responding": it just
+            # hasn't connected yet
+            "used": db.has_cards(CON, sent=True)}
 
 
-# ---------- puente con asbplayer (Netflix y otras webs) ----------
-# asbplayer apunta aquí en vez de a AnkiConnect. Ver app/ankiproxy.py.
+# ---------- bridge with asbplayer (Netflix and other sites) ----------
+# asbplayer points here instead of at AnkiConnect. See app/ankiproxy.py.
 
-_ASB_SESSION = "asbplayer"      # las tarjetas no vienen de una sesión tuya
+_ASB_SESSION = "asbplayer"      # the cards don't come from one of your sessions
 _ANKI_DOWN = ("LinguaMiner no encuentra Anki: ábrelo (con AnkiConnect) y "
               "vuelve a probar · LinguaMiner can't find Anki: open it "
               "(with AnkiConnect) and try again")
 
 
 def _guarded(fn, *args, default=""):
-    """Un dato que no sale (traductor, diccionario) no puede tumbar la tarjeta:
-    asbplayer ya grabó el audio y el clip, y se perderían."""
+    """A piece of data that doesn't come out (translator, dictionary) can't bring
+    down the card: asbplayer already recorded the audio and the clip, and they
+    would be lost."""
     try:
         return fn(*args)
     except Exception as e:                              # noqa: BLE001
@@ -2279,19 +3875,19 @@ def _guarded(fn, *args, default=""):
 
 
 def _enrich_note(note: dict) -> dict | None:
-    """Completa una nota LinguaMiner de asbplayer con lo que sabe LinguaMiner.
+    """Completes a LinguaMiner note from asbplayer with what LinguaMiner knows.
 
-    Solo rellena lo que llega vacío: lo que escribiste en el diálogo de
-    asbplayer manda. El audio y la imagen no se tocan (van aparte, en
-    note.audio / note.picture). Devuelve lo que hay que apuntar en la base de
-    datos, o None si la nota no es de LinguaMiner."""
+    Only fills in what arrives empty: what you wrote in asbplayer's dialog
+    wins. The audio and image aren't touched (they go separately, in
+    note.audio / note.picture). Returns what has to be recorded in the
+    database, or None if the note isn't a LinguaMiner one."""
     if note.get("modelName") not in (config.NOTE_TYPE, config.NOTE_TYPE_LEGACY):
         return None
     f = note.get("fields")
     if not isinstance(f, dict):
         return None
-    # al mazo del idioma que estudias, como las tarjetas que hace LinguaMiner:
-    # el de los ajustes de asbplayer es uno solo para todos los idiomas
+    # to the deck of the language you're studying, like the cards LinguaMiner
+    # makes: the one in asbplayer's settings is a single deck for all languages
     note["deckName"] = _deck_for(_lang())
     plain, esc = ankiproxy.plain, ankiproxy.esc
 
@@ -2303,11 +3899,11 @@ def _enrich_note(note: dict) -> dict | None:
     typed = plain(f.get("Paraula"))
     word = typed or ankiproxy.highlighted(frase_raw)
     if not word and not frase:
-        return None                   # nada que completar: pasa tal cual
+        return None                   # nothing to complete: passes through as is
 
     frase_es = plain(f.get("FraseES"))
     if frase and not frase_es:
-        frase_es = _guarded(_sentence_es, frase)
+        frase_es = _guarded(_card_es, frase)
         if frase_es:
             f["FraseES"] = esc(frase_es)
 
@@ -2317,11 +3913,17 @@ def _enrich_note(note: dict) -> dict | None:
             f["Paraula"] = esc(word)
         info = _guarded(_word_info, word, frase, default=None) or {
             "lemma": word.lower(), "pos": "", "headword": "", "word_es": ""}
+        if info.get("mt"):
+            info["word_es"] = _guarded(
+                lambda: _word_senses(word, info, frase_es or "")[1],
+                default=info["word_es"])
         lemma, pos = info["lemma"], info["pos"]
         if empty("ParaulaES"):
             f["ParaulaES"] = esc(_card_word(info))
-        if empty("Definicio"):
-            f["Definicio"] = _guarded(_definition, word, lemma, pos)
+        # vénérer's one is not «vénère»'s
+        if empty("Definicio") and not info.get("own_form"):
+            f["Definicio"] = _guarded(
+                _definition, word, info.get("gloss_key") or lemma, pos)
         if empty("Exemples"):
             ex = _guarded(_examples_for, lemma, _ASB_SESSION, frase, default=[])
             f["Exemples"] = _html_lines("\n".join(ex))
@@ -2329,8 +3931,8 @@ def _enrich_note(note: dict) -> dict | None:
         if empty("Freq"):
             f["Freq"] = esc(freq)
     else:
-        # Tarjeta de frase. Paraula es el primer campo y no puede ir vacío
-        # (Anki rechaza la nota); la frase pasa delante y no se repite.
+        # Sentence card. Paraula is the first field and can't be empty (Anki
+        # rejects the note); the sentence goes on the front and isn't repeated.
         f["Paraula"] = esc(frase)
         f["Frase"] = ""
 
@@ -2347,8 +3949,8 @@ def _enrich_note(note: dict) -> dict | None:
 
 
 def _record_card(card: dict, note_id: int):
-    """La tarjeta de asbplayer también cuenta en LinguaMiner: la palabra pasa a
-    «aprendiendo» y, cuando madura en Anki, a conocida (sync-statuses)."""
+    """The asbplayer card also counts in LinguaMiner: the word becomes
+    "learning" and, when it matures in Anki, known (sync-statuses)."""
     try:
         db.create_card(CON, session_id=_ASB_SESSION, segment_index=-1,
                        audio_file="", image_file="", language=_lang(),
@@ -2367,24 +3969,24 @@ def _ankiconnect(payload) -> dict:
     note = params.get("note")
     if isinstance(note, dict) and note.get("modelName") in (config.NOTE_TYPE,
                                                              config.NOTE_TYPE_LEGACY):
-        _NF_STATE["note_seen"] = time.time()   # la guía: asbplayer ya llega aquí
+        _NF_STATE["note_seen"] = time.time()   # the guide: asbplayer now reaches here
     if action == "addNote" and _asb_is_capture(note):
-        # Ctrl+Shift+Z en Netflix: la línea va a LinguaMiner, no a Anki (ni
-        # hace falta que Anki esté abierto); la palabra se elige allí
+        # Ctrl+Shift+Z on Netflix: the line goes to LinguaMiner, not to Anki (Anki
+        # doesn't even need to be open); the word is chosen there
         return _asb_capture(note)
     pref = _settings().get("anki_port")
     if anki.find_port(pref)[0] is None:
         return {"result": None, "error": _ANKI_DOWN}
     if action == "modelNames":
-        # Para que «LinguaMiner» salga en la lista de tipos de nota de
-        # asbplayer aunque nunca hayas mandado una tarjeta desde la app
+        # So that "LinguaMiner" shows up in asbplayer's list of note types even if
+        # you've never sent a card from the app
         _guarded(anki.ensure_note_type, _settings()["card_layout"])
     card = None
     if (action in ("addNote", "guiAddCards") and isinstance(note, dict)
             and note.get("modelName") in (config.NOTE_TYPE, config.NOTE_TYPE_LEGACY)):
-        # al tipo de nota que tiene este Anki: el archivo de ajustes hecho con
-        # Anki cerrado dice «LinguaMiner», y una instalación de antes del
-        # cambio de nombre solo tiene «CatalaMiner» (Anki rechazaría la nota)
+        # to the note type this Anki has: the settings file made with Anki closed
+        # says "LinguaMiner", and an install from before the rename only has
+        # "CatalaMiner" (Anki would reject the note)
         note["modelName"] = _guarded(anki.model_in_use, default=note["modelName"])
     if action in ("addNote", "guiAddCards") and isinstance(note, dict):
         card = _enrich_note(note)
@@ -2414,9 +4016,9 @@ def ankiconnect_preflight(request: Request):
 
 @app.post("/ankiconnect")
 async def ankiconnect(request: Request):
-    """AnkiConnect para asbplayer: mismas peticiones, mismas respuestas, y las
-    notas LinguaMiner llegan a Anki completas. asbplayer manda el JSON como
-    text/plain, así que se lee el cuerpo a mano."""
+    """AnkiConnect for asbplayer: same requests, same responses, and LinguaMiner
+    notes reach Anki complete. asbplayer sends the JSON as text/plain, so the
+    body is read by hand."""
     origin = request.headers.get("origin")
     if not ankiproxy.origin_allowed(origin):
         return JSONResponse({"result": None,
@@ -2430,49 +4032,88 @@ async def ankiconnect(request: Request):
     return JSONResponse(out, headers=ankiproxy.cors_headers(origin))
 
 
-# ---------- Netflix desde LinguaMiner (asbplayer por WebSocket) ----------
-# asbplayer se conecta a /ws y queda de grabadora: LinguaMiner trae los
-# subtítulos del episodio, hace saltar el vídeo y le pide el audio y la imagen
-# de la línea minada. Su API no da la posición de reproducción, así que la
-# línea que acabas de oír llega con una tecla: Ctrl+Shift+Z en Netflix
-# exporta sin palabra, el puente la captura (audio e imagen incluidos) y la
-# interfaz salta a ella. Ver docs/plans/2026-11-28-netflix-desde-linguaminer.md.
+# ---------- Netflix from LinguaMiner (asbplayer over WebSocket) ----------
+# asbplayer connects to /ws and acts as the recorder: LinguaMiner brings the
+# episode's subtitles, seeks the video and asks it for the audio and image of
+# the mined line. Its API doesn't give the playback position, so the line you
+# just heard arrives with a key: Ctrl+Shift+Z on Netflix exports without a
+# word, the bridge captures it (audio and image included) and the interface
+# jumps to it.
 
-_ASB_LOCK = threading.Lock()            # crear/actualizar la sesión del episodio
-_ASB_EVENTS: list[dict] = []            # líneas capturadas, para que la UI salte
+_ASB_LOCK = threading.Lock()            # create/update the episode's session
+_ASB_EVENTS: list[dict] = []            # captured lines, for the UI to jump to
 _ASB_N = 0
-# Capturas que pidió el overlay sobre Netflix (/api/asbplayer/capture): la
-# ventana de LinguaMiner no debe saltar a ellas, y la petición espera a que
-# llegue la grabación.
+# Captures the overlay on Netflix asked for (/api/asbplayer/capture): the
+# LinguaMiner window must not jump to them, and the request waits for the
+# recording to arrive.
 _ASB_QUIET: set[str] = set()
+# {session: line} it stopped waiting for: the extension records it instead, and
+# asbplayer's recording may still arrive
+_ASB_LATE: dict[str, str] = {}
 _ASB_COND = threading.Condition()
 
-# Lo que la guía de Netflix necesita saber, y el aviso de imagen grande. Sin
-# «Anchura máxima de captura», asbplayer graba la ventana entera (3420×2148 en
-# un Mac retina) y la tarjeta sale a ~2 fps: se avisa una vez por ejecución.
+# What the Netflix guide needs to know, and the large image warning. Without
+# «Anchura máxima de captura», asbplayer records the whole window (3420×2148 on a
+# retina Mac) and the card plays at ~2 fps: warned once per run.
 BIG_IMAGE_WIDTH = 800
 _NF_LOCK = threading.Lock()
 
 
 def _nf_fresh() -> dict:
     return {"ext_seen": 0.0, "note_seen": 0.0, "image": None,
-            "image_warned": False, "pending_warning": None}
+            "image_warned": False, "pending_warning": None,
+            "layer": set(),              # the sites where the overlay already asked
+            "sites": set()}              # and where the extension has already opened the app
 
 
 _NF_STATE = _nf_fresh()
 
 
+def _nf_ext_seen(site: str = "") -> None:
+    """site: the one it has opened the app over, "" if it only says it is installed."""
+    with _NF_LOCK:
+        first = not _NF_STATE["ext_seen"]
+        _NF_STATE["ext_seen"] = time.time()
+        if site:
+            _NF_STATE["sites"].add(site)
+    if first:
+        _note_ext(True)
+
+
+def _note_ext(seen: bool) -> None:
+    """Kept for the next time the app is opened: Chrome doesn't tell which extensions
+    it has, and the Streaming page asked again for one that was already there."""
+    with config.SETTINGS_LOCK:
+        saved = config.read_settings()
+        if bool(saved.get("ext_seen")) == seen:
+            return
+        try:
+            config.write_settings({**saved, "ext_seen": seen})
+        except OSError:                  # the video matters more: it is known until closing
+            _log.warning("could not note down that the extension works", exc_info=True)
+
+
+def _ext_known() -> bool:
+    """Whether the extension has worked here, today or another day. The episodes whose
+    subtitles it brought prove it too: they are from before it was noted down."""
+    with _NF_LOCK:
+        if _NF_STATE["ext_seen"]:
+            return True
+    return bool(_settings()["ext_seen"]) or db.has_media(CON, [*_EMBED_SITES, "web"])
+
+
 def _nf_reset():
-    """Para las pruebas: el estado de una app recién abierta."""
+    """For the tests: the state of a freshly installed app."""
     with _NF_LOCK:
         _NF_STATE.clear()
         _NF_STATE.update(_nf_fresh())
+    _note_ext(False)
 
 
 def _nf_image_seen(data: bytes, quiet: bool) -> int | None:
-    """Apunta el tamaño de una imagen de asbplayer. La primera vez que pasa de
-    BIG_IMAGE_WIDTH devuelve su ancho, para avisar. Si no la pidió la capa
-    (`quiet`), el aviso queda además para la ventana de LinguaMiner."""
+    """Records the size of an asbplayer image. The first time it exceeds
+    BIG_IMAGE_WIDTH it returns its width, to warn. If the overlay didn't ask
+    for it (`quiet`), the warning is also kept for the LinguaMiner window."""
     dims = imgsize.dimensions(data or b"")
     if not dims:
         return None
@@ -2487,14 +4128,14 @@ def _nf_image_seen(data: bytes, quiet: bool) -> int | None:
 
 
 def _nf_take_warning() -> int | None:
-    """El aviso pendiente para la ventana de LinguaMiner, una sola vez."""
+    """The pending warning for the LinguaMiner window, only once."""
     with _NF_LOCK:
         w, _NF_STATE["pending_warning"] = _NF_STATE["pending_warning"], None
         return w
 
 
 def _note_picture(note: dict) -> bytes:
-    """Los bytes de la imagen que trae una nota de asbplayer (base64)."""
+    """The bytes of the image an asbplayer note carries (base64)."""
     import base64
     item = note.get("picture")
     if isinstance(item, list):
@@ -2511,11 +4152,13 @@ _WORDS = re.compile(r"\w+")
 _SOURCE_RE = re.compile(
     r"^(?P<name>.*?)\s*\((?P<h>\d+)h(?P<m>\d+)m(?P<s>[\d.]+)s\)\s*$")
 _TRACK_TAIL = re.compile(r"\s+-\s+[a-z]{2,3}(?:-[A-Za-z]{2,4})?\s+-\s+.*$")
+# on Disney+ the name ends in the language: «Te Amo, Beth Cooper - English · [CC].vtt»
+_DISNEY_TAIL = re.compile(r"\s+-\s+[^-]+$")
 _TRACK_LANG = re.compile(r"\s-\s([a-z]{2,3})(?:-[A-Za-z]{2,4})?\s-\s")
 
 
 def _asb_source(font: str) -> tuple[str, float | None]:
-    """Fuente de asbplayer → (archivo de subtítulos, segundo del vídeo).
+    """asbplayer source → (subtitle file, video second).
     «Génesis S01E01 … [CC].nfimsc (00h09m05.4s)» → («Génesis … .nfimsc», 545.4)."""
     m = _SOURCE_RE.match(font or "")
     if not m:
@@ -2524,10 +4167,14 @@ def _asb_source(font: str) -> tuple[str, float | None]:
             int(m["h"]) * 3600 + int(m["m"]) * 60 + float(m["s"]))
 
 
-def _asb_title(name: str) -> str:
-    """«Génesis S01E01 Episodio 1 - ca - Catalán [CC].nfimsc» → «Génesis S01E01 Episodio 1»."""
+def _asb_title(name: str, site: str = "") -> str:
+    """«Génesis S01E01 Episodio 1 - ca - Catalán [CC].nfimsc»
+    → «Génesis S01E01 Episodio 1»."""
     base = re.sub(r"\.[A-Za-z0-9]{2,6}$", "", name or "")
-    return _TRACK_TAIL.sub("", base).strip() or base.strip() or "Netflix"
+    if site == "disney":
+        base = _DISNEY_TAIL.sub("", base)
+    return (_TRACK_TAIL.sub("", base).strip() or base.strip()
+            or ("Disney+" if site == "disney" else "Netflix"))
 
 
 def _asb_track_lang(name: str) -> str:
@@ -2547,14 +4194,25 @@ def _asb_words(text: str | None) -> set[str]:
     return {w.casefold() for w in _WORDS.findall(text or "")}
 
 
+def _asb_site(m: dict | None) -> str:
+    """Which site an asbplayer tab is from: "netflix", "disney" or ""."""
+    title = ((m or {}).get("title") or "").casefold()
+    if "netflix" in title or any(
+            Path(t.get("fileName") or "").suffix.lower().startswith(".nf")
+            for t in (m or {}).get("loadedSubtitles") or []):
+        return "netflix"
+    # only at the end of the title: «Loki | Official Trailer | Disney+ - YouTube» is not Disney+
+    return "disney" if title.rstrip().endswith("disney+") else ""
+
+
 def _asb_media(name: str | None = None, site: str | None = None,
                title: str | None = None) -> dict | None:
-    """El vídeo de asbplayer con esos subtítulos (o, sin nombre, el de la
-    pestaña activa). Los id cambian si recargas la pestaña: se piden cada vez.
+    """asbplayer's video with those subtitles (or, without a name, the active
+    tab's). The ids change if you reload the tab: they are asked for each time.
 
-    site="netflix" (el overlay): solo pestañas de Netflix, nunca el tutorial
-    de asbplayer ni otra web. title: el episodio que se ve; gana la pista que
-    más palabras comparte con él."""
+    site (the overlay: "netflix" or "disney"): only tabs of that site, never
+    asbplayer's tutorial or another. title: the episode being watched; the
+    track that shares the most words with it wins."""
     res = asbws.HUB.call("get-bound-media", timeout=4) or {}
     media = [m for m in (res.get("media") or []) if m.get("loadedSubtitles")]
     if name:
@@ -2562,17 +4220,16 @@ def _asb_media(name: str | None = None, site: str | None = None,
             if any(t.get("fileName") == name for t in m["loadedSubtitles"]):
                 return m
         return None
-    if site == "netflix":
-        media = [m for m in media
-                 if "netflix" in (m.get("title") or "").casefold()
-                 or any(Path(t.get("fileName") or "").suffix.lower().startswith(".nf")
-                        for t in m["loadedSubtitles"])]
+    if site:
+        media = [m for m in media if _asb_site(m) == site]
     want = _asb_words(title)
 
     def rank(m):
         shared = max((len(want & _asb_words(t.get("fileName")))
                       for t in m["loadedSubtitles"]), default=0)
-        return (-shared, not m.get("active"), m.get("type") != "streaming")
+        # «Frozen» shares its words with «Frozen 2»: the one with the same name wins
+        other = _asb_words(re.sub(r"\|\s*disney\+\s*$", "", m.get("title") or "", flags=re.I)) != want
+        return (-shared, other, not m.get("active"), m.get("type") != "streaming")
 
     media.sort(key=rank)
     return media[0] if media else None
@@ -2583,21 +4240,21 @@ def _asb_cues_to_segs(cues: list) -> list[dict]:
     segs = []
     for c in sorted((c for c in cues if isinstance(c, dict)),
                     key=lambda c: c.get("start") or 0):
-        # los [CC] de Netflix: «[Lola]», «[música inquietant]» no son diálogo
+        # Netflix's [CC]: «[Lola]», «[música inquietant]» aren't dialogue
         text = subs.strip_annotations(ankiproxy.plain(str(c.get("text") or "")))
         if not text:
             continue
         segs.append({"start": (c.get("start") or 0) / 1000,
                      "end": (c.get("end") or 0) / 1000, "text": text})
-    segs = tokens_for_existing(segs)
+    segs = tokens_for_existing(subs.one_by_one(segs))
     for i, seg in enumerate(segs):
-        seg["para"] = i                  # una línea, un párrafo: son subtítulos
+        seg["para"] = i                  # one line, one paragraph: they're subtitles
     return segs
 
 
 def _asb_locate(segs: list, ts: float | None, frase: str) -> int | None:
-    """La línea capturada en la sesión: la que suena en ese segundo (si hay
-    varias, la que coincide con el texto); sin segundo, por el texto."""
+    """The captured line in the session: the one playing at that second (if there
+    are several, the one matching the text); without a second, by the text."""
     if ts is not None:
         near = [i for i, x in enumerate(segs)
                 if x["start"] - 0.5 <= ts <= x["end"] + 0.5]
@@ -2613,8 +4270,8 @@ def _asb_locate(segs: list, ts: float | None, frase: str) -> int | None:
 
 
 def _asb_save_media(item, default_ext: str) -> str:
-    """Audio o imagen que manda asbplayer (base64) a MEDIA_DIR. Nombre asb-*:
-    la limpieza de _gc_media solo toca los cm-* de las previews."""
+    """Audio or image sent by asbplayer (base64) to MEDIA_DIR. Named asb-*: the
+    _gc_media cleanup only touches the previews' cm-* files."""
     import base64
     if isinstance(item, list):
         item = item[0] if item else None
@@ -2633,27 +4290,35 @@ def _asb_save_media(item, default_ext: str) -> str:
 
 
 def _asb_merge_media(old: list, new: list):
-    """Al recargar los subtítulos, las líneas ya capturadas conservan su
-    audio e imagen."""
+    """On reloading the subtitles, already captured lines keep their audio and
+    image, and those that say the same, their translation."""
+    recorded, es = ("audio_file", "image_file"), ("text_es", "es_b", "es_v", "es_by")
     for x in old:
-        if x.get("audio_file") or x.get("image_file"):
+        if any(x.get(k) for k in (*recorded, "text_es")):
             i = _asb_locate(new, (x["start"] + x["end"]) / 2, x["text"])
-            if i is not None:
-                for k in ("audio_file", "image_file"):
+            # two films with the same title share the file name: without a single
+            # word in common, that line isn't the one that was recorded
+            if i is None:
+                continue
+            same = new[i]["text"] == x["text"]
+            if same or _asb_words(new[i]["text"]) & _asb_words(x["text"]):
+                for k in (*recorded, *es) if same else recorded:
                     if x.get(k):
                         new[i][k] = x[k]
 
 
 def _asb_open(name: str | None = None, site: str | None = None,
               title: str | None = None) -> str:
-    """Trae el episodio de asbplayer como sesión de LinguaMiner (o la
-    actualiza) y devuelve su id."""
+    """Brings asbplayer's episode in as a LinguaMiner session (or updates it) and
+    returns its id."""
     m = _asb_media(name, site, title)
     if m is None:
         raise asbws.AsbError("no-media")
     track = next((t for t in m["loadedSubtitles"]
                   if not name or t.get("fileName") == name), m["loadedSubtitles"][0])
     fname = track.get("fileName") or m.get("title") or "Netflix"
+    web = _asb_site(m)
+    source = "asbplayer-disney" if web == "disney" else "asbplayer"
     res = asbws.HUB.call("get-subtitles", {"mediaId": m["id"],
                                            "trackNumbers": [track.get("trackNumber", 0)]},
                          timeout=15) or {}
@@ -2663,20 +4328,22 @@ def _asb_open(name: str | None = None, site: str | None = None,
     with _ASB_LOCK:
         s = _asb_find(fname)
         if s:
-            _asb_merge_media(json.loads(s["transcript_json"]), segs)
-            db.update_transcript(CON, s["id"], json.dumps(segs), "-", "asbplayer",
+            old = json.loads(s["transcript_json"])
+            _asb_merge_media(old, segs)
+            db.update_transcript(CON, s["id"], json.dumps(segs), "-", source,
                                  nlp.TOK_VERSION)
+            _sync_follows(s["id"], old, segs)
             return s["id"]
         return db.create_session(
-            CON, title=_asb_title(fname), source_type="asbplayer",
-            media_path=_asb_key(fname), srt_source="asbplayer", model_size="-",
+            CON, title=_asb_title(fname, web), source_type="asbplayer",
+            media_path=_asb_key(fname), srt_source=source, model_size="-",
             duration_secs=segs[-1]["end"], transcript_json=json.dumps(segs),
-            language=_lang())
+            language=_lang(), tok_version=nlp.TOK_VERSION)
 
 
 def _asb_is_capture(note) -> bool:
-    """Una nota LinguaMiner de asbplayer sin palabra elegida: es la tecla de
-    «esta línea», no una tarjeta."""
+    """A LinguaMiner note from asbplayer with no word chosen: it's the "this
+    line" key, not a card."""
     if not (isinstance(note, dict)
             and note.get("modelName") in (config.NOTE_TYPE, config.NOTE_TYPE_LEGACY)
             and isinstance(note.get("fields"), dict)):
@@ -2687,25 +4354,53 @@ def _asb_is_capture(note) -> bool:
                 and not ankiproxy.highlighted(f.get("Frase")))
 
 
+def _asb_asker(frase: str) -> dict | None:
+    """The session waiting for this line, if the extension read its subtitles
+    itself: asbplayer knows that episode by another name (its file's)."""
+    for sid in list(_ASB_QUIET):
+        s = db.get_session(CON, sid)
+        if s and _streaming_site(s) and any(
+                x["text"] and (x["text"] in frase or frase in x["text"])
+                for x in json.loads(s["transcript_json"])):
+            return s
+    return None
+
+
+def _asb_late(frase: str) -> dict | None:
+    """The session that asked for this line and stopped waiting for it."""
+    for sid, text in list(_ASB_LATE.items()):
+        if frase and _asb_words(text) == _asb_words(frase):
+            _ASB_LATE.pop(sid, None)
+            return db.get_session(CON, sid)
+    return None
+
+
 def _asb_capture(note: dict) -> dict:
-    """La línea que suena en Netflix, con su audio y su imagen, a la sesión
-    del episodio; la interfaz salta a ella para elegir la palabra."""
+    """The line playing on Netflix, with its audio and image, into the episode's
+    session; the interface jumps to it to choose the word."""
     global _ASB_N
     f = note["fields"]
     frase = ankiproxy.plain(f.get("Frase"))
-    frase = subs.strip_annotations(frase) or frase      # como en _asb_cues_to_segs
+    frase = subs.strip_annotations(frase) or frase      # as in _asb_cues_to_segs
     name, ts = _asb_source(ankiproxy.plain(f.get("Font")))
+    late = _asb_late(frase)
+    if late:
+        segs = json.loads(late["transcript_json"])
+        idx = _asb_locate(segs, ts, frase)
+        if idx is not None and segs[idx].get("audio_file"):     # recorded meanwhile
+            return {"result": "→ LinguaMiner", "error": None}
     audio = _asb_save_media(note.get("audio"), "mp3")
     image = _asb_save_media(note.get("picture"), "jpeg")
     picture = _note_picture(note) if image else b""
-    if _asb_find(name) is None and asbws.HUB.connected:
+    asker = late or (_asb_asker(frase) if frase else None)
+    if asker is None and _asb_find(name) is None and asbws.HUB.connected:
         try:
-            _asb_open(name)              # el episodio entero, si asbplayer está conectado
+            _asb_open(name)              # the whole episode, if asbplayer is connected
         except Exception as e:                          # noqa: BLE001
             _log.info("asbplayer: sin el episodio entero (%s); solo la línea", e)
     from .transcribe import tokens_for_existing
     with _ASB_LOCK:
-        s = _asb_find(name)
+        s = db.get_session(CON, asker["id"]) if asker else _asb_find(name)
         if s is None:
             sid = db.create_session(
                 CON, title=_asb_title(name), source_type="asbplayer",
@@ -2730,13 +4425,8 @@ def _asb_capture(note: dict) -> dict:
             segs[idx]["image_file"] = image
         db.update_transcript(CON, s["id"], json.dumps(segs), "-", s["srt_source"],
                              nlp.TOK_VERSION)
-        thumb = config.MEDIA_DIR / f"thumb-{s['id']}.jpg"
-        if image.endswith((".jpeg", ".jpg")) and not thumb.exists():
-            try:
-                shutil.copyfile(config.MEDIA_DIR / image, thumb)
-            except OSError:
-                pass
-        quiet = s["id"] in _ASB_QUIET
+        _thumb_mark(s["id"], "asbplayer").unlink(missing_ok=True)
+        quiet = late is not None or s["id"] in _ASB_QUIET
         warn = _nf_image_seen(picture, quiet) if picture else None
         _ASB_N += 1
         lang = _asb_track_lang(name)
@@ -2746,19 +4436,87 @@ def _asb_capture(note: dict) -> dict:
                             "quiet": quiet, "image_warning": warn})
         del _ASB_EVENTS[:-50]
     with _ASB_COND:
-        _ASB_COND.notify_all()           # /api/asbplayer/capture espera esto
-    # asbplayer enseña esto como nombre de la tarjeta exportada
+        _ASB_COND.notify_all()           # /api/asbplayer/capture waits for this
+    # asbplayer shows this as the exported card's name
     return {"result": "→ LinguaMiner", "error": None}
 
 
 def _asb_capture_timeout(seg: dict) -> float:
-    """Lo que puede tardar asbplayer en grabar una línea: la línea entera
-    (la reproduce para grabarla) más margen para la imagen y el envío."""
+    """How long asbplayer may take to record a line: the whole line (it plays it
+    to record it) plus margin for the image and sending."""
     return min(30.0, max(0.0, seg["end"] - seg["start"]) + 12.0)
 
 
+def _asb_tab(s: dict) -> dict | None:
+    """The tab where that session is being watched. None: none has those
+    subtitles and the command goes without a target, to whichever asbplayer
+    chooses. Not so with Disney+ involved: it would move or record the other
+    site."""
+    if _streaming_site(s):                            # the extension read them itself
+        m = _asb_media(None, _streaming_site(s), s["title"])
+        if m is None:
+            raise asbws.AsbError("no-media")
+        return m
+    m = _asb_media(s["media_path"].split(":", 1)[1] if ":" in s["media_path"] else None)
+    if m is None and (s.get("srt_source") == "asbplayer-disney" or _asb_media(None, "disney")):
+        raise asbws.AsbError("no-media")
+    return m
+
+
+def _asb_wait_seek(m: dict | None, target: dict, seg: dict) -> bool:
+    """Get the video to the line. Netflix seeks right away; Disney+ can take up
+    to 10 s, so the clock is checked (asbplayer 1.25+). False: it didn't
+    arrive, and recording would give another sentence's audio."""
+    import time
+    if _asb_site(m) != "disney":
+        time.sleep(0.6)
+        return True
+    start = seg["start"]
+    last = min(start + 2, max(seg["end"], start + 0.5))     # further than that is the next one
+    deadline, at, silent = time.monotonic() + 10, None, 0
+    while time.monotonic() < deadline:
+        try:
+            now = (asbws.HUB.call("get-playback-state", target, timeout=2) or {}).get("playbackState")
+        except asbws.NotConnected:
+            raise
+        except asbws.NoAnswer:
+            silent += 1
+            if at is None and silent == 2:   # never answers: it's one without a clock
+                return True
+            continue
+        except asbws.AsbError:               # an older one: doesn't know the question
+            time.sleep(2.0)
+            return True
+        ms = (now or {}).get("currentTimeMs")
+        if isinstance(ms, (int, float)):
+            at = ms / 1000
+            if start - 0.02 <= at <= last:
+                time.sleep(max(0.0, min(0.3, (seg["end"] - at) / 2)))
+                return True
+        time.sleep(0.2)
+    return at is not None and start - 0.3 <= at < start     # fell short by next to nothing
+
+
+def _asb_goto(m: dict | None, seg: dict) -> dict:
+    """The video, on that line and ready to record it. Returns the target of the
+    following commands."""
+    target = {"mediaId": m["id"]} if m else {}
+    asbws.HUB.call("seek-timestamp", {"timestamp": seg["start"] + 0.05, **target})
+    if not _asb_wait_seek(m, target, seg):
+        raise asbws.AsbError("no-arrival")
+    return target
+
+
+def _asb_err(e: Exception):
+    if str(e) in ("no-media", "no-subtitles"):
+        return _err("err.asb_no_media", "asbplayer no tiene un vídeo con subtítulos", 404)
+    if str(e) == "no-arrival":
+        return _err("err.asb_slow", "el vídeo no llegó a la frase a tiempo", 504)
+    return _err("err.asb_offline", f"asbplayer: {e}", 502)
+
+
 def _asb_wait_capture(sid: str, n0: int, timeout: float) -> dict | None:
-    """El primer evento de captura de esa sesión posterior a n0, o None."""
+    """The first capture event of that session after n0, or None."""
     import time
     deadline = time.monotonic() + timeout
     with _ASB_COND:
@@ -2772,14 +4530,11 @@ def _asb_wait_capture(sid: str, n0: int, timeout: float) -> dict | None:
 
 
 def _asb_record(s: dict, idx: int, note_id: int, frase: str):
-    """La línea en Netflix → asbplayer graba audio e imagen y los añade a la
-    nota que ya creó LinguaMiner (postMineAction 2 = actualizar esa nota)."""
-    import time
-    segs = json.loads(s["transcript_json"])
-    m = _asb_media(s["media_path"].split(":", 1)[1] if ":" in s["media_path"] else None)
-    target = {"mediaId": m["id"]} if m else {}
-    asbws.HUB.call("seek-timestamp", {"timestamp": segs[idx]["start"] + 0.05, **target})
-    time.sleep(0.6)                       # que el vídeo llegue antes de minar «la actual»
+    """The line on Netflix → asbplayer records audio and image and adds them to
+    the note LinguaMiner already created (postMineAction 2 = update that
+    note)."""
+    # let the video arrive before mining "the current one"
+    target = _asb_goto(_asb_tab(s), json.loads(s["transcript_json"])[idx])
     r = asbws.HUB.call("mine-subtitle", {"postMineAction": 2, "noteId": note_id,
                                          "fields": {"Frase": ankiproxy.esc(frase)},
                                          **target}, timeout=8) or {}
@@ -2789,18 +4544,18 @@ def _asb_record(s: dict, idx: int, note_id: int, frase: str):
 
 def _asb_after_card(session_id: str, idx: int, cid: str, has_audio: bool,
                     frase: str) -> str:
-    """Tras crear la tarjeta de una sesión de Netflix: «captured» (ya lleva el
-    audio de la tecla), «requested» (asbplayer la está grabando), «pending»
-    (Anki cerrado: no hay nota a la que añadirlo) u «offline»."""
+    """After creating the card of a Netflix session: "captured" (it already has
+    the key's audio), "requested" (asbplayer is recording it), "pending" (Anki
+    closed: there is no note to add it to) or "offline"."""
     s = db.get_session(CON, session_id)
     if not s or s.get("source_type") != "asbplayer":
         return ""
     if has_audio:
         return "captured"
     if idx < 0:
-        return "gone"             # la línea ya no está: tarjeta sin audio ni imagen
+        return "gone"             # the line is gone: card without audio or image
     if not 0 <= idx < len(json.loads(s["transcript_json"] or "[]")):
-        return "offline"          # la línea ya no está: nada que grabar
+        return "offline"          # the line is gone: nothing to record
     note_id = db.card_note_id(CON, cid)
     if not note_id:
         return "pending"
@@ -2816,9 +4571,9 @@ def _asb_after_card(session_id: str, idx: int, cid: str, has_audio: bool,
 
 @app.websocket("/ws")
 async def asbplayer_ws(ws: WebSocket):
-    """Aquí se conecta asbplayer («Enable WebSocket client»). Solo desde este
-    equipo y desde una extensión: una web cualquiera no puede hacerse pasar
-    por asbplayer."""
+    """asbplayer connects here ("Enable WebSocket client"). Only from this
+    computer and from an extension: an ordinary website can't pass itself off
+    as asbplayer."""
     host = ws.client.host if ws.client else ""
     if (not ankiproxy.origin_allowed(ws.headers.get("origin"))
             or not (config.TRUST_ALL_CLIENTS or host in ("127.0.0.1", "::1", "testclient"))
@@ -2829,16 +4584,16 @@ async def asbplayer_ws(ws: WebSocket):
 
 
 def _asb_note_type() -> str:
-    """El tipo de nota que hay que elegir en asbplayer: el que ya usa tu Anki
-    (CatalaMiner en instalaciones viejas), o LinguaMiner si Anki está cerrado."""
+    """The note type to choose in asbplayer: the one your Anki already uses
+    (CatalaMiner on old installs), or LinguaMiner if Anki is closed."""
     up = anki.find_port(_settings().get("anki_port"))[0] is not None
     return _guarded(anki.model_in_use, default=config.NOTE_TYPE) if up else config.NOTE_TYPE
 
 
 @app.get("/api/asbplayer/settings-file")
 def asb_settings_file(request: Request):
-    """«Ajustes para asbplayer»: un archivo para importar en asbplayer
-    (Ajustes → Otros → «Importar Ajustes») con todo lo que necesita."""
+    """Gives "Settings for asbplayer": a file to import into asbplayer
+    (Ajustes → Otros → «Importar Ajustes») with everything it needs."""
     from . import asbsettings
     body = asbsettings.settings(request.url.port or 8977, _asb_note_type())
     return JSONResponse(body, headers={
@@ -2846,15 +4601,34 @@ def asb_settings_file(request: Request):
 
 
 def _asb_bound_media() -> list[dict]:
-    """Los vídeos que asbplayer tiene abiertos, con los subtítulos cargados."""
+    """The videos asbplayer has open, with subtitles loaded."""
     try:
         res = asbws.HUB.call("get-bound-media", timeout=3) or {}
     except asbws.AsbError:
         res = {}
     return [{"id": m.get("id"), "title": m.get("title") or "",
-             "active": bool(m.get("active")),
+             "active": bool(m.get("active")), "site": _asb_site(m),
              "subtitles": [t.get("fileName") or "" for t in m.get("loadedSubtitles") or []]}
             for m in res.get("media") or []]
+
+
+def _nf_offer(media: list[dict]) -> dict | None:
+    """The episode the «Streaming» page offers to open here, or None.
+
+    Only what /api/asbplayer/open opens with that name: a tab with the
+    subtitles already loaded, whatever the site. The sites where the extension
+    already puts its overlay are excluded, and the tutorial asbplayer opens
+    when installed. With several, the tab you are looking at."""
+    with _NF_LOCK:
+        layer = set(_NF_STATE["layer"])
+    ready = [(m, name) for m in media
+             if (name := next(filter(None, m["subtitles"]), ""))
+             and m["site"] not in layer
+             and not m["title"].casefold().startswith("asbplayer - ")]
+    if not ready:
+        return None
+    m, name = min(ready, key=lambda x: not x[0]["active"])
+    return {"name": name, "title": _asb_title(name, m["site"])}
 
 
 @app.get("/api/asbplayer/status")
@@ -2866,18 +4640,24 @@ def asb_status():
 
 @app.get("/api/netflix/guide")
 def netflix_guide(request: Request):
-    """Lo que la guía de Netflix (🍿) marca sola, paso a paso, mientras está
-    abierta. «Desde que se abrió la app»: el estado vive en memoria."""
+    """What the «Streaming» guide (🍿) ticks off by itself, step by step, while it
+    is open. Except for the extension, "since the app was opened": the rest of the
+    state lives in memory."""
     asb = asbws.HUB.connected
     port = request.url.port or 8977
     code = _lang()
     with _NF_LOCK:
         image = dict(_NF_STATE["image"]) if _NF_STATE["image"] else None
-        ext, notes = _NF_STATE["ext_seen"] > 0, _NF_STATE["note_seen"] > 0
+        notes = _NF_STATE["note_seen"] > 0
+        sites = sorted(_NF_STATE["sites"])
+    media = _asb_bound_media() if asb else []
     return {
         "asb": asb,
-        "subs": asb and any(m["subtitles"] for m in _asb_bound_media()),
-        "ext": ext,
+        "subs": any(m["subtitles"] for m in media),
+        "offer": _nf_offer(media),
+        "ext": _ext_known(),
+        "here": _is_local_client(request),   # from the phone there is nothing to install
+        "sites": sites,                  # on which ones the overlay has appeared
         "notes": notes,
         "image": image,
         "big_image": bool(image and image["width"] > BIG_IMAGE_WIDTH),
@@ -2887,34 +4667,45 @@ def netflix_guide(request: Request):
         "ws_url": f"ws://127.0.0.1:{port}/ws",
         "anki_url": f"http://127.0.0.1:{port}/ankiconnect",
         "note_type": _asb_note_type(),
+        "ext_store_url": config.EXTENSION_STORE_URL,     # "" until there is a listing
+        "ext_dir": str(config.EXTENSION_DIR) if _is_local_client(request) else "",
     }
 
 
 @app.post("/api/netflix/reveal-extension")
 def netflix_reveal_extension():
-    """Abre en el Finder / Explorador la carpeta de la extensión, para
-    cargarla en chrome://extensions → «Cargar descomprimida». Solo desde el
-    equipo (_ADMIN_POSTS), y nunca una ruta que mande el cliente."""
+    """Opens the extension's folder in Finder / Explorer, to load it in
+    chrome://extensions → «Cargar descomprimida». Only from the computer
+    itself (_ADMIN_POSTS), and never a path sent by the client."""
     folder = config.EXTENSION_DIR
     if not folder.is_dir():
         return _err("err.no_extension", "no encuentro la carpeta de la extensión", 404)
-    cmd = {"darwin": "open", "win32": "explorer"}.get(sys.platform, "xdg-open")
+    # the folder, highlighted: opened from inside, its files were visible, and
+    # what has to be chosen in Chrome is the folder itself. On Windows it goes
+    # in a single string: explorer doesn't understand «"/select,C:\\…"» in
+    # quotes, which is what subprocess would write if the path has spaces.
+    cmd = {"darwin": ["open", "-R", str(folder)],
+           "win32": f'explorer /select,"{folder}"'}.get(sys.platform, ["xdg-open", str(folder.parent)])
     try:
-        subprocess.Popen([cmd, str(folder)])
+        subprocess.Popen(cmd)
     except OSError as e:
-        return _err("err.no_extension", f"no pude abrir la carpeta: {e}", 500)
+        return _err("err.open_folder", f"no pude abrir la carpeta: {e}", 500, (str(folder),))
     return {"ok": True, "path": str(folder)}
 
 
-NETFLIX_URL = "https://www.netflix.com/browse"
+STREAMING_NAMES = {"netflix": "Netflix", "disney": "Disney+", "web": "Video"}
+STREAMING_URLS = {"netflix": "https://www.netflix.com/browse",
+                  "disney": "https://www.disneyplus.com/"}
+
+
+MAC_CHROMES = ("Google Chrome", "Brave Browser", "Microsoft Edge", "Chromium")
 
 
 def _chrome_commands() -> list[list[str]]:
-    """Cómo abrir una dirección en Chrome o, si no está, en otro navegador de
-    su familia: el predeterminado puede ser Safari, y ahí no hay extensiones."""
+    """How to open an address in Chrome or, if it isn't there, in another browser
+    of its family: the default one may be Safari, and it has no extensions."""
     if sys.platform == "darwin":
-        return [["open", "-a", name] for name in
-                ("Google Chrome", "Brave Browser", "Microsoft Edge", "Chromium")]
+        return [["open", "-a", name] for name in MAC_CHROMES]
     if sys.platform == "win32":
         roots = [Path(r) for k in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")
                  if (r := os.environ.get(k))]
@@ -2928,42 +4719,107 @@ def _chrome_commands() -> list[list[str]]:
              "chromium-browser", "microsoft-edge") if (found := shutil.which(name))]
 
 
-@app.post("/api/netflix/open")
-def netflix_open():
-    """«Abrir Netflix en Chrome». Solo desde el equipo (_ADMIN_POSTS) y solo
-    esta dirección: el cliente no manda ninguna."""
+def _in_chrome(url: str) -> bool:
     for cmd in _chrome_commands():
         try:
-            if sys.platform == "darwin":       # `open` falla si la app no está
-                if subprocess.run([*cmd, NETFLIX_URL], capture_output=True, timeout=15).returncode:
+            if sys.platform == "darwin":       # `open` fails if the app isn't there
+                if subprocess.run([*cmd, url], capture_output=True, timeout=15).returncode:
                     continue
             else:
-                subprocess.Popen([*cmd, NETFLIX_URL])
-            return {"ok": True}
+                subprocess.Popen([*cmd, url])
+            return True
         except (OSError, subprocess.TimeoutExpired):
             continue
-    return _err("err.no_chrome", f"no encuentro Chrome; abre {NETFLIX_URL} en él", 404, (NETFLIX_URL,))
+    return False
+
+
+def _open_in_chrome(url: str):
+    return {"ok": True} if _in_chrome(url) else _err(
+        "err.no_chrome", f"no encuentro Chrome; abre {url} en él", 404, (url,))
+
+
+def _streaming_site(s: dict) -> str:
+    """The site of an episode the extension has over its video, "" for any other
+    session. By its key: srt_source says where its lines came from."""
+    site = (s.get("media_path") or "").partition(":")[0]
+    return site if s.get("source_type") == "asbplayer" and site in STREAMING_NAMES else ""
+
+
+def _episode_url(s: dict, start: float | None = None) -> str:
+    """The address of a session's episode, on Netflix at that second (for the others no
+    way to say it is known; without one, where the site left it). "" if the session isn't
+    an episode the extension read."""
+    episode = s["media_path"].partition(":")[2]
+    at = "" if start is None else f"?t={int(start)}"
+    return {"netflix": f"https://www.netflix.com/watch/{episode}{at}",
+            "disney": f"https://www.disneyplus.com/play/{episode}",
+            "web": s["page_url"]}.get(_streaming_site(s), "")
+
+
+class StreamingReq(BaseModel):
+    site: str = "netflix"
+    card: str = ""                       # to the line of this card
+    session: str = ""                    # or to the film of this session
+
+
+@app.post("/api/netflix/open")
+def netflix_open(req: StreamingReq | None = None):
+    """The "Open Netflix" and "Open Disney+" buttons, in Chrome. Only from the
+    computer itself (_ADMIN_POSTS), and the client sends a name from the list, the
+    card whose line it wants to go back to, or the session of a film, not an address."""
+    url = STREAMING_URLS.get(req.site if req else "netflix")
+    if req and req.card:
+        c = db.get_card(CON, req.card)
+        start = _line_start(c) if c else None
+        url = None if start is None else _episode_url(
+            db.get_session(CON, c["session_id"]), start)
+    elif req and req.session:
+        s = db.get_session(CON, req.session)
+        url = _episode_url(s) if s else None
+    return _open_in_chrome(url) if url else _err("err.no_page", "esa página no existe", 404)
+
+
+class ChromeReq(BaseModel):
+    what: str
+    name: str | None = None              # which of the sites to watch
+
+
+@app.post("/api/chrome/open")
+def chrome_open(req: ChromeReq):
+    """The Chrome Web Store listings and the sites to watch of the active language: an
+    ordinary link opens the default browser, and the extension isn't in Safari. The
+    client sends a name from a list, never an address."""
+    if req.what == "source":
+        url = next((s["url"] for s in languages.profile().get("sources") or []
+                    if s["name"] == req.name), None)
+    else:
+        url = {"asbplayer": config.ASBPLAYER_STORE_URL,
+               "extension": config.EXTENSION_STORE_URL}.get(req.what)
+    if not url:
+        return _err("err.no_page", "esa página no existe", 404)
+    return _open_in_chrome(url)
 
 
 class AsbOpenReq(BaseModel):
     name: str | None = None
-    site: str | None = None              # "netflix": el overlay, solo esa web
-    title: str | None = None             # el episodio que se ve, de pista
+    site: str | None = None              # the overlay: "netflix" or "disney", only that site
+    title: str | None = None             # the episode being watched, as a hint
 
 
 @app.post("/api/asbplayer/open")
 def asb_open(req: AsbOpenReq):
+    if req.site in _EMBED_SITES:         # the overlay is on that site, even if still waiting
+        with _NF_LOCK:
+            _NF_STATE["layer"].add(req.site)
     if not asbws.HUB.connected:
         return _err("err.asb_offline", "asbplayer no está conectado", 409)
     try:
         sid = _asb_open(req.name, req.site, req.title)
-        if req.site == "netflix":
-            _NF_STATE["ext_seen"] = time.time()    # la guía: la extensión funciona
+        if req.site in _EMBED_SITES:
+            _nf_ext_seen(req.site)               # the guide: the extension works
         return {"session_id": sid}
     except asbws.AsbError as e:
-        if str(e) in ("no-media", "no-subtitles"):
-            return _err("err.asb_no_media", "asbplayer no tiene un vídeo con subtítulos", 404)
-        return _err("err.asb_offline", f"asbplayer: {e}", 502)
+        return _asb_err(e)
 
 
 class AsbSeekReq(BaseModel):
@@ -2982,11 +4838,11 @@ def asb_seek(req: AsbSeekReq):
     if not asbws.HUB.connected:
         return _err("err.asb_offline", "asbplayer no está conectado", 409)
     try:
-        m = _asb_media(s["media_path"].split(":", 1)[1])
+        m = _asb_tab(s)
         asbws.HUB.call("seek-timestamp", {"timestamp": segs[req.segment_index]["start"],
                                           **({"mediaId": m["id"]} if m else {})})
     except asbws.AsbError as e:
-        return _err("err.asb_offline", f"asbplayer: {e}", 502)
+        return _asb_err(e)
     return {"ok": True}
 
 
@@ -2997,12 +4853,11 @@ class AsbCaptureReq(BaseModel):
 
 @app.post("/api/asbplayer/capture")
 def asb_capture_line(req: AsbCaptureReq):
-    """El overlay sobre Netflix va a crear una tarjeta de esta línea: que
-    asbplayer la grabe ANTES (exportar sin palabra, postMineAction 3). La
-    exportación vuelve por /ankiconnect, _asb_capture guarda el audio y la
-    imagen en el segmento, y aquí se devuelven. Así la tarjeta sale como en
-    cualquier otro reproductor, y el editor los enseña antes de enviar."""
-    import time
+    """The overlay on Netflix is about to create a card for this line: have
+    asbplayer record it FIRST (export without a word, postMineAction 3). The
+    export comes back through /ankiconnect, _asb_capture saves the audio and
+    image in the segment, and here they are returned. That way the card comes
+    out as in any other player, and the editor shows them before sending."""
     s = db.get_session(CON, req.session_id)
     if not s or s.get("source_type") != "asbplayer":
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -3015,12 +4870,9 @@ def asb_capture_line(req: AsbCaptureReq):
     with _ASB_COND:
         n0 = _ASB_N
         _ASB_QUIET.add(sid)
+        _ASB_LATE.pop(sid, None)
     try:
-        name = s["media_path"].split(":", 1)[1] if ":" in s["media_path"] else None
-        m = _asb_media(name)
-        target = {"mediaId": m["id"]} if m else {}
-        asbws.HUB.call("seek-timestamp", {"timestamp": seg["start"] + 0.05, **target})
-        time.sleep(0.6)                   # que el vídeo llegue antes de minar «la actual»
+        target = _asb_goto(_asb_tab(s), seg)      # before mining "the current one"
         r = asbws.HUB.call("mine-subtitle", {"postMineAction": 3,
                                              "fields": {"Frase": ankiproxy.esc(seg["text"])},
                                              **target}, timeout=8) or {}
@@ -3028,11 +4880,12 @@ def asb_capture_line(req: AsbCaptureReq):
             return _err("err.asb_offline", "asbplayer no grabó la línea", 502)
         ev = _asb_wait_capture(sid, n0, _asb_capture_timeout(seg))
     except asbws.AsbError as e:
-        return _err("err.asb_offline", f"asbplayer: {e}", 502)
+        return _asb_err(e)
     finally:
         with _ASB_COND:
             _ASB_QUIET.discard(sid)
     if ev is None:
+        _ASB_LATE[sid] = seg["text"]
         return _err("err.asb_capture_timeout",
                     "asbplayer no devolvió la grabación a tiempo", 504)
     got = json.loads(db.get_session(CON, sid)["transcript_json"])[ev["segment_index"]]
@@ -3044,36 +4897,334 @@ def asb_capture_line(req: AsbCaptureReq):
 
 @app.get("/api/asbplayer/events")
 def asb_events(after: int = -1):
-    """Líneas capturadas con la tecla. after=-1: solo el contador actual (la
-    interfaz empieza a escuchar desde ahí)."""
+    """Lines captured with the key. after=-1: only the current counter (the
+    interface starts listening from there)."""
     n = _ASB_N
-    # una imagen grande que no pidió la capa (diálogo de asbplayer, Ctrl+Shift+Z):
-    # el aviso lo da la ventana de LinguaMiner, una vez
+    # a large image the overlay didn't ask for (asbplayer dialog, Ctrl+Shift+Z):
+    # the LinguaMiner window gives the warning, once
     warn = _nf_take_warning()
+    link = _link_waiting()                # from the overlay: "Open it in LinguaMiner"
     if after < 0:
         return {"last": n, "events": [], "connected": asbws.HUB.connected,
-                "image_warning": warn}
-    if after > n:                         # el servidor se reinició
+                "image_warning": warn, "link": link}
+    if after > n:                         # the server was restarted
         after = 0
     return {"last": n, "events": [e for e in list(_ASB_EVENTS) if e["n"] > after],
-            "connected": asbws.HUB.connected, "image_warning": warn}
+            "connected": asbws.HUB.connected, "image_warning": warn, "link": link}
 
 
-# ---------- vocabulario (Language Reactor) ----------
+# ---------- streaming with the extension alone ----------
+# Without asbplayer: the extension reads the episode's subtitles in its page and
+# records the line of the card. The session is of the same kind (source_type
+# "asbplayer", from when there was no other way): everything that comes after,
+# the cards, the library, the statistics, doesn't care who brought it.
+
+_SITE = Literal["netflix", "disney", "web"]      # web: any other page
+_EPISODE = r"^[\w-]{1,80}$"
+
+
+class StreamingOpenReq(BaseModel):
+    site: _SITE
+    episode: str = Field(pattern=_EPISODE)
+    title: str = Field("", max_length=300)
+    page: str = Field("", max_length=4000)       # web: the address of the video's page
+    lang: str = Field(max_length=20)
+    format: Literal["vtt", "ttml", "file"]       # file: a .srt or .vtt as it is, in base64
+    text: str = Field(max_length=7_000_000)
+    own: bool = False                            # a file of the person's, not the page's
+    chosen: bool = False                         # the page's, asked for instead of the ones there
+    partial: bool = False                        # only the lines seen so far
+    duration: float = Field(0, ge=0, le=1_000_000)
+
+
+def _streaming_session(site: str, episode: str, title: str, page: str, duration: float) -> str:
+    """The session of an episode; without one, a new one without lines yet.
+    Call it with _ASB_LOCK."""
+    s = db.find_session_by_media(CON, f"{site}:{episode}", "asbplayer", _lang())
+    if s:
+        return s["id"]
+    page = page if site == "web" and stream.web_host(page) else ""
+    return db.create_session(
+        CON, title=" ".join(title.split()) or stream.web_host(page) or STREAMING_NAMES[site],
+        source_type="asbplayer", media_path=f"{site}:{episode}", srt_source="none", model_size="-",
+        duration_secs=duration, transcript_json="[]", page_url=page, language=_lang(),
+        tok_version=nlp.TOK_VERSION)
+
+
+# Addresses the page of a film has already asked for: what the app can listen to when
+# there are no subtitles. Only here, never in the database or the log: they can carry
+# the person's session on that site.
+# With them, the browser's own name: some only answer to the one that asked first.
+_WEB_MEDIA: dict[str, tuple[list[str], str]] = {}
+
+
+def web_media(sid: str) -> list[str]:
+    return list(_WEB_MEDIA.get(sid, ([], ""))[0])
+
+
+def _web_agent(sid: str) -> str:
+    return _WEB_MEDIA.get(sid, ([], ""))[1] or stream._BROWSER_UA
+
+
+class StreamingFilmReq(BaseModel):
+    episode: str = Field(pattern=_EPISODE)
+    title: str = Field("", max_length=300)
+    page: str = Field("", max_length=4000)
+    duration: float = Field(ge=0, le=1_000_000)
+    media: list[Annotated[str, Field(max_length=8000)]] = Field([], max_length=12)
+
+
+@app.post("/api/streaming/film")
+def streaming_film(req: StreamingFilmReq, request: Request):
+    """A video of any other page, without subtitles: its session, still without lines.
+    Only when the person asks for something with it, not for having looked at it."""
+    with _ASB_LOCK:
+        sid = _streaming_session("web", req.episode, req.title, req.page, req.duration)
+    while len(_WEB_MEDIA) >= 20:
+        del _WEB_MEDIA[next(iter(_WEB_MEDIA))]
+    _WEB_MEDIA[sid] = ([u for u in req.media if stream.web_host(u)], request.headers.get("user-agent", ""))
+    return {"session_id": sid}
+
+
+def _add_lines(old: list, new: list) -> list:
+    """The lines there were and, of the new ones, those that fall where there was none:
+    the same line seen again comes a few tenths before or after."""
+    def there(x):
+        return any(min(x["end"], o["end"]) - max(x["start"], o["start"])
+                   > min(x["end"] - x["start"], o["end"] - o["start"]) / 2 for o in old)
+    return sorted(old + [x for x in new if not there(x)], key=lambda x: x["start"])
+
+
+@app.post("/api/streaming/open")
+def streaming_open(req: StreamingOpenReq):
+    """The episode the overlay is on, with the subtitle file the extension read:
+    creates its session, or updates it keeping what was already recorded."""
+    if req.lang != _lang():
+        return _err("err.subs_lang", "esos subtítulos son de otro idioma", 409)
+    text = req.text
+    if req.format == "file":
+        import base64
+        try:
+            text = subs.read_text(base64.b64decode(text), req.lang)
+        except ValueError:
+            text = ""
+    cues = (subs.parse_ttml if req.format == "ttml" else subs.parse_subtitles)(text)
+    if not cues:
+        return _err("err.no_subs", "ese archivo no tiene subtítulos", 422)
+    from .transcribe import tokens_for_existing
+    segs = tokens_for_existing(cues)
+    with _ASB_LOCK:
+        sid = _streaming_session(req.site, req.episode, req.title, req.page, req.duration or segs[-1]["end"])
+        s = db.get_session(CON, sid)
+        old = json.loads(s["transcript_json"])
+        if not (req.own or req.chosen) and _own_lines(s):
+            return {"session_id": sid}   # the page answered later: the person's stay
+        if req.partial:
+            segs = _add_lines([] if _own_lines(s) else old, segs)
+        else:
+            _asb_merge_media(old, segs)
+        for i, seg in enumerate(segs):
+            seg["para"] = i              # one line, one paragraph: they're subtitles
+        with db.LOCK:                    # a transcription under way sees it before saving
+            if jobs.running_with_label(f"transcribe:{sid}"):
+                _TR_STOP.add(sid)
+            db.keep_whisper(CON, sid)
+            db.update_transcript(CON, sid, json.dumps(segs), "-", "srt" if req.own else req.site, nlp.TOK_VERSION)
+            _sync_follows(sid, old, segs)
+    with _NF_LOCK:
+        _NF_STATE["layer"].add(req.site)
+    _nf_ext_seen(req.site)               # the guide: the extension works
+    return {"session_id": sid}
+
+
+class StreamingTitleReq(BaseModel):
+    site: _SITE
+    episode: str = Field(pattern=_EPISODE)
+    title: str = Field(max_length=300)
+
+
+@app.post("/api/streaming/title")
+def streaming_title(req: StreamingTitleReq):
+    """The episode's title, when it arrives after its subtitles."""
+    title = " ".join(req.title.split())
+    s = db.find_session_by_media(CON, f"{req.site}:{req.episode}", "asbplayer", _lang())
+    if s and title and title != STREAMING_NAMES[req.site]:
+        db.set_title(CON, s["id"], title)
+    return {"ok": True}
+
+
+def _unfinished(s) -> str:
+    cov = json.loads(s["whisper_done"] or "[]") if s["srt_source"] == "whisper" else []
+    left = cov and s["duration_secs"] and progressive.gap_at(cov, 0.0, s["duration_secs"])
+    return s["model_size"] if left else ""
+
+
+def _own_lines(s) -> bool:
+    return s["srt_source"] in ("srt", "whisper") and s["transcript_json"] != "[]"
+
+
+@app.get("/api/streaming/session")
+def streaming_session(site: _SITE, episode: str = Query(pattern=_EPISODE)):
+    """The session an episode already has. own: its lines didn't come from the page
+    (a file of the person's, or transcribed), so they are not to be found there.
+    unfinished: the model it was being transcribed with, if it was left halfway."""
+    s = db.find_session_by_media(CON, f"{site}:{episode}", "asbplayer", _lang())
+    return {"session_id": s["id"] if s else None,
+            "own": bool(s and _own_lines(s)),
+            "unfinished": _unfinished(s) if s else ""}
+
+
+@app.post("/api/extension/hello")
+def extension_hello(request: Request):
+    """The extension is installed (background.js). Until it opened over a video, the app
+    said that it was missing."""
+    origin = request.headers.get("origin")
+    if not tickets.from_extension(origin):
+        return _err("err.cross_site", "petición de otra web rechazada", 403)
+    _nf_ext_seen()
+    return JSONResponse({"ok": True}, headers=ankiproxy.cors_headers(origin))
+
+
+class TicketReq(BaseModel):
+    origins: list[str]
+
+
+@app.options("/api/streaming/ticket")
+def streaming_ticket_preflight(request: Request):
+    origin = request.headers.get("origin")
+    if not tickets.from_extension(origin):
+        return _err("err.cross_site", "petición de otra web rechazada", 403)
+    return Response(status_code=204, headers=ankiproxy.cors_headers(origin))
+
+
+@app.post("/api/streaming/ticket")
+def streaming_ticket(req: TicketReq, request: Request):
+    """The extension is about to put the overlay on a page (see tickets.py)."""
+    origin = request.headers.get("origin")
+    if not tickets.from_extension(origin):
+        return _err("err.cross_site", "petición de otra web rechazada", 403)
+    good = tickets.good_origins(req.origins)
+    return JSONResponse({"ticket": tickets.issue(req.origins)} if good else {"error": "bad origin"},
+                        status_code=200 if good else 422, headers=ankiproxy.cors_headers(origin))
+
+
+# «Open it in LinguaMiner», on a video without subtitles: its address waits here for
+# the app's own window, which opens it like any pasted link.
+_LINKS: dict[str, dict] = {}         # one at most
+_LINK_SECS = 60
+
+
+def _link_waiting() -> str | None:
+    """The one the app's window has to take. A new tab brings its own number."""
+    return next((k for k, v in list(_LINKS.items())
+                 if v["window"] and time.time() - v["at"] < _LINK_SECS), None)
+
+
+class LinkReq(BaseModel):
+    url: str = Field(max_length=4000)
+
+
+@app.post("/api/streaming/link")
+def streaming_link(req: LinkReq):
+    url = req.url.strip()
+    if not stream.web_host(url):
+        return _err("err.bad_url", "la URL debe empezar por http(s)://")
+    # it comes from a page, not from the person
+    if not stream.is_public(url):
+        return _err("err.local_link", "ese enlace es de tu propia red")
+    window = instance.show_window()
+    lid = uuid.uuid4().hex
+    _LINKS.clear()
+    _LINKS[lid] = {"url": url, "at": time.time(), "window": window == "shown"}
+    return {"id": lid, "window": window}
+
+
+class LinkTakeReq(BaseModel):
+    id: str
+
+
+@app.post("/api/streaming/link/take")
+def streaming_link_take(req: LinkTakeReq):
+    """Only once: some sites stop answering if they are asked often."""
+    got = _LINKS.pop(req.id, None)
+    if not got or time.time() - got["at"] >= _LINK_SECS:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    return {"url": got["url"]}
+
+
+@app.post("/api/streaming/clip")
+def streaming_clip(session_id: str = Form(), segment_index: int = Form(),
+                   seg_start: float = Form(), start: float = Form(0.0, ge=0),
+                   end: float = Form(0.0, le=_CLIP_MAX),
+                   audio: UploadFile | None = File(None), image: UploadFile | None = File(None)):
+    """What the extension recorded of a line: the sound (webm; the line goes from
+    `start` to `end`) and the image (animated WebP). They stay in the line, as when
+    asbplayer records it, and the card takes them from there."""
+    s = db.get_session(CON, session_id)
+    if not s or s.get("source_type") != "asbplayer":
+        return JSONResponse({"error": "not found"}, status_code=404)
+    idx = _resolve_index(s, segment_index, seg_start)
+    bad = _bad_index(s, idx, seg_start)
+    if bad:
+        return bad
+    picture = image.file.read() if image else b""
+    if (not audio and not picture) or (audio and end <= start) or (
+            picture and not (picture[:4] == b"RIFF" and picture[8:12] == b"WEBP")):
+        return _err("err.clip", "la grabación no llegó bien", 400)
+    audio_name = image_name = ""
+    if audio:
+        audio_name = f"asb-{uuid.uuid4().hex[:12]}.mp3"
+        raw = config.MEDIA_DIR / f"{audio_name}.webm"
+        try:
+            with raw.open("wb") as f:
+                shutil.copyfileobj(audio.file, f)
+            media.cut_recording(str(raw), start, end, str(config.MEDIA_DIR / audio_name))
+        except (OSError, subprocess.SubprocessError) as e:
+            _log.warning("grabación de la línea: %s", e)
+            (config.MEDIA_DIR / audio_name).unlink(missing_ok=True)
+            return _err("err.clip", "la grabación no llegó bien", 502)
+        finally:
+            raw.unlink(missing_ok=True)
+    if picture:
+        image_name = f"asb-{uuid.uuid4().hex[:12]}.webp"
+        (config.MEDIA_DIR / image_name).write_bytes(picture)
+    with _ASB_LOCK:
+        segs = json.loads(db.get_session(CON, session_id)["transcript_json"])
+        idx = _seg_index(segs, segment_index, seg_start)
+        if idx < 0:
+            return _bad_index(s, idx, seg_start)
+        for key, name in (("audio_file", audio_name), ("image_file", image_name)):
+            if name:
+                segs[idx][key] = name
+        db.update_transcript(CON, session_id, json.dumps(segs), "-", s["srt_source"],
+                             nlp.TOK_VERSION)
+    _thumb_mark(session_id, "asbplayer").unlink(missing_ok=True)
+    return {"segment_index": idx, "audio_file": segs[idx].get("audio_file", ""),
+            "image_file": segs[idx].get("image_file", ""), "image_warning": None}
+
+
+# ---------- vocabulary (Language Reactor) ----------
 
 @app.get("/api/vocab/ranks")
 def vocab_ranks():
     return {"ranks": vocab.ranks()}
 
 
+@app.get("/api/vocab/words")
+def vocab_words():
+    """The most frequent words, most to least: [lemma, how it's shown, status]."""
+    status = db.word_statuses(CON, _lang())
+    return {"language": _lang(), "words": [[w, shown, status.get(w, "")] for w, shown in vocab.words()]}
+
+
 class BulkKnownReq(BaseModel):
     top_n: int
+    skip: list[str] = []          # the ones you've said you don't know
 
 
 @app.post("/api/words/bulk-known")
 def words_bulk_known(req: BulkKnownReq):
-    n = max(0, min(5000, req.top_n))
-    return {"marked": vocab.bulk_known(CON, n, _lang())}
+    return vocab.bulk_known(CON, max(0, req.top_n), _lang(), req.skip)
 
 
 class PageKnownReq(BaseModel):
@@ -3083,36 +5234,26 @@ class PageKnownReq(BaseModel):
 
 @app.post("/api/words/page-known")
 def words_page_known(req: PageKnownReq):
-    """Al pasar de página, lo que quedó sin tocar pasa a conocido.
+    """On turning the page, what was left untouched becomes known.
 
-    Es la mecánica central de LingQ, con dos diferencias: no toca ningún
-    estado que hayas puesto tú, y devuelve la lista exacta de lo que cambió.
-    Sin esa lista no hay deshacer, y sin deshacer el recuento deja de ser de
-    fiar — que es la queja de siempre con el contador de LingQ.
+    It is LingQ's central mechanic, with two differences: it doesn't touch any
+    status you set, and it returns the exact list of what changed. Without that
+    list there is no undo, and without undo the count stops being trustworthy,
+    which is the usual complaint about LingQ's counter.
     """
     actuales = db.word_statuses(CON, _lang())
-    hechas = []
-    for bruto in req.lemmas[:2000]:
-        lm = str(bruto).strip().lower()
-        if not lm:
-            continue
-        if req.undo:
-            if actuales.get(lm) != "known":
-                continue          # la cambiaste después: no es nuestra
-            db.set_word_status(CON, lm, "unknown", _lang())
-            actuales.pop(lm, None)
-        else:
-            if lm in actuales:
-                continue          # ya tenía estado tuyo
-            db.set_word_status(CON, lm, "known", _lang())
-            actuales[lm] = "known"
-        hechas.append(lm)
+    pedidas = dict.fromkeys(str(w).strip().lower() for w in req.lemmas[:20_000])
+    if req.undo:                  # the one you changed later isn't ours
+        hechas = [lm for lm in pedidas if lm and actuales.get(lm) == "known"]
+    else:                         # one that already had your status stays as it is
+        hechas = [lm for lm in pedidas if lm and lm not in actuales]
+    db.set_word_statuses(CON, hechas, "unknown" if req.undo else "known", _lang())
     return {"marked": len(hechas), "lemmas": hechas}
 
 
 @app.get("/api/anki/decks")
 def anki_decks():
-    """Mazos disponibles, para sembrar vocabulario desde los que ya estudias."""
+    """Available decks, to seed vocabulary from the ones you already study."""
     try:
         return {"decks": anki.deck_names()}
     except Exception:
@@ -3142,19 +5283,19 @@ def words_seed_anki(req: SeedReq):
     return {"job_id": jobs.start(work, label="seed-anki")}
 
 
-# ---------- export / import de progreso ----------
+# ---------- progress export / import ----------
 
 @app.get("/api/cards/counts")
 def cards_counts():
-    """Cuántas tarjetas exportaría cada opción, antes de bajar nada."""
+    """How many cards each option would export, before downloading anything."""
     return {"pending": len(db.cards_for_export(CON, only_pending=True)),
             "all": len(db.cards_for_export(CON, only_pending=False))}
 
 
 @app.get("/api/cards/export.apkg")
 def cards_export_apkg(all: int = 0):
-    """Las tarjetas en un .apkg: se importan sin AnkiConnect, también en
-    AnkiDroid y AnkiMobile. Por defecto, solo las que aún no están en Anki."""
+    """The cards in an .apkg: they import without AnkiConnect, also in AnkiDroid
+    and AnkiMobile. By default, only those not yet in Anki."""
     import time
 
     from starlette.background import BackgroundTask
@@ -3182,12 +5323,16 @@ def words_export():
                  "attachment; filename=linguaminer-paraules.json"})
 
 
-@app.post("/api/sessions/sample")
-def create_sample():
-    """Sesión de ejemplo, generada al vuelo y ya transcrita.
+class SampleReq(BaseModel):
+    title: str = ""               # in the interface language, which isn't known here
 
-    Un usuario nuevo tiene que buscar contenido y esperar minutos a Whisper
-    antes de ver una tarjeta. Esto le da el bucle completo en treinta segundos.
+
+@app.post("/api/sessions/sample")
+def create_sample(req: SampleReq | None = None):
+    """Sample session, generated on the fly and already transcribed.
+
+    A new user has to search for content and wait minutes for Whisper before
+    seeing a card. This gives them the full loop in thirty seconds.
     """
     code = _lang()
     if not sample.available(code):
@@ -3199,24 +5344,25 @@ def create_sample():
                     "no pude generar el ejemplo (¿falta la voz neural?)", 500)
     from .transcribe import tokens_for_existing
     sid = db.create_session(
-        # sin language la sesión nace etiquetada "ca" por defecto y la
-        # biblioteca, que filtra por idioma, no la enseña nunca
+        # without language the session is born tagged "ca" by default and the
+        # library, which filters by language, never shows it
         CON, language=code,
-        title=f"{languages.PROFILES[code]['name']} — sample",
+        title=(req and req.title.strip()[:120]) or languages.PROFILES[code]["name"],
         source_type="local", media_path=r["path"], srt_source="sample",
         model_size="-", duration_secs=r["duration"],
-        transcript_json=json.dumps(tokens_for_existing(r["segments"])))
+        transcript_json=json.dumps(tokens_for_existing(r["segments"])),
+        tok_version=nlp.TOK_VERSION)
     return {"session_id": sid}
 
 
 @app.post("/api/words/import-list")
 async def words_import_list(file: UploadFile = File(...)):
-    """Sembrar vocabulario desde la exportación de otra herramienta.
+    """Seed vocabulary from another tool's export.
 
-    Quien viene de Migaku, jpdb o LingQ ya sabe miles de palabras; sin esto el
-    primer vídeo le sale rojo entero y la recomendación no le sirve. Acepta
-    txt, csv, tsv y json — ver app/wordlist.py sobre por qué es un lector
-    tolerante y no un soporte por formato.
+    Someone coming from Migaku, jpdb or LingQ already knows thousands of words;
+    without this their first video comes out all red and the recommendation is
+    no use to them. Accepts txt, csv, tsv and json; see app/wordlist.py for why
+    it is a tolerant reader and not per-format support.
     """
     raw = await file.read()
     if len(raw) > 20 * 1024 * 1024:
@@ -3253,12 +5399,12 @@ def words_import(req: ImportReq):
     return {"imported": imported, "skipped": skipped}
 
 
-# ---------- diccionario enriquecido ----------
+# ---------- enriched dictionary ----------
 
 @app.get("/api/examples")
 def get_examples(lemma: str, session_id: str = "", index: int = -1,
                  start: float | None = None):
-    """Frases del propio contenido del usuario donde aparece el lema."""
+    """Sentences from the user's own content where the lemma appears."""
     return {"examples": examples.find(CON, lemma, limit=4,
                                       exclude_sid=session_id,
                                       exclude_idx=index, exclude_start=start,
@@ -3272,7 +5418,7 @@ def get_tts(text: str):
 
 @app.get("/api/define")
 def define(word: str):
-    """Extracto del Viccionari (online, opcional). Best-effort: '' si falla."""
+    """Viccionari extract (online, optional). Best-effort: '' if it fails."""
     word = (word or "").strip()
     if not word or not _settings().get("online_enabled"):
         return {"text": ""}
@@ -3286,7 +5432,7 @@ def define(word: str):
             timeout=6, headers={"User-Agent": "LinguaMiner/0.7"})
         pages = r.json()["query"]["pages"]
         extract = next(iter(pages.values())).get("extract", "")
-        # quedarnos con la sección catalana si existe
+        # keep the Catalan section if it exists
         if "== Català ==" in extract:
             extract = extract.split("== Català ==", 1)[1]
             for stop in ("\n== ", "\n=="):
@@ -3298,12 +5444,21 @@ def define(word: str):
         return {"text": ""}
 
 
-# ---------- actualización ----------
+# ---------- update ----------
 
 @app.get("/api/update/check")
 def update_check():
     from . import update
     return update.check()
+
+
+@app.get("/api/update/notice")
+def update_notice(request: Request):
+    """For the sidebar. A guest on the network can't update, so isn't told."""
+    if not _is_local_client(request) or not _settings()["update_notice"]:
+        return {}
+    from . import update
+    return update.notice()
 
 
 @app.post("/api/update/apply")
@@ -3315,26 +5470,26 @@ def update_apply():
     return r
 
 
-# ---------- configuración ----------
+# ---------- configuration ----------
 
 def _settings_payload() -> dict:
     s = _settings()
     s["languages"] = [{"code": c, "name": p["name"],
                        "available": languages.available(c)}
                       for c, p in languages.PROFILES.items()]
-    # modelos Whisper del idioma activo, para que el selector de la UI no
-    # ofrezca opciones de otro idioma (p. ej. el modelo catalán AINA en alemán)
+    # Whisper models of the active language, so the UI selector doesn't offer
+    # options of another language (e.g. the Catalan AINA model in German)
     prof = languages.profile()
     s["whisper_models"] = list(prof["whisper_models"].keys())
     s["default_whisper"] = prof["default_whisper"]
-    # idiomas base disponibles para el idioma de estudio activo
+    # base languages available for the active study language
     s["bases"] = [{"code": b, "name": languages.BASE_NAMES.get(b, b)}
                   for b in languages.bases()]
     s["base_language_effective"] = languages.base_code()
-    # fuentes públicas recomendadas del idioma activo (descubrir contenido sin
-    # tener que saberse las URLs de memoria)
+    # recommended public sources for the active language (discover content without
+    # having to know the URLs by heart)
     s["sources"] = list(prof.get("sources") or [])
-    # el botón de «probar con un ejemplo» solo donde hay frases validadas
+    # the "try with an example" button only where there are validated sentences
     s["has_sample"] = sample.available(languages.active_code())
     return s
 
@@ -3344,17 +5499,86 @@ def get_settings():
     return _settings_payload()
 
 
-# tipo esperado (y rango numérico) de cada ajuste — antes se aceptaba
-# cualquier cosa y acababa interpolada en la query de Anki o en el CSS
+class DeeplReq(BaseModel):
+    key: str = ""
+
+
+@app.get("/api/translator")
+def translator_status():
+    """Does the Mac translate? 'installed', 'supported' (languages missing) or ''."""
+    return {"mac": apple_translate.status()}
+
+
+@app.get("/api/deepl")
+def deepl_status():
+    return deepl.status()
+
+
+@app.post("/api/deepl")
+def deepl_save(req: DeeplReq):
+    try:
+        return deepl.save(req.key)
+    except deepl.BadKey:
+        return _err("err.deepl_key", "DeepL no reconoce esa clave")
+    except deepl.Unreachable:
+        return _err("err.deepl_net", "no se pudo hablar con DeepL; prueba en un rato", 502)
+
+
+@app.post("/api/deepl/remove")
+def deepl_remove():
+    deepl.remove()
+    return deepl.status()
+
+
+class ExplainSetReq(BaseModel):
+    provider: str = ""
+    key: str = ""
+    model: str = ""
+    url: str = ""
+
+
+@app.get("/api/explain")
+def explain_status(request: Request):
+    return explain.status() if _is_local_client(request) else {"set": False}
+
+
+@app.post("/api/explain")
+def explain_save(req: ExplainSetReq):
+    try:
+        return explain.save(req.provider, req.key, req.model, req.url)
+    except explain.Trouble as e:
+        return _explain_err(e)
+
+
+@app.post("/api/explain/models")
+def explain_models(req: ExplainSetReq):
+    """The models an address has, to choose one."""
+    try:
+        return {"models": explain.models(req.url, req.key)}
+    except explain.Trouble as e:
+        return _explain_err(e)
+
+
+@app.post("/api/explain/remove")
+def explain_remove():
+    explain.remove()
+    return explain.status()
+
+
+# expected type (and numeric range) of each setting; before, anything was
+# accepted and ended up interpolated into the Anki query or the CSS
 _SETTING_TYPES = {
     "deck": str, "anki_port": (int, type(None)), "language": str,
     "sub_scale": (int, float), "dual_default": bool, "autopause_default": bool,
+    "dual_blur": bool,
     "speed_default": (int, float), "ipa_enabled": bool, "online_enabled": bool,
     "audio_trim": bool, "ui_lang": str, "keymap": dict, "card_sentences": int,
     "card_examples": int,
     "base_language": str, "rec_min_zipf": (int, float),
     "reader_mark_known": bool, "card_layout": str, "deck_by_lang": dict,
+    "language_chosen": bool, "update_notice": bool, "ext_notice": bool, "ext_seen": bool, "guide": str, "guide_where": str,
 }
+_SETTING_VALUES = {"guide": ("", "on", "done"), "guide_where": ("", "own", "netflix")}
 _SETTING_RANGES = {"sub_scale": (0.3, 3.0), "speed_default": (0.25, 3.0),
                    "anki_port": (1, 65535), "rec_min_zipf": (0, 7),
                    "card_sentences": (1, 3), "card_examples": (0, 3)}
@@ -3369,10 +5593,12 @@ def post_settings(body: dict):
     for k, v in body.items():
         want = _SETTING_TYPES[k]
         wants = want if isinstance(want, tuple) else (want,)
-        # ojo: bool es subclase de int — un true donde va un número no cuela
+        # careful: bool is a subclass of int; a true where a number goes doesn't pass
         if (isinstance(v, bool) and bool not in wants) or not isinstance(v, wants):
             return JSONResponse({"error": f"tipo inválido para {k}"},
                                 status_code=400)
+        if k in _SETTING_VALUES and v not in _SETTING_VALUES[k]:
+            return JSONResponse({"error": f"{k} no soportado"}, status_code=400)
         lo_hi = _SETTING_RANGES.get(k)
         if lo_hi and v is not None and not lo_hi[0] <= v <= lo_hi[1]:
             return JSONResponse({"error": f"{k} fuera de rango {lo_hi}"},
@@ -3398,33 +5624,43 @@ def post_settings(body: dict):
     if "deck_by_lang" in body and not all(
             isinstance(k, str) and isinstance(v, str) for k, v in body["deck_by_lang"].items()):
         return JSONResponse({"error": "tipo inválido para deck_by_lang"}, status_code=400)
-    before = _settings()
-    old_lang = _lang()
-    saved = (json.loads(config.SETTINGS_PATH.read_text(encoding="utf-8"))
-             if config.SETTINGS_PATH.exists() else {})
-    for k, v in body.items():
-        if k == "keymap":
-            saved["keymap"] = {**saved.get("keymap", {}), **v}
-        else:
-            saved[k] = v
-    new_lang = body.get("language", old_lang)
-    by_lang = dict(saved.get("deck_by_lang") or before.get("deck_by_lang") or {})
-    if new_lang != old_lang:
-        # Con un solo mazo para todo, al pasar al alemán las tarjetas nuevas
-        # caían en el mazo del catalán. El del idioma que se deja se guarda y
-        # el nuevo recupera el suyo (o estrena uno con su nombre).
-        by_lang[old_lang] = before["deck"]
+    with config.SETTINGS_LOCK:          # read, change and save, in one go
+        before = _settings()
+        old_lang = _lang()
+        saved = config.read_settings()
+        for k, v in body.items():
+            if k == "keymap":
+                saved["keymap"] = {**saved.get("keymap", {}), **v}
+            else:
+                saved[k] = v
+        if "language" in body:
+            saved["language_chosen"] = True
+        new_lang = body.get("language", old_lang)
+        by_lang = dict(saved.get("deck_by_lang") or before.get("deck_by_lang") or {})
+        if new_lang != old_lang:
+            # With a single deck for everything, on switching to German the new
+            # cards landed in the Catalan deck. The deck of the language being
+            # left is saved and the new one gets its own back (or starts one
+            # with its name).
+            by_lang[old_lang] = before["deck"]
+            if "deck" in body:
+                by_lang[new_lang] = body["deck"]
+            saved["deck"] = by_lang.get(new_lang) or _default_deck(new_lang)
         if "deck" in body:
-            by_lang[new_lang] = body["deck"]
-        saved["deck"] = by_lang.get(new_lang) or _default_deck(new_lang)
-    if "deck" in body:
-        by_lang[new_lang] = saved["deck"]
-    if by_lang:
-        saved["deck_by_lang"] = by_lang
-    _save_settings(saved)
+            by_lang[new_lang] = saved["deck"]
+        if by_lang:
+            saved["deck_by_lang"] = by_lang
+        _save_settings(saved)
+    if new_lang != old_lang:
+        # What the other language was missing is no longer news; what this one is
+        # missing will be said when it is needed.
+        nlp.forget_failure()
+        translate.forget_failure()
+        piper_tts.forget_failure()
+        failures.forget_language()
     if "card_layout" in body:
-        # la plantilla es del tipo de nota: cambia también las tarjetas que
-        # ya están en Anki. Si Anki está cerrado, se aplica al próximo envío.
+        # the template belongs to the note type: it also changes the cards already
+        # in Anki. If Anki is closed, it applies on the next send.
         try:
             if anki.is_up(_settings().get("anki_port")):
                 anki.ensure_note_type(body["card_layout"])
@@ -3438,8 +5674,8 @@ def _default_deck(code: str) -> str:
 
 
 def _deck_for(lang: str | None) -> str:
-    """Mazo al que va una tarjeta según su idioma: las pendientes de antes de
-    cambiar de idioma siguen yendo a su mazo, no al del idioma nuevo."""
+    """Deck a card goes to according to its language: those pending from before a
+    language switch still go to their deck, not the new language's."""
     s = _settings()
     if not lang or lang == _lang():
         return s["deck"]
@@ -3452,10 +5688,11 @@ class DeckReq(BaseModel):
 
 @app.post("/api/anki/deck")
 def set_deck(req: DeckReq):
-    s = _settings()
-    s["deck"] = req.deck
-    s["deck_by_lang"] = {**(s.get("deck_by_lang") or {}), _lang(): req.deck}
-    _save_settings(s)
+    with config.SETTINGS_LOCK:
+        s = _settings()
+        s["deck"] = req.deck
+        s["deck_by_lang"] = {**(s.get("deck_by_lang") or {}), _lang(): req.deck}
+        _save_settings(s)
     return {"ok": True}
 
 
@@ -3465,31 +5702,90 @@ class PortReq(BaseModel):
 
 @app.post("/api/anki/port")
 def set_anki_port(req: PortReq):
-    s = _settings()
-    s["anki_port"] = req.port
-    _save_settings(s)
+    with config.SETTINGS_LOCK:
+        s = _settings()
+        s["anki_port"] = req.port
+        _save_settings(s)
     port, diag = anki.find_port(req.port)
     return {"ok": True, "port": port, "diag": diag}
+
+
+_DESIGN_OURS = {"cards": False, "css": False, "kept": False}
+
+
+@app.get("/api/anki/design")
+def anki_design(request: Request):
+    """What of the cards' design the person changed in Anki, or whether theirs is kept:
+    Settings says so and offers the other one. Only at this computer; a guest has
+    nothing to choose there."""
+    if not _is_local_client(request) or not anki.is_up(_settings().get("anki_port")):
+        return _DESIGN_OURS
+    return _guarded(anki.design, default=_DESIGN_OURS)
+
+
+def _change_design(change, *args):
+    if not anki.is_up(_settings().get("anki_port")):
+        return _err("err.anki_closed", "Anki no está abierto", 409)
+    try:
+        change(*args)
+        return anki.design()
+    except anki.DesignNotKept as e:
+        _log.warning("la copia del diseño de las tarjetas: %s", e)
+        return _err("err.anki_design_keep", "No se ha podido guardar una copia de tu diseño, "
+                    "así que sigue como estaba. Mira si queda espacio en el disco.", 500)
+    except anki.NoDesignKept:
+        return _err("err.anki_design_none", "No hay ningún diseño tuyo guardado.", 404)
+    except anki.NoteTypeGone as e:
+        return _err("err.anki_design_gone", f"El tipo de nota «{e}» ya no está en Anki. "
+                    "Tu diseño sigue guardado aquí.", 409, [str(e)])
+    except anki.FieldGone as e:
+        return _err("err.anki_design_field", f"Tu diseño usa el campo «{e}», que ya no está en "
+                    "Anki. Créalo allí y prueba otra vez.", 409, [str(e)])
+    except Exception as e:                              # noqa: BLE001
+        _log.warning("el diseño de las tarjetas: %s", e)
+        return _err("err.anki_design", "Anki no ha dejado cambiar el diseño. Cierra sus "
+                    "ventanas de edición y prueba otra vez.", 502)
+
+
+@app.post("/api/anki/design")
+def anki_design_ours():
+    """«Usar el diseño de LinguaMiner»: theirs is kept."""
+    return _change_design(anki.use_our_design, _settings()["card_layout"])
+
+
+@app.post("/api/anki/design/own")
+def anki_design_own():
+    """«Volver a mi diseño»."""
+    return _change_design(anki.use_own_design)
 
 
 @app.get("/api/words")
 def words_list(status: str = "", q: str = "", sort: str = "recent",
                offset: int = 0, limit: int = 100):
-    """La página Palabras: todas las que tienen estado, del idioma que estudias."""
+    """The Words page: all those with a status, of the language you're studying."""
     return progress.words(CON, _lang(), status=status, q=q, sort=sort,
                           offset=max(0, offset), limit=max(1, min(500, limit)))
 
 
 @app.get("/api/cards/day")
 def cards_day(date: str):
-    """Las tarjetas de un día: lo que abre una barra de «Tarjetas por día»."""
+    """A day's cards: what a bar of "Cards per day" opens."""
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         return JSONResponse({"error": "bad date"}, status_code=400)
-    return {"cards": progress.cards_of_day(CON, _lang(), date)}
+    cards = progress.cards_of_day(CON, _lang(), date)
+    mute = _mute(cards)
+    out = []
+    for c in cards:
+        no_voice = c["id"] in mute
+        out.append({k: c[k] for k in ("id", "word", "meaning", "sentence", "session_id",
+                                      "title", "source_type", "segment_index")} | {
+            "no_voice": no_voice,
+            "at": _line_start(db.get_card(CON, c["id"])) if no_voice else None})
+    return {"cards": out}
 
 
 def _anki_stats() -> dict | None:
-    """Lo que dice Anki del mazo. None si está cerrado o no contesta."""
+    """What Anki says about the deck. None if it's closed or doesn't answer."""
     if not anki.is_up(_settings().get("anki_port")):
         return None
     try:
@@ -3498,8 +5794,8 @@ def _anki_stats() -> dict | None:
         info = anki.cards_info(ids[:5000])
         reps = sum(c.get("reps", 0) for c in info)
         lapses = sum(c.get("lapses", 0) for c in info)
-        # hoy y los seis días siguientes: las barras y «Próximos 7 días» salen
-        # de los mismos números
+        # today and the six following days: the bars and "Next 7 days" come from
+        # the same numbers
         forecast = [len(anki.find_cards(f"{deck} is:due"))] + [
             len(anki.find_cards(f"{deck} prop:due={d}")) for d in range(1, 7)]
         return {
@@ -3516,7 +5812,7 @@ def _anki_stats() -> dict | None:
 
 @app.get("/api/stats")
 def stats():
-    """Métricas transparentes: minado local + estado real en Anki."""
+    """Transparent metrics: local mining + real state in Anki."""
     return {**progress.local_stats(CON, _lang()),
             "language": languages.profile()["name"],
             "anki": _anki_stats()}

@@ -1,28 +1,29 @@
-"""Vídeo de ejemplo generado en local, para probar el bucle el primer minuto.
+"""Sample video generated locally, to try the loop in the first minute.
 
-Un usuario nuevo tiene que buscar contenido, pegarlo y esperar varios minutos a
-Whisper antes de ver una sola tarjeta. Esto le da un vídeo corto con
-subtítulos ya hechos: abre, hace clic en una palabra, ve la tarjeta. Treinta
-segundos en vez de diez minutos.
+A new user has to search for content, paste it and wait several minutes for
+Whisper before seeing a single card. This gives them a short video with
+subtitles already made: they open it, click a word, see the card. Thirty
+seconds instead of ten minutes.
 
-Se genera aquí y no se descarga: la voz es Piper (que la app ya usa para la
-pronunciación) y la imagen sale de ffmpeg. Cero peso en el repo, cero
-licencias de terceros, y sale en el idioma que estudia cada uno.
+It is generated here and not downloaded: the voice is Piper (which the app
+already uses for pronunciation) and the image comes from ffmpeg. Zero weight in
+the repo, zero third-party licences, and it comes out in the language each
+person studies.
 
-**Solo los idiomas cuyas frases puedo dar por correctas.** Escribir japonés o
-coreano de muestra sin poder juzgar el resultado sería colar texto dudoso en
-la primera impresión del producto. Añadir un idioma es añadir su entrada aquí
-abajo — y `tests/test_sample.py` comprueba que las palabras existan de verdad
-en las listas de frecuencia.
+**Only the languages whose sentences I can vouch for as correct.** Writing
+sample Japanese or Korean without being able to judge the result would be
+slipping doubtful text into the product's first impression. Adding a language
+is adding its entry below; and `tests/test_sample.py` checks that the words
+really exist in the frequency lists.
 """
 import subprocess
 from pathlib import Path
 
 from . import config, failures
 
-# Frases cortas y cotidianas, con vocabulario mezclado a propósito: casi todo
-# frecuente (para que salga en gris/conocido) y alguna palabra menos común que
-# dispare el resaltado de recomendación, que es lo que hay que enseñar.
+# Short everyday sentences, with deliberately mixed vocabulary: almost all
+# frequent (so it shows grey/known) and a less common word here and there to
+# trigger the recommendation highlight, which is what has to be shown.
 SENTENCES: dict[str, list[str]] = {
     "ca": [
         "Ahir a la nit vaig veure una pel·lícula molt bona.",
@@ -82,7 +83,7 @@ SENTENCES: dict[str, list[str]] = {
     ],
 }
 
-GAP = 0.45          # silencio entre frases, para que se separen al leerlas
+GAP = 0.45          # silence between sentences, so they separate when read
 W, H = 960, 540
 
 
@@ -91,7 +92,7 @@ def available(code: str) -> bool:
 
 
 def _voice_wav(text: str, dest: Path) -> float:
-    """Sintetiza una frase con Piper. Devuelve su duración en segundos."""
+    """Synthesizes a sentence with Piper. Returns its duration in seconds."""
     from . import piper_tts
     name = piper_tts.speak(text)
     if not name:
@@ -104,10 +105,10 @@ def _voice_wav(text: str, dest: Path) -> float:
 
 
 def _build_video(audio: Path, out: Path, total: float):
-    """Un fondo con el degradado de la app y el audio encima.
+    """A background with the app's gradient and the audio on top.
 
-    No lleva texto: el subtítulo ya se dibuja sobre el vídeo, y duplicarlo
-    haría que la captura de la tarjeta saliera con la frase repetida.
+    It carries no text: the subtitle is already drawn over the video, and
+    duplicating it would make the card's screenshot show the sentence twice.
     """
     from . import media
     ff = media._exe("ffmpeg")
@@ -116,8 +117,8 @@ def _build_video(audio: Path, out: Path, total: float):
     icono = Path(__file__).resolve().parent.parent / "static" / "favicon.png"
     cmd = [ff, "-y", "-f", "lavfi", "-i", fondo]
     if icono.exists():
-        # la marca centrada y tenue: sin ella la captura de la tarjeta sale
-        # siendo un degradado liso, que es una mala carta de presentación
+        # the mark centred and faint: without it the card's screenshot is just a
+        # flat gradient, which is a poor calling card
         cmd += ["-i", str(icono), "-i", str(audio),
                 "-filter_complex",
                 "[1:v]scale=190:-1,format=rgba,colorchannelmixer=aa=0.20[m];"
@@ -131,10 +132,10 @@ def _build_video(audio: Path, out: Path, total: float):
 
 
 def build(code: str) -> dict:
-    """Genera el vídeo y devuelve {path, duration, segments}.
+    """Generates the video and returns {path, duration, segments}.
 
-    Los segmentos van con sus tiempos ya calculados, así que la sesión nace
-    transcrita: nada de esperar a Whisper para probar la app.
+    The segments come with their times already computed, so the session is born
+    transcribed: no waiting for Whisper to try the app.
     """
     frases = SENTENCES.get(code)
     if not frases:
@@ -155,7 +156,7 @@ def build(code: str) -> dict:
                          "text": frase, "text_es": "", "words": [],
                          "logprob": 0.0})
             t += dur + GAP
-        # concatenar con el silencio entre medias
+        # concatenate with the silence in between
         lista = tdp / "lista.txt"
         silencio = tdp / "gap.wav"
         from . import media
@@ -177,7 +178,7 @@ def build(code: str) -> dict:
 
 
 def build_safe(code: str) -> dict | None:
-    """Como build(), pero deja rastro en vez de romper el primer arranque."""
+    """Like build(), but leaves a trace instead of breaking the first launch."""
     try:
         return build(code)
     except Exception as e:                            # noqa: BLE001

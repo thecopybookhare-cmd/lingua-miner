@@ -3,9 +3,6 @@
 A walkthrough of everything the app does, in the order you'll meet it. Each
 section has a clip, so you can skim the pictures and only read what you need.
 
-**Prefer video?** The same tour, narrated, in three minutes:
-[youtu.be/_Iu7WcnNXAo](https://youtu.be/_Iu7WcnNXAo)
-
 Haven't installed it yet? Start with the
 [step-by-step install guide](install-guide.md), then come back.
 
@@ -25,9 +22,18 @@ Haven't installed it yet? Start with the
 
 ## 1. Getting a video in
 
-![The library](tutorial/01-library.gif)
+![The library](tutorial/01-library.webp)
 
-Three ways, all from the front page:
+**In Chrome, on any page.** This is the main way. Netflix, Disney+ or any page with a
+player: with the [browser extension](netflix.md), LinguaMiner goes over the video, with
+the page's subtitles or, if it has none, with the ones it writes by listening. On Netflix
+and Disney+ it comes by itself; anywhere else, click its icon.
+
+**Where to find content**, on the start page, lists sites with videos in the language
+you're studying. Click one and it opens in Chrome. They're only ideas: any other page works
+the same way.
+
+If you have the file or the link, there are three more ways, further down in **Library**:
 
 **Open file** takes an mp4, mkv, mp3 or a subtitle file from your disk.
 
@@ -39,12 +45,8 @@ to try the app.
 **Import** downloads the video first, with a progress bar. Use it when you want
 offline HD, or when the stream is flaky.
 
-Under those buttons there's a **Where to find content** section listing public
-broadcasters for whatever language you're studying — Catalan gets 3Cat,
-Portuguese gets RTP, Italian gets RaiPlay. Open one, copy an episode link,
-paste it into *Watch online*.
-
-Podcasts and radio work too. Audio-only sources become normal sessions; you
+Podcasts and radio work too: copy the episode's link and paste it into *Watch online*.
+Audio-only sources become normal sessions; you
 just get no video frame on the card.
 
 ## 2. Getting subtitles
@@ -53,31 +55,36 @@ If the video already has subtitles, LinguaMiner uses them and you can start
 mining immediately. The card on the library page tells you where they came
 from — YouTube subs, YouTube auto-captions, your own `.srt`, or nothing yet.
 
-If there are none, or the ones you got are rubbish, hit **Transcribe**.
+If there are none, hit **Transcribe**. If there are and you don't like them, open **More** and
+choose **Transcribe instead of these subtitles**.
 
 - Pick **small** for a quick test. It's noticeably worse but finishes fast.
-- **large-v3** is the good one. Catalan additionally gets a fine-tuned model.
-- The first run downloads the model (~3 GB). After that it's local.
+- **large-v3** is more accurate but very slow: hours per episode on most
+  computers. Catalan also gets a model of its own, just as slow.
+- The first run downloads the model: about 0.5 GB for small and 3 GB for
+  large-v3. After that it's local.
 
 **Transcribing replaces whatever subtitles were there.** That's deliberate — if
 the auto-captions are useless, you don't have to delete the video and start
 over. Your word statuses are stored per word, not per subtitle file, so
 re-transcribing never costs you vocabulary you'd already marked.
 
-> **Lines arrive while you watch.** Whisper starts from where the video is, in
-> 5-minute windows. The first lines show up in about a minute (the first time
+> **Lines arrive while you watch.** Whisper starts from where the video is and
+> goes on to the end; what you have already watched goes last. Only in the first
+> quarter of the film does it fill that in sooner, once there are lines for the
+> next ten minutes. The first lines show up in about a minute (the first time
 > also loads the model) and the rest keep arriving as you keep watching — you
 > don't have to wait for the percentage. Press Transcribe **once**; if you
 > jump ahead, it follows you. Closing the video doesn't lose anything: pressing
 > Transcribe again resumes where it left off.
 
-You can also attach your own `.srt` at any time with the paperclip button,
+You can also attach your own `.srt` at any time with **⋯ → Attach subtitles…**,
 which is what you want when you find a better subtitle file than the site ships.
 Attaching your own subtitles stops a transcription that is running: yours win.
 
 ## 3. Reading the colours
 
-![Word states and recommendations](tutorial/02-colors.gif)
+![Word states and recommendations](tutorial/02-colors.webp)
 
 Every word in the subtitle is coloured by what you know:
 
@@ -107,16 +114,19 @@ how many new words are left.
 
 ## 4. Making a card
 
-![Mining a word](tutorial/03-mining.gif)
+![Mining a word](tutorial/03-mining.webp)
 
-Click any word. You get a popup with the dictionary entry, how common the word
-is, its part of speech, the sentence translated, and example sentences from
-other videos in your own library.
+Point at a word, or click it. You get a popup with what it means, its part of
+speech, how common it is and the sentence translated. If it's part of a whole
+expression, that comes first. **More about this word** has example sentences
+from your own videos, and its conjugation if it's a verb.
 
 From there:
 
-- **⏎** sends the card straight to Anki.
-- **⇧Q** or the pencil opens the editor first, if you want to fix a field.
+- **Q** or **Make card** sends it straight to Anki.
+- Clicking one of the meanings makes the card with that one.
+- **⇧Q** or **Edit first** opens the editor, if you want to fix a field. There,
+  **⏎** sends it.
 - The **1–5** keys set the word's status without making a card, for when you
   realise you already know it.
 - Drag across several words to mine a whole expression instead of one word.
@@ -131,7 +141,7 @@ themselves the next time the app sees Anki running.
 
 ### What lands in Anki
 
-![The card: word, sentence, animated clip, audio, then translations](screenshots/anki-card.gif)
+![The card: word, sentence, the scene and the voice in front, the translation behind](screenshots/anki-card.webp)
 
 The front has the sentence, an **animated clip** of the moment (not a
 still) and the audio of that line. The back adds the word and sentence
@@ -140,9 +150,9 @@ common the word is.
 
 ## 5. Reading books and articles
 
-![Reading a book, with the same word colours as the subtitles](screenshots/reader.png)
+![Reading a book, with the same word colours as the subtitles](screenshots/reader.webp)
 
-Everything above works on text too. **Open a book** on the front page takes a
+Everything above works on text too. **Open a book**, on the **Reader** page, takes a
 `.txt` or an `.epub` and turns it into a session like any other — the same
 colours from section 3, the same popup from section 4, the same cards into
 Anki.
@@ -164,7 +174,7 @@ sentence number instead of a timestamp.
 
 ### Sentence mode
 
-![Sentence mode: one sentence, with its audio](screenshots/reader-sentence.png)
+![Sentence mode: one sentence, with its audio](screenshots/reader-sentence.webp)
 
 The speech-bubble button puts one sentence in front of you at a time, and the
 speaker button next to it reads it aloud. Useful when a paragraph is dense and
@@ -201,7 +211,7 @@ text into a `.txt` first.
 
 ## 6. Jumping around with the transcript
 
-![The subtitle browser](tutorial/04-transcript.gif)
+![The subtitle browser](tutorial/04-transcript.webp)
 
 Press **G** for the full transcript in a side panel. Click any line to jump
 straight there. Lines with a recommended word are marked, so you can scroll and
@@ -215,7 +225,7 @@ replays the current one, **P** auto-pauses at the end of each line.
 
 ## 7. The words panel and your level
 
-![The words panel](tutorial/05-words.gif)
+![The words panel](tutorial/05-words.webp)
 
 The **Words** tab lists every word in the video, grouped by how common it is in
 the language — rank 1–100, 101–300, and so on.
@@ -223,10 +233,18 @@ the language — rank 1–100, 101–300, and so on.
 Left-click a word for its dictionary entry. Right-click flips it between known
 and new.
 
-**Set vocabulary level** is the big one for a new user. It marks the N most
-frequent words of the language as known in one go, so the app stops
-highlighting *the*, *and* and *because* on day one. Pick the band that matches
-roughly where you are and adjust later.
+**Set vocabulary level** is the big one for a new user. It shows you the most
+used words of the language in lists: 1–100, 101–200 and so on, up to 15,000. Tap the ones you
+don't know and move on, until a list is mostly new to you. Then mark the ones
+you passed as known, so the app stops highlighting *the*, *and* and *because* on
+day one. It also tells you roughly how many words you know. You can undo it, and
+next time it opens where you left off.
+
+The lists are grouped from A1 to C2, and you can jump to any of them. Take the
+levels as a rough guide. Up to B2 they follow Milton and Alexiou's measurements
+of English learners (2009), and C1 and C2 follow Milton (2022): about 1,500 words
+for A1, 2,500 for A2, 3,500 for B1, 5,000 for B2, 8,000 for C1 and more for C2.
+Other languages can need fewer words for the same level.
 
 ## 8. Condensed audio
 
@@ -260,14 +278,14 @@ become known. Words you mine in the app keep syncing from your Anki reviews on
 their own, but words from an imported deck only update when you import it
 again. If you set a word's status by hand, that sync leaves it as you put it.
 
-Rather start from frequency? The same section has **Set vocabulary level**: it
-marks the most frequent words of the language as known, up to where you choose
-(the player's *Words* tab has it too). Coming from Migaku, jpdb or LingQ?
+Rather start from frequency? The same section has **By frequency → Choose…**: go
+through lists of the most used words until you stop knowing them (the player's
+*Words* tab has it too, as **Set vocabulary level**). Coming from Migaku, jpdb or LingQ?
 **Import a word list** takes their vocabulary export.
 
 ## 10. Settings worth knowing
 
-![Settings](tutorial/06-settings.gif)
+![Settings](tutorial/06-settings.webp)
 
 **Interface language** follows your system by default. English, Spanish and
 Catalan are available.
@@ -288,6 +306,11 @@ whoever connects full access, so only turn it on for people you trust.
 
 **Updates** pulls the latest version without touching a terminal.
 
+**Translation with DeepL** and **Explain it, with AI** are what takes the app to the next
+level: better translations, and an AI that tells you why a word is said that way. Each one
+needs a key of your own, and you can start free. [How to get them, step by
+step](next-level.md).
+
 ## 11. Keyboard shortcuts
 
 Migaku's layout, all remappable under **Settings → Keyboard shortcuts**.
@@ -303,12 +326,16 @@ Migaku's layout, all remappable under **Settings → Keyboard shortcuts**.
 | `R` | jump to the next recommended sentence |
 | `W` | hide subtitles |
 | `E` | dual subtitles |
+| `V` | see the translation of this line, when it's blurred |
+| `⇧V` | blur the translation, or stop blurring it |
 | `K` | condensed playback |
 | `G` | transcript panel |
 | `P` | auto-pause each line |
+| `T` | dictation: write each line as you hear it |
 | `F` | fullscreen |
 | `space` | play / pause |
 | `[` `]` | nudge subtitle timing |
+| `Y` | subtitles early or late: sync them |
 | `⏎` | send the card |
 | `Esc` | close whatever's open |
 | `?` | this list, in the app |
@@ -318,6 +345,10 @@ the sentence aloud. The ones that need a video — pause, subtitles, condensed
 playback, fullscreen — simply do nothing there.
 
 ---
+
+**There is a narrated tour too**, three minutes long:
+[youtu.be/_Iu7WcnNXAo](https://youtu.be/_Iu7WcnNXAo). It was recorded on an
+earlier version, so some buttons have moved since.
 
 Something unclear, or the app does something this page doesn't explain?
 [Open an issue](https://github.com/thecopybookhare-cmd/lingua-miner/issues) —

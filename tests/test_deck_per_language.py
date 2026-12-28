@@ -1,8 +1,8 @@
-"""Un mazo por idioma de estudio.
+"""One deck per study language.
 
-«deck» era un solo ajuste para todo: quien estudiaba catalán y pasaba al
-alemán metía las tarjetas alemanas en su mazo de catalán, y las pendientes
-del catalán (con Anki cerrado) acababan en el del alemán al vaciarse la cola.
+"deck" was a single setting for everything: someone studying Catalan who moved
+to German put the German cards into their Catalan deck, and the pending Catalan
+ones (with Anki closed) ended up in the German one when the queue emptied.
 """
 from fastapi.testclient import TestClient
 

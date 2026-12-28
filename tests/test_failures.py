@@ -1,9 +1,9 @@
-"""Los fallos que degradan en silencio deben dejar rastro.
+"""Failures that degrade silently must leave a trace.
 
-Tres veces en una semana un `except Exception: return ""` costó horas: spaCy
-saliendo por SystemExit, wordfreq devolviendo 0 sin jieba, y el hilo del
-servidor muriendo sin log. La degradación se queda — es correcta — pero ahora
-avisa una vez.
+Three times in one week an `except Exception: return ""` cost hours: spaCy
+exiting via SystemExit, wordfreq returning 0 without jieba, and the server
+thread dying without a log. The degradation stays (it is right), but now it
+warns once.
 """
 import logging
 
@@ -20,7 +20,7 @@ def _reset():
 
 
 def test_warns_once_per_cause_not_once_per_call(caplog):
-    """Traducir 500 subtítulos con el motor roto debe dejar UNA línea."""
+    """Translating 500 subtitles with the engine broken must leave ONE line."""
     with caplog.at_level(logging.WARNING):
         for _ in range(500):
             failures.warn_once("traductor", "el traductor no cargó")
@@ -35,7 +35,7 @@ def test_different_causes_each_get_their_line(caplog):
 
 
 def test_the_exception_type_and_message_survive(caplog):
-    """Sin el tipo y el mensaje el aviso no diagnostica nada."""
+    """Without the type and the message the warning diagnoses nothing."""
     with caplog.at_level(logging.WARNING):
         failures.warn_once("x", "no pude cargar el traductor",
                            FileNotFoundError("falta model.bin"))
@@ -44,8 +44,8 @@ def test_the_exception_type_and_message_survive(caplog):
 
 
 def test_translation_failure_leaves_a_trace(caplog, monkeypatch):
-    """Era el peor de todos: sin traductor, TODAS las tarjetas salen con los
-    campos vacíos y el usuario no tiene ni una pista."""
+    """It was the worst of all: without a translator, ALL cards come out with
+    empty fields and the user hasn't got a single clue."""
     from app import translate
     monkeypatch.setattr(translate, "_ENGINES", {})
     monkeypatch.setattr(translate, "_FAILED_AT", {})
@@ -63,17 +63,17 @@ def test_translation_failure_leaves_a_trace(caplog, monkeypatch):
 
 
 def test_the_warning_reaches_the_diagnostics_report():
-    """De nada sirve avisar si el informe que manda el usuario no lo lleva."""
+    """No use warning if the report the user sends doesn't carry it."""
     from app import diagnostics
     linea = "2026-01-01 WARNING degradado: no pude cargar el traductor ca→es"
     assert diagnostics._interesting(linea) is True
 
 
-# ---------- lo degradado tiene que llegar al usuario ----------
+# ---------- what is degraded has to reach the user ----------
 
 def test_user_message_stays_clean_and_detail_goes_to_the_report():
-    """Volcar la excepción cruda en la interfaz da avisos de seis líneas:
-    yt-dlp mete el traceback entero dentro del mensaje."""
+    """Dumping the raw exception into the interface gives six-line warnings:
+    yt-dlp puts the whole traceback inside the message."""
     failures.warn_once("s", "«Ver online» no funciona",
                        RuntimeError("ERROR: [generic] blah " + "x" * 400))
     visible = failures.active()
@@ -100,3 +100,33 @@ def test_the_report_includes_the_degraded_section():
     r = diagnostics.report()
     assert "### Degraded right now" in r
     assert "sin glosas" in r and "db corrupta" in r
+
+
+def test_switching_language_drops_what_the_other_one_was_missing(tmp_path, monkeypatch):
+    """The app starts in Catalan. Someone who chose English, with English already
+    downloaded, went on reading that the Catalan model was missing."""
+    from fastapi.testclient import TestClient
+
+    import app.main as main
+    from app import nlp, spacy_models
+    main.CON = main.db.connect(tmp_path / "t.db")
+    monkeypatch.setattr(main.translate, "is_downloaded", lambda *a: True)
+    monkeypatch.setattr(spacy_models, "candidates", lambda name: [])       # no model at all
+    monkeypatch.setattr(nlp, "_NLPS", {})
+    c = TestClient(main.app)
+    degraded = lambda: c.get("/api/health").json()["degraded"]             # noqa: E731
+
+    assert c.post("/api/settings", json={"language": "ca"}).status_code == 200
+    nlp.tokenize("Bon dia")
+    failures.warn_once("stream-subs", "no pude leer los subtítulos")       # of no language
+    assert any("ca_core_news_sm" in d for d in degraded())
+
+    c.post("/api/settings", json={"deck": "Otro"})                         # it isn't a switch
+    assert any("ca_core_news_sm" in d for d in degraded())
+
+    c.post("/api/settings", json={"language": "en"})
+    assert degraded() == ["no pude leer los subtítulos"]
+
+    c.post("/api/settings", json={"language": "ca"})                       # still missing: said again
+    nlp.tokenize("Bon dia")
+    assert any("ca_core_news_sm" in d for d in degraded())

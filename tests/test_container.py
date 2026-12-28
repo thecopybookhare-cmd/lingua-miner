@@ -1,10 +1,10 @@
-"""Docker: Anki en el anfitrión y la puerta de invitados detrás de un NAT."""
+"""Docker: Anki on the host and the guest gate behind a NAT."""
 from fastapi.testclient import TestClient
 
 import app.main as main
 from app import anki, config
 
-# desde dentro de un contenedor, el navegador del anfitrión llega por aquí
+# from inside a container, the host's browser arrives this way
 DOCKER_GATEWAY = ("172.17.0.1", 51234)
 
 
@@ -19,7 +19,7 @@ def test_anki_url_defaults_to_loopback():
 
 
 def test_gateway_client_is_a_guest_by_default(tmp_path):
-    # fuera de Docker no cambia nada: una IP que no es loopback es un invitado
+    # outside Docker nothing changes: a non-loopback IP is a guest
     main.CON = main.db.connect(tmp_path / "t.db")
     assert config.TRUST_ALL_CLIENTS is False
     c = TestClient(main.app, client=DOCKER_GATEWAY)
@@ -27,8 +27,8 @@ def test_gateway_client_is_a_guest_by_default(tmp_path):
 
 
 def test_gateway_client_can_administer_in_container(tmp_path, monkeypatch):
-    # la regresión que esto evita: en Docker la app arrancaba, el health check
-    # pasaba, y cualquier acción de administración devolvía 403
+    # the regression this prevents: in Docker the app started, the health check
+    # passed, and any admin action returned 403
     main.CON = main.db.connect(tmp_path / "t.db")
     monkeypatch.setattr(config, "TRUST_ALL_CLIENTS", True)
     c = TestClient(main.app, client=DOCKER_GATEWAY)
@@ -36,7 +36,7 @@ def test_gateway_client_can_administer_in_container(tmp_path, monkeypatch):
 
 
 def test_container_still_rejects_foreign_host_header(tmp_path, monkeypatch):
-    # confiar en el cliente no desactiva la protección anti DNS-rebinding
+    # trusting the client doesn't switch off the anti DNS-rebinding protection
     main.CON = main.db.connect(tmp_path / "t.db")
     monkeypatch.setattr(config, "TRUST_ALL_CLIENTS", True)
     c = TestClient(main.app, client=DOCKER_GATEWAY)

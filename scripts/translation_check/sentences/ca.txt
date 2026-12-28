@@ -1,0 +1,65 @@
+A|Bon dia, com estàs?|Buenos días, ¿cómo estás?|Bon=bo=ADJ=bueno/buen*; dia=dia=NOUN=día; estàs=estar=VERB=est*
+A|Vull anar a la platja aquest cap de setmana.|Quiero ir a la playa este fin de semana.|Vull=voler=VERB=quer*/quier*; anar=anar=VERB=ir; platja=platja=NOUN=playa; cap=cap=NOUN=fin de semana/fin; setmana=setmana=NOUN=semana
+A|No tinc gaire temps.|No tengo mucho tiempo.|tinc=tenir=VERB=ten*/teng*; gaire=gaire=DET=mucho/muy; temps=temps=NOUN=tiempo
+A|M'agrada molt aquesta cançó.|Me gusta mucho esta canción.|agrada=agradar=VERB=gust*/agrad*; molt=molt=ADV=mucho/muy; cançó=cançó=NOUN=canción
+A|On has deixat les claus?|¿Dónde has dejado las llaves?|deixat=deixar=VERB=dej*; claus=clau=NOUN=llave
+A|He perdut l'autobús.|He perdido el autobús.|perdut=perdre=VERB=perd*; autobús=autobús=NOUN=autobús
+M|Tanca la porta, si us plau.|Cierra la puerta, por favor.|Tanca=tancar=VERB=cerr*/cierr*; porta=porta=NOUN=puerta; plau=plaure=VERB=por favor
+A|Demà al matí plourà.|Mañana por la mañana lloverá.|Demà=demà=ADV=mañana; matí=matí=NOUN=mañana; plourà=ploure=VERB=llov*
+A|El meu germà petit viu a Girona.|Mi hermano pequeño vive en Girona.|germà=germà=NOUN=hermano; petit=petit=ADJ=pequeño/menor; viu=viure=VERB=viv*
+A|La nevera és buida.|La nevera está vacía.|nevera=nevera=NOUN=nevera/frigo*; buida=buit=ADJ=vací*
+A|Què vols per sopar?|¿Qué quieres para cenar?|vols=voler=VERB=quer*/quier*; sopar=sopar=VERB=cen*
+F|Tinc molta gana.|Tengo mucha hambre.|molta=molt=DET=mucho; gana=gana=NOUN=hambre
+A|Estic fart de tu.|Estoy harto de ti.|Estic=estar=VERB=est*; fart=fart=ADJ=hart*
+M|Vés-te'n d'aquí!|¡Vete de aquí!|Vés=anar=VERB=ir/irse/ve/vete/marchar*; aquí=aquí=ADV=aquí/acá
+F|Li fa mal el cap.|Le duele la cabeza.|fa=fer=VERB=dol*/~hac*; mal=mal=NOUN=dol*/duel*/~mal/~daño; cap=cap=NOUN=cabeza
+R|M'he llevat tard avui.|Hoy me he levantado tarde.|llevat=llevar=VERB=levant*; tard=tard=ADV=tarde; avui=avui=ADV=hoy
+A|Ahir vam anar al cinema.|Ayer fuimos al cine.|Ahir=ahir=ADV=ayer; anar=anar=VERB=ir; cinema=cinema=NOUN=cine
+A|Aquesta noia és molt maca.|Esta chica es muy guapa.|noia=noi=NOUN=chico/muchacho/joven; maca=maco=ADJ=bonit*/guap*/maj*/lind*/bell*/mono
+A|Quina hora és?|¿Qué hora es?|hora=hora=NOUN=hora; és=ser=AUX=ser/es
+R|Posa't la jaqueta, que fa fred.|Ponte la chaqueta, que hace frío.|Posa=posar=VERB=pon*; jaqueta=jaqueta=NOUN=chaqueta/americana; fred=fred=NOUN=frío
+A|Necessito que m'ajudis.|Necesito que me ayudes.|Necessito=necessitar=VERB=necesit*; ajudis=ajudar=VERB=ayud*
+M|No em facis riure.|No me hagas reír.|facis=fer=VERB=hac*/hag*; riure=riure=VERB=reír/reir/risa
+F|El gos borda tota la nit.|El perro ladra toda la noche.|gos=gos=NOUN=perro; borda=bordar=VERB=ladr*; nit=nit=NOUN=noche
+A|He somiat amb tu.|He soñado contigo.|somiat=somiar=VERB=soñ*/sueñ*
+F|La meva dona treballa a l'hospital.|Mi mujer trabaja en el hospital.|dona=dona=NOUN=mujer/esposa; treballa=treballar=VERB=trabaj*; hospital=hospital=NOUN=hospital
+M|Truca'm quan arribis.|Llámame cuando llegues.|Truca=trucar=VERB=llam*/telefone*; arribis=arribar=VERB=lleg*
+A|S'ha trencat el got.|Se ha roto el vaso.|trencat=trencar=VERB=romp*/roto/quebr*; got=got=NOUN=vaso
+M|Vine aquí, nen.|Ven aquí, niño.|Vine=venir=VERB=ven*/vien*; nen=nen=NOUN=niño/crío/chico/nene
+S|Això és una ximpleria.|Esto es una tontería.|ximpleria=ximpleria=NOUN=tontería/estupidez/bobada/necedad/sandez/simpleza
+F|Em fa por la foscor.|Me da miedo la oscuridad.|fa=fer=VERB=dar/~hac*; por=por=NOUN=miedo; foscor=foscor=NOUN=oscuridad
+R|Hem de marxar ara mateix.|Tenemos que irnos ahora mismo.|Hem=haver=AUX=hab*/ten* que/hemos/deb*; marxar=marxar=VERB=ir/irse/marchar*; ara=ara=ADV=ahora; mateix=mateix=ADJ=mismo
+F|Aquest vestit és massa car.|Este vestido es demasiado caro.|vestit=vestit=NOUN=vestido; massa=massa=ADV=demasiado; car=car=ADJ=caro
+M|Deixa'm en pau.|Déjame en paz.|Deixa=deixar=VERB=dej*/déj*; pau=pau=NOUN=paz
+F|T'estimo molt.|Te quiero mucho.|estimo=estimar=VERB=quer*/quier*/amar/amo/~estim*; molt=molt=ADV=mucho/muy
+A|Encara no ho sé.|Todavía no lo sé.|Encara=encara=ADV=todavía/aún; sé=saber=VERB=sab*/sé
+A|Potser tens raó.|Quizá tengas razón.|Potser=potser=ADV=quizá*/tal vez/a lo mejor; tens=tenir=VERB=ten*/tien*; raó=raó=NOUN=razón
+A|El menjar és a taula.|La comida está en la mesa.|menjar=menjar=NOUN=comida; taula=taula=NOUN=mesa
+R|M'he oblidat del teu aniversari.|Me he olvidado de tu cumpleaños.|oblidat=oblidar=VERB=olvid*; aniversari=aniversari=NOUN=cumpleaños/aniversario
+M|Fes el favor de callar.|Haz el favor de callar.|Fes=fer=VERB=hac*/haz; favor=favor=NOUN=favor; callar=callar=VERB=call*
+S|Quin embolic!|¡Menudo lío!|embolic=embolic=NOUN=lío/enredo/embrollo/follón
+A|Estem esperant el tren.|Estamos esperando el tren.|esperant=esperar=VERB=esper*; tren=tren=NOUN=tren
+A|Ha caigut per les escales.|Se ha caído por las escaleras.|caigut=caure=VERB=ca*; escales=escala=NOUN=escalera
+A|El cotxe no engega.|El coche no arranca.|cotxe=cotxe=NOUN=coche; engega=engegar=VERB=arranc*/encend*/en marcha
+A|Cal que parlem.|Hace falta que hablemos.|Cal=caldre=VERB=hay que/hac* falta/es necesario/ser necesario/necesit*/haber que/deber/ser preciso; parlem=parlar=VERB=habl*
+A|No n'hi ha prou.|No hay bastante.|prou=prou=ADV=bastante/suficiente*/basta
+A|Quan surts de la feina?|¿Cuándo sales del trabajo?|surts=sortir=VERB=sal*; feina=feina=NOUN=trabajo/tarea/faena
+M|Apaga el llum i dorm.|Apaga la luz y duerme.|Apaga=apagar=VERB=apag*; llum=llum=NOUN=luz/lámpara; dorm=dormir=VERB=dorm*/duerm*
+F|Estic embarassada.|Estoy embarazada.|embarassada=embarassat=ADJ=embarazad*/preñad*
+A|Els nens juguen al pati.|Los niños juegan en el patio.|nens=nen=NOUN=niño/nene; juguen=jugar=VERB=jug*/jueg*; pati=pati=NOUN=patio
+I|M'importa un rave.|Me importa un pito.|importa=importar=VERB=import*; rave=rave=NOUN=pito/bledo/comino/pimiento/~rábano
+M|Passa-ho bé!|¡Pásalo bien!|Passa=passar=VERB=pas*; bé=bé=ADV=bien
+S|Quina llàstima!|¡Qué lástima!|llàstima=llàstima=NOUN=lástima/pena
+F|Li he dit que no vindré.|Le he dicho que no vendré.|dit=dir=VERB=dec*/dich*; vindré=venir=VERB=ven*
+A|Acaba d'arribar a casa.|Acaba de llegar a casa.|Acaba=acabar=VERB=acab*/termin*; arribar=arribar=VERB=lleg*; casa=casa=NOUN=casa
+A|Ell és més alt que jo.|Él es más alto que yo.|més=més=ADV=más; alt=alt=ADJ=alto
+F|Hi ha massa soroll al carrer.|Hay demasiado ruido en la calle.|ha=haver=VERB=hay/haber; massa=massa=DET=demasiado; soroll=soroll=NOUN=ruido; carrer=carrer=NOUN=calle
+I|Em sap greu.|Lo siento.|sap=saber=VERB=sent*/sient*/lament*/~sab*; greu=greu=ADJ=sent*/sient*/lament*/~grave
+F|Tens set? Vols aigua?|¿Tienes sed? ¿Quieres agua?|set=set=NOUN=sed; aigua=aigua=NOUN=agua
+M|Compra pa i formatge.|Compra pan y queso.|Compra=comprar=VERB=compr*; pa=pa=NOUN=pan; formatge=formatge=NOUN=queso
+A|El metge diu que està malalt.|El médico dice que está enfermo.|metge=metge=NOUN=médico/doctor; diu=dir=VERB=dec*/dic*; malalt=malalt=ADJ=enferm*
+M|Agafa el paraigua.|Coge el paraguas.|Agafa=agafar=VERB=cog*/tom*/agarr*/coj*; paraigua=paraigua=NOUN=paraguas
+I|Fot el camp!|¡Lárgate!|Fot=fotre=VERB=larg*/ir/irse/pir*/lárg*; camp=camp=NOUN=larg*/ir/irse/pir*/lárg*/~campo
+S|És una colla de ximples.|Es una panda de idiotas.|colla=colla=NOUN=grupo/pandilla/panda/cuadrilla/pareja; ximples=ximple=ADJ=tont*/bob*/idiot*/simpl*/neci*
+R|No et preocupis, ja està.|No te preocupes, ya está.|preocupis=preocupar=VERB=preocup*; ja=ja=ADV=ya; està=estar=VERB=est*
+R|Ens veiem dilluns.|Nos vemos el lunes.|veiem=veure=VERB=ver*/ve/vemos; dilluns=dilluns=NOUN=lunes

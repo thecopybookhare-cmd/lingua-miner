@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import threading
 import time
@@ -6,12 +7,12 @@ from pathlib import Path
 
 from . import sqlshare
 
-# La conexión se comparte entre el threadpool de uvicorn, los hilos de jobs y
-# el segundo servidor del modo compartir. Una conexión no aguanta dos
-# consultas a la vez (InterfaceError), y el autocommit diferido tampoco: un
-# commit() de un hilo confirmaría la transacción a medias de otro. Este lock
-# serializa cada consulta (lo hace sqlshare) y cada escritura completa
-# (execute+commit, con `with LOCK`). RLock: los helpers pueden anidarse.
+# The connection is shared between the uvicorn threadpool, the job threads and
+# the second server of share mode. A connection can't take two queries at once
+# (InterfaceError), nor can deferred autocommit: one thread's commit() would
+# commit another's half-done transaction. This lock serialises each query
+# (sqlshare does that) and each complete write (execute+commit, with
+# `with LOCK`). RLock: the helpers can nest.
 LOCK = threading.RLock()
 
 SCHEMA = """
@@ -40,10 +41,13 @@ CREATE TABLE IF NOT EXISTS word_status (
 CREATE TABLE IF NOT EXISTS word_by_hand (
   lemma TEXT NOT NULL, language TEXT NOT NULL,
   PRIMARY KEY (lemma, language));
+-- what an AI model explained, so as not to pay for it twice (app/explain.py)
+CREATE TABLE IF NOT EXISTS explanations (
+  key TEXT PRIMARY KEY, session_id TEXT NOT NULL, text TEXT NOT NULL);
 """
 
-# Índices creados tras las migraciones (word_status puede recrearse). Aceleran
-# el panel de vocabulario y las stats en bibliotecas grandes.
+# Indexes created after the migrations (word_status may be recreated). They
+# speed up the vocabulary panel and the stats in large libraries.
 INDICES = """
 CREATE INDEX IF NOT EXISTS ix_cards_session ON cards(session_id);
 CREATE INDEX IF NOT EXISTS ix_cards_status ON cards(status);
@@ -58,39 +62,53 @@ def _now() -> str:
 
 
 def connect(path: Path) -> "sqlshare.Locked":
-    """La conexión de la app, compartida por todos los hilos del servidor
-    (ver sqlshare: sin candado, dos lecturas a la vez se pisaban)."""
+    """The app's connection, shared by all the server threads (see sqlshare:
+    without a lock, two reads at once trampled each other)."""
     con = sqlshare.connect(path, lock=LOCK)
     con._con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
-    con.execute("PRAGMA synchronous=NORMAL")   # seguro con WAL, menos fsync
+    con.execute("PRAGMA synchronous=NORMAL")   # safe with WAL, fewer fsyncs
     con.execute("PRAGMA temp_store=MEMORY")
     con.executescript(SCHEMA)
-    # migración: versión del tokenizador con que se guardó la transcripción
+    # migration: tokenizer version the transcript was saved with
     cols = {r["name"] for r in con.execute("PRAGMA table_info(sessions)")}
     if "tok_version" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN tok_version "
                     "INTEGER NOT NULL DEFAULT 0")
-    # migración multi-idioma: word_status pasa a PK (lemma, language)
-    # migración streaming: URL de página + altura para re-resolver
+    # multi-language migration: word_status moves to PK (lemma, language)
+    # streaming migration: page URL + height to resolve again
     if "page_url" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN page_url TEXT NOT NULL "
                     "DEFAULT ''")
     if "stream_height" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN stream_height INTEGER "
                     "NOT NULL DEFAULT 0")
-    # migración reanudar: segundos donde se dejó el video la última vez
+    # resume migration: seconds where the video was last left
     if "resume_pos" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN resume_pos REAL "
                     "NOT NULL DEFAULT 0")
-    # cuándo se siguió por última vez (para «Seguir leyendo»): no es updated_at,
-    # que también cambia al cargar subtítulos
+    # when it was last followed (for «Seguir leyendo»): not updated_at, which also
+    # changes when subtitles are loaded
     if "resumed_at" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN resumed_at TEXT")
-    # migración Whisper por ventanas: tramos [[desde, hasta], …] ya transcritos
+    # the second a film was left at on its page, and when. Apart from resume_pos: in these
+    # sessions that is the line their lines were read up to, for older versions too
+    if "film_pos" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN film_pos REAL NOT NULL DEFAULT 0")
+    if "film_at" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN film_at TEXT")
+    # windowed Whisper migration: spans [[from, to], …] already transcribed
     if "whisper_done" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN whisper_done TEXT NOT NULL "
                     "DEFAULT '[]'")
+    # subtitles off their time: a line at `s` is said at s * sub_rate + sub_offset
+    if "sub_offset" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN sub_offset REAL NOT NULL DEFAULT 0")
+    if "sub_rate" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN sub_rate REAL NOT NULL DEFAULT 1")
+    # what Whisper wrote, while the film is watched with other lines (keep_whisper)
+    if "whisper_kept" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN whisper_kept TEXT NOT NULL DEFAULT ''")
     card_cols = {r["name"] for r in con.execute("PRAGMA table_info(cards)")}
     if "language" not in card_cols:
         con.execute("ALTER TABLE cards ADD COLUMN language TEXT NOT NULL "
@@ -112,31 +130,33 @@ def connect(path: Path) -> "sqlshare.Locked":
         ALTER TABLE word_status_v2 RENAME TO word_status;
         """)
     # backfill: lemmas mined before word_status existed become 'learning'
-    # (menos las que la persona dejó como nuevas)
+    # (except those the person left as new)
     hand = {tuple(r) for r in con.execute("SELECT lemma, language FROM word_by_hand")}
     mined = {(r["lema"].strip().lower(), r["language"]) for r in con.execute(
         "SELECT DISTINCT lema, language FROM cards")} - hand
     con.executemany(
         "INSERT OR IGNORE INTO word_status VALUES (?,?,'learning',?)",
         [(lemma, lang, _now()) for lemma, lang in sorted(mined) if lemma])
-    con.executescript(INDICES)             # tras migraciones (ver INDICES)
+    con.executescript(INDICES)             # after migrations (see INDICES)
     con.commit()
     return con
 
 
 def create_session(con, *, title, source_type, media_path, srt_source,
                    model_size, duration_secs, transcript_json,
-                   page_url="", stream_height=0, language="ca") -> str:
+                   page_url="", stream_height=0, language="ca", tok_version=0) -> str:
+    """`tok_version`: nlp.TOK_VERSION if the text comes already analysed; without
+    it, the first opening analyses it all again."""
     sid = uuid.uuid4().hex[:12]
     with LOCK:
         con.execute(
             "INSERT INTO sessions (id, title, source_type, media_path, srt_source,"
             " language, model_size, duration_secs, transcript_json, created_at,"
-            " updated_at, page_url, stream_height) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " updated_at, page_url, stream_height, tok_version) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (sid, title, source_type, media_path, srt_source, language,
              model_size, duration_secs, transcript_json, _now(), _now(),
-             page_url, stream_height))
+             page_url, stream_height, tok_version))
         con.commit()
     return sid
 
@@ -152,18 +172,47 @@ def update_transcript(con, sid, transcript_json, model_size, srt_source,
 
 
 def save_whisper(con, sid, transcript_json, model_size, done_json, tok_version=0):
-    """Guarda una transcripción de Whisper y los tramos del vídeo que cubre."""
+    """Saves a Whisper transcript and the spans of the video it covers. Its lines come on
+    their time: how far the ones before were (sub_offset) is forgotten."""
     with LOCK:
         con.execute(
             "UPDATE sessions SET transcript_json=?, model_size=?, srt_source='whisper', "
+            "sub_offset=CASE srt_source WHEN 'whisper' THEN sub_offset ELSE 0 END, "
+            "sub_rate=CASE srt_source WHEN 'whisper' THEN sub_rate ELSE 1 END, "
             "whisper_done=?, tok_version=?, updated_at=? WHERE id=?",
             (transcript_json, model_size, done_json, tok_version, _now(), sid))
         con.commit()
 
 
+def keep_whisper(con, sid):
+    """Other lines are about to replace those of Whisper, which may have taken it an
+    hour: they are kept, for whoever wants them again (whisper_back)."""
+    with LOCK:
+        s = get_session(con, sid)
+        if s["srt_source"] != "whisper" or s["transcript_json"] == "[]":
+            return
+        lines = [{k: v for k, v in x.items() if k not in ("audio_file", "image_file")}
+                 for x in json.loads(s["transcript_json"])]
+        con.execute("UPDATE sessions SET whisper_kept=? WHERE id=?", (json.dumps(
+            {"lines": lines, "model": s["model_size"], "done": s["whisper_done"], "tok": s["tok_version"]}), sid))
+        con.commit()
+
+
+def whisper_back(con, sid) -> bool:
+    """Puts back what keep_whisper kept. False: there was nothing."""
+    with LOCK:
+        kept = json.loads((get_session(con, sid) or {}).get("whisper_kept") or "null")
+        if not kept:
+            return False
+        save_whisper(con, sid, json.dumps(kept["lines"]), kept["model"], kept["done"], kept["tok"])
+        con.execute("UPDATE sessions SET whisper_kept='' WHERE id=?", (sid,))
+        con.commit()
+        return True
+
+
 def find_session_by_media(con, media_path: str, source_type: str, lang: str):
-    """La sesión de ese vídeo (p. ej. el episodio de Netflix de asbplayer, por
-    su archivo de subtítulos) en ese idioma, o None."""
+    """The session for that video (e.g. asbplayer's Netflix episode, by its
+    subtitle file) in that language, or None."""
     r = con.execute("SELECT * FROM sessions WHERE media_path=? AND source_type=? "
                     "AND language=? ORDER BY created_at DESC LIMIT 1",
                     (media_path, source_type, lang)).fetchone()
@@ -176,13 +225,26 @@ def get_session(con, sid):
 
 
 def delete_session(con, sid):
-    """Borra la sesión y sus tarjetas. No toca word_status: el progreso de
-    vocabulario es global, no por sesión (borrar un vídeo no debe olvidar
-    palabras). La FK de cards no tiene ON DELETE CASCADE (SQLite no fuerza
-    FKs por defecto), así que borramos las tarjetas explícitamente."""
+    """Deletes the session and its cards. Leaves word_status alone: vocabulary
+    progress is global, not per session (deleting a video must not forget
+    words). The cards FK has no ON DELETE CASCADE (SQLite doesn't enforce FKs
+    by default), so we delete the cards explicitly."""
     with LOCK:
         con.execute("DELETE FROM cards WHERE session_id=?", (sid,))
+        con.execute("DELETE FROM explanations WHERE session_id=?", (sid,))
         con.execute("DELETE FROM sessions WHERE id=?", (sid,))
+        con.commit()
+
+
+def explanation(con, key: str) -> str:
+    r = con.execute("SELECT text FROM explanations WHERE key=?", (key,)).fetchone()
+    return r["text"] if r else ""
+
+
+def keep_explanation(con, key: str, sid: str, text: str):
+    with LOCK:
+        con.execute("INSERT OR REPLACE INTO explanations (key, session_id, text) VALUES (?,?,?)",
+                    (key, sid, text))
         con.commit()
 
 
@@ -193,17 +255,39 @@ def set_stream_height(con, sid, height):
         con.commit()
 
 
+def set_title(con, sid, title: str):
+    with LOCK:
+        con.execute("UPDATE sessions SET title=? WHERE id=?", (title, sid))
+        con.commit()
+
+
 def set_resume_pos(con, sid, pos: float):
-    # no toca updated_at: reanudar no debe reordenar la biblioteca
+    # leaves updated_at alone: resuming must not reorder the library
     with LOCK:
         con.execute("UPDATE sessions SET resume_pos=?, resumed_at=? WHERE id=?",
                     (max(0.0, float(pos)), _now(), sid))
         con.commit()
 
 
+def set_film_pos(con, sid, pos: float):
+    # leaves updated_at alone, like the position
+    with LOCK:
+        con.execute("UPDATE sessions SET film_pos=?, film_at=? WHERE id=?",
+                    (max(0.0, float(pos)), _now(), sid))
+        con.commit()
+
+
+def set_sync(con, sid, offset: float, rate: float = 1.0):
+    # leaves updated_at alone, like the position
+    with LOCK:
+        con.execute("UPDATE sessions SET sub_offset=?, sub_rate=? WHERE id=?",
+                    (float(offset), float(rate), sid))
+        con.commit()
+
+
 def list_sessions(con, lang: str | None = None):
     q = ("SELECT id,title,source_type,srt_source,model_size,duration_secs,"
-         "created_at,updated_at,page_url,language,resume_pos,resumed_at "
+         "created_at,updated_at,page_url,language,resume_pos,resumed_at,film_pos,film_at "
          "FROM sessions")
     args: tuple = ()
     if lang:
@@ -218,14 +302,19 @@ def count_sessions(con, source_type: str) -> int:
                        (source_type,)).fetchone()[0]
 
 
+def has_media(con, kinds: list[str]) -> bool:
+    """Is there a session with any of these kinds of address ("netflix:…", "web:…")?"""
+    return any(con.execute("SELECT 1 FROM sessions WHERE media_path LIKE ? LIMIT 1", (f"{k}:%",)).fetchone()
+               for k in kinds)
+
+
 def create_card(con, *, session_id, segment_index, paraula, lema, pos,
                 paraula_es, frase, frase_es, freq_rank, audio_file,
                 image_file, font, language="ca", definicio="", exemples="",
                 notes="", anki_note_id=None) -> str:
-    """Tarjeta en la cola de envío. Con anki_note_id ya está en Anki (la
-    mandó asbplayer): se guarda directamente como enviada. Primero pendiente
-    y luego enviada dejaba un hueco en el que el envío de la cola la podía
-    mandar otra vez."""
+    """Card in the send queue. With anki_note_id it is already in Anki (asbplayer
+    sent it): it is saved straight as sent. Pending first and sent afterwards
+    left a gap in which the queue sender could send it again."""
     cid = uuid.uuid4().hex[:12]
     status = "pending" if anki_note_id is None else "sent"
     with LOCK:
@@ -240,6 +329,55 @@ def create_card(con, *, session_id, segment_index, paraula, lema, pos,
              anki_note_id, status, _now(), language, definicio, exemples, notes))
         con.commit()
     return cid
+
+
+def has_cards(con, sent: bool = False) -> bool:
+    """Is there any card? With `sent`, has any reached Anki?"""
+    q = "SELECT 1 FROM cards" + (" WHERE anki_note_id IS NOT NULL" if sent else "") + " LIMIT 1"
+    return con.execute(q).fetchone() is not None
+
+
+# a card and the kind of session it comes from ("": sent by asbplayer, no session)
+_CARDS = ("SELECT c.*, COALESCE(s.source_type,'') source_type FROM cards c "
+          "LEFT JOIN sessions s ON s.id=c.session_id WHERE ")
+
+
+def get_card(con, cid) -> dict | None:
+    r = con.execute(_CARDS + "c.id=?", (cid,)).fetchone()
+    return dict(r) if r else None
+
+
+def twin_cards(con, card: dict) -> list[dict]:
+    """The others of the same word in the same line."""
+    return [dict(r) for r in con.execute(
+        _CARDS + "c.session_id=? AND c.segment_index=? AND c.paraula=? AND c.id!=?",
+        (card["session_id"], card["segment_index"], card["paraula"], card["id"])).fetchall()]
+
+
+def set_card_media(con, cid, audio_file: str, image_file: str):
+    with LOCK:
+        con.execute("UPDATE cards SET audio_file=?, image_file=? WHERE id=?",
+                    (audio_file, image_file, cid))
+        con.commit()
+
+
+def cards_without_notes(con, sid: str, segment_index: int, paraula: str) -> list[dict]:
+    """The cards of a word in a line that say nothing in their notes."""
+    return [dict(r) for r in con.execute(
+        _CARDS + "c.session_id=? AND c.segment_index=? AND c.paraula=? AND c.notes='' AND c.status!='duplicate'",
+        (sid, segment_index, paraula)).fetchall()]
+
+
+def set_card_notes(con, cid, notes: str):
+    with LOCK:
+        con.execute("UPDATE cards SET notes=? WHERE id=?", (notes, cid))
+        con.commit()
+
+
+def delete_card(con, cid):
+    with LOCK:
+        con.execute("DELETE FROM cards WHERE id=?", (cid,))
+        con.commit()
 
 
 def mark_card_sent(con, cid, anki_note_id):
@@ -272,8 +410,8 @@ def pending_cards(con):
 
 
 def cards_for_export(con, only_pending: bool = True) -> list[dict]:
-    """Para el .apkg: las que aún no están en Anki, o todas menos las que
-    Anki rechazó por duplicadas."""
+    """For the .apkg: the ones not yet in Anki, or all but those Anki rejected as
+    duplicates."""
     where = "status='pending'" if only_pending else "status!='duplicate'"
     rs = con.execute(f"SELECT * FROM cards WHERE {where} ORDER BY created_at").fetchall()
     return [dict(r) for r in rs]
@@ -282,6 +420,13 @@ def cards_for_export(con, only_pending: bool = True) -> list[dict]:
 def known_lemmas(con) -> set[str]:
     rs = con.execute("SELECT DISTINCT lema FROM cards").fetchall()
     return {r["lema"] for r in rs}
+
+
+def carded_words(con, lang: str = "ca") -> set[str]:
+    """The words with a card, as they were said and in their dictionary form: with an
+    expression or a verb in two pieces, the card's lemma isn't the one of the line."""
+    rs = con.execute("SELECT DISTINCT lema, paraula FROM cards WHERE language=?", (lang,)).fetchall()
+    return {w for r in rs for x in (r["lema"], r["paraula"]) if (w := x.strip().lower())}
 
 
 def set_word_status(con, lemma: str, status: str, lang: str = "ca",
@@ -305,6 +450,26 @@ def set_word_status(con, lemma: str, status: str, lang: str = "ca",
         con.commit()
 
 
+def set_word_statuses(con, lemmas, status: str, lang: str = "ca", by_hand: bool = False):
+    """The same with thousands of words, in a single write."""
+    keys = [(w, lang) for w in dict.fromkeys(str(x).strip().lower() for x in lemmas) if w]
+    if not keys:
+        return
+    with LOCK:
+        con.executemany("INSERT OR IGNORE INTO word_by_hand VALUES (?,?)" if by_hand else
+                        "DELETE FROM word_by_hand WHERE lemma=? AND language=?", keys)
+        if status == "unknown":
+            con.executemany("DELETE FROM word_status WHERE lemma=? AND language=?", keys)
+        else:
+            now = _now()
+            con.executemany(
+                "INSERT INTO word_status VALUES (?,?,?,?) "
+                "ON CONFLICT(lemma, language) DO UPDATE SET "
+                "status=excluded.status, updated_at=excluded.updated_at",
+                [(*k, status, now) for k in keys])
+        con.commit()
+
+
 def word_statuses(con, lang: str = "ca") -> dict[str, str]:
     rs = con.execute("SELECT lemma, status FROM word_status "
                      "WHERE language=?", (lang,)).fetchall()
@@ -317,7 +482,7 @@ def words_by_hand(con, lang: str = "ca") -> set[str]:
 
 
 def follow_anki(con, lemma: str, lang: str = "ca"):
-    """El estado vuelve a depender de Anki. No toca la fecha del estado."""
+    """The status depends on Anki again. Leaves the status date alone."""
     with LOCK:
         con.execute("DELETE FROM word_by_hand WHERE lemma=? AND language=?",
                     (lemma.strip().lower(), lang))
@@ -336,17 +501,88 @@ def mark_learning_if_new(con, lemma: str, lang: str = "ca"):
             follow_anki(con, lemma, lang)
 
 
+def follow_folder(con, app_dir: Path) -> list[str]:
+    """The data folder changed its name (CatalaMiner) or its place, and the
+    sessions still look for their video in the old one: they are pointed at the
+    copy with the same name in today's. Returns the ones that changed.
+
+    Only what is missing where it says, was in a folder of ours (CatalaMiner or
+    LinguaMiner) and is in this one: your own files aren't touched."""
+    changed = []
+    with LOCK:
+        for sid, old in con.execute("SELECT id, media_path FROM sessions WHERE source_type "
+                                    "IN ('local','youtube','text')").fetchall():
+            p = Path(old or "")
+            if p.parent.parent.name not in ("CatalaMiner", "LinguaMiner") or p.exists():
+                continue
+            new = app_dir / p.parent.name / p.name
+            if p.parent.name in ("downloads", "media") and new.is_file():
+                con.execute("UPDATE sessions SET media_path=? WHERE id=?", (str(new), sid))
+                changed.append(sid)
+        con.commit()
+    return changed
+
+
+def rename_words(con, lang: str, lines: list, cards: dict[str, str], words: dict[str, str], tok_version: int):
+    """Changes the base form some words are stored under, all or nothing. lines: [(session,
+    the text it had, the one it will have)]; cards: {id: base}; words: {old: new}.
+
+    Two that end up under the same one keep the status given by hand; if none was, that of
+    the one already there, which is what the word would have had all along. And that one stops
+    following Anki: a new card of «avais», now of avoir, would leave avoir as not known."""
+    joined: dict[str, list[str]] = {}
+    for old, new in words.items():
+        joined.setdefault(new, []).append(old)
+    with LOCK:
+        try:
+            for sid, had, will in lines:             # one that has changed meanwhile, another day
+                con.execute("UPDATE sessions SET transcript_json=?, tok_version=? WHERE id=? AND transcript_json=?",
+                            (will, tok_version, sid, had))
+            con.executemany("UPDATE cards SET lema=? WHERE id=?", [(new, cid) for cid, new in cards.items()])
+            known = {w for w, st in word_statuses(con, lang).items() if st in ("known", "ignored")}
+            con.executemany("INSERT OR IGNORE INTO word_by_hand VALUES (?,?)",
+                            [(w, lang) for w in sorted(known & set(cards.values()))])
+            hand = words_by_hand(con, lang)
+            for new, olds in joined.items():
+                rows = {r["lemma"]: (r["status"], r["updated_at"]) for r in con.execute(
+                    f"SELECT * FROM word_status WHERE language=? AND lemma IN ({','.join('?' * (len(olds) + 1))})",
+                    (lang, new, *olds)).fetchall()}
+                wins = max([w for w in (new, *olds) if w in rows or w in hand],
+                           key=lambda w: (w in hand, w == new, rows.get(w, ("", ""))[1]))
+                gone = [(w, lang) for w in (new, *olds)]
+                con.executemany("DELETE FROM word_status WHERE lemma=? AND language=?", gone)
+                con.executemany("DELETE FROM word_by_hand WHERE lemma=? AND language=?", gone)
+                if wins in rows:
+                    con.execute("INSERT INTO word_status VALUES (?,?,?,?)", (new, lang, *rows[wins]))
+                if wins in hand:
+                    con.execute("INSERT INTO word_by_hand VALUES (?,?)", (new, lang))
+            con.commit()
+        except Exception:
+            con.rollback()
+            raise
+
+
+def copy_to(con, dest: Path):
+    """A copy of the whole DB (sqlite backup API, safe with WAL). Half of one is no copy."""
+    part = dest.with_name(dest.name + ".part")
+    part.unlink(missing_ok=True)
+    out = sqlite3.connect(str(part))
+    try:
+        with out:
+            con.backup(out)
+    finally:
+        out.close()
+    part.replace(dest)
+
+
 def backup_daily(con, app_dir: Path, keep: int = 7):
-    """Copia diaria de la DB (API backup de sqlite, segura con WAL);
-    conserva las `keep` más recientes."""
+    """Daily copy of the DB (sqlite backup API, safe with WAL);
+    keeps the `keep` most recent ones."""
     bdir = app_dir / "backups"
     bdir.mkdir(exist_ok=True)
     dest = bdir / time.strftime("app-%Y%m%d.db")
     if not dest.exists():
-        out = sqlite3.connect(str(dest))
-        with out:
-            con.backup(out)
-        out.close()
+        copy_to(con, dest)
     for p in sorted(bdir.glob("app-*.db"))[:-keep]:
         p.unlink()
 

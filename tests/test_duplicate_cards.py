@@ -1,8 +1,8 @@
-"""Una tarjeta que Anki rechaza por duplicada no está «en cola».
+"""A card Anki rejects as a duplicate is not "queued".
 
-En la base de un usuario había 57 tarjetas así (9 % de las de catalán): Anki
-ya tenía la palabra, la app descartaba la tarjeta y aun así avisaba «en cola»,
-como si fuera a llegar al abrir Anki.
+One user's database had 57 such cards (9 % of the Catalan ones): Anki already
+had the word, the app discarded the card and still reported "queued", as if it
+would arrive on opening Anki.
 """
 from fastapi.testclient import TestClient
 

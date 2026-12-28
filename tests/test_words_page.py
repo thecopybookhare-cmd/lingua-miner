@@ -1,4 +1,4 @@
-"""La lista de palabras (página Palabras) y los datos de Estadísticas."""
+"""The word list (Words page) and the Statistics data."""
 from datetime import date, timedelta
 
 import pytest
@@ -43,7 +43,7 @@ def _status(con, lemma, status, day="2026-01-01", lang="ca"):
     con.commit()
 
 
-# ---------- la lista de palabras ----------
+# ---------- the word list ----------
 
 def test_words_come_with_their_meaning_level_and_date(con, client):
     sid = _session(con)
@@ -53,7 +53,7 @@ def test_words_come_with_their_meaning_level_and_date(con, client):
     r = client.get("/api/words").json()
     assert r["total"] == 2
     assert r["counts"] == {"learning": 1, "known": 1, "tracking": 0, "ignored": 0}
-    clau, casa = r["words"]                        # la última, primero
+    clau, casa = r["words"]                        # the latest, first
     assert clau["lemma"] == "clau" and clau["meaning"] == "llave"
     assert clau["status"] == "learning" and clau["date"] == "2026-03-02"
     assert clau["cards"] == 1 and casa["cards"] == 0
@@ -72,11 +72,11 @@ def test_words_filter_search_and_sort(con, client):
         return [w["lemma"] for w in client.get("/api/words", params=p).json()["words"]]
 
     assert get(status="learning") == ["barret"]
-    assert get(status="known", sort="az") == ["àvia", "gos", "zona"]   # la à, con la a
-    assert get(q="avi") == ["àvia"]                # sin tilde también la encuentra
-    assert get(q="perr") == ["gos"]                # y por la traducción
+    assert get(status="known", sort="az") == ["àvia", "gos", "zona"]   # à, along with a
+    assert get(q="avi") == ["àvia"]                # found without the accent too
+    assert get(q="perr") == ["gos"]                # and by the translation
     assert get(q="nada") == []
-    # los totales de los filtros no dependen de lo buscado
+    # the filter totals don't depend on what was searched
     r = client.get("/api/words", params={"q": "perr"}).json()
     assert r["total"] == 1 and r["counts"]["known"] == 3
 
@@ -90,7 +90,7 @@ def test_words_come_in_pages_and_only_in_the_study_language(con, client):
     assert [w["lemma"] for w in r["words"]] == ["mot2", "mot1"]
 
 
-# ---------- estadísticas ----------
+# ---------- statistics ----------
 
 def test_stats_count_every_day_and_the_best_streak(con, client):
     sid = _session(con)
@@ -130,7 +130,7 @@ def test_stats_only_count_the_language_you_study(con, client):
 
 
 def test_stats_forecast_adds_up(con, client, monkeypatch):
-    """Las siete barras suman «Próximos 7 días»: si no, uno de los dos miente."""
+    """The seven bars add up to "Next 7 days": if not, one of the two is lying."""
     due = {"is:due": 9, "prop:due=1": 5, "prop:due=2": 0, "prop:due=3": 4,
            "prop:due=4": 1, "prop:due=5": 2, "prop:due=6": 3, "prop:due<30": 60}
     monkeypatch.setattr(main.anki, "is_up", lambda *a, **k: True)
@@ -144,10 +144,10 @@ def test_stats_forecast_adds_up(con, client, monkeypatch):
 
 def test_the_cards_of_a_day(con, client):
     sid = _session(con, "Merlí", "asbplayer")
-    _card(con, sid, "clau", es="llave", day="2026-03-01", frase="No trobo les claus.", seg=4)
+    cid = _card(con, sid, "clau", es="llave", day="2026-03-01", frase="No trobo les claus.", seg=4)
     _card(con, sid, "gos", day="2026-03-02")
     r = client.get("/api/cards/day", params={"date": "2026-03-01"}).json()
-    assert r["cards"] == [{"word": "clau", "meaning": "llave", "sentence": "No trobo les claus.",
+    assert r["cards"] == [{"id": cid, "no_voice": True, "at": None, "word": "clau", "meaning": "llave", "sentence": "No trobo les claus.",
                            "session_id": sid, "title": "Merlí", "source_type": "asbplayer",
                            "segment_index": 4}]
     assert client.get("/api/cards/day", params={"date": "ayer"}).status_code == 400

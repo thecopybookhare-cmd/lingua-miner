@@ -1,17 +1,16 @@
-name: Bug report
-description: Something doesn't work
+name: Something doesn't work
+description: An error, a crash, or an installation that went badly
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        **Shortcut:** the app can fill most of this in for you.
-        Open ⚙️ → *Report a problem* → **Open on GitHub**, and it arrives with
-        your version, your system and the last lines of the log already
-        written. Nothing is sent until you press Submit — you can read and edit
-        it first.
+        The app can fill in most of this for you: **Settings → Report a problem →
+        Open on GitHub**. It adds your version, your system and the last lines of
+        the log. You can read and edit it all before you press Submit, and nothing
+        is sent until then.
 
-        If the app won't even open, its error screen has the same button.
+        If the app won't open, its error screen has the same button.
 
   - type: textarea
     id: what
@@ -29,7 +28,7 @@ body:
       label: Environment and log
       description: >
         Paste what the app's report gave you. If you can't open the app, paste
-        the last lines of desktop.log — the error screen shows where it lives.
+        the last lines of desktop.log. The error screen shows where that file is.
       render: text
     validations:
       required: false

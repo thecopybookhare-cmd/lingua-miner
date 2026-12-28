@@ -1,0 +1,30 @@
+A|Où est-ce que tu as mis mon téléphone ?|¿Dónde has puesto mi teléfono?|mis=mettre=VERB=pon*/puest*; téléphone=téléphone=NOUN=teléfono/móvil
+A|Ma sœur travaille dans un hôpital.|Mi hermana trabaja en un hospital.|sœur=sœur=NOUN=hermana; travaille=travailler=VERB=trabaj*; hôpital=hôpital=NOUN=hospital
+A|Il faut que je parte tout de suite.|Tengo que irme ahora mismo.|faut=falloir=VERB=hacer falta/hay que/tener que/necesit*/deb*; parte=partir=VERB=irse/ir/me voy/marcharse/march*/salir/partir/vaya
+A|Est-ce que tu connais ce film ?|¿Conoces esa película?|connais=connaître=VERB=conoc*; film=film=NOUN=película/film*
+A|Je ne comprends rien à cette histoire.|No entiendo nada de esta historia.|comprends=comprendre=VERB=entend*/entiend*/comprend*; histoire=histoire=NOUN=historia
+A|Elle a acheté une robe bleue.|Compró un vestido azul.|acheté=acheter=VERB=compr*; robe=robe=NOUN=vestido; bleue=bleu=ADJ=azul
+A|Tu devrais essayer ce gâteau.|Deberías probar este pastel.|devrais=devoir=VERB=deb*; essayer=essayer=VERB=prob*/prueb*/intentar; gâteau=gâteau=NOUN=pastel/torta/tarta
+A|Les voisins font trop de bruit.|Los vecinos hacen demasiado ruido.|voisins=voisin=NOUN=vecino; font=faire=VERB=hac*; bruit=bruit=NOUN=ruido
+A|On a raté le dernier train.|Hemos perdido el último tren.|raté=rater=VERB=perd*/fall*; dernier=dernier=ADJ=último; train=train=NOUN=tren
+A|Il pleure parce qu'il est triste.|Llora porque está triste.|pleure=pleurer=VERB=llor*; triste=triste=ADJ=triste
+A|Je cherche une chambre à louer.|Busco una habitación para alquilar.|cherche=chercher=VERB=busc*; chambre=chambre=NOUN=habitación/cuarto/dormitorio/pieza; louer=louer=VERB=alquil*/arrend*
+A|Tu peux m'aider, s'il te plaît ?|¿Puedes ayudarme, por favor?|peux=pouvoir=VERB=pod*/pued*; aider=aider=VERB=ayud*; plaît=plaire=VERB=por favor/gust*
+A|Mes parents vivent à la campagne.|Mis padres viven en el campo.|parents=parent=NOUN=padre/pariente; vivent=vivre=VERB=viv*; campagne=campagne=NOUN=campo
+M|Attends-moi devant la porte.|Espérame delante de la puerta.|Attends=attendre=VERB=esper*; porte=porte=NOUN=puerta
+M|Prends ton parapluie, il va pleuvoir.|Coge el paraguas, va a llover.|Prends=prendre=VERB=tom*/cog*/coj*; parapluie=parapluie=NOUN=paraguas; va=aller=VERB=ir/va; pleuvoir=pleuvoir=VERB=llov*/lluev*
+M|Écoute, j'ai une idée.|Escucha, tengo una idea.|Écoute=écouter=VERB=escuch*/oír; idée=idée=NOUN=idea
+M|Mange ta soupe avant qu'elle soit froide.|Cómete la sopa antes de que se enfríe.|Mange=manger=VERB=com*/cóm*; soupe=soupe=NOUN=sopa; froide=froid=ADJ=frío
+M|Montre-moi tes photos de vacances.|Enséñame tus fotos de vacaciones.|Montre=montrer=VERB=enseñ*/mostr*/muestr*; photos=photo=NOUN=foto*; vacances=vacances=NOUN=vacaciones/vacación
+R|Je me lève à six heures.|Me levanto a las seis.|lève=lever=VERB=levant*; heures=heure=NOUN=hora
+R|Elle s'est mise à rire.|Se puso a reír.|mise=mettre=VERB=pon*/puso/puest*/empez*; rire=rire=VERB=reír*/risa
+R|Tu t'inquiètes pour rien.|Te preocupas por nada.|inquiètes=inquiéter=VERB=preocup*/inquiet*; rien=rien=PRON=nada
+R|Ils se sont rencontrés à Paris.|Se conocieron en París.|rencontrés=rencontrer=VERB=conoc*/encontr*/encuentr*
+R|Je me suis perdu dans la gare.|Me perdí en la estación.|perdu=perdre=VERB=perd*/pierd*; gare=gare=NOUN=estación
+P|La lettre est arrivée ce matin.|La carta ha llegado esta mañana.|lettre=lettre=NOUN=carta; arrivée=arriver=VERB=lleg*; matin=matin=NOUN=mañana
+P|Il a été blessé pendant la guerre.|Fue herido durante la guerra.|blessé=blesser=VERB=her*/hier*; guerre=guerre=NOUN=guerra
+F|Il a gagné le procès.|Ganó el juicio.|gagné=gagner=VERB=gan*; procès=procès=NOUN=juicio/proceso/pleito
+F|Elle attend un bébé.|Está esperando un bebé.|attend=attendre=VERB=esper*; bébé=bébé=NOUN=bebé
+F|Le chauffeur a garé la voiture.|El conductor aparcó el coche.|chauffeur=chauffeur=NOUN=conductor/chófer/chofer; garé=garer=VERB=aparc*/estacion*; voiture=voiture=NOUN=coche/auto*/carro
+S|C'est dingue, ce truc !|¡Qué locura, esto!|dingue=dingue=ADJ=loco/locura/increíble; truc=truc=NOUN=cosa/chisme/truco
+S|Mon pote a perdu son boulot.|Mi colega ha perdido el trabajo.|pote=pote=NOUN=amigo/colega; perdu=perdre=VERB=perd*; boulot=boulot=NOUN=trabajo/curro

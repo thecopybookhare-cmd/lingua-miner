@@ -1,4 +1,4 @@
-"""En el Mac, el menú de la app dice «LinguaMiner», no «python»."""
+"""On the Mac, the app's menu says «LinguaMiner», not «python»."""
 import sys
 from types import SimpleNamespace
 
@@ -24,7 +24,7 @@ def test_the_mac_menu_has_the_app_name(monkeypatch):
 
 def test_other_systems_and_failures_do_not_stop_the_app(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
-    monkeypatch.setitem(sys.modules, "Foundation", None)    # importarlo fallaría
+    monkeypatch.setitem(sys.modules, "Foundation", None)    # importing it would fail
     desktop._name_the_app()
     monkeypatch.setattr(sys, "platform", "darwin")
     desktop._name_the_app()

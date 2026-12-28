@@ -1,0 +1,67 @@
+name: Mac app
+
+# Builds LinguaMiner.app and tests it on another Mac, clean and without Apple's
+# tools (faked: see test.sh): install with the line from the guide, open, update,
+# use and uninstall. It publishes nothing: the files remain as an "artifact" of
+# the run for a week.
+on:
+  push:
+    branches: ["prueba/mac-app"]
+  pull_request:
+    paths:
+      - "installer/mac/**"
+      - "bootstrap.sh"
+      - "app/desktop.py"
+      - "app/update.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/mac-app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: installer/mac/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LinguaMiner-mac
+          path: |
+            dist/LinguaMiner-mac.zip
+            dist/LinguaMiner-src.tar.gz
+            dist/SHA256SUMS
+          retention-days: 7
+          if-no-files-found: error
+
+  try-it:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: LinguaMiner-mac
+          path: dist
+      - name: Install, open, update, use, uninstall
+        env:
+          LINGUAMINER_PORT: "8977"
+        run: installer/mac/test.sh dist "$RUNNER_TEMP/test"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: |
+            ${{ runner.temp }}/test/shots
+            ${{ runner.temp }}/test/*.log
+          retention-days: 7

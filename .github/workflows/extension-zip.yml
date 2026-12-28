@@ -1,0 +1,49 @@
+name: Extension zip
+
+# The extension package for the Chrome Web Store. When it changes from the
+# version the store already published (app/config.py), it goes out as a separate
+# release, "extension-v<version>", to download it and upload it in Google's
+# dashboard. It is not marked as the latest: the Windows installer hangs from
+# releases/latest. A published .zip is never replaced: if the extension changes
+# again with the same number, this fails.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: extension-zip
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Did the extension change since the store version?
+        id: chk
+        run: python3 scripts/build_extension.py --changed
+      - name: Publish the zip
+        if: steps.chk.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ steps.chk.outputs.version }}
+          FP: ${{ steps.chk.outputs.fingerprint }}
+        run: |
+          TAG="extension-v$VER"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if gh release view "$TAG" --json body -q .body | grep -q "$FP"; then
+              echo "$TAG already has this package"
+              exit 0
+            fi
+            echo "::error::the extension changed again with the same number: raise its version"
+            exit 1
+          fi
+          python3 scripts/build_extension.py
+          gh release create "$TAG" "dist/linguaminer-extension-$VER.zip" \
+            --title "Extension $VER for the Chrome Web Store" \
+            --notes "This is the package that goes to the Chrome Web Store. It isn't meant to be installed by hand.
+
+          Fingerprint: $FP" \
+            --latest=false --target "$GITHUB_SHA"

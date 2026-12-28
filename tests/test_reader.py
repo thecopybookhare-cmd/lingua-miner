@@ -1,10 +1,10 @@
-"""El lector: pasar de página marcando el resto, modo frase y teclado.
+"""The reader: turning the page while marking the rest, sentence mode and keyboard.
 
-Marcar en silencio lo que queda de la página es la mecánica central de LingQ y
-también su queja más repetida: el contador crece solo y deja de ser creíble.
-Aquí se marca igual, pero nunca por encima de un estado que pusiste tú, y
-siempre devolviendo la lista exacta de lo que cambió — sin esa lista no hay
-deshacer.
+Silently marking what is left of the page is LingQ's central mechanic and also
+its most repeated complaint: the counter grows by itself and stops being credible.
+Here it is marked the same way, but never over a status that you set, and
+always returning the exact list of what changed. Without that list there is no
+undo.
 """
 import re
 from pathlib import Path
@@ -24,7 +24,7 @@ def client(tmp_path):
     return TestClient(main.app)
 
 
-# ---------- marcar al pasar de página ----------
+# ---------- marking on page turn ----------
 
 def test_page_known_marks_only_words_without_a_status(tmp_path):
     c = client(tmp_path)
@@ -36,7 +36,7 @@ def test_page_known_marks_only_words_without_a_status(tmp_path):
     assert sorted(r["lemmas"]) == ["gos", "platja"]
     st = db.word_statuses(main.CON)
     assert st["gos"] == st["platja"] == "known"
-    assert st["casa"] == "learning"      # tu estado no se toca
+    assert st["casa"] == "learning"      # your status isn't touched
     assert st["taula"] == "ignored"
 
 
@@ -50,11 +50,11 @@ def test_page_known_undo_restores_exactly_what_it_marked(tmp_path):
     assert r["marked"] == 1
     st = db.word_statuses(main.CON)
     assert "gos" not in st               # vuelve a ser nueva
-    assert st["casa"] == "learning"      # nunca fue nuestra
+    assert st["casa"] == "learning"      # it was never ours
 
 
 def test_undo_leaves_alone_a_word_you_changed_afterwards(tmp_path):
-    """Si marcas la palabra a mano después, deshacer no debe pisarte."""
+    """If you mark the word by hand afterwards, undo must not overwrite you."""
     c = client(tmp_path)
     c.post("/api/words/page-known", json={"lemmas": ["gos"]})
     db.set_word_status(main.CON, "gos", "learning")
@@ -68,7 +68,7 @@ def test_page_known_normalises_and_ignores_empties(tmp_path):
     c = client(tmp_path)
     r = c.post("/api/words/page-known",
                json={"lemmas": ["  Gos ", "", "  ", "GOS"]}).json()
-    assert r["lemmas"] == ["gos"]        # misma palabra, una sola vez
+    assert r["lemmas"] == ["gos"]        # same word, only once
     assert db.word_statuses(main.CON) == {"gos": "known"}
 
 
@@ -79,24 +79,25 @@ def test_marking_is_off_by_default_and_the_api_accepts_it(tmp_path):
     assert c.post("/api/settings",
                   json={"reader_mark_known": True}).status_code == 200
     assert c.get("/api/settings").json()["reader_mark_known"] is True
-    # un no-booleano se rechaza, como el resto de ajustes tipados
+    # a non-boolean is rejected, like the other typed settings
     assert c.post("/api/settings",
                   json={"reader_mark_known": "sí"}).status_code == 400
 
 
 def test_the_checkbox_writes_the_setting_the_api_knows(tmp_path):
-    """El nombre del ajuste vive en dos sitios; si se separan, no persiste."""
+    """The setting's name lives in two places; if they drift apart, it doesn't
+    persist."""
     assert 'saveSettings({ reader_mark_known:' in APP_JS
     assert "reader_mark_known" in main.DEFAULT_SETTINGS
 
 
-# ---------- teclado y modo frase ----------
+# ---------- keyboard and sentence mode ----------
 
 def test_reader_has_its_own_keyboard_branch():
-    """Los botones del lector prometen A/← y D/→ desde que existe.
+    """The reader's buttons have promised A/← and D/→ since it has existed.
 
-    Durante dos versiones no hicieron nada: el `keydown` global salía antes de
-    llegar, porque comprobaba que el reproductor estuviera visible.
+    For two releases they did nothing: the global `keydown` returned before
+    getting there, because it checked that the player was visible.
     """
     assert "readerKey(e); return;" in APP_JS
     cuerpo = APP_JS[APP_JS.index("function readerKey(e)"):]
@@ -107,7 +108,7 @@ def test_reader_has_its_own_keyboard_branch():
 
 
 def test_sentence_mode_reuses_the_player_word_rendering():
-    """Los colores de palabra son los del reproductor, no unos propios."""
+    """The word colours are the player's, not its own."""
     cuerpo = APP_JS[APP_JS.index("function renderSentence()"):]
     cuerpo = cuerpo[:cuerpo.index("\nfunction ")]
     assert "tokenHtml(seg)" in cuerpo
@@ -115,25 +116,25 @@ def test_sentence_mode_reuses_the_player_word_rendering():
 
 
 def test_sentence_mode_hides_the_page_turn_switch():
-    """En modo frase no existe «el resto de la página» que marcar."""
+    """In sentence mode there is no "rest of the page" to mark."""
     cuerpo = APP_JS[APP_JS.index("function setReaderMode("):]
     cuerpo = cuerpo[:cuerpo.index("\nasync function ")]
     assert '$("reader-auto").hidden = frase' in cuerpo
 
 
 def test_page_lemmas_are_read_before_turning():
-    """Se marcan las palabras de la página que dejas, no las de la siguiente."""
+    """The words marked are those of the page you leave, not of the next one."""
     cuerpo = APP_JS[APP_JS.index("function readerGo(delta)"):]
     assert cuerpo.index("pageUnknownLemmas()") < cuerpo.index("READ_PAGE += delta")
 
 
-# ---------- guardas de la interfaz ----------
+# ---------- interface guards ----------
 
 def test_every_element_the_js_asks_for_exists_in_the_html():
-    """`$("x")` sobre un id que no existe devuelve null y revienta al usarlo.
+    """`$("x")` on an id that doesn't exist returns null and blows up when used.
 
-    Ningún test de Python ejecuta el JS, así que un id mal escrito llegaría
-    entero al usuario en forma de pantalla que no responde.
+    No Python test runs the JS, so a mistyped id would reach the user
+    intact, as a screen that doesn't respond.
     """
     ids = set(re.findall(r'id="([^"]+)"', INDEX))
     usados = set(re.findall(r'\$\("([^"]+)"\)', APP_JS))
@@ -142,16 +143,16 @@ def test_every_element_the_js_asks_for_exists_in_the_html():
 
 
 def test_the_toast_is_not_buried_inside_the_player():
-    """El aviso vivía dentro de `<main id="player">`.
+    """The notice lived inside `<main id="player">`.
 
-    En el lector el reproductor está `hidden`, así que el aviso heredaba un
-    ancestro oculto y no se veía NUNCA: ni al cambiar el estado de una
-    palabra, ni el «deshacer» del marcado al pasar de página. Se veía perfecto
-    en el reproductor, que es donde se probó, y por eso pasó desapercibido dos
-    versiones.
+    In the reader the player is `hidden`, so the notice inherited a hidden
+    ancestor and was NEVER seen: not on changing a word's status, nor the
+    "undo" of the marking on page turn. It looked perfect in the player,
+    which is where it was tried, and so it went unnoticed for two
+    releases.
     """
     import re as _re
-    # sin comentarios: un `<main>` citado dentro de un <!-- --> no abre nada
+    # without comments: a `<main>` quoted inside a <!-- --> opens nothing
     limpio = _re.sub(r"<!--.*?-->", "", INDEX, flags=_re.S)
     prof = 0
     dentro = None
@@ -171,7 +172,7 @@ def test_the_toast_is_not_buried_inside_the_player():
 
 
 def test_the_undo_toast_can_actually_carry_a_button():
-    """Un recuento sin marcha atrás es justo lo que no queremos copiar."""
+    """A count with no way back is exactly what we don't want to copy."""
     cabecera = APP_JS[APP_JS.index("const toast = ("):]
     cabecera = cabecera[:cabecera.index("\n};")]
     assert "accion" in cabecera and "appendChild" in cabecera
@@ -206,8 +207,8 @@ def test_card_saves_the_wiktionary_definition(tmp_path, monkeypatch):
 
 
 def test_dragging_a_phrase_is_not_replaced_by_the_hover_popup():
-    """Al soltar el arrastre sobre la última palabra, su hover (180 ms) seguía
-    pendiente y sustituía el popup de la frase por el de esa palabra."""
+    """On releasing the drag over the last word, its hover (180 ms) was still
+    pending and replaced the sentence popup with that word's."""
     bloque = APP_JS[APP_JS.index("function bindTokenEvents"):APP_JS.index("function scheduleClose")]
     onclick = bloque[bloque.index("container.onclick"):]
     assert "clearTimeout(HOVER_TIMER)" in onclick

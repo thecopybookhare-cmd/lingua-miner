@@ -1,0 +1,65 @@
+A|Ich weiß nicht, wo er wohnt.|No sé dónde vive.|weiß=wissen=VERB=sab*/sé; wohnt=wohnen=VERB=viv*/habit*/resid*
+A|Weißt du, wie spät es ist?|¿Sabes qué hora es?|Weißt=wissen=VERB=sab*/sé; spät=spät=ADJ=tarde/qué hora
+M|Kannst du das Fenster zumachen?|¿Puedes cerrar la ventana?|Kannst=können=AUX=pod*/pued*; Fenster=Fenster=NOUN=ventana; zumachen=zumachen=VERB=cerr*/cierr*
+S|Der Zug kommt um acht Uhr an.|El tren llega a las ocho.|Zug=Zug=NOUN=tren; kommt=ankommen=VERB=lleg*; Uhr=Uhr=NOUN=hora/en punto/~reloj; an=ankommen=VERB=lleg*
+S|Steh endlich auf!|¡Levántate de una vez!|Steh=aufstehen=VERB=levant*; endlich=endlich=ADV=por fin/finalmente/de una vez/al fin; auf=aufstehen=VERB=levant*
+S|Ich rufe dich morgen an.|Te llamo mañana.|rufe=anrufen=VERB=llam*/telefone*; morgen=morgen=ADV=mañana; an=anrufen=VERB=llam*/telefone*
+S|Mach bitte das Licht aus.|Apaga la luz, por favor.|Mach=ausmachen=VERB=apag*; bitte=bitte=INTJ=por favor; Licht=Licht=NOUN=luz; aus=ausmachen=VERB=apag*
+A|Er hat mir die Wahrheit gesagt.|Me dijo la verdad.|Wahrheit=Wahrheit=NOUN=verdad; gesagt=sagen=VERB=dec*/dich*/dij*
+A|Wir haben uns gestern gestritten.|Ayer nos peleamos.|gestern=gestern=ADV=ayer; gestritten=streiten=VERB=pele*/discut*/disput*/reñ*
+S|Sie zieht nächste Woche um.|Se muda la semana que viene.|zieht=umziehen=VERB=mud*/traslad*; nächste=nächster=ADJ=próxim*/siguiente/que viene; Woche=Woche=NOUN=semana; um=umziehen=VERB=mud*/traslad*
+M|Ich muss jetzt los.|Tengo que irme ya.|muss=müssen=AUX=ten* que/teng* que/deb*/haber de; jetzt=jetzt=ADV=ahora/ya; los=los=ADV=ir/irse/vám*/adelante/marchar*/en marcha
+M|Das darfst du nicht anfassen.|No puedes tocar eso.|darfst=dürfen=AUX=pod*/deb*/permi*; anfassen=anfassen=VERB=toc*/agarr*/coger
+M|Er sollte sich schämen.|Debería avergonzarse.|sollte=sollen=AUX=deb*; schämen=schämen=VERB=avergonz*/avergüen*/vergüenza
+M|Magst du Schokoladeneis?|¿Te gusta el helado de chocolate?|Magst=mögen=VERB=gust*/quer*; Schokoladeneis=Schokoladeneis=NOUN=helado de chocolate
+C|Der Kühlschrank ist leer.|La nevera está vacía.|Kühlschrank=Kühlschrank=NOUN=nevera/frigorífico/refrigerador*/heladera; leer=leer=ADJ=vací*
+C|Mein Handy ist kaputt.|Mi móvil está roto.|Handy=Handy=NOUN=móvil/celular/teléfono; kaputt=kaputt=ADJ=roto/estrope*/averiad*/dañ*/descompuest*
+C|Die Krankenschwester war sehr nett.|La enfermera fue muy amable.|Krankenschwester=Krankenschwester=NOUN=enfermera; nett=nett=ADJ=amable/simpátic*/maj*/agradable
+C|Ich habe meinen Führerschein verloren.|He perdido el carnet de conducir.|Führerschein=Führerschein=NOUN=carnet*/carné*/permiso*/licencia*; verloren=verlieren=VERB=perd*
+C|Wo ist der nächste Flughafen?|¿Dónde está el aeropuerto más cercano?|nächste=nächster=ADJ=próxim*/cercan*; Flughafen=Flughafen=NOUN=aeropuerto
+C|Das Krankenhaus liegt am Stadtrand.|El hospital está en las afueras.|Krankenhaus=Krankenhaus=NOUN=hospital; liegt=liegen=VERB=est*/encontr*/hall*/ubic*/qued*/~yac*; Stadtrand=Stadtrand=NOUN=afueras/periferia/borde de la ciudad/suburbio/extrarradio
+K|Er hat den Geburtstag seiner Mutter vergessen.|Olvidó el cumpleaños de su madre.|Geburtstag=Geburtstag=NOUN=cumpleaños; Mutter=Mutter=NOUN=madre; vergessen=vergessen=VERB=olvid*
+K|Gib dem Kind den Ball.|Dale la pelota al niño.|Gib=geben=VERB=dar/da/dé/dale; Kind=Kind=NOUN=niño/hijo; Ball=Ball=NOUN=pelota/balón/bola
+K|Wir warten auf den Bus.|Esperamos el autobús.|warten=warten=VERB=esper*; Bus=Bus=NOUN=autobús/bus
+A|Ich freue mich auf das Wochenende.|Tengo ganas de que llegue el fin de semana.|freue=freuen=VERB=alegr*/ganas/ilusi*/encant*; Wochenende=Wochenende=NOUN=fin de semana
+S|Kommst du mit ins Kino?|¿Te vienes al cine?|Kommst=mitkommen=VERB=ven*/vien*/acompañ*; Kino=Kino=NOUN=cine
+S|Hör auf zu weinen.|Deja de llorar.|Hör=aufhören=VERB=dej*/par*/ces*/termin*; weinen=weinen=VERB=llor*
+S|Pass auf dich auf!|¡Cuídate!|Pass=aufpassen=VERB=cuid*/atención/vigil*/atent*
+S|Das hängt vom Wetter ab.|Depende del tiempo.|hängt=abhängen=VERB=depend*; Wetter=Wetter=NOUN=tiempo/clima; ab=abhängen=VERB=depend*
+S|Sie hat ihn auf der Party kennengelernt.|Lo conoció en la fiesta.|Party=Party=NOUN=fiesta; kennengelernt=kennenlernen=VERB=conoc*
+I|Es tut mir leid.|Lo siento.|tut=leidtun=VERB=sent*/sient*/lament*/pena/~hac*; leid=leidtun=VERB=sent*/sient*/lament*/pena
+I|Keine Ahnung, was er will.|Ni idea de lo que quiere.|Ahnung=Ahnung=NOUN=idea/~presentim*; will=wollen=AUX=quer*/quier*
+I|Ich habe keinen Bock darauf.|No me apetece nada.|Bock=Bock=NOUN=gana/apetec*/~cabra/~macho cabrío/~carnero/~chivo
+I|Das ist mir egal.|Me da igual.|egal=egal=ADJ=igual/indiferente
+I|Halt die Klappe!|¡Cierra el pico!|Halt=halten=VERB=pico/call*/cáll*/cierr*/cerr*/~sujet*/~sosten*; Klappe=Klappe=NOUN=pico/boca/call*/cáll*/~tapa/~trampilla/~válvula
+A|Der Typ spinnt doch.|Ese tío está loco.|Typ=Typ=NOUN=tipo/tío; spinnt=spinnen=VERB=loco/chifl*/delir*/desvari*/~hil*
+C|Er ist stinksauer auf mich.|Está furioso conmigo.|stinksauer=stinksauer=ADJ=furios*/cabread*/enfad*/enoj*/furia
+A|Das schmeckt lecker.|Está riquísimo.|schmeckt=schmecken=VERB=sab*/gust*; lecker=lecker=ADJ=ric*/delicios*/sabros*
+I|Lass mich in Ruhe!|¡Déjame en paz!|Lass=lassen=VERB=dej*/déj*; Ruhe=Ruhe=NOUN=paz/tranquil*/calma/silencio
+I|Er drückt mir die Daumen.|Me desea suerte.|drückt=drücken=VERB=suerte/cruz*/~apret*/~presion*; Daumen=Daumen=NOUN=suerte/cruz*/~pulgar
+I|Ich verstehe nur Bahnhof.|No entiendo ni jota.|verstehe=verstehen=VERB=ent*/compr*; Bahnhof=Bahnhof=NOUN=jota/nada/~estación
+A|Sie hat gestern ein Buch gekauft.|Ayer compró un libro.|Buch=Buch=NOUN=libro; gekauft=kaufen=VERB=compr*
+S|Die Kinder sind schon eingeschlafen.|Los niños ya se han dormido.|Kinder=Kind=NOUN=niño/hijo; schon=schon=ADV=ya; eingeschlafen=einschlafen=VERB=dorm*/duerm*
+I|Mach dir keine Sorgen.|No te preocupes.|Mach=machen=VERB=preocup*/hac*/haz/haga*; Sorgen=Sorge=NOUN=preocup*
+M|Ich kann dich nicht hören.|No te oigo.|kann=können=AUX=pod*/pued*; hören=hören=VERB=oír/oir/escuch*
+M|Wir könnten morgen ans Meer fahren.|Mañana podríamos ir al mar.|könnten=können=AUX=pod*/pued*; Meer=Meer=NOUN=mar; fahren=fahren=VERB=ir/viaj*/conduc*/manej*
+K|Er trägt einen schwarzen Mantel.|Lleva un abrigo negro.|trägt=tragen=VERB=llev*/vest*; schwarzen=schwarz=ADJ=negro; Mantel=Mantel=NOUN=abrigo
+K|Das Mädchen mit den roten Haaren ist meine Schwester.|La chica pelirroja es mi hermana.|Mädchen=Mädchen=NOUN=chica/niña/muchacha; roten=rot=ADJ=rojo/pelirroj*; Haaren=Haar=NOUN=pelo/cabello; Schwester=Schwester=NOUN=hermana
+A|Ich bin müde und will schlafen.|Estoy cansado y quiero dormir.|müde=müde=ADJ=cansad*/sueño; will=wollen=AUX=quer*/quier*; schlafen=schlafen=VERB=dorm*/duerm*
+M|Könnten Sie mir bitte helfen?|¿Podría ayudarme, por favor?|Könnten=können=AUX=pod*/pued*; helfen=helfen=VERB=ayud*
+A|Was ist passiert?|¿Qué ha pasado?|passiert=passieren=VERB=pas*/suced*/ocurr*
+A|Ich habe den Schlüssel im Auto vergessen.|He olvidado la llave en el coche.|Schlüssel=Schlüssel=NOUN=llave; Auto=Auto=NOUN=coche/auto*/carro; vergessen=vergessen=VERB=olvid*
+K|Er hat sich das Bein gebrochen.|Se ha roto la pierna.|Bein=Bein=NOUN=pierna; gebrochen=brechen=VERB=romp*/roto/quebr*/fractur*
+K|Die Straße ist wegen des Schnees gesperrt.|La calle está cortada por la nieve.|Straße=Straße=NOUN=calle/carretera; Schnees=Schnee=NOUN=nieve; gesperrt=sperren=VERB=cerr*/cort*/bloque*
+C|Sie arbeitet als Lehrerin an einer Grundschule.|Trabaja de maestra en una escuela primaria.|arbeitet=arbeiten=VERB=trabaj*; Lehrerin=Lehrerin=NOUN=profesora/maestra; Grundschule=Grundschule=NOUN=escuela/primaria/colegio
+K|Stell das Glas auf den Tisch.|Pon el vaso en la mesa.|Stell=stellen=VERB=pon*/coloc*; Glas=Glas=NOUN=vaso/copa/~vidrio/~cristal; Tisch=Tisch=NOUN=mesa
+A|Ich glaube dir kein Wort.|No te creo ni una palabra.|glaube=glauben=VERB=cre*; Wort=Wort=NOUN=palabra
+S|Zieh deine Schuhe aus.|Quítate los zapatos.|Zieh=ausziehen=VERB=quit*/quít*/desvest*/desnud*/descalz*; Schuhe=Schuh=NOUN=zapato
+A|Das Geld reicht nicht.|El dinero no alcanza.|Geld=Geld=NOUN=dinero/plata; reicht=reichen=VERB=bast*/alcanz*/lleg*/suficiente
+I|Vielleicht hat er recht.|Quizás tenga razón.|Vielleicht=vielleicht=ADV=quizá*/tal vez/a lo mejor; recht=recht=ADJ=razón
+S|Er hat mich angelogen.|Me ha mentido.|angelogen=anlügen=VERB=ment*/mient*
+A|Ich habe Lust auf Pizza.|Me apetece pizza.|Lust=Lust=NOUN=gana/apetec*/antoj*/deseo
+S|Du siehst toll aus heute.|Hoy estás guapísima.|siehst=aussehen=VERB=parec*/verse/aspecto/lucir; toll=toll=ADJ=genial/estupend*/fantástic*/fabulos*/guap*/maravillos*/estupend*; heute=heute=ADV=hoy
+C|Wir treffen uns vor dem Rathaus.|Quedamos delante del ayuntamiento.|treffen=treffen=VERB=encontr*/qued*/reun*/ver*; Rathaus=Rathaus=NOUN=ayuntamiento/alcaldía
+A|Meine Eltern kommen aus Österreich.|Mis padres son de Austria.|Eltern=Eltern=NOUN=padre; kommen=kommen=VERB=ven*/vien*/proced*/ser de/provien*
+S|Der Film fängt gleich an.|La película empieza enseguida.|Film=Film=NOUN=película/film*; fängt=anfangen=VERB=empez*/comenz*/empiez*; gleich=gleich=ADV=enseguida/ahora mismo/en seguida/pronto/inmediatamente/ahora/de inmediato/ya

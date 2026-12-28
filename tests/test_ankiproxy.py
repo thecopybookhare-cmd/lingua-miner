@@ -1,9 +1,9 @@
-"""Puente con asbplayer: LinguaMiner hace de AnkiConnect.
+"""Bridge with asbplayer: LinguaMiner acts as AnkiConnect.
 
-Netflix no se puede descargar (DRM), pero asbplayer mina en la propia página:
-lee los subtítulos y graba el audio y un clip de la frase. Apuntado a
-/ankiconnect en vez de a Anki, las notas del tipo LinguaMiner llegan
-completas (traducción, definición, ejemplos) y lo demás pasa tal cual.
+Netflix can't be downloaded (DRM), but asbplayer mines on the page itself:
+it reads the subtitles and records the audio and a clip of the sentence. Pointed
+at /ankiconnect instead of at Anki, notes of the LinguaMiner type arrive
+complete (translation, definition, examples) and everything else passes as is.
 """
 import json
 
@@ -36,7 +36,7 @@ def _client(tmp_path, monkeypatch, replies=None, up=True):
 
 
 def _post(c, body, origin=EXT):
-    # asbplayer manda el JSON como text/plain (sin preflight de CORS)
+    # asbplayer sends the JSON as text/plain (no CORS preflight)
     headers = {"Content-Type": "text/plain;charset=UTF-8"}
     if origin is not None:
         headers["Origin"] = origin
@@ -44,7 +44,7 @@ def _post(c, body, origin=EXT):
 
 
 def _note(fields, model=config.NOTE_TYPE):
-    """Como la exporta asbplayer: el audio y el clip van aparte, en base64."""
+    """As asbplayer exports it: audio and clip go separately, in base64."""
     return {"action": "addNote", "version": 6, "key": "secreto",
             "params": {"note": {
                 "deckName": "Netflix", "modelName": model, "tags": ["asbplayer"],
@@ -57,7 +57,7 @@ def _sent_note(sent):
     return sent[-1]["params"]["note"]
 
 
-# ---------- pasa tal cual ----------
+# ---------- passes through as is ----------
 
 def test_other_actions_go_through_untouched(tmp_path, monkeypatch):
     c, sent = _client(tmp_path, monkeypatch,
@@ -85,7 +85,7 @@ def test_model_list_brings_the_linguaminer_note_type(tmp_path, monkeypatch):
     assert calls == ["reading"]
 
 
-# ---------- la nota LinguaMiner llega completa ----------
+# ---------- the LinguaMiner note arrives complete ----------
 
 def test_linguaminer_note_is_filled_in(tmp_path, monkeypatch):
     c, sent = _client(tmp_path, monkeypatch)
@@ -100,7 +100,7 @@ def test_linguaminer_note_is_filled_in(tmp_path, monkeypatch):
     assert f["Definicio"] == "art<br>skill"
     assert f["Freq"]
     assert f["Font"] == "Dark S01E01 (12:34)"
-    # lo de asbplayer sigue ahí
+    # asbplayer's stuff is still there
     assert note["audio"]["data"] == "QUJD" and note["picture"]["filename"] == "asbp_c.webp"
     assert note["options"] == {"allowDuplicate": True}
     assert note["tags"] == ["asbplayer", "lingua-miner"]
@@ -146,7 +146,7 @@ def test_a_failing_lookup_does_not_lose_the_card(tmp_path, monkeypatch):
     assert f["Paraula"] == "Kunst" and f["FraseES"] == "Eso es arte."
 
 
-# ---------- palabra marcada ----------
+# ---------- marked word ----------
 
 def test_the_highlighted_word_is_the_word(tmp_path, monkeypatch):
     c, sent = _client(tmp_path, monkeypatch)
@@ -155,7 +155,7 @@ def test_the_highlighted_word_is_the_word(tmp_path, monkeypatch):
     assert f["Paraula"] == "Kunst" and f["ParaulaES"] == "die Kunst — el arte"
 
 
-# ---------- quién puede usar el puente ----------
+# ---------- who can use the bridge ----------
 
 def test_web_pages_cannot_reach_your_anki(tmp_path, monkeypatch):
     c, sent = _client(tmp_path, monkeypatch)
@@ -197,7 +197,7 @@ def test_bad_json_is_an_ankiconnect_error(tmp_path, monkeypatch):
     assert sent == []
 
 
-# ---------- piezas ----------
+# ---------- parts ----------
 
 def test_plain_and_highlighted():
     assert ankiproxy.plain("Das ist <b>Kunst</b>.<br>Zweite") == "Das ist Kunst. Zweite"
@@ -210,8 +210,8 @@ def test_plain_and_highlighted():
 
 
 def test_settings_show_the_note_type_to_pick(tmp_path, monkeypatch):
-    """Quien instaló antes del cambio de nombre tiene «CatalaMiner» en Anki y
-    buscaba «LinguaMiner» en la lista de asbplayer."""
+    """Anyone who installed before the rename has «CatalaMiner» in Anki and was
+    looking for «LinguaMiner» in asbplayer's list."""
     c, _ = _client(tmp_path, monkeypatch)
     monkeypatch.setattr(anki, "invoke", lambda action, **kw: {
         "deckNames": ["Netflix"], "modelNames": ["CatalaMiner", "Basic"]}.get(action))
@@ -221,12 +221,12 @@ def test_settings_show_the_note_type_to_pick(tmp_path, monkeypatch):
 
 
 
-# ---------- el mazo: el del idioma que estudias ----------
+# ---------- the deck: that of the language you study ----------
 
 def test_dialog_note_goes_to_the_language_deck(tmp_path, monkeypatch):
-    # una tarjeta hecha con el diálogo de asbplayer llega con el mazo de sus
-    # ajustes («Netflix»); va al del idioma, como las que hace LinguaMiner
-    c, sent = _client(tmp_path, monkeypatch)            # idioma: alemán
+    # a card made with the asbplayer dialog arrives with the deck from its
+    # settings («Netflix»); it goes to the language's one, like LinguaMiner's
+    c, sent = _client(tmp_path, monkeypatch)            # language: German
     c.post("/api/anki/deck", json={"deck": "LinguaMiner::Deutsch"})
     calls = []
     monkeypatch.setattr(anki, "invoke", lambda action, **kw: calls.append((action, kw))
@@ -246,9 +246,9 @@ def test_notes_of_other_types_keep_their_deck(tmp_path, monkeypatch):
 
 
 def test_a_note_for_the_other_name_gets_the_note_type_anki_has(tmp_path, monkeypatch):
-    # el archivo de ajustes hecho con Anki cerrado dice «LinguaMiner», y una
-    # instalación de antes del cambio de nombre solo tiene «CatalaMiner»: la
-    # nota va al que existe, o Anki la rechaza («model was not found»)
+    # the settings file made with Anki closed says «LinguaMiner», and an
+    # install from before the rename only has «CatalaMiner»: the note goes to
+    # the one that exists, or Anki rejects it ("model was not found")
     c, sent = _client(tmp_path, monkeypatch)
     monkeypatch.setattr(anki, "model_in_use", lambda: config.NOTE_TYPE_LEGACY)
     monkeypatch.setattr(anki, "invoke", lambda action, **kw: ["LinguaMiner::Deutsch"])

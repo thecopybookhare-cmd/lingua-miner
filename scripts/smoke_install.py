@@ -1,10 +1,10 @@
-"""El primer minuto de un usuario nuevo, tras una instalación de verdad.
+"""The first minute of a new user, after a real install.
 
-Lo usa install-test.yml justo después de ejecutar install.sh / install.ps1.
-Lo primero que hace alguien nuevo es instalar, y ningún workflow lo probaba:
-el CI corría los tests, no los instaladores. Por ahí se colaron el instalador
-de Windows que cerraba la ventana (#2) y Transcribir roto en toda instalación
-nueva (#8). Corre con el python que acaba de dejar el instalador.
+install-test.yml uses it right after running install.sh / install.ps1.
+The first thing someone new does is install, and no workflow tested it: CI ran
+the tests, not the installers. That is how the Windows installer that closed the
+window (#2) and Transcribe broken on every new install (#8) slipped through. It
+runs with the python the installer has just left.
 """
 import importlib.util
 import socket
@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+from difflib import SequenceMatcher
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -30,13 +31,13 @@ def step(name, fn):
 
 
 def server():
-    # un puerto libre: el 8977 puede ser la app de verdad, ya abierta
+    # a free port: 8977 may be the real app, already open
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     base = f"http://127.0.0.1:{port}"
-    # la salida de uvicorn va a un archivo, no a una tubería: una tubería que
-    # nadie lee se llena y bloquea al proceso, y si falla hace falta el log
+    # uvicorn's output goes to a file, not a pipe: a pipe nobody reads fills up
+    # and blocks the process, and if it fails the log is needed
     log = Path(tempfile.gettempdir()) / f"smoke-uvicorn-{port}.log"
     with log.open("w", encoding="utf-8") as out:
         p = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app",
@@ -53,29 +54,30 @@ def server():
                         break
                     time.sleep(1)
             else:
-                raise TimeoutError("no respondió en 120 s" + _tail(log))
+                raise TimeoutError("no answer in 120 s" + _tail(log))
             if p.poll() is not None:
-                raise RuntimeError(f"uvicorn terminó con código {p.returncode}" + _tail(log))
+                raise RuntimeError(f"uvicorn ended with code {p.returncode}" + _tail(log))
             ready = time.time() - t
             with urllib.request.urlopen(f"{base}/", timeout=5) as r:
                 assert r.status == 200
-            return f"responde a los {ready:.0f}s y sirve la interfaz"
+            return f"answers after {ready:.0f}s and serves the interface"
         finally:
             p.terminate()
 
 
 def _tail(log: Path) -> str:
     lines = log.read_text(encoding="utf-8", errors="replace").splitlines()[-25:]
-    return "\n      " + "\n      ".join(lines) if lines else " (sin salida)"
+    return "\n      " + "\n      ".join(lines) if lines else " (no output)"
 
 
 SPEECH = {}
+SENTENCE = "Quan vivia a Girona volia aprendre català mirant sèries."
 
 
 def voice():
     from app import config, piper_tts
-    name = piper_tts.speak("Quan vivia a Girona volia aprendre català mirant sèries.")
-    assert name, "Piper no sintetizó nada (speak() devolvió '')"
+    name = piper_tts.speak(SENTENCE)
+    assert name, "Piper made no sound (speak() returned '')"
     SPEECH["path"] = str(config.MEDIA_DIR / name)
     return name
 
@@ -88,10 +90,12 @@ def transcription():
     dur = len(decode_audio(path)) / 16000
     segs = transcribe.transcribe("smoke", path, "small", dur)
     text = " ".join(s["text"] for s in segs).lower()
-    # la voz de Piper es de baja calidad y Whisper small no es perfecto: se
-    # oyó «xirona» por «Girona». Lo que importa es que reconozca el habla.
-    heard = [w for w in ("quan", "vivia", "girona", "aprendre", "català", "sèries") if w in text]
-    assert len(heard) >= 3, f"solo reconoció {heard} en: {text!r}"
+    # The Piper voice is low quality and comes out different every time, and Whisper
+    # small isn't perfect: it heard «xirona», or «vivir hi ergiró na» for «vivia a
+    # Girona». What matters is that it recognises speech: any other sentence, or what
+    # Whisper makes up when there is only noise, stays below 0.3.
+    alike = SequenceMatcher(None, SENTENCE.lower(), text, autojunk=False).ratio()
+    assert alike >= 0.6, f"only {alike:.0%} alike: {text!r}"
     return f"«{text[:60]}»"
 
 
@@ -103,17 +107,17 @@ def youtube():
     status, detail = canary.check(canary.VIDEOS[0])
     if status == "broken":
         raise RuntimeError(detail)
-    return detail if status == "ok" else f"no concluyente: {detail}"
+    return detail if status == "ok" else f"inconclusive: {detail}"
 
 
 def closed_port():
-    # Cuánto tarda el sistema en dar por cerrado un puerto local, sin límite
-    # nuestro: en Windows no es inmediato, y por eso anki.probe() lo comprueba
-    # primero con 0,3 s.
+    # How long the system takes to give up on a closed local port, with no limit of
+    # ours: on Windows it isn't immediate, which is why anki.probe() checks it
+    # first with 0.3 s.
     from app import anki
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]            # libre, o sea: nadie escucha
+        port = s.getsockname()[1]            # free, that is: nobody listening
     t = time.time()
     try:
         socket.create_connection(("127.0.0.1", port), timeout=10).close()
@@ -123,14 +127,14 @@ def closed_port():
     t = time.time()
     assert anki.probe(port) == "down"
     ours = time.time() - t
-    assert ours < 1, f"probe() tardó {ours:.1f}s en un puerto cerrado"
-    return f"el sistema tarda {raw:.2f}s en rechazar; probe() {ours:.2f}s"
+    assert ours < 1, f"probe() took {ours:.1f}s on a closed port"
+    return f"the system takes {raw:.2f}s to refuse; probe() {ours:.2f}s"
 
 
-step("puerto de Anki cerrado", closed_port)
-step("servidor", server)
-step("voz (Piper)", voice)
+step("Anki port closed", closed_port)
+step("server", server)
+step("voice (Piper)", voice)
 if "path" in SPEECH:
-    step("transcripción (Whisper small)", transcription)
-step("YouTube (ver online)", youtube)
+    step("transcription (Whisper small)", transcription)
+step("YouTube (Watch online)", youtube)
 sys.exit(1 if FAILS else 0)

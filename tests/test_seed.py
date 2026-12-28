@@ -1,4 +1,4 @@
-"""Sembrar vocabulario desde un mazo de Anki que ya estudias."""
+"""Seeding vocabulary from an Anki deck you already study."""
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -13,7 +13,7 @@ def _con(tmp_path):
 
 
 def _fake_invoke(cards, notes, calls=None):
-    """AnkiConnect falso: findCards → ids, cardsInfo → tarjetas, notesInfo → notas."""
+    """Fake AnkiConnect: findCards → ids, cardsInfo → cards, notesInfo → notes."""
     def invoke(action, **kw):
         if calls is not None:
             calls.append((action, kw))
@@ -30,12 +30,12 @@ def _fake_invoke(cards, notes, calls=None):
 
 
 def test_studied_notes_reads_only_studied_cards():
-    """Las tarjetas nuevas no cuentan: un mazo real de 5.000 tiene 18.000
-    notas y 64 estudiadas. De cada nota manda su tarjeta de intervalo mayor."""
+    """New cards don't count: a real deck of 5,000 has 18,000 notes and 64 studied.
+    For each note, its card with the longest interval decides."""
     from app import anki
     cards = [{"cardId": 10, "note": 1, "interval": 30},
              {"cardId": 11, "note": 1, "interval": 5},
-             {"cardId": 12, "note": 2, "interval": -600}]   # en aprendizaje: segundos
+             {"cardId": 12, "note": 2, "interval": -600}]   # in learning: seconds
     notes = [{"noteId": 1, "modelName": "FR1Kv1",
               "fields": {"Index": {"value": "1", "order": 0},
                          "Target": {"value": "être", "order": 1}}},
@@ -65,13 +65,13 @@ def test_studied_notes_batches_large_decks():
 
 
 def _note(model, pairs, interval=30):
-    """Una nota como la devuelve anki.studied_notes; los campos van en orden."""
+    """A note as anki.studied_notes returns it; the fields are in order."""
     return {"model": model, "interval": interval,
             "fields": {name: (i, value) for i, (name, value) in enumerate(pairs)}}
 
 
 def _fr1k(interval=30):
-    """Con la forma de Refold FR1K: el primer campo es el número de la tarjeta."""
+    """Shaped like Refold FR1K: the first field is the card number."""
     rows = [("1", "être", "1. (v) to be 2. (n.m) being, creature", "Elle est ici."),
             ("2", "une mère", "1. (n.f) mother", "Ma mère parle."),
             ("3", "avoir", "1. (v) to have, to own", "Nous avons un chat."),
@@ -83,7 +83,7 @@ def _fr1k(interval=30):
 
 
 def _es_fr(interval=30):
-    """Como «Frances 500 palabras mas usadas»: el anverso es la traducción."""
+    """Like «Frances 500 palabras mas usadas»: the front is the translation."""
     rows = [("Saludos y cortesía", "Salutations et courtoisie [sound:a.mp3]"),
             ("buenos días", "bonjour [sound:b.mp3]"), ("señor", "monsieur"),
             ("señora", "madame"), ("gracias", "<div>merci</div>")]
@@ -110,7 +110,7 @@ def test_each_note_type_gets_its_own_field():
 
 
 def test_catalan_field_wins_over_spanish_translation():
-    """Idiomas cercanos: «casa» cuenta para los dos, pero el catalán gana."""
+    """Close languages: «casa» counts for both, but Catalan wins."""
     notes = [_note("Basic", [("Front", c), ("Back", e)]) for c, e in
              [("gos", "perro"), ("noi", "chico"), ("menjar", "comer"),
               ("petit", "pequeño"), ("casa", "casa")]]
@@ -118,15 +118,15 @@ def test_catalan_field_wins_over_spanish_translation():
 
 
 def test_japanese_word_field_wins_over_english_meaning():
-    """Sin espacios entre palabras: la entrada entera es una sola."""
+    """No spaces between words: the whole entry is a single one."""
     notes = [_note("Kaishi", [("Word", w), ("Meaning", m)]) for w, m in
              [("学校", "school"), ("先生", "teacher"), ("水", "water"), ("電車", "train")]]
     assert vocab.pick_fields(notes, "ja") == {"Kaishi": "Word"}
 
 
 def test_traditional_chinese_counts_as_chinese():
-    """La lista de wordfreq es de chino simplificado: un mazo de cantonés en
-    caracteres tradicionales (學校, no 学校) también tiene su campo."""
+    """The wordfreq list is Simplified Chinese: a Cantonese deck in traditional
+    characters (學校, not 学校) also has its field."""
     notes = [_note("Cantonés", [("Meaning", m), ("Word", w)]) for w, m in
              [("學校", "school"), ("老師", "teacher"), ("電話", "telephone"),
               ("時間", "time"), ("醫生", "doctor")]]
@@ -134,8 +134,8 @@ def test_traditional_chinese_counts_as_chinese():
 
 
 def test_elided_words_count_as_french():
-    """wordfreq parte «l'eau» en l + eau (y deja «aujourd'hui» entera): una
-    entrada con elisión o guion vota por sus partes."""
+    """wordfreq splits «l'eau» into l + eau (and leaves «aujourd'hui» whole): an
+    entry with elision or a hyphen votes by its parts."""
     notes = [_note("Basic", [("Front", f), ("Back", b)]) for f, b in
              [("water", "l'eau"), ("it is", "c'est"), ("the man", "l'homme"),
               ("perhaps", "peut-être"), ("today", "aujourd'hui")]]
@@ -143,8 +143,8 @@ def test_elided_words_count_as_french():
 
 
 def test_a_gender_or_lesson_field_does_not_beat_the_word():
-    """«masculin» o «Leçon 3» son francés y salen en todas las notas, pero
-    repiten unos pocos valores: gana el campo con más entradas distintas."""
+    """«masculin» or «Leçon 3» are French and appear in every note, but they repeat
+    a few values: the field with the most distinct entries wins."""
     rows = [("Leçon 1", "masculin", "un chat", "cat"),
             ("Leçon 1", "féminin", "une maison", "house"),
             ("Leçon 2", "masculin", "un chien", "dog"),
@@ -157,9 +157,10 @@ def test_a_gender_or_lesson_field_does_not_beat_the_word():
 
 
 def test_the_bare_word_beats_the_word_with_article():
-    """Como en un mazo real de 5.000: «but» no cuenta como francés (en inglés
-    es mucho más frecuente), pero «le but» pasaba gracias al «le», y el campo
-    con artículo le ganaba al de la palabra sola: se sembraban «le» y «la»."""
+    """As in a real deck of 5,000: «but» doesn't count as French (it is far more
+    frequent in English), but «le but» got through thanks to the «le», and the
+    field with the article beat the one with the bare word: «le» and «la» were
+    seeded."""
     rows = [("camp", "le camp"), ("mission", "la mission"), ("soleil", "le soleil"),
             ("arrière", "l'arrière"), ("but", "le but"), ("joli", "joli")]
     notes = [_note("5000", [("Word with article", a), ("Word", w)]) for w, a in rows]
@@ -167,8 +168,8 @@ def test_the_bare_word_beats_the_word_with_article():
 
 
 def test_clean_field_drops_stress_marks_but_keeps_accents():
-    """Los mazos de ruso marcan el acento (соба́ка, con U+0301) y los subtítulos
-    no. En NFC la é del francés es una sola letra y se queda."""
+    """Russian decks mark the stress (соба́ка, with U+0301) and subtitles don't.
+    In NFC the French é is a single letter and stays."""
     assert vocab.clean_field("соба́ка") == "собака"
     assert vocab.clean_field("café") == "café"
 
@@ -187,13 +188,14 @@ def test_seed_marks_known_and_learning_by_interval(tmp_path):
     assert r == {"known": 1, "learning": 1, "skipped": 0, "read": 2, "fields": ["Target"]}
     st = db.word_statuses(con, "fr")
     assert st["mère"] == "known"             # 30 días
-    assert st["père"] == "learning"          # 3 días: aún no es conocida
+    assert st["père"] == "learning"          # 3 days: not known yet
 
 
 def test_reimporting_only_promotes_learning_to_known(tmp_path):
-    """Se eligió (3-dic) que volver a importar suba a conocida la palabra en
-    aprendiendo cuya tarjeta ya maduró. Lo demás que ya tiene estado no se
-    toca: una conocida no baja, y lo ignorado o seguido se queda como está."""
+    """It was decided (3 Dec) that importing again moves up to known the word in
+    learning whose card has already matured. Anything else that already has a
+    status isn't touched: a known one doesn't go down, and ignored or tracked
+    ones stay as they are."""
     con = _con(tmp_path)
     for lemma, status in [("mère", "learning"), ("père", "learning"), ("faire", "known"),
                           ("avoir", "ignored"), ("être", "tracking")]:
@@ -223,7 +225,7 @@ def test_the_longest_interval_wins_for_a_repeated_word(tmp_path):
 
 
 def test_russian_deck_with_stress_marks_seeds_whole_words(tmp_path):
-    """Sin quitar el acento, «соба́ка» se partía en «соба» y «ка»."""
+    """Without removing the accent, «соба́ка» was split into «соба» and «ка»."""
     con = _con(tmp_path)
     notes = [_note("RU", [("Word", w), ("Meaning", m)]) for w, m in
              [("соба́ка", "dog"), ("го́род", "city"),
@@ -264,7 +266,7 @@ def test_decks_endpoint_survives_anki_closed(tmp_path):
 
 
 def test_seed_job_reports_friendly_error_when_anki_drops(tmp_path):
-    """Si Anki se cierra a mitad, el usuario ve un mensaje claro, no un stack."""
+    """If Anki closes halfway, the user sees a clear message, not a stack trace."""
     import time
     _con(tmp_path)
     c = TestClient(main.app)
@@ -284,8 +286,8 @@ def test_seed_job_reports_friendly_error_when_anki_drops(tmp_path):
 
 
 def test_settings_level_and_seed_layout():
-    """El nivel por frecuencia y la lista de palabras no necesitan Anki: la
-    sección se ve siempre, y solo la parte del mazo depende de que haya mazos."""
+    """The frequency level and the word list don't need Anki: the section is always
+    shown, and only the deck part depends on there being decks."""
     import re
     from pathlib import Path
     html = (Path(__file__).resolve().parent.parent / "static" / "index.html").read_text(

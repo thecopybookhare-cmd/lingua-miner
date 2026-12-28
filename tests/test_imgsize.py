@@ -1,8 +1,8 @@
-"""El tamaño de las imágenes que manda asbplayer, leído de la cabecera.
+"""The size of the images asbplayer sends, read from the header.
 
-Prueba real (dic-2026): sin «Anchura máxima de captura», asbplayer graba la
-ventana entera en retina (3420×2148) y comprime cada cuadro a 0,45 s, así
-que la tarjeta sale a ~2 fps aunque pidas 25. LinguaMiner lo mide para avisar.
+Real test (Dec 2026): without "Max screenshot width", asbplayer records the
+whole retina window (3420×2148) and compresses each frame in 0.45 s, so the card
+comes out at ~2 fps even if you ask for 25. LinguaMiner measures it to warn.
 """
 import random
 
@@ -24,8 +24,8 @@ def test_webp_lossless_size():
 
 def test_jpeg_size():
     assert imgsize.dimensions(imgbytes.jpeg(1280, 720)) == (1280, 720)
-    # progresivo (SOF2), detrás de un APP1 (EXIF) y de una tabla de Huffman
-    # (DHT, 0xC4: tiene número de SOF y no lo es)
+    # progressive (SOF2), behind an APP1 (EXIF) and a Huffman table (DHT, 0xC4: it
+    # has an SOF number and isn't one)
     data = imgbytes.jpeg(1280, 720, sof=0xC2,
                          before=imgbytes.segment(0xE1, b"Exif\x00\x00" + b"\x00" * 40)
                          + imgbytes.segment(0xC4, b"\x00" * 20))

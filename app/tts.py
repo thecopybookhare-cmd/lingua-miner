@@ -1,6 +1,6 @@
-"""Pronunciación de palabra: voz neural Piper si está disponible, si no
-espeak-ng (offline, opcional). Genera wav cacheado por hash en MEDIA_DIR;
-'' si no hay ninguna voz."""
+"""Word pronunciation: Piper neural voice if available, otherwise espeak-ng
+(offline, optional). Generates a wav cached by hash in MEDIA_DIR; '' if there is
+no voice at all."""
 import hashlib
 import shutil
 import subprocess
@@ -13,7 +13,7 @@ def speak(text: str) -> str:
     text = (text or "").strip()
     if not text:
         return ""
-    natural = piper_tts.speak(text)        # voz neural Piper (preferida)
+    natural = piper_tts.speak(text)        # Piper neural voice (preferred)
     if natural:
         return natural
     exe = shutil.which("espeak-ng") or shutil.which("espeak")

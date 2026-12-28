@@ -1,39 +1,50 @@
-"""Glosas del Wikcionario por idioma (extracciones de kaikki.org), en el
-idioma base activo: las españolas para base es, las inglesas para base en.
+"""Wiktionary glosses per language (kaikki.org extracts), in the active base
+language: the Spanish ones for base es, the English ones for base en.
 
-Antes solo había españolas, así que quien estudiaba con base inglesa se
-quedaba sin ninguna definición — solo con la traducción neural de la frase.
+There used to be only Spanish ones, so whoever studied with English as base got
+no definition at all, only the neural translation of the sentence.
 
-Descarga única por (idioma, base) y offline después. Degradación total a [] si
-no está disponible.
+A single download per (language, base) and offline afterwards. Degrades fully to
+[] if not available.
 
-Hay dos formatos de origen. Los JSONL de kaikki (uno por idioma) y, para el
-español con base inglesa, el sqlite de WikDict: el JSONL inglés del español
-pesa ~1 GB y WikDict trae las mismas traducciones es→en en 11 MB. Los dos
-acaban en el mismo índice glosses(word, pos, gloss), así que lookup() no
-distingue de dónde vino.
+There are two source formats. The kaikki JSONL (one per language) and, for
+Spanish with an English base, the WikDict sqlite: the English JSONL for Spanish
+is ~1 GB and WikDict has the same es→en translations in 11 MB. Chinese and
+Cantonese have their own, CC-CEDICT and CC-Canto (CC BY-SA). All end up in the
+same glosses(word, pos, gloss) index, so lookup() can't tell where an entry came
+from.
 """
+import io
 import json
+import re
 import sqlite3
 import threading
+import time
 import unicodedata
+import zipfile
 from pathlib import Path
 
 import requests
 
 from . import config, failures, sqlshare
 
-_CONS: dict = {}          # (code, base) -> conexión sqlite (o None si falló)
-_FOLDS: dict = {}         # (code, base) -> {forma sin acentos: [entradas con acento]}
+_CONS: dict = {}          # (code, base) -> sqlite connection (or None if it failed)
+_WD: dict = {}            # (code, base) -> connection to the WikDict index, if there is one
+_FOLDS: dict = {}         # (code, base) -> {form without accents: [accented entries]}
 _FOLDS_LOCK = threading.Lock()
+_THREADS: dict = {}       # (code, base) -> thread downloading what is missing
+_FOUND: dict = {}         # (code, base) -> {file: connection} of those already there
+_FAILED_AT: dict = {}     # (code, base) -> when the last download failed
+_LOCK = threading.Lock()
+_FIRST_WAIT = 3.0         # seconds the first word waits if there is nothing
 
 
 def build_from_lines(lines, db_path: Path):
-    """Vuelca un JSONL de kaikki a un índice sqlite word->glosas.
+    """Dumps a kaikki JSONL into a word->glosses sqlite index.
 
-    Recibe un iterable de líneas, no el texto entero: los extractos ingleses
-    llegan a 153 MB (chino) y cargarlos en memoria dos veces era gratuito
-    cuando solo había españoles de 1-8 MB, pero ya no.
+    Takes an iterable of lines, not the whole text: the English extracts reach
+    153 MB (Chinese) and loading them into memory twice was harmless when there
+    were only Spanish ones of 1-8 MB, but not any more.
     """
     tmp = db_path.with_suffix(".part")
     if tmp.exists():
@@ -63,21 +74,21 @@ def build_from_lines(lines, db_path: Path):
     con.execute("CREATE INDEX ix_gw ON glosses(word)")
     con.commit()
     con.close()
-    # rename atómico: un corte a media construcción no deja un índice a medias
-    # que luego parecería válido
-    tmp.replace(db_path)
+    # atomic rename: an interruption halfway through building doesn't leave a
+    # half index that would later look valid
+    config.put_in_place(tmp, db_path)
 
 
-# WikDict guarda la categoría en español dentro del lexentry
-# ("spa/gato__sustantivo_masculino__1"); el popup con base inglesa muestra las
-# de kaikki ("noun", "verb"…), así que se traducen las que importan.
+# WikDict stores the part of speech in Spanish inside the lexentry
+# ("spa/gato__sustantivo_masculino__1"); the popup with an English base shows
+# kaikki's ("noun", "verb"…), so the ones that matter are translated.
 _WIKDICT_POS = {
     "sustantivo_propio": "name", "sustantivo": "noun", "verbo": "verb",
     "adjetivo": "adj", "adverbio": "adv", "locución": "phrase",
     "pronombre": "pron", "preposición": "prep", "conjunción": "conj",
     "artículo": "article", "interjección": "intj", "sufijo": "suffix",
     "prefijo": "prefix", "refrán": "proverb",
-    # los sqlite X-es de WikDict vienen del Wikcionario de X: en alemán
+    # WikDict's X-es sqlite files come from X's Wiktionary: in German
     # («deu/Hund__Substantiv__1»)
     "Substantiv": "noun", "Eigenname": "name", "Vorname": "name",
     "Nachname": "name", "Toponym": "name", "Verb": "verb", "Adjektiv": "adj",
@@ -86,6 +97,17 @@ _WIKDICT_POS = {
     "Numerale": "num", "Redewendung": "phrase", "Wortverbindung": "phrase",
     "Sprichwort": "proverb", "Abkürzung": "abbrev", "Suffix": "suffix",
     "Präfix": "prefix",
+    # in French («fra/sournois__adjectif__1»); «nom_propre» before «nom»
+    "nom_propre": "name", "prénom": "name", "nom_de_famille": "name",
+    "nom": "noun", "verbe": "verb", "adjectif": "adj", "adverbe": "adv",
+    "pronom": "pron", "préposition": "prep", "conjonction": "conj",
+    "interjection": "intj", "article": "article", "locution": "phrase",
+    "suffixe": "suffix", "préfixe": "prefix",
+    # in English («eng/kind__Noun__1»), with the names kaikki uses
+    "Proper_noun": "name", "Noun": "noun", "Adjective": "adj", "Prepositional_phrase": "prep_phrase",
+    "Preposition": "prep", "Postposition": "postp", "Phrase": "phrase", "Interjection": "intj",
+    "Pronoun": "pron", "Conjunction": "conj", "Determiner": "det", "Article": "article",
+    "Numeral": "num", "Number": "num", "Particle": "particle", "Proverb": "proverb", "Prefix": "prefix",
 }
 # «Personalpronomen», «Lokaladverb», «Modalpartikel»…
 _WIKDICT_POS_END = {"pronomen": "pron", "adverb": "adv", "partikel": "particle"}
@@ -94,7 +116,7 @@ _WIKDICT_POS_END = {"pronomen": "pron", "adverb": "adv", "partikel": "particle"}
 def _wikdict_pos(lexentry: str | None) -> str:
     parts = (lexentry or "").split("__")
     if len(parts) < 3:
-        return ""            # filas sin lexentry: vienen de tablas de traducción
+        return ""            # rows without lexentry: they come from translation tables
     raw = parts[1]
     for k, v in _WIKDICT_POS.items():
         if raw.startswith(k):
@@ -106,12 +128,12 @@ def _wikdict_pos(lexentry: str | None) -> str:
 
 
 def build_from_wikdict(src: Path, db_path: Path):
-    """Convierte un sqlite bilingüe de WikDict al índice glosses de siempre.
+    """Converts a bilingual WikDict sqlite into the usual glosses index.
 
-    Una fila por grupo de traducciones ("cat | tomcat" → "cat, tomcat"),
-    ordenadas por importancia para que el LIMIT de lookup() se quede con las
-    acepciones principales. WikDict repite a veces el mismo grupo en otro
-    orden ("house | home" y "home | house"): se descarta el duplicado.
+    One row per translation group ("cat | tomcat" → "cat, tomcat"), sorted by
+    importance so that lookup()'s LIMIT keeps the main senses. WikDict sometimes
+    repeats the same group in another order ("house | home" and "home | house"):
+    the duplicate is discarded.
     """
     tmp = db_path.with_suffix(".part")
     if tmp.exists():
@@ -141,11 +163,70 @@ def build_from_wikdict(src: Path, db_path: Path):
     finally:
         out.close()
         inp.close()
-    tmp.replace(db_path)
+    config.put_in_place(tmp, db_path)
+
+
+# «問題 问题 [wen4 ti2] {man6 tai4} /question/problem/ # nota»: traditional,
+# simplified, pinyin, the Cantonese pronunciation (CC-Canto only) and the glosses
+_CEDICT = re.compile(r"(\S+) (\S+) \[([^\]]*)\](?: \{.*\})? /(.*)/")
+_CEDICT_REF = re.compile("([⺀-\U0003ffff]+)\\|([⺀-\U0003ffff]+)")      # «個|个»
+_CEDICT_SKIP = re.compile(r"CL:|(?:Taiwan|also) pr\. |Kangxi radical ")
+_CEDICT_LAST = re.compile(r"surname |(?:\w+ )?variant of |see (?:also )?\W|used in ")
+# Proper nouns have capitalised pinyin, but so do countries, languages, months
+# and days: those are words to learn
+_CEDICT_NAME = re.compile(r"surname |.*\(.*\d{3}|.*\b(?:city|province|county|prefecture|district|town|township|river|"
+                          r"company|newspaper|dynasty|given name|name of)\b")
+
+
+_PARTICLES = set("的地得了着著")
+
+
+def build_from_cedict(text: str, db_path: Path, code: str):
+    """Converts a CEDICT-format dictionary into the usual glosses index.
+
+    Chinese is looked up in both kinds of characters. Cantonese only in the
+    traditional ones, which are those of its subtitles; and what CC-Canto marks
+    as specific to Cantonese goes first: «睇» is «mirar» before «despreciar».
+    If a word has several readings, the one with most senses comes first («看»,
+    to look; not to look after), except for particles."""
+    entries: dict[str, dict[str, tuple]] = {}
+    for line in text.splitlines():
+        m = _CEDICT.match(line)
+        if not m:
+            continue                                   # the comments («# …»)
+        trad, simp, pinyin, rest = m.groups()
+        glosses = re.split(r"(?<! )/(?! )", rest)      # «he / she / it» is one
+        proper = pinyin[:1].isupper()
+        name = "name" if proper and any(map(_CEDICT_NAME.match, glosses)) else ""
+        for word in dict.fromkeys([trad] if code == "yue" else [simp, trad]):
+            have = entries.setdefault(word, {})
+            particle = word in _PARTICLES and pinyin.endswith("5")
+            for raw in glosses:
+                g = _CEDICT_REF.sub(r"\1" if code == "yue" else r"\2", raw)
+                g = " ".join(re.sub(r"\[[^\]]*\]|\(CL:[^)]*\)", "", g).split())
+                if not g or _CEDICT_SKIP.match(raw) or re.fullmatch(r"(?:\w+ )?variant of " + re.escape(word), g):
+                    continue
+                order = (2 if _CEDICT_LAST.match(g) else 1 if proper else 0, "(Cantonese)" not in g,
+                         "# adapted" not in line, not particle, -len(glosses))
+                old = have.get(g.lower())
+                if old is None or order < old[0]:
+                    have.pop(g.lower(), None)          # so that it goes with those of its reading
+                    have[g.lower()] = (order, name, g)
+    tmp = db_path.with_suffix(".part")
+    tmp.unlink(missing_ok=True)
+    con = sqlite3.connect(str(tmp))
+    con.execute("CREATE TABLE glosses (word TEXT, pos TEXT, gloss TEXT)")
+    con.executemany("INSERT INTO glosses VALUES (?,?,?)", (
+        (word, pos, g) for word, have in entries.items()
+        for _, pos, g in sorted(have.values(), key=lambda x: x[0])))
+    con.execute("CREATE INDEX ix_gw ON glosses(word)")
+    con.commit()
+    con.close()
+    config.put_in_place(tmp, db_path)
 
 
 def build(jsonl_text: str, db_path: Path):
-    """Compat: misma construcción a partir del texto completo."""
+    """Compat: the same construction from the full text."""
     build_from_lines(jsonl_text.splitlines(), db_path)
 
 
@@ -156,16 +237,22 @@ def _url_for(code: str, base: str) -> str | None:
 
 
 def _extra_url_for(code: str, base: str) -> str | None:
-    """Segunda fuente (un sqlite de WikDict) para un par con poca cobertura."""
+    """Second source (a WikDict sqlite) for a pair with little coverage."""
     from . import languages
     p = languages.PROFILES.get(code) or {}
     return (p.get("wikdict_extra") or {}).get(base)
 
 
-def _open(url: str, dbp: Path):
-    """Índice de una fuente, descargándolo y construyéndolo si falta."""
+def _open(url: str, dbp: Path, code: str = ""):
+    """Index of a source, downloading and building it if missing."""
     if not dbp.exists():
-        if url.endswith((".sqlite3", ".sqlite")):
+        if url.endswith(".zip"):
+            with requests.get(url, timeout=600) as r:
+                r.raise_for_status()
+                with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+                    text = z.read(z.namelist()[0]).decode("utf-8-sig")
+            build_from_cedict(text, dbp, code)
+        elif url.endswith((".sqlite3", ".sqlite")):
             src = dbp.with_suffix(".src.part")
             with requests.get(url, stream=True, timeout=600) as r:
                 r.raise_for_status()
@@ -177,81 +264,251 @@ def _open(url: str, dbp: Path):
             finally:
                 src.unlink(missing_ok=True)
         else:
-            # Se indexa según llega, sin guardar el JSONL: los extractos
-            # ingleses pesan cientos de MB y quedaban en disco para
-            # siempre. Además, un JSONL cortado a media descarga se daba
-            # por bueno en el siguiente arranque.
+            # It is indexed as it arrives, without saving the JSONL: the English
+            # extracts weigh hundreds of MB and stayed on disk for ever. Also, a
+            # JSONL cut off mid-download was taken as good on the next start.
             with requests.get(url, stream=True, timeout=600) as r:
                 r.raise_for_status()
-                # iter_lines lee de 512 en 512 bytes por defecto: con
-                # cientos de MB son millones de lecturas.
+                # iter_lines reads 512 bytes at a time by default: with hundreds
+                # of MB that is millions of reads.
                 build_from_lines(r.iter_lines(chunk_size=1 << 16), dbp)
     return sqlshare.connect(dbp)
 
 
 def _drop_stale_jsonl():
-    """Las versiones anteriores dejaban el JSONL descargado junto al índice
-    (hasta ~1 GB por idioma). Ya no se usa: se borra."""
-    for p in config.MODELS_DIR.glob("wikdict-*.jsonl"):
+    """Earlier versions left the downloaded JSONL next to the index (up to ~1 GB
+    per language). It is no longer used: delete it. And the Chinese and Cantonese
+    indexes taken from Wiktionary, which are no longer read."""
+    for p in (*config.MODELS_DIR.glob("wikdict-*.jsonl"),
+              *(config.MODELS_DIR / f"wikdict-{c}-en.sqlite" for c in ("zh", "yue"))):
         try:
-            p.unlink()
+            p.unlink(missing_ok=True)
         except OSError:
             pass
 
 
-def _cons() -> list:
-    """Conexiones a las fuentes de glosas del par activo, en orden de
-    preferencia: el Wikcionario primero (definiciones), WikDict después."""
+def _end(url: str, end: str = "") -> str:
+    """How the index name ends: "-wd", WikDict's; "-cedict"."""
+    return "-" + re.split(r"[_-]", url.rsplit("/", 1)[-1])[0] if url.endswith(".zip") else end
+
+
+def _key() -> tuple[str, str]:
     from . import languages
-    code, base = languages.active_code(), languages.base_code()
-    key = (code, base)
-    if key not in _CONS:
-        _CONS[key] = None
-        suffix = f"{code}-{base}" if base != "es" else code   # compat: es sin sufijo
-        _drop_stale_jsonl()
-        conns = []
-        for url, dbp in ((_url_for(code, base), config.MODELS_DIR / f"wikdict-{suffix}.sqlite"),
-                         (_extra_url_for(code, base), config.MODELS_DIR / f"wikdict-{suffix}-wd.sqlite")):
-            if not url:
-                continue
-            try:
-                conns.append(_open(url, dbp))
-            except Exception as e:
-                failures.warn_once(
-                    f"wikdict-{key}-{dbp.stem}",
-                    f"sin glosas del Wikcionario para {key[0]} (base {key[1]}): el "
-                    "popup se quedará sin definiciones", e)
-        _CONS[key] = conns or None
+    return languages.active_code(), languages.base_code()
+
+
+def _cons() -> list:
+    """Connections to the gloss sources of the active pair, in order of preference:
+    Wiktionary first (definitions), WikDict after.
+
+    What is missing is downloaded in the background and added when it arrives. It
+    used to be downloaded right here, and the words looked up in the meantime
+    also went without the sources that were already on disk."""
+    key = _key()
+    th = None
+    with _LOCK:
+        first = key not in _CONS
+        if first or failures.retry_due(_FAILED_AT, _THREADS, key):
+            code, base = key
+            suffix = f"{code}-{base}" if base != "es" else code   # compat: es has no suffix
+            _drop_stale_jsonl()
+            sources = [(u, config.MODELS_DIR / f"wikdict-{suffix}{_end(u, end)}.sqlite")
+                       for u, end in ((_url_for(code, base), ""),
+                                      (_extra_url_for(code, base), "-wd")) if u]
+            found = _FOUND[key] = {} if first else _FOUND.get(key, {})
+            wrong = None
+            for url, dbp in sources:
+                if dbp not in found and dbp.exists():
+                    wrong = _add(key, found, url, dbp) or wrong
+            if wrong:
+                _say(key, sources, found, wrong)
+            _publish(key, sources, found)
+            missing = [s for s in sources if not s[1].exists()]
+            if missing:
+                th = _THREADS[key] = threading.Thread(
+                    target=_fetch, args=(key, sources, missing, found),
+                    daemon=True, name=f"wikdict-{suffix}")
+                th.start()
+    if th and first and not _CONS[key]:
+        # with nothing on disk, a moment: the Spanish extracts are 1-8 MB and
+        # usually arrive in time for this very word
+        th.join(_FIRST_WAIT)
     v = _CONS[key]
     return v if isinstance(v, list) else ([v] if v is not None else [])
 
 
+def _add(key: tuple, found: dict, url: str, dbp: Path, pauses=()) -> Exception | None:
+    """pauses: how long to wait before each new try. Returns what went wrong."""
+    for wait in (*pauses, None):
+        try:
+            found[dbp] = _open(url, dbp, key[0])
+            return None
+        except Exception as e:                         # noqa: BLE001
+            if wait is None:
+                return e
+            time.sleep(wait)
+
+
+def _say(key: tuple, sources: list, found: dict, wrong: Exception | None):
+    """One notice for the language, whatever number of files are missing."""
+    name = f"wikdict-{key}"
+    failures.forget(name)
+    if wrong is None:
+        return
+    some = any(dbp in found for _, dbp in sources)
+    failures.warn_once(
+        name, f"El diccionario ({key[0]}) no se ha podido descargar{' entero' if some else ''}: "
+        f"{'algunas' if some else 'las'} palabras salen sin definición", wrong,
+        say=["deg.dict_some" if some else "deg.dict_none", key[0]])
+
+
+def _publish(key: tuple, sources: list, found: dict):
+    _CONS[key] = [found[dbp] for _, dbp in sources if dbp in found] or None
+    for _, dbp in sources:
+        if dbp in found and dbp.stem.endswith("-wd"):
+            _WD[key] = found[dbp]
+
+
+def _fetch(key: tuple, sources: list, missing: list, found: dict):
+    wrong = None
+    try:
+        for url, dbp in missing:
+            wrong = _add(key, found, url, dbp, failures.PAUSES) or wrong
+            with _LOCK:
+                _publish(key, sources, found)
+            with _FOLDS_LOCK:
+                _FOLDS.pop(key, None)      # the accent-free index was made without this source
+        _say(key, sources, found, wrong)
+    finally:
+        if all(dbp in found for _, dbp in missing):
+            _FAILED_AT.pop(key, None)
+        else:
+            _FAILED_AT[key] = time.time()
+        _THREADS.pop(key, None)
+
+
+def pending() -> bool:
+    """Is any source of the active pair being downloaded?"""
+    return _key() in _THREADS
+
+
+def prepare():
+    """Gets the sources ready, waiting for the download if need be."""
+    if _key() in _FAILED_AT:
+        _FAILED_AT[_key()] = 0.0            # whoever presses "Download" doesn't wait out the pause
+    _cons()
+    th = _THREADS.get(_key())
+    if th:
+        th.join()
+
+
+def _apostrophes(term: str) -> tuple[str, str]:
+    """WikDict writes «d’accord»; subtitles often «d'accord»."""
+    t = term.strip().lower()
+    return t.replace("’", "'"), t.replace("'", "’")
+
+
+def _clean(gloss: str) -> str:
+    """WikDict puts a zero-width space next to the slashes («esperar/aguardar»):
+    you can't see it, but it ended up on the cards."""
+    return gloss.replace("\u200b", "")
+
+
 def lookup(term: str, limit: int = 6) -> list[tuple[str, str]]:
-    """[(glosa, pos)] para el término, en el idioma base activo."""
+    """[(gloss, pos)] for the term, in the active base language."""
+    from . import languages
     if not term:
         return []
     out: list[tuple[str, str]] = []
     for con in _cons():
         rs = con.execute(
-            "SELECT gloss, pos FROM glosses WHERE word=? LIMIT ?",
-            (term.strip().lower(), limit - len(out))).fetchall()
-        out += [(r[0], r[1]) for r in rs]
+            "SELECT gloss, pos FROM glosses WHERE word IN (?,?) LIMIT ?",
+            (*_apostrophes(term), limit)).fetchall()
+        have = {g.lower() for g, _ in out}             # CC-Canto copies some from CC-CEDICT
+        out += [(_clean(g), p) for g, p in rs if _clean(g).lower() not in have][:limit - len(out)]
         if len(out) >= limit:
             break
+    if not out and not term.endswith("다") and languages.active_code() == "ko":
+        return lookup(term + "다", limit)    # the model gives the verb's stem: «모르», from «모르다»
     return out
 
 
-# Letras latinas con diacrítico (Latin-1, Extended-A/B y Extended Additional):
-# solo las entradas que llevan alguna van al índice sin acentos.
+def translations(term: str, pos: str = "") -> list[tuple[str, str]]:
+    """[(translation, pos)] from WikDict for the term: one by one, no repeats.
+    With pos, those of that part of speech come first: «kind» has «especie»
+    before «amable».
+
+    Wiktionary gives definitions («Sonrisa.»); WikDict, groups of translations
+    per sense («astuto, marrullero, insidioso»). On their own they serve as
+    senses when the bidix doesn't have the word: «sournois» isn't in it, and the
+    translator, with the word alone, said «asquerosa»."""
+    if not term or not term.strip():
+        return []
+    from . import languages
+    _cons()                       # opens (or downloads) the sources of the active pair
+    con = _WD.get((languages.active_code(), languages.base_code()))
+    if con is None:
+        return []
+    rows = con.execute("SELECT gloss, pos FROM glosses WHERE word IN (?,?)",
+                       _apostrophes(term)).fetchall()
+    if pos:                       # before removing repeats: «atrás» also appears as a verb
+        rows.sort(key=lambda r: 0 if r[1] == pos else 2 if r[1] else 1)
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for gloss, p in rows:
+        for item in _clean(gloss).split(", "):
+            item = item.strip()
+            if item and item.lower() not in seen:
+                seen.add(item.lower())
+                out.append((item, p))
+    return out
+
+
+def all_translations() -> list[tuple[str, str]]:
+    """Every translation of the active pair's WikDict, with its part of speech."""
+    _cons()
+    con = _WD.get(_key())
+    rows = con.execute("SELECT gloss, pos FROM glosses") if con else []
+    return [(es, pos) for gloss, pos in rows for es in gloss.split(", ")]
+
+
+def categories(words) -> dict[str, set[str]]:
+    """{word: its parts of speech} for those that are in some dictionary."""
+    out: dict[str, set[str]] = {}
+    words = list(words)
+    for con in _cons():
+        for i in range(0, len(words), 500):
+            part = words[i:i + 500]
+            for w, p in con.execute(f"SELECT DISTINCT word, pos FROM glosses WHERE word IN ({','.join('?' * len(part))})", part):
+                out.setdefault(w, set()).add(p or "")
+    return out
+
+
+def headwords() -> set[str]:
+    """All the words of the open dictionaries."""
+    return {w for con in _cons() for w, in con.execute("SELECT DISTINCT word FROM glosses")}
+
+
+def signature() -> list:
+    """Which dictionaries are open: changes when one arrives."""
+    out = []
+    for con in _cons():
+        file = Path(con.execute("PRAGMA database_list").fetchone()[2] or "")
+        out.append([file.name, file.stat().st_size if file.is_file() else 0])
+    return out
+
+
+# Latin letters with diacritics (Latin-1, Extended-A/B and Extended Additional):
+# only the entries that have one go into the accent-free index.
 _ACCENTED = "*[À-ɏḀ-ỿ]*"
 
 
 def _fold(text: str) -> str:
-    """«Adéu» → «adeu»: en minúsculas y sin acentos, diéresis ni cedillas.
+    """«Adéu» → «adeu»: in lower case and without accents, diaereses or cedillas.
 
-    Solo se quitan las marcas de las letras latinas. El dakuten japonés
-    (が = か + ゛) y la breve de la «й» rusa también son marcas combinables,
-    pero sin ellas es otra palabra."""
+    Only the marks of Latin letters are removed. The Japanese dakuten
+    (が = か + ゛) and the breve of the Russian «й» are also combining marks, but
+    without them it is a different word."""
     out: list[str] = []
     for ch in unicodedata.normalize("NFD", text.strip().lower()):
         if unicodedata.combining(ch) and out and "a" <= out[-1] <= "z":
@@ -261,12 +518,12 @@ def _fold(text: str) -> str:
 
 
 def _folds() -> dict:
-    """{forma sin acentos: [entradas con acento]} del par activo.
+    """{form without accents: [accented entries]} of the active pair.
 
-    Se hace la primera vez que hace falta, y solo con las entradas que llevan
-    alguna letra acentuada: en catalán son unas 800 (3 ms); en el alemán con
-    base inglesa, 72.000 de 345.000 (0,3 s). No se escribe en el índice
-    descargado."""
+    Made the first time it is needed, and only with the entries that have some
+    accented letter: in Catalan there are about 800 (3 ms); in German with an
+    English base, 72,000 out of 345,000 (0.3 s). Nothing is written to the
+    downloaded index."""
     from . import languages
     key = (languages.active_code(), languages.base_code())
     with _FOLDS_LOCK:
@@ -284,12 +541,12 @@ def _folds() -> dict:
 
 
 def respellings(term: str) -> list[str]:
-    """Entradas que solo se distinguen de `term` en los acentos: «adeu» → ["adéu"].
+    """Entries that differ from `term` only in accents: «adeu» → ["adéu"].
 
-    Para la palabra que no tiene entrada tal cual: Netflix escribe «Adeu» y el
-    diccionario solo conoce «adéu»; un texto anterior a la reforma de 2016
-    escribe «sóc» y el diccionario trae «soc». Devuelve todas las que haya
-    («italia»: «italià» e «itàlia»); elige quien llama."""
+    For a word with no entry as is: Netflix writes «Adeu» and the dictionary
+    only knows «adéu»; a text from before the 2016 reform writes «sóc» and the
+    dictionary has «soc». Returns all there are («italia»: «italià» and
+    «itàlia»); the caller chooses."""
     f = _fold(term)
     if not f:
         return []
@@ -300,9 +557,41 @@ def respellings(term: str) -> list[str]:
 
 
 def respellable(words) -> set[str]:
-    """Las palabras a las que respellings() podría darles alguna entrada: las
-    demás no hace falta buscarlas. Para una línea entera, el índice sin
-    acentos se mira una sola vez (cada búsqueda en el diccionario lee los
-    ajustes del disco)."""
+    """The words respellings() could give an entry to: there is no need to look up
+    the others. For a whole line, the accent-free index is consulted only once
+    (each dictionary lookup reads the settings from disk)."""
     index = _folds()
     return {w for w in words if (f := _fold(w)) in index or f != w.strip().lower()}
+
+
+# «plural of Klemme», «Participio pasado de vergehen»: grammar, not meaning.
+# «inflection of wellen:» also brings its cases in the following glosses.
+_GRAM_EN = ("plural|singular|genitive|dative|accusative|nominative|gerund|participle|imperative|"
+            "infinitive|subjunctive|preterite|comparative|superlative|feminine|masculine|neuter")
+_FORM_OF = re.compile(
+    rf"(?:inflection of .+|(?:[\w/-]+ ){{0,4}}(?:{_GRAM_EN})(?: [\w/]+){{0,3}} of [^,;]+"
+    r"|(?:Forma del|Participio|Gerundio|Plural|Singular|Femenino|Masculino|Infinitivo|"
+    r"(?:Primera|Segunda|Tercera)(?: y \w+)? persona)\b.* de(?:l verbo)? \S+)", re.I)
+_FORM_CASE = re.compile(rf"(?:(?:first|second|third|strong|weak|mixed|past|present)[/ -].*)?\b(?:{_GRAM_EN})\b", re.I)
+
+
+_VERB_OF = re.compile(r"(?:persona|Participio|Gerundio|Infinitivo)\b.* de(?:l verbo)? ([^\W\d_]+)", re.I)
+
+
+def verbs_of(form: str) -> list[str]:
+    """The verbs it is a form of, if the dictionary says so: «ailles» is «Segunda
+    persona del singular (tu) del presente de subjuntivo de aller.»."""
+    return [m[1].lower() for gloss, pos in lookup(form, limit=20)
+            if pos == "verb" and _FORM_OF.match(gloss) and (m := _VERB_OF.search(gloss))]
+
+
+def meanings(glosses: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """The glosses that say what it means, without those that only say which form it is."""
+    out, listing = [], None                 # listing: part of speech of «inflection of X:»
+    for g, p in glosses:
+        if _FORM_OF.fullmatch(g):
+            listing = p if g.endswith(":") else None
+        elif listing != p or not _FORM_CASE.match(g):
+            listing = None
+            out.append((g, p))
+    return out

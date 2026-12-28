@@ -1,5 +1,5 @@
-"""Frases de ejemplo desde el PROPIO contenido del usuario (100% local):
-busca un lema en las transcripciones de todas las sesiones."""
+"""Example sentences from the user's OWN content (100% local):
+searches for a lemma in the transcripts of all sessions."""
 import json
 
 
@@ -7,8 +7,8 @@ def find(con, lemma: str, limit: int = 4,
          exclude_sid: str = "", exclude_idx: int = -1,
          exclude_start: float | None = None,
          language: str = "") -> list[dict]:
-    """`language` limita la búsqueda a las sesiones de ese idioma: «die» es
-    un lema alemán y uno inglés, y los ejemplos no pueden mezclarse."""
+    """`language` limits the search to sessions in that language: «die» is a
+    German lemma and an English one, and the examples must not mix."""
     lemma = (lemma or "").strip().lower()
     if not lemma:
         return []

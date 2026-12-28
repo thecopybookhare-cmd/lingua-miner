@@ -1,8 +1,8 @@
-"""Contexto de la tarjeta: oraciones completas y, si se quiere, más de una.
+"""Card context: complete sentences and, if wanted, more than one.
 
-Lo pidieron en Reddit: en Yomitan ponían párrafos de dos oraciones para
-entender el contexto, y aquí la tarjeta llevaba una línea de subtítulo,
-que a menudo ni siquiera es una oración entera.
+It was requested on Reddit: in Yomitan they used two-sentence paragraphs to
+understand the context, and here the card carried one subtitle line, which
+often isn't even a whole sentence.
 """
 import json
 
@@ -12,7 +12,7 @@ import app.main as main
 
 
 def _segs(*items):
-    """(texto, inicio, fin)"""
+    """(text, start, end)"""
     return [{"start": a, "end": b, "text": t} for t, a, b in items]
 
 

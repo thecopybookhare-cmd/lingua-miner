@@ -1,0 +1,15 @@
+A|La meva germana treballa a l'hospital.|Mi hermana trabaja en el hospital.|germana=germana=NOUN=hermana; treballa=treballar=VERB=trabaj*; hospital=hospital=NOUN=hospital
+A|He perdut les ulleres.|He perdido las gafas.|perdut=perdre=VERB=perd*; ulleres=ullera=NOUN=gafas/gafa/lentes
+A|Avui dinarem a casa dels avis.|Hoy comeremos en casa de los abuelos.|Avui=avui=ADV=hoy; dinarem=dinar=VERB=com*/almorz*/almuerz*; casa=casa=NOUN=casa; avis=avi=NOUN=abuelo
+A|No m'ho puc creure.|No me lo puedo creer.|puc=poder=VERB=pod*/pued*; creure=creure=VERB=cre*
+A|Aquest cotxe és massa vell.|Este coche es demasiado viejo.|cotxe=cotxe=NOUN=coche; massa=massa=ADV=demasiado; vell=vell=ADJ=viejo
+A|El gos vol sortir al carrer.|El perro quiere salir a la calle.|gos=gos=NOUN=perro; vol=voler=VERB=quer*/quier*; sortir=sortir=VERB=sal*; carrer=carrer=NOUN=calle
+M|Espera'm a la porta.|Espérame en la puerta.|Espera=esperar=VERB=esper*; porta=porta=NOUN=puerta
+M|Obre la finestra, que fa calor.|Abre la ventana, que hace calor.|Obre=obrir=VERB=abr*; finestra=finestra=NOUN=ventana; calor=calor=NOUN=calor
+M|Agafa el paraigua.|Coge el paraguas.|Agafa=agafar=VERB=cog*/coj*/tom*; paraigua=paraigua=NOUN=paraguas
+R|Em llevo cada dia a les set.|Me levanto cada día a las siete.|llevo=llevar=VERB=levant*; dia=dia=NOUN=día; set=set=NUM=siete
+A|El nen té por del soroll.|El niño tiene miedo del ruido.|nen=nen=NOUN=niño; té=tenir=VERB=ten*/tien*; por=por=NOUN=miedo; soroll=soroll=NOUN=ruido
+A|Vam arribar tard al cinema.|Llegamos tarde al cine.|arribar=arribar=VERB=lleg*; tard=tard=ADV=tarde; cinema=cinema=NOUN=cine
+F|Hem comprat un llit nou.|Hemos comprado una cama nueva.|comprat=comprar=VERB=compr*; llit=llit=NOUN=cama; nou=nou=ADJ=nuevo
+F|Em fa mal el cap.|Me duele la cabeza.|mal=mal=NOUN=daño/dolor/dol*; cap=cap=NOUN=cabeza
+A|Quant costa aquesta camisa?|¿Cuánto cuesta esta camisa?|costa=costar=VERB=cost*/cuest*; camisa=camisa=NOUN=camisa

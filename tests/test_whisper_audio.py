@@ -1,8 +1,9 @@
-"""faster-whisper tiene que poder leer audio con la PyAV que se instala de verdad.
+"""faster-whisper has to be able to read audio with the PyAV that actually gets
+installed.
 
-Ningún test pasaba audio por faster-whisper, así que cuando PyAV 19 rompió
-decode_audio() (issue #8) el CI siguió en verde: instalaba PyAV 19 y nadie
-la usaba. Este decodifica un WAV real con lo que haya instalado el CI.
+No test passed audio through faster-whisper, so when PyAV 19 broke
+decode_audio() (issue #8) CI stayed green: it installed PyAV 19 and nobody used
+it. This one decodes a real WAV with whatever CI has installed.
 """
 import math
 import struct
@@ -20,4 +21,4 @@ def test_decode_audio_works_with_installed_pyav(tmp_path):
         w.writeframes(b"".join(struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * i / 16000)))
                                for i in range(16000)))
     audio = decode_audio(str(wav))
-    assert len(audio) == 16000            # 1 s a 16 kHz, lo que espera Whisper
+    assert len(audio) == 16000            # 1 s at 16 kHz, what Whisper expects

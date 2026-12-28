@@ -57,7 +57,7 @@ def test_delete_session_removes_session_and_cards(tmp_path):
                    lema="gat", pos="NOUN", paraula_es="gato", frase="El gat",
                    frase_es="El gato", freq_rank="common", audio_file="b.mp3",
                    image_file="j.jpg", font="V @ 0:02")
-    # una segunda sesión no debe verse afectada
+    # a second session must not be affected
     other = db.create_session(con, title="W", source_type="local",
                               media_path="/y", srt_source="srt", model_size="-",
                               duration_secs=1, transcript_json="[]")

@@ -1,7 +1,8 @@
-"""Whisper por ventanas: las líneas llegan mientras el usuario mira.
+"""Whisper in windows: the lines arrive while the user watches.
 
-Whisper y ffmpeg van siempre falseados: no se descarga ni se oye nada."""
+Whisper and ffmpeg are always faked: nothing is downloaded or listened to."""
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -37,8 +38,8 @@ def _wait(jid):
 
 
 def _stream_session(c, monkeypatch, dur=700.0, listen=True):
-    """Sesión de stream con `resolve` falseado. Tras `stream.forget` da URLs
-    nuevas (generación 1), como una extracción de verdad."""
+    """Stream session with faked `resolve`. After `stream.forget` it gives new URLs
+    (generation 1), like a real extraction."""
     gen = {"n": 0}
     calls = []
 
@@ -70,7 +71,7 @@ def _file_session(dur=700.0, transcript="[]", srt_source=""):
 
 
 class _Fake:
-    """extract_audio y transcribe_window falseados; apuntan lo que reciben."""
+    """Faked extract_audio and transcribe_window; they record what they receive."""
 
     def __init__(self, monkeypatch, fail=lambda src, start: False,
                  on_window=lambda offset: None):
@@ -81,7 +82,7 @@ class _Fake:
         monkeypatch.setattr(T, "_model", lambda *a, **k: None)
 
     def extract(self, src, out, duration=0, progress=None, timeout=3600,
-                start=0.0, length=0.0):
+                start=0.0, length=0.0, stop=None):
         self.cuts.append((str(src), start, length))
         self.timeouts.append(timeout)
         if self.fail(src, start):
@@ -89,7 +90,7 @@ class _Fake:
             raise subprocess.CalledProcessError(1, "ffmpeg")
         Path(out).write_bytes(b"RIFF")
 
-    def window(self, model_key, wav_path, offset, language=None):
+    def window(self, model_key, wav_path, offset, language=None, on_seg=None):
         assert Path(wav_path).is_file()
         self.windows.append((model_key, offset))
         self.langs.append(language)
@@ -141,9 +142,9 @@ def test_progress_messages(tmp_path, monkeypatch):
         [(j["key"], j["args"], j["progress"]) for j in main.jobs.JOBS.values()
          if j["status"] == "running"][0]))
     assert _run(c, sid)["status"] == "done"
-    assert msgs[0][0] == "job.live_first"
-    assert msgs[1][0] == "job.live" and msgs[1][1] == [43]
-    assert msgs[1][2] == pytest.approx(300 / 700, abs=0.01)
+    assert msgs[0][0] == "job.first_listen"
+    assert msgs[1][0] == "job.live" and msgs[1][1] == [round(100 * msgs[1][2])]
+    assert 300 / 700 - 0.01 <= msgs[1][2] <= 1
 
 
 def test_starts_where_the_video_is(tmp_path, monkeypatch):
@@ -195,7 +196,7 @@ def test_same_model_continues_where_it_stopped(tmp_path, monkeypatch):
     sid = _file_session()
     _Fake(monkeypatch, fail=lambda src, start: start >= 300)
     assert _run(c, sid)["status"] == "error"
-    # una traducción llegada entre medias no se pierde
+    # a translation that arrived in between isn't lost
     s = _sess(sid)
     s["transcript"][0]["text_es"] = "traducida"
     main.db.update_transcript(main.CON, sid, json.dumps(s["transcript"]), "small",
@@ -233,7 +234,7 @@ def test_hls_first_then_file_and_it_sticks(tmp_path, monkeypatch):
 def test_expired_urls_are_resolved_once_more(tmp_path, monkeypatch):
     c = _client(tmp_path, monkeypatch)
     sid, calls = _stream_session(c, monkeypatch)
-    # las URL de la extracción inicial caducan a partir de la segunda ventana
+    # the URLs from the first extraction expire from the second window on
     fake = _Fake(monkeypatch, fail=lambda src, start: "g=0" in str(src) and start >= 300)
     assert _run(c, sid)["status"] == "done"
     assert len(calls) == 2, "la extracción inicial y una más, no tres cada vez"
@@ -243,7 +244,7 @@ def test_expired_urls_are_resolved_once_more(tmp_path, monkeypatch):
 
 
 def test_a_failing_resolve_is_called_once_per_build(tmp_path, monkeypatch):
-    """ok.ru deja de contestar si se extrae a menudo: nada de ráfagas."""
+    """ok.ru stops answering if extracted often: no bursts."""
     c = _client(tmp_path, monkeypatch)
     sid, calls = _stream_session(c, monkeypatch)
     monkeypatch.setattr(stream, "resolve", lambda u: calls.append(u) or {})
@@ -260,7 +261,7 @@ def test_a_failing_forced_resolve_is_called_once(tmp_path, monkeypatch):
 
     def resolve(u):
         r = real(u)
-        return {} if len(calls) > 1 else r      # la forzada falla
+        return {} if len(calls) > 1 else r      # the forced one fails
     monkeypatch.setattr(stream, "resolve", resolve)
     _Fake(monkeypatch, fail=lambda src, start: start >= 300)
     j = _run(c, sid)
@@ -291,6 +292,39 @@ def test_focus_moves_the_next_window(tmp_path, monkeypatch):
     assert _run(c, sid)["status"] == "done"
     assert [o for _, o in fake.windows][:2] == [0, 2998]
     assert sid not in main._TR_FOCUS
+
+
+def test_what_is_coming_goes_first_and_then_what_went_before(tmp_path, monkeypatch):
+    """At an hour and a half of two hours: the last half hour, and then the beginning."""
+    c = _client(tmp_path, monkeypatch)
+    sid, _ = _stream_session(c, monkeypatch, dur=7200.0)
+    said = []
+    fake = _Fake(monkeypatch, on_window=lambda o: said.append(
+        [(j["key"], j["args"]) for j in main.jobs.JOBS.values() if j["status"] == "running"][0]))
+    assert _run(c, sid, start=5400)["status"] == "done"
+    begins = [o for _, o in fake.windows]
+    back = begins.index(0)
+    assert begins[0] == 5398 and begins[:back] == sorted(begins[:back]) and begins[back - 1] > 6800
+    assert max(begins[back:]) < 5400
+    keys = list(dict.fromkeys(k for k, _ in said))
+    assert keys == ["job.first_listen", "job.live_end", "job.live_before"]
+
+
+def test_it_follows_the_film_as_it_plays(tmp_path, monkeypatch):
+    """The page says every few seconds where the film is, to resume it: with that it knows
+    that it has got ahead of the lines, without a jump."""
+    c = _client(tmp_path, monkeypatch)
+    sid, _ = _stream_session(c, monkeypatch, dur=7200.0)
+
+    def on(offset):
+        if offset == 1998:
+            assert c.post(f"/api/sessions/{sid}/position", json={"pos": 4000, "film": True}).json() == {"ok": True}
+    fake = _Fake(monkeypatch, on_window=on)
+    assert _run(c, sid, start=2000)["status"] == "done"
+    assert [o for _, o in fake.windows][:2] == [1998, 3998]
+    assert sid not in main._TR_PLAY
+    c.post(f"/api/sessions/{sid}/position", json={"pos": 4000, "film": True})
+    assert sid not in main._TR_PLAY, "nothing is kept with no transcription running"
 
 
 def test_focus_without_a_job_says_not_running(tmp_path, monkeypatch):
@@ -373,6 +407,9 @@ def test_transcribe_window_adds_the_offset(monkeypatch):
     monkeypatch.setattr(main.languages, "active_code", lambda: "ca")
     out = T.transcribe_window("small", "x.wav", 100.0, language="fr")
     assert seen["language"] == "fr", "el de la sesión, no el activo"
+    heard = []
+    T.transcribe_window("small", "x.wav", 100.0, on_seg=heard.append)
+    assert heard == [102.0], "how far it has listened"
     assert out == [{"start": 101.0, "end": 102.0, "text": "hola", "logprob": -0.1,
                     "words": [{"w": "hola", "start": 101.0, "end": 102.0}],
                     "tokens": ["hola"]}]
@@ -404,7 +441,7 @@ def test_a_translation_saved_between_windows_is_not_lost(tmp_path, monkeypatch):
     sid = _file_session()
 
     def translate(offset):
-        if offset == 300:       # una traducción concurrente de la primera línea
+        if offset == 300:       # a concurrent translation of the first line
             segs = _sess(sid)["transcript"]
             segs[0]["text_es"] = "traducida"
             main.db.update_transcript(main.CON, sid, json.dumps(segs), "small",
@@ -436,9 +473,8 @@ def test_session_deleted_mid_job_stops_the_run(tmp_path, monkeypatch):
 
 
 def test_slivers_do_not_make_a_session_look_unfinished(tmp_path, monkeypatch):
-    """Cuatro restos de 0,6 s suman más de 1 s, pero ninguno es un hueco: la
-    película está hecha, y pulsar de nuevo la transcribe otra vez en vez de no
-    hacer nada."""
+    """Four leftovers of 0.6 s add up to more than 1 s, but none is a gap: the film
+    is done, and pressing again transcribes it again instead of doing nothing."""
     c = _client(tmp_path, monkeypatch)
     sid = _file_session(dur=700.0)
     segs = [{"start": 5.0, "end": 6.0, "text": "vieja", "tokens": []}]
@@ -456,6 +492,10 @@ def test_guests_cannot_move_the_hosts_transcription(tmp_path, monkeypatch):
     guest = TestClient(main.app, client=("192.168.1.77", 5000))
     assert guest.post(f"/api/sessions/{sid}/transcribe/focus",
                       json={"t": 5}).status_code == 403
+    # where they are is theirs to keep, but it doesn't change what is transcribed first
+    monkeypatch.setattr(main.jobs, "running_with_label", lambda label: "j")
+    assert guest.post(f"/api/sessions/{sid}/position", json={"pos": 5}).json() == {"ok": True}
+    assert sid not in main._TR_PLAY
 
 
 def test_the_model_is_loaded_before_the_first_window(tmp_path, monkeypatch):
@@ -470,7 +510,7 @@ def test_the_model_is_loaded_before_the_first_window(tmp_path, monkeypatch):
                    if j["status"] == "running"][0])))
     assert _run(c, sid)["status"] == "done"
     assert order[0] == ("model", "job.model")
-    assert order[1] == ("window", "job.live_first")
+    assert order[1] == ("window", "job.first_listen")
     assert set(fake.timeouts) == {600}, "una ventana colgada no congela el trabajo"
 
 
@@ -488,7 +528,7 @@ def test_stream_without_duration_fetches_all_the_audio_with_fallback(tmp_path, m
     assert not list(tmp_path.glob("whisper-*.wav"))
 
 
-# ---- el servidor busca la línea por su inicio ----
+# ---- the server looks up the line by its start ----
 
 def _seg(start, text):
     return {"start": start, "end": start + 2.0, "text": text, "words": [],
@@ -496,8 +536,8 @@ def _seg(start, text):
 
 
 def _shifted_session(monkeypatch):
-    """El navegador vio [Uno, Dos, Tres]; luego llegó una línea antes, así que
-    en el servidor el índice 1 ya es «Uno» y «Dos» es el 2."""
+    """The browser saw [Uno, Dos, Tres]; then a line arrived earlier, so on the
+    server index 1 is now «Uno» and «Dos» is 2."""
     monkeypatch.setattr(main, "_sentence_es", lambda t: "ES:" + t)
     monkeypatch.setattr(main.media, "cut_audio", lambda *a, **k: None)
     monkeypatch.setattr(main.media, "snapshot", lambda *a, **k: None)
@@ -580,8 +620,8 @@ def test_without_seg_start_nothing_changes(tmp_path, monkeypatch):
 
 
 def _insert_on_second_read(monkeypatch, sid):
-    """Entre la lectura del endpoint y la de _segment_es entra una línea
-    antes de las demás: la segunda lectura ya está desplazada."""
+    """Between the endpoint's read and _segment_es's, a line gets in before the
+    others: the second read is already shifted."""
     real = main.db.get_session
     n = {"c": 0}
 
@@ -622,11 +662,11 @@ def test_lookup_survives_a_shift_between_reads(tmp_path, monkeypatch):
     assert segs[3]["text_es"] == "ES:Dos." and sum("text_es" in g for g in segs) == 1
 
 
-# ---- C1: una transcripción nueva reemplaza a la vieja ----
+# ---- C1: a new transcription replaces the old one ----
 
 def _replaced_session(monkeypatch):
-    """El navegador tenía [..., línea 3 a 30 s]; una pasada nueva reemplazó
-    la transcripción entera (líneas desde 118 s): ninguna empieza a 30 s."""
+    """The browser had [..., line 3 at 30 s]; a new pass replaced the whole
+    transcript (lines from 118 s): none starts at 30 s."""
     sid = _shifted_session(monkeypatch)
     new = [_seg(118.0 + 10 * i, f"Whisper line {i}.") for i in range(6)]
     main.db.save_whisper(main.CON, sid, json.dumps(new), "small", "[]", 1)
@@ -694,7 +734,7 @@ def test_create_card_keeps_the_clients_index_when_the_line_is_gone(tmp_path, mon
     assert tuple(row) == (3, "Tres."), "el contenido es el del cliente"
 
 
-# ---- I1: un .srt subido durante la transcripción gana ----
+# ---- I1: an .srt uploaded during the transcription wins ----
 
 _SRT = b"1\n00:00:01,000 --> 00:00:02,500\nHola amigo.\n\n"
 
@@ -757,7 +797,7 @@ def test_upload_without_a_running_job_leaves_no_stop_mark(tmp_path, monkeypatch)
     assert sid not in main._TR_STOP
 
 
-# ---- menores ----
+# ---- minor ----
 
 def test_resumed_run_starts_its_progress_where_it_was(tmp_path, monkeypatch):
     c = _client(tmp_path, monkeypatch)
@@ -774,15 +814,16 @@ def test_resumed_run_starts_its_progress_where_it_was(tmp_path, monkeypatch):
 
 def test_startup_sweeps_only_whisper_wavs(tmp_path, monkeypatch):
     monkeypatch.setattr(main.config, "DL_DIR", tmp_path)
-    for n in ("whisper-ab-0.wav", "whisper-ab.wav", "other.wav", "whisper-x.mp3"):
+    for n in ("whisper-ab-0.wav", "whisper-ab.wav", "whisper-ab-0.part", "other.part", "other.wav", "whisper-x.mp3"):
         (tmp_path / n).write_bytes(b"x")
+        os.utime(tmp_path / n, (time.time() - 7200,) * 2)
     main._sweep_whisper_wavs()
     left = {p.name for p in tmp_path.iterdir()}
-    assert {"other.wav", "whisper-x.mp3"} <= left
-    assert not {"whisper-ab-0.wav", "whisper-ab.wav"} & left
+    assert left >= {"other.wav", "whisper-x.mp3", "other.part"}
+    assert not {"whisper-ab-0.wav", "whisper-ab.wav", "whisper-ab-0.part"} & left
 
 
-# ---- ronda 2 ----
+# ---- round 2 ----
 
 def test_asb_card_of_a_gone_line_records_nothing(tmp_path, monkeypatch):
     c = _client(tmp_path, monkeypatch)
@@ -812,7 +853,7 @@ def test_asb_card_of_a_gone_line_records_nothing(tmp_path, monkeypatch):
 
 
 def _dying_job(c, monkeypatch):
-    """Un trabajo de Whisper vivo en su ventana, con un .srt ya subido."""
+    """A live Whisper job in its window, with an .srt already uploaded."""
     import threading
     sid = _file_session(dur=700.0)
     gate = threading.Event()
@@ -850,3 +891,21 @@ def test_transcribe_during_the_dying_job_is_refused_with_a_key(tmp_path, monkeyp
         gate.set()
         _wait(jid)
     assert _run(c, sid)["status"] in ("done", "error")
+
+
+def test_starting_the_server_again_does_not_break_a_running_transcription(tmp_path, monkeypatch):
+    """On a disk without locks the app can still be open twice, and the second one
+    runs the startup sweep while Whisper works."""
+    monkeypatch.setattr(main, "_STARTED", False)
+    c = _client(tmp_path, monkeypatch)
+    sid = _file_session(dur=700.0)
+    fake = _Fake(monkeypatch)
+    extract = fake.extract
+
+    def cut(src, out, *a, **k):
+        extract(src, out, *a, **k)
+        with TestClient(main.app):       # runs the app's startup, as uvicorn does
+            pass
+    monkeypatch.setattr(main.media, "extract_audio", cut)
+    j = _run(c, sid)
+    assert j["status"] == "done", j["message"]

@@ -1,13 +1,15 @@
-"""Importar texto: partir en frases y crear la sesión de lectura.
+"""Importing text: splitting into sentences and creating the reading session.
 
-Un libro entra por el mismo camino que un subtítulo, así que lo único nuevo que
-puede romperse es el corte en frases. Y ahí lo que más se nota es partir donde
-no toca: si un capítulo entero sale como una sola "frase", la tarjeta lleva
-tres párrafos y no sirve.
+A book comes in the same way as a subtitle, so the only new thing that can break
+is the sentence splitting. And there what shows most is splitting where one
+shouldn't: if a whole chapter comes out as a single "sentence", the card carries
+three paragraphs and is no use.
 """
 import io
+import json
 import zipfile
 
+import pytest
 from fastapi.testclient import TestClient
 
 import app.main as main
@@ -30,7 +32,7 @@ def _wait(jid, timeout=30):
     raise TimeoutError(jid)
 
 
-# ---------- corte en frases ----------
+# ---------- sentence splitting ----------
 
 def test_splits_on_normal_punctuation():
     assert T.split_sentences("Una cosa. Otra cosa! ¿Y esta?") == [
@@ -38,8 +40,8 @@ def test_splits_on_normal_punctuation():
 
 
 def test_dialogue_dashes_start_a_sentence():
-    """En novela en español y catalán lo que sigue al punto es una raya, no
-    una mayúscula. Sin contemplarlo, el capítulo salía de una pieza."""
+    """In a novel in Spanish and Catalan what follows the full stop is a dash, not a
+    capital. Without allowing for it, the chapter came out in one piece."""
     fs = T.split_sentences("—No vinc —va dir ell. —Per què no?")
     assert len(fs) == 2 and fs[1].startswith("—Per")
 
@@ -55,7 +57,7 @@ def test_common_abbreviations_survive():
 
 
 def test_short_sentences_still_split():
-    """El guardia de abreviaturas no puede tragarse una frase de verdad."""
+    """The abbreviation guard must not swallow a real sentence."""
     assert T.split_sentences("¿Vienes? Sí. Vamos.") == ["¿Vienes?", "Sí.", "Vamos."]
 
 
@@ -65,17 +67,84 @@ def test_cjk_punctuation():
 
 
 def test_paragraphs_are_not_glued_together():
-    """Un salto de línea dentro de un párrafo une; entre párrafos, no."""
+    """A line break inside a paragraph joins; between paragraphs, it doesn't."""
     fs = T.split_sentences("Primera línia.\n\nSegon paràgraf que\nsegueix.")
     assert fs == ["Primera línia.", "Segon paràgraf que segueix."]
 
 
 def test_segments_carry_the_index_as_time():
-    """No hay tiempos, pero start/end mantienen el orden y el indexado que ya
-    usa todo el código: así no hay una segunda ruta que mantener."""
+    """There are no timings, but start/end keep the order and the indexing that all
+    the code already uses: that way there is no second path to maintain."""
     segs = T.to_segments("Una. Dos. Tres.")
     assert [s["start"] for s in segs] == [0.0, 1.0, 2.0]
     assert all(s["end"] == s["start"] + 1 for s in segs)
+
+
+# ---------- the quote that closes goes with what it closes ----------
+
+QUOTES = [
+    # French leaves a space inside « »
+    ("Il a dit : « Viens ici ! » Puis il est parti.", ["Il a dit : « Viens ici ! »", "Puis il est parti."]),
+    ("« Ça va ? » demanda-t-elle. Il se tut.", ["« Ça va ? » demanda-t-elle.", "Il se tut."]),
+    ("Elle a répondu : « Non. »", ["Elle a répondu : « Non. »"]),
+    ("« Non ! », dit-il. « Si ! ». Fin.", ["« Non ! », dit-il.", "« Si ! ».", "Fin."]),
+    ("« Tu viens ? » « Non ! » Et voilà.", ["« Tu viens ? »", "« Non ! »", "Et voilà."]),
+    # it also opens after a full stop, with the same space
+    ("Il est parti. « Reste ! » criait-elle.", ["Il est parti.", "« Reste ! » criait-elle."]),
+    # one inside another
+    ("« Il a crié : « Viens ! » » Puis rien.", ["« Il a crié : « Viens ! » »", "Puis rien."]),
+    ("« Il a crié : “Viens !” et je suis venu. » Puis rien.",
+     ["« Il a crié : “Viens !” et je suis venu. »", "Puis rien."]),
+    ("“ Tu viens ? ” Il sourit.", ["“ Tu viens ? ”", "Il sourit."]),
+    # German: „ “, and » « the other way round
+    ("„Komm her!“ sagte er. Sie ging.", ["„Komm her!“ sagte er.", "Sie ging."]),
+    ("Er kam. „Nein“, sagte sie.", ["Er kam.", "„Nein“, sagte sie."]),
+    ("»Komm her!« sagte er. »Nein«, sagte sie.", ["»Komm her!« sagte er.", "»Nein«, sagte sie."]),
+    ("Er rief: »Komm!« Sie kam. »…und du?«", ["Er rief: »Komm!« Sie kam.", "»…und du?«"]),
+    # Japanese and Chinese, without spaces
+    ("「今日は寒いですね。」と彼は言った。明日も寒い。", ["「今日は寒いですね。」と彼は言った。", "明日も寒い。"]),
+    ("「行く？」「うん。」二人は出た。", ["「行く？」", "「うん。」二人は出た。"]),
+    ("「『やめて！』と聞いた。」彼は黙った。", ["「『やめて！』と聞いた。」彼は黙った。"]),
+    ("「彼が『来る。』」「え！？」と言った。", ["「彼が『来る。』」", "「え！？」と言った。"]),
+    ("他说：“我昨天看了电影。”然后走了。她笑了。", ["他说：“我昨天看了电影。”然后走了。", "她笑了。"]),
+    ("“你去吗？”“不去。”她说。", ["“你去吗？”", "“不去。”她说。"]),
+    ("他說：「她問‘好嗎？’」我沒說話。", ["他說：「她問‘好嗎？’」我沒說話。"]),
+    # English, Spanish and Catalan put no space: as they were
+    ("“I came.” She left. “Why?” he asked.", ["“I came.” She left.", "“Why?” he asked."]),
+    ('He left. "Why now?" she asked. \'Go.\' No one moved.',
+     ["He left.", '"Why now?" she asked.', "'Go.' No one moved."]),
+    ("Dijo: «Ven aquí.» Luego se fue. «¿Vienes?» —preguntó.",
+     ["Dijo: «Ven aquí.» Luego se fue.", "«¿Vienes?» —preguntó."]),
+    ("—No vengas —dijo él—. Ya es tarde. —¿Por qué? —No sé.",
+     ["—No vengas —dijo él—.", "Ya es tarde.", "—¿Por qué?", "—No sé."]),
+]
+
+
+@pytest.mark.parametrize("space", [" ", "\u00a0", "\u202f"], ids=["space", "nbsp", "narrow"])
+@pytest.mark.parametrize("text,sentences", QUOTES)
+def test_a_closing_quote_does_not_start_the_next_sentence(text, sentences, space):
+    for mark in "«“":
+        text = text.replace(mark + " ", mark + space)
+    for mark in "»”!?:":
+        text = text.replace(" " + mark, space + mark)
+    assert T.split_sentences(text) == sentences
+    assert "".join("".join(sentences).split()) == "".join(text.split()), "no letter is lost"
+
+
+def test_the_books_of_the_library_keep_their_sentences(tmp_path):
+    """The place in the book, the cards and the search point at a sentence by its number:
+    a book is split once, when it comes in, and not again when the way of doing it changes."""
+    c = client(tmp_path)
+    book = tmp_path / "book.txt"
+    book.write_text("Il a dit : « Viens ! » Puis rien.", encoding="utf-8")
+    before = ["Il a dit : « Viens !", "» Puis rien."]
+    sid = main.db.create_session(
+        main.CON, language="ca", title="Livre", source_type="text", media_path=str(book),
+        srt_source="text", model_size="-", duration_secs=2.0, tok_version=0,
+        transcript_json=json.dumps([{"start": float(i), "end": i + 1.0, "text": x, "text_es": "", "para": 0}
+                                    for i, x in enumerate(before)]))
+    for _ in range(2):                   # the first time its words are split again (TOK_VERSION)
+        assert [x["text"] for x in c.get("/api/sessions/" + sid).json()["transcript"]] == before
 
 
 # ---------- epub ----------
@@ -104,8 +173,8 @@ def test_epub_text_and_title(tmp_path):
 
 
 def test_epub_follows_the_spine_order(tmp_path):
-    """Dentro del zip los capítulos pueden ir en cualquier orden; leerlos como
-    salgan mezcla el libro."""
+    """Inside the zip the chapters can be in any order; reading them as they come
+    mixes up the book."""
     p = tmp_path / "desordenado.epub"
     with zipfile.ZipFile(p, "w") as z:
         z.writestr("content.opf",
@@ -131,6 +200,27 @@ def test_epub_ignores_script_and_style(tmp_path):
     assert "color:red" not in txt and "var x" not in txt
 
 
+def test_epub_title_is_read_as_text(tmp_path):
+    p = _epub(tmp_path, ["Hola."], "Tom &amp; Jerry")
+    assert T.title_from(p, "") == "Tom & Jerry"
+
+
+def test_a_tiny_epub_cannot_unpack_into_gigabytes(tmp_path, monkeypatch):
+    """A zip of a few MB can hold a chapter of many GB: only the start is read."""
+    monkeypatch.setattr(T, "MAX_FILE", 1000)
+    p = tmp_path / "big.epub"
+    with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("c.xhtml", "<html><body><p>" + "a" * 100_000)
+    assert 0 < len(T.read_text(p)) < 1100
+
+
+def test_an_epub_stops_at_the_length_the_reader_shows(tmp_path, monkeypatch):
+    monkeypatch.setattr(T, "MAX_CHARS", 50)
+    p = _epub(tmp_path, [f"Capítulo {i} con su texto." for i in range(40)])
+    txt = T.read_text(p)
+    assert "Capítulo 1 " in txt and "Capítulo 20 " not in txt
+
+
 # ---------- endpoint ----------
 
 def test_importing_a_txt_creates_a_readable_session(tmp_path):
@@ -145,11 +235,11 @@ def test_importing_a_txt_creates_a_readable_session(tmp_path):
     d = c.get("/api/sessions/" + j["result"]["session_id"]).json()
     assert d["source_type"] == "text"
     assert d["srt_source"] == "text"
-    # lo importante: llega tokenizado, que es lo que hace clicables las palabras
+    # the important part: it arrives tokenized, which is what makes words clickable
     segs = d["transcript"]
     assert len(segs) == 2
     assert segs[0]["tokens"] and any(t["is_word"] for t in segs[0]["tokens"])
-    # y los estados de palabra viajan igual que con un vídeo
+    # and the word statuses travel the same as with a video
     assert "word_statuses" in d
 
 
@@ -170,23 +260,23 @@ def test_an_empty_file_fails_with_a_message(tmp_path):
 
 
 def test_text_import_is_admin_only():
-    """Un invitado del modo compartir estudia, no mete archivos."""
+    """A guest in share mode studies, they don't put files in."""
     assert "/api/sessions/text" in main._ADMIN_POSTS
 
 
 def test_title_drops_the_random_prefix(tmp_path):
-    """El archivo en disco lleva un prefijo aleatorio para no pisar otros; ese
-    prefijo salía en la biblioteca ("969f93-libro")."""
+    """The file on disk carries a random prefix so as not to overwrite others; that
+    prefix showed up in the library ("969f93-libro")."""
     p = tmp_path / "969f93-El nom de la rosa.txt"
     p.write_text("Text.", encoding="utf-8")
     assert T.title_from(p, "", "El nom de la rosa.txt") == "El nom de la rosa"
 
 
-# ---------- tarjetas desde un libro ----------
+# ---------- cards from a book ----------
 
 def test_card_from_a_book_has_no_video_and_does_not_call_ffmpeg(tmp_path, monkeypatch):
-    """Sin la rama de texto se lanzaban tres ffmpeg contra un .txt: fallaban
-    los tres y la tarjeta salía muda."""
+    """Without the text branch three ffmpeg runs were launched against a .txt: all
+    three failed and the card came out silent."""
     c = client(tmp_path)
     llamadas = []
     for fn in ("cut_audio", "snapshot", "animated_clip"):
@@ -207,12 +297,12 @@ def test_card_from_a_book_has_no_video_and_does_not_call_ffmpeg(tmp_path, monkey
     assert p["audio_file"] == "piper-x.wav", "la voz la pone Piper"
     assert p["image_file"] == "" and p["clip_file"] == ""
     assert p["frase"] == "El gos corre."
-    # el "@ 07:16" de un vídeo no significa nada en un libro
+    # the "@ 07:16" of a video means nothing in a book
     assert "1/2" in p["font"]
 
 
 def test_padding_extends_the_sentence_in_a_book(tmp_path, monkeypatch):
-    """⏪+ / +⏩ en vídeo amplían el audio; en texto, la frase."""
+    """⏪+ / +⏩ extend the audio on video; on text, the sentence."""
     c = client(tmp_path)
     monkeypatch.setattr(main.piper_tts, "speak", lambda txt: "a.wav")
     monkeypatch.setattr(main.translate, "sentence", lambda t: "")
@@ -228,8 +318,8 @@ def test_padding_extends_the_sentence_in_a_book(tmp_path, monkeypatch):
 
 
 def test_a_book_card_survives_a_missing_voice(tmp_path, monkeypatch):
-    """El cantonés y el japonés no tienen voz Piper: la tarjeta sale igual,
-    sin audio, en vez de romperse."""
+    """Cantonese and Japanese have no Piper voice: the card still comes out, without
+    audio, instead of breaking."""
     c = client(tmp_path)
     monkeypatch.setattr(main.piper_tts, "speak", lambda txt: "")
     monkeypatch.setattr(main.translate, "sentence", lambda t: "")

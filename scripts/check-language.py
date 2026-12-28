@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""¿Se puede añadir este idioma a LinguaMiner? Comprueba las piezas una a una.
+"""Can this language be added to LinguaMiner? Checks the pieces one by one.
 
     .venv/bin/python scripts/check-language.py it ru zh
 
-Un idioma necesita cinco cosas, y no todas pesan igual:
+A language needs five things, and they don't all weigh the same:
 
-  Whisper    transcribe el audio. Sin esto no hay nada que hacer.
-  traductor  OPUS-MT →es o →en. Sin ninguno de los dos, tampoco.
-  wordfreq   frecuencia de las palabras. Sin esto la recomendación i+1 no
-             puede distinguir una palabra que vale la pena de una rara.
-  spaCy      lema y categoría gramatical. Sin esto no se agrupan las formas
-             de una misma palabra ni se filtran los nombres propios.
-  Piper      voz neural para la pronunciación. Opcional.
+  Whisper    transcribes the audio. Without it there is nothing to do.
+  translator OPUS-MT →es or →en. Without either of the two, nothing either.
+  wordfreq   word frequency. Without it the i+1 recommendation can't tell a
+             word worth learning from a rare one.
+  spaCy      lemma and part of speech. Without it the forms of a word aren't
+             grouped and proper names aren't filtered out.
+  Piper      neural voice for pronunciation. Optional.
 
-Los tres primeros deciden si el idioma es viable; los otros dos, si va
-completo o cojo.
+The first three decide whether the language is viable; the other two, whether it
+is complete or lame.
 """
 import sys
 import urllib.error
@@ -32,7 +32,7 @@ def _exists(url: str) -> bool:
         return True
     except urllib.error.HTTPError:
         return False
-    except Exception:                      # red caída: mejor "?" que un falso no
+    except Exception:                      # network down: better "?" than a false no
         raise
 
 
@@ -73,8 +73,8 @@ def piper_ok(code: str, cache: dict) -> bool:
     return code in cache["p"]
 
 
-# NLLB-200 cubre 200 idiomas y hay conversión CTranslate2 hecha; se usa cuando
-# OPUS-MT no llega (el cantonés no tiene modelo bilingüe). Códigos en
+# NLLB-200 covers 200 languages and there is a ready CTranslate2 conversion; it
+# is used when OPUS-MT falls short (Cantonese has no bilingual model). Codes at
 # https://github.com/facebookresearch/flores/blob/main/flores200
 NLLB = {"yue": "yue_Hant", "bn": "ben_Beng", "te": "tel_Telu", "kk": "kaz_Cyrl",
         "bg": "bul_Cyrl", "zh": "zho_Hans", "nl": "nld_Latn"}
@@ -82,21 +82,21 @@ NLLB = {"yue": "yue_Hant", "bn": "ben_Beng", "te": "tel_Telu", "kk": "kaz_Cyrl",
 
 def verdict(w: bool, tr: dict, wf: bool, sp: list[str], code: str = "") -> str:
     if not w:
-        return "NO — Whisper no transcribe este idioma"
+        return "NO: Whisper does not transcribe this language"
     if not any(tr.values()):
         if code in NLLB:
-            return (f"SIN OPUS-MT, pero NLLB-200 lo cubre como {NLLB[code]} — "
-                    "así se añadió el cantonés (ver translate_bases con clave nllb)")
-        return "NO — no hay traductor OPUS-MT ni a español ni a inglés"
+            return (f"NO OPUS-MT, but NLLB-200 covers it as {NLLB[code]}: "
+                    "Cantonese was added this way (see translate_bases, key nllb)")
+        return "NO: there is no OPUS-MT translator into Spanish or English"
     if not wf and not sp:
-        return "MUY LIMITADO — sin frecuencia ni lemas: la recomendación i+1 no funciona"
+        return "VERY LIMITED: no frequency and no lemmas, so the i+1 recommendation does not work"
     if not wf:
-        return "LIMITADO — sin frecuencia: no puede priorizar palabras que valgan la pena"
+        return "LIMITED: no frequency, so it cannot put the words worth learning first"
     if not sp:
-        return "LIMITADO — sin lemas ni categoría: las formas no se agrupan y colará algún nombre propio"
-    base = "español e inglés" if tr["→es"] and tr["→en"] else (
-        "español" if tr["→es"] else "inglés")
-    return f"SÍ — completo, con base en {base}"
+        return "LIMITED: no lemmas or parts of speech, so forms are not grouped and some names slip in"
+    base = "Spanish and English" if tr["→es"] and tr["→en"] else (
+        "Spanish" if tr["→es"] else "English")
+    return f"YES: complete, translated into {base}"
 
 
 def main(codes: list[str]) -> int:
@@ -108,19 +108,19 @@ def main(codes: list[str]) -> int:
             tr, sp = translators(code), spacy_models(code, cache)
             pv = piper_ok(code, cache)
         except Exception as e:                     # noqa: BLE001
-            print(f"\n=== {code} ===\n  no se pudo comprobar: {e}")
+            print(f"\n=== {code} ===\n  could not be checked: {e}")
             worst = 2
             continue
         print(f"\n=== {code} ===")
-        print(f"  Whisper      {'sí' if w else 'NO'}")
-        print(f"  traductor    →es {'sí' if tr['→es'] else 'no'} · "
-              f"→en {'sí' if tr['→en'] else 'no'}")
-        print(f"  wordfreq     {'sí' if wf else 'NO'}")
-        print(f"  spaCy        {sp[0] if sp else 'NINGUNO'}")
-        print(f"  voz Piper    {'sí' if pv else 'no'} (opcional)")
+        print(f"  Whisper      {'yes' if w else 'NO'}")
+        print(f"  translator   →es {'yes' if tr['→es'] else 'no'} · "
+              f"→en {'yes' if tr['→en'] else 'no'}")
+        print(f"  wordfreq     {'yes' if wf else 'NO'}")
+        print(f"  spaCy        {sp[0] if sp else 'NONE'}")
+        print(f"  Piper voice  {'yes' if pv else 'no'} (optional)")
         v = verdict(w, tr, wf, sp, code)
         print(f"  → {v}")
-        worst = max(worst, 0 if v.startswith("SÍ") else 1)
+        worst = max(worst, 0 if v.startswith("YES") else 1)
     return worst
 
 

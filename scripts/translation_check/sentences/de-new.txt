@@ -1,0 +1,15 @@
+A|Meine Schwester arbeitet im Krankenhaus.|Mi hermana trabaja en el hospital.|Schwester=Schwester=NOUN=hermana; arbeitet=arbeiten=VERB=trabaj*; Krankenhaus=Krankenhaus=NOUN=hospital
+A|Ich habe meinen Schlüssel verloren.|He perdido mi llave.|Schlüssel=Schlüssel=NOUN=llave; verloren=verlieren=VERB=perd*
+A|Das Essen war sehr teuer.|La comida era muy cara.|Essen=Essen=NOUN=comida; teuer=teuer=ADJ=caro
+A|Wir müssen morgen früh aufstehen.|Mañana tenemos que madrugar.|müssen=müssen=AUX=deb*/ten* que; früh=früh=ADV=temprano/pronto; aufstehen=aufstehen=VERB=levant*
+A|Er liest jeden Abend ein Buch.|Lee un libro cada noche.|liest=lesen=VERB=le*; Abend=Abend=NOUN=noche/tarde; Buch=Buch=NOUN=libro
+M|Hilfst du mir mit den Koffern?|¿Me ayudas con las maletas?|Hilfst=helfen=VERB=ayud*; Koffern=Koffer=NOUN=maleta
+M|Willst du noch ein Bier?|¿Quieres otra cerveza?|Willst=wollen=AUX=quer*/quier*; Bier=Bier=NOUN=cerveza
+M|Komm schnell her!|¡Ven rápido!|Komm=herkommen=VERB=ven*; schnell=schnell=ADV=rápid*
+S|Er ruft seine Mutter an.|Llama a su madre.|ruft=anrufen=VERB=llam*; Mutter=Mutter=NOUN=madre; an=anrufen=VERB=llam*
+S|Schalte bitte das Radio ein.|Enciende la radio, por favor.|Schalte=einschalten=VERB=encend*/enciend*/pon*; Radio=Radio=NOUN=radio
+C|Der Bahnhof ist neben der Kirche.|La estación está al lado de la iglesia.|Bahnhof=Bahnhof=NOUN=estación; Kirche=Kirche=NOUN=iglesia
+A|Sie trinkt keinen Kaffee.|No bebe café.|trinkt=trinken=VERB=beb*/tom*; Kaffee=Kaffee=NOUN=café
+M|Vergiss deine Jacke nicht.|No olvides tu chaqueta.|Vergiss=vergessen=VERB=olvid*; Jacke=Jacke=NOUN=chaqueta
+A|Das Kind schläft schon.|El niño ya duerme.|Kind=Kind=NOUN=niño/hijo; schläft=schlafen=VERB=dorm*/duerm*; schon=schon=ADV=ya
+M|Geh nach Hause!|¡Vete a casa!|Geh=gehen=VERB=ir/irse/vete/ve/and*; Hause=Haus=NOUN=casa

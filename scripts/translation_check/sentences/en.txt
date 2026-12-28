@@ -1,0 +1,65 @@
+A|I will call you tomorrow.|Te llamaré mañana.|will=will=AUX=ir a/voy a/futuro/va a/voy/irá; call=call=VERB=llam*; tomorrow=tomorrow=NOUN=mañana
+V|He ran out of money.|Se quedó sin dinero.|ran=run=VERB=qued* sin/acab*/agot*/~corr*; out=out=ADP=qued* sin/acab*/agot*/~fuera; money=money=NOUN=dinero/plata
+V|Don't give up now.|No te rindas ahora.|give=give=VERB=rend*/rind*/abandon*/dejar/dejarse/dej*/~dar/~da; up=up=ADP=rend*/rind*/abandon*/dejar/dej*; now=now=ADV=ahora
+V|Could you turn off the light?|¿Podrías apagar la luz?|Could=could=AUX=pod*/pued*; turn=turn=VERB=apag*/~gir*; off=off=ADP=apag*; light=light=NOUN=luz
+A|She looks like her mother.|Se parece a su madre.|looks=look=VERB=parec*/~mir*; like=like=ADP=como/parec*; mother=mother=NOUN=madre
+F|I can't stand this noise.|No soporto este ruido.|stand=stand=VERB=soport*/aguant*/toler*; noise=noise=NOUN=ruido
+A|What do you mean?|¿Qué quieres decir?|mean=mean=VERB=quer* decir/signific*/decir/refer*
+I|I'm looking forward to seeing you.|Tengo muchas ganas de verte.|looking=look=VERB=esper*/ganas/ilusi*/anhel*/ansi*/~mir*; forward=forward=ADV=esper*/ganas/ilusi*/anhel*/ansi*/~adelante; seeing=see=VERB=ver*
+F|He left the house early.|Salió de casa temprano.|left=leave=VERB=sal*/dej*/ir/irse/abandon*/marchar*/part*; house=house=NOUN=casa; early=early=ADV=temprano/pronto
+F|That's a shame.|Es una pena.|shame=shame=NOUN=pena/lástima/~vergüenza
+A|We're running late.|Vamos tarde.|running=run=VERB=lleg*/ir/retras*/~corr*; late=late=ADV=tarde/retras*
+A|I've been there before.|He estado allí antes.|been=be=AUX=est*/ser/sido/ido/ir; before=before=ADV=antes
+M|You should get some rest.|Deberías descansar un poco.|should=should=AUX=deb*; get=get=VERB=consegu*/descans*/ten*/~obten*/~recib*; rest=rest=NOUN=descans*/repos*
+A|It doesn't matter.|No importa.|matter=matter=VERB=import*
+V|Hurry up, we'll miss the train!|¡Date prisa, vamos a perder el tren!|Hurry=hurry=VERB=prisa/apresur*/apur*/apresúr*/apúr*; miss=miss=VERB=perd*/pierd*; train=train=NOUN=tren
+F|I miss you so much.|Te echo mucho de menos.|miss=miss=VERB=echar de menos/extrañ*/añor*; much=much=ADV=mucho
+A|He's been sick all week.|Ha estado enfermo toda la semana.|sick=sick=ADJ=enferm*/mal; week=week=NOUN=semana
+S|Are you kidding me?|¿Me tomas el pelo?|kidding=kid=VERB=brome*/pelo/burl*/vacil*
+F|I actually like it.|La verdad es que me gusta.|actually=actually=ADV=en realidad/de hecho/realmente/la verdad/en verdad/verdaderamente; like=like=VERB=gust*
+F|She's pretty smart.|Es bastante lista.|pretty=pretty=ADV=bastante/muy; smart=smart=ADJ=inteligent*/list*
+V|The meeting was put off until Monday.|La reunión se aplazó hasta el lunes.|meeting=meeting=NOUN=reunión/junta; put=put=VERB=aplaz*/pospon*/posterg*/demor*/~pon*; off=off=ADP=aplaz*/pospon*/posterg*/demor*
+V|Get out of here!|¡Fuera de aquí!|Get=get=VERB=sal*/larg*/fuera/ir/irse/~obten*/~consegu*/~recib*; out=out=ADP=sal*/larg*/fuera; here=here=ADV=aquí/acá
+A|I broke my arm last year.|Me rompí el brazo el año pasado.|broke=break=VERB=romp*/quebr*; arm=arm=NOUN=brazo; last=last=ADJ=pasado/último; year=year=NOUN=año
+V|Can you pick me up at eight?|¿Puedes recogerme a las ocho?|Can=can=AUX=pod*/pued*; pick=pick=VERB=recog*/buscar/~eleg*/~escog*; up=up=ADP=recog*/buscar
+A|They got married in June.|Se casaron en junio.|got=get=VERB=cas*/~obten*/~consegu*/~recib*; married=marry=VERB=cas*; June=June=NOUN=junio
+F|Would you mind opening the window?|¿Le importaría abrir la ventana?|mind=mind=VERB=import*/molest*; opening=open=VERB=abr*; window=window=NOUN=ventana
+C|I'm gonna kill him.|Voy a matarlo.|gon=go=VERB=ir/ir a/va/voy; kill=kill=VERB=mat*
+V|What's going on?|¿Qué pasa?|going=go=VERB=pas*/ocurr*/suced*/~ir; on=on=ADP=pas*/ocurr*/suced*
+A|He works as a lawyer.|Trabaja de abogado.|works=work=VERB=trabaj*; lawyer=lawyer=NOUN=abogad*
+S|The kids are playing outside.|Los niños están jugando fuera.|kids=kid=NOUN=niño/chico/crío/hijo/chaval; playing=play=VERB=jug*/jueg*; outside=outside=ADV=fuera/afuera
+A|I feel terrible about it.|Me siento fatal por eso.|feel=feel=VERB=sent*/sient*; terrible=terrible=ADJ=terrible/fatal/horrible/mal
+V|Shut up and listen.|Cállate y escucha.|Shut=shut=VERB=call*/cáll*/~cerr*; up=up=ADP=call*/cáll*; listen=listen=VERB=escuch*/oír
+A|This soup tastes awful.|Esta sopa sabe fatal.|soup=soup=NOUN=sopa; tastes=taste=VERB=sab*; awful=awful=ADJ=horrible/terrible/asqueros*/espantos*/fatal/malísim*/horroros*
+A|We need to find a way.|Tenemos que encontrar la manera.|need=need=VERB=necesit*/ten* que; find=find=VERB=encontr*/hall*; way=way=NOUN=manera/forma/modo/camino
+I|He fell asleep on the couch.|Se durmió en el sofá.|fell=fall=VERB=dorm*/~ca*; asleep=asleep=ADJ=dormid*/dorm*; couch=couch=NOUN=sofá
+F|I was so embarrassed.|Me dio mucha vergüenza.|embarrassed=embarrassed=ADJ=avergonz*/vergüenza/abochorn*
+A|How long will it take?|¿Cuánto tiempo llevará?|long=long=ADV=tiempo/cuánto/~largo; will=will=AUX=ir a/voy a/futuro/va a/voy/irá; take=take=VERB=tard*/llev*/demor*/~tom*
+F|My back hurts.|Me duele la espalda.|back=back=NOUN=espalda; hurts=hurt=VERB=dol*/duel*
+M|Let me know if you need help.|Avísame si necesitas ayuda.|Let=let=VERB=dej*/permit*/avis*; know=know=VERB=sab*/avis*; help=help=NOUN=ayud*
+I|She changed her mind.|Cambió de opinión.|changed=change=VERB=cambi*; mind=mind=NOUN=opinión/idea/parecer/~mente
+A|I'm tired of waiting.|Estoy cansado de esperar.|tired=tired=ADJ=cansad*/hart*; waiting=wait=VERB=esper*
+S|He's a pain in the ass.|Es un coñazo.|pain=pain=NOUN=coñazo/pesad*/grano en el culo/fastidi*/molest*/~dolor; ass=ass=NOUN=coñazo/pesad*/grano en el culo/fastidi*/molest*/~culo
+S|That guy is a jerk.|Ese tío es un imbécil.|guy=guy=NOUN=tipo/tío/chico/hombre; jerk=jerk=NOUN=idiota/imbécil/gilipoll*/capullo/cretin*/patán/estúpid*/tont*
+F|I used to live there.|Antes vivía allí.|used=use=VERB=sol*/acostumbr*; live=live=VERB=viv*
+I|It's raining cats and dogs.|Llueve a cántaros.|raining=rain=VERB=llov*/lluev*; cats=cat=NOUN=cántaros/a mares/~gato; dogs=dog=NOUN=cántaros/a mares/~perro
+S|Give me a break!|¡Déjame en paz!|Give=give=VERB=dar/da/dame/dej*; break=break=NOUN=respir*/descans*/pausa/tregua/en paz/~rotura/~ruptura
+S|He owes me ten bucks.|Me debe diez pavos.|owes=owe=VERB=deb*/adeud*; bucks=buck=NOUN=dólar*/pavo
+F|Don't be mean to your brother.|No seas malo con tu hermano.|mean=mean=ADJ=malo/cruel/antipátic*/mezquin*/desagradable/malvad*/miserable; brother=brother=NOUN=hermano
+F|I can hardly hear you.|Apenas te oigo.|can=can=AUX=pod*/pued*; hardly=hardly=ADV=apenas/casi no; hear=hear=VERB=oír/oir/escuch*
+V|We should hang out sometime.|Deberíamos quedar algún día.|hang=hang=VERB=sal*/qued*/pasar el rato/junt*/~colg*; out=out=ADP=sal*/qued*/pasar el rato/junt*/~fuera; sometime=sometime=ADV=algún día/alguna vez/algún momento
+V|The police are looking for him.|La policía lo busca.|police=police=NOUN=policía; looking=look=VERB=busc*/~mir*
+A|I'll be right back.|Vuelvo enseguida.|right=right=ADV=enseguida/ahora/en seguida/inmediatamente/vuelv*/volv*/ya; back=back=ADV=vuelta/volv*/vuelv*/regres*/atrás
+M|Watch your step.|Mira dónde pisas.|Watch=watch=VERB=cuid*/mir*/vigil*/ojo/observ*; step=step=NOUN=paso/escalón/peldaño
+V|He turned down the offer.|Rechazó la oferta.|turned=turn=VERB=rechaz*/declin*/~gir*; down=down=ADP=rechaz*/declin*/~abajo; offer=offer=NOUN=oferta/propuesta/ofrec*
+M|Make yourself at home.|Siéntete como en casa.|Make=make=VERB=hac*/en casa/haz; home=home=NOUN=casa/hogar
+A|She's in charge of the team.|Está a cargo del equipo.|charge=charge=NOUN=cargo/encargad*/responsable; team=team=NOUN=equipo
+A|I have to go to the bathroom.|Tengo que ir al baño.|have=have=VERB=ten* que/hab* de/deb*/haber que/tener; go=go=VERB=ir; bathroom=bathroom=NOUN=baño/aseo/servicio
+A|Are you hungry?|¿Tienes hambre?|hungry=hungry=ADJ=hambr*
+A|I bought a new car.|Me compré un coche nuevo.|bought=buy=VERB=compr*; new=new=ADJ=nuev*; car=car=NOUN=coche/auto*/carro
+I|This is none of your business.|No es asunto tuyo.|none=none=NOUN=ningun*/nada/incumb*; business=business=NOUN=asunto/incumb*/import*/~negocio
+V|They broke up last month.|Rompieron el mes pasado.|broke=break=VERB=romp*/separ*/cort*/terminar; month=month=NOUN=mes
+F|He might be lying.|Puede que esté mintiendo.|might=might=AUX=pued*/pod*/quizá*/tal vez; lying=lie=VERB=ment*/mint*/mient*
+V|Take off your shoes.|Quítate los zapatos.|Take=take=VERB=quit*/quít*/sac*/~tom*; off=off=ADP=quit*/quít*/sac*; shoes=shoe=NOUN=zapato
+F|I guess you're right.|Supongo que tienes razón.|guess=guess=VERB=supon*/cre*/imagin*/~adivin*; right=right=ADJ=razón/correct*/ciert*
+M|Stop talking nonsense.|Deja de decir tonterías.|Stop=stop=VERB=dej*/par*/basta/deten*/ces*; talking=talk=VERB=habl*/decir; nonsense=nonsense=NOUN=tonter*/estupid*/disparat*/sinsentido/absurd*

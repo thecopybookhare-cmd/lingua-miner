@@ -1,0 +1,114 @@
+name: Windows .exe
+
+# Builds LinguaMiner-Setup.exe and tests it on another Windows, clean and with
+# Defender on: install, open, update, use and uninstall. It publishes nothing:
+# the .exe remains as an "artifact" of the run for a week.
+on:
+  push:
+    branches: ["prueba/windows-exe"]
+  pull_request:
+    paths:
+      - "installer/windows/**"
+      - "app/desktop.py"
+      - "app/update.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/windows-exe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-exe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        shell: pwsh
+        run: ./installer/windows/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LinguaMiner-Setup
+          path: dist/LinguaMiner-Setup.exe
+          retention-days: 7
+          if-no-files-found: error
+      - name: Build its pieces apart, for the Defender check
+        shell: pwsh
+        run: ./installer/windows/build-parts.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parts
+          path: dist/*.exe
+          retention-days: 1
+          if-no-files-found: error
+
+  defender:
+    # As a download on a home PC. If the installer is blocked, it says which piece
+    # is the reason and the name Defender gives it.
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Turn Microsoft Defender on, as on a normal PC
+        shell: powershell
+        run: ./installer/windows/defender-on.ps1
+      - uses: actions/download-artifact@v4
+        with:
+          name: parts
+          path: dist
+      - name: Run each piece as a file just downloaded
+        shell: powershell
+        run: ./installer/windows/defender-parts.ps1
+
+  plain-user:
+    # At home nobody installs it as an administrator, as the other jobs do
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: LinguaMiner-Setup
+          path: dist
+      - name: Install without administrator rights
+        shell: pwsh
+        run: ./installer/windows/plain-user.ps1 -Setup (Resolve-Path dist/LinguaMiner-Setup.exe).Path
+
+  try-it:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: LinguaMiner-Setup
+          path: dist
+      - name: Turn Microsoft Defender on, as on a normal PC
+        shell: powershell
+        run: ./installer/windows/defender-on.ps1
+      - name: Install, open, update, use, uninstall
+        shell: pwsh
+        run: ./installer/windows/test.ps1 -Setup (Resolve-Path dist/LinguaMiner-Setup.exe).Path
+      - name: Defender found nothing
+        if: always()
+        shell: powershell
+        run: |
+          Start-Sleep 20
+          $found = Get-MpThreatDetection
+          if ($found) { Get-MpThreat | Format-List ThreatName,Resources; exit 1 }
+          Write-Host "No threats."
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 7

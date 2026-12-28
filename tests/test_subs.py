@@ -32,22 +32,22 @@ def test_parse_vtt():
 
 
 def test_clean_auto_collapses_rolling_captions():
-    # ventana rodante típica de YouTube: cada cue repite la línea anterior
+    # typical YouTube rolling window: each cue repeats the previous line
     segs = [
         {"start": 0.0, "end": 2.0, "text": "hola a tothom"},
-        {"start": 2.0, "end": 2.1, "text": "hola a tothom"},          # duplicado
+        {"start": 2.0, "end": 2.1, "text": "hola a tothom"},          # duplicate
         {"start": 2.1, "end": 4.0, "text": "hola a tothom com esteu"},
         {"start": 4.0, "end": 6.0, "text": "com esteu molt bé gràcies"},
-        {"start": 6.0, "end": 6.5, "text": "   "},                    # vacío
+        {"start": 6.0, "end": 6.5, "text": "   "},                    # empty
     ]
     from app import subs as subs_mod
     out = subs_mod.clean_auto(segs)
     assert [s["text"] for s in out] == \
         ["hola a tothom", "com esteu", "molt bé gràcies"]
-    assert out[0]["end"] == 2.1        # el duplicado extendió el final
+    assert out[0]["end"] == 2.1        # the duplicate extended the end
 
 
-# WebVTT con identificadores de texto: salía «… gegrillt!" sub9» en pantalla
+# WebVTT with text identifiers: «… gegrillt!" sub9» showed on screen
 VTT_IDS = """WEBVTT
 
 NOTE generado por el sitio,
@@ -80,7 +80,7 @@ def test_note_blocks_are_skipped():
 
 
 def test_text_after_a_blank_right_after_the_timing_is_kept():
-    """SRT mal formados: tiempo, línea en blanco y luego el texto."""
+    """Malformed SRT: time, blank line and then the text."""
     segs = parse_subtitles("1\n00:00:01,000 --> 00:00:02,000\n\nHallo\n")
     assert segs == [{"start": 1.0, "end": 2.0, "text": "Hallo"}]
 
@@ -128,10 +128,45 @@ def test_old_subtitle_sessions_are_cleaned_when_reopened(tmp_path):
 
 
 def test_lines_out_of_order_are_sorted_by_time():
-    # archivos que traen primero los rótulos y luego el diálogo: «siguiente»
-    # saltaba hacia atrás
+    # files that list the on-screen signs first and then the dialogue: "next"
+    # jumped backwards
     segs = parse_subtitles(
         "1\n00:00:08,000 --> 00:00:09,000\nCartel\n\n"
         "2\n00:00:01,000 --> 00:00:02,000\nHola\n\n"
         "3\n00:00:08,000 --> 00:00:10,000\nAdiós\n")
     assert [s["text"] for s in segs] == ["Hola", "Cartel", "Adiós"]
+
+
+def test_the_entities_of_a_webvtt_are_what_they_stand_for():
+    """Disney+ writes «&nbsp;» between two sentences (243 times in one film), and it
+    came out as a new word to study (25 Dec 2026)."""
+    vtt = ("WEBVTT\n\n00:01.000 --> 00:02.000\nDance? &nbsp; Yeah, like...\n\n"
+           "00:03.000 --> 00:04.000\n&lrm;Q&amp;A so&shy;fa &lt;live&gt;, AT&T &copy that; it&#39;s\n\n"
+           "00:05.000 --> 00:06.000\n&nbsp;\n")
+    assert [s["text"] for s in parse_subtitles(vtt)] == [
+        "Dance? Yeah, like...", "Q&A sofa <live>, AT&T &copy that; it's"]
+
+
+def test_a_bar_is_a_new_line():
+    """What came from a MicroDVD file parts its lines with «|», and two words came out as
+    one (27 Dec 2026). Alone or in front, it is an «I» that a scanner read wrong."""
+    srt = ("1\n00:00:01,000 --> 00:00:02,000\nSome are|like this.\n\n2\n00:00:03,000 --> 00:00:04,000\nGo on...|- What is it?\n\n"
+           "3\n00:00:05,000 --> 00:00:06,000\n| know. And |'m late.\n")
+    assert [s["text"] for s in parse_subtitles(srt)] == ["Some are like this.", "Go on... - What is it?", "| know. And |'m late."]
+
+
+def test_a_film_that_is_sung_keeps_its_words():
+    """A music video, or a musical short: the songs are not something in the background."""
+    from app.subs import parse_ttml
+    sung = [f"♪ word{i} of the song ♪" for i in range(8)]
+    lines = ["(piano music)", "- Like this."] + sung
+    vtt = "WEBVTT\n\n" + "\n\n".join(f"00:00:{i + 1:02}.000 --> 00:00:{i + 1:02}.900\n{t}" for i, t in enumerate(lines))
+    want = ["Like this."] + [f"word{i} of the song" for i in range(8)]
+    assert [s["text"] for s in parse_subtitles(vtt)] == want
+    ttml = "<tt xmlns='http://www.w3.org/ns/ttml'><body><div>" + "".join(
+        f"<p begin='00:00:{i + 1:02}.000' end='00:00:{i + 1:02}.900'>{t}</p>" for i, t in enumerate(lines)) + "</div></body></tt>"
+    assert [s["text"] for s in parse_ttml(ttml)] == want
+    # the same songs in a film where people talk are still left out
+    talk = [f"Line {i}." for i in range(9)]
+    vtt = "WEBVTT\n\n" + "\n\n".join(f"00:00:{i + 1:02}.000 --> 00:00:{i + 1:02}.900\n{t}" for i, t in enumerate(talk + sung))
+    assert [s["text"] for s in parse_subtitles(vtt)] == talk

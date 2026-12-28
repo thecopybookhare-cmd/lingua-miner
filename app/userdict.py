@@ -1,7 +1,7 @@
-"""Diccionarios propios importados por el usuario (StarDict, Yomitan…) con
-pyglossary. Cada uno se vuelca a un sqlite word→definición y se consulta en el
-popup junto a las glosas del Wikcionario. Todo degrada a [] si pyglossary o el
-archivo fallan."""
+"""Own dictionaries imported by the user (StarDict, Yomitan…) with pyglossary.
+Each one is dumped into a word→definition sqlite and looked up in the popup next
+to the Wiktionary glosses. Everything degrades to [] if pyglossary or the file
+fail."""
 import re
 import sqlite3
 from pathlib import Path
@@ -20,14 +20,14 @@ def _dir() -> Path:
 
 
 def _clean(html: str) -> str:
-    """Definición a texto plano (las de StarDict/Yomitan suelen traer HTML)."""
+    """Definition to plain text (StarDict/Yomitan ones usually carry HTML)."""
     return _WS.sub(" ", _TAG.sub(" ", html or "")).strip()
 
 
 def _close(p: Path):
-    """Cierra y descarta la conexión cacheada. Imprescindible antes de borrar
-    el archivo: en Windows no se puede unlink() un sqlite con la conexión
-    abierta (WinError 32); en Unix daría igual, pero así es portable."""
+    """Closes and discards the cached connection. Essential before deleting the
+    file: on Windows you can't unlink() a sqlite with the connection open
+    (WinError 32); on Unix it wouldn't matter, but this way it is portable."""
     con = _CONS.pop(str(p), None)
     if con is not None:
         try:
@@ -41,15 +41,15 @@ def _slug(name: str) -> str:
 
 
 def import_file(path: str) -> dict:
-    """Lee un diccionario con pyglossary y lo vuelca a un sqlite indexado.
-    Devuelve {name, slug, entries}. Lanza ValueError si no se puede leer."""
+    """Reads a dictionary with pyglossary and dumps it into an indexed sqlite.
+    Returns {name, slug, entries}. Raises ValueError if it can't be read."""
     from pyglossary.glossary_v2 import Glossary
     Glossary.init()
     g = Glossary()
-    # pyglossary trata .zip como COMPRESIÓN, no como formato: le quita la
-    # extensión y después no sabe qué hay dentro, así que detectInputFormat
-    # falla con «unable to detect input format» en cualquier Yomitan — que es
-    # justo lo que la app dice aceptar. Para .zip hay que nombrar el formato.
+    # pyglossary treats .zip as COMPRESSION, not as a format: it strips the
+    # extension and then doesn't know what is inside, so detectInputFormat fails
+    # with "unable to detect input format" on any Yomitan, which is exactly what
+    # the app says it accepts. For .zip the format has to be named.
     kw = {"formatName": "Yomichan"} if Path(path).suffix.lower() == ".zip" else {}
     if not g.directRead(path, **kw):
         raise jobs.JobError("err.dict_unreadable",
@@ -71,8 +71,8 @@ def import_file(path: str) -> dict:
             defi = _clean(e.defi)
             if not defi:
                 continue
-            # pyglossary 5.4 renombró l_word a l_term y avisa de que l_word
-            # desaparecerá. pyproject admite >=5.0, que aún no tiene l_term.
+            # pyglossary 5.4 renamed l_word to l_term and warns that l_word will be
+            # removed. pyproject allows >=5.0, which doesn't have l_term yet.
             terms = e.l_term if hasattr(e, "l_term") else e.l_word
             for w in terms:
                 w = (w or "").strip().lower()
@@ -101,7 +101,7 @@ def list_dicts() -> list[dict]:
 
 def remove(slug: str) -> bool:
     p = _dir() / f"{_slug(slug)}.sqlite"
-    _close(p)                             # cerrar antes de borrar (Windows)
+    _close(p)                             # close before deleting (Windows)
     if p.exists():
         p.unlink()
         return True
@@ -116,7 +116,7 @@ def _con(p: Path):
 
 
 def lookup(term: str) -> list[tuple[str, str]]:
-    """[(definición, nombre_diccionario)] de todos los diccionarios propios."""
+    """[(definition, dictionary_name)] from all the own dictionaries."""
     term = (term or "").strip().lower()
     if not term:
         return []

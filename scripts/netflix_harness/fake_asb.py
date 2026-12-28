@@ -1,17 +1,17 @@
-"""asbplayer de mentira para el arnés del overlay de Netflix.
+"""A fake asbplayer for the Netflix overlay harness.
 
-Se conecta a /ws de LinguaMiner como el WebSocket client de asbplayer y
-contesta lo que LinguaMiner le pide:
+It connects to LinguaMiner's /ws like asbplayer's WebSocket client and answers
+what LinguaMiner asks:
 
-- get-bound-media / get-subtitles: una pestaña «Netflix» con el episodio 1 o 2;
-- seek-timestamp: recuerda el segundo;
-- mine-subtitle con postMineAction 3 (exportar sin palabra): «graba» un
-  segundo y manda a /ankiconnect la nota sin palabra, con audio e imagen de
-  muestra y la hora del último salto, como asbplayer;
-- mine-subtitle con postMineAction 2: dice que sí.
+- get-bound-media / get-subtitles: a "Netflix" tab with episode 1 or 2;
+- seek-timestamp: remembers the second;
+- mine-subtitle with postMineAction 3 (export without a word): "records" a second
+  and sends /ankiconnect the note without a word, with sample audio and image and
+  the time of the last seek, like asbplayer;
+- mine-subtitle with postMineAction 2: says yes.
 
-Un servidor de control (por defecto :8991) cambia de episodio:
-GET /episode/2. Uso: ver scripts/netflix_harness/README.md.
+A control server (by default :8991) changes episode: GET /episode/2.
+Usage: see scripts/netflix_harness/README.md.
 """
 import argparse
 import asyncio
@@ -48,11 +48,13 @@ LINES = {
 
 
 def track(ep: int) -> str:
+    if State.disney:
+        return f"Harness S1:E{ep} Episodio {ep} - Català · [CC].vtt"
     return f"Harness S01E0{ep} Episodio {ep} - ca - Catalán [CC].nfimsc"
 
 
 def cues(ep: int) -> list[dict]:
-    """Una línea cada 2,8 s desde el segundo 1, de 2,4 s cada una (en ms)."""
+    """One line every 2.8 s from second 1, 2.4 s each (in ms)."""
     return [{"text": t, "start": int((1 + i * 2.8) * 1000),
              "end": int((1 + i * 2.8 + 2.4) * 1000), "track": 0}
             for i, t in enumerate(LINES[ep])]
@@ -60,6 +62,7 @@ def cues(ep: int) -> list[dict]:
 
 class State:
     episode = 1
+    disney = False
     at = 0.0
 
 
@@ -70,7 +73,7 @@ def hms(secs: float) -> str:
 
 
 def capture(args, frase: str, at: float):
-    """Lo que asbplayer manda al exportar sin palabra, tras «grabar» la línea."""
+    """What asbplayer sends on exporting without a word, after "recording" the line."""
     time.sleep(1.0)
     note = {"deckName": "Netflix", "modelName": "LinguaMiner", "tags": [],
             "fields": {"Frase": frase, "Font": f"{track(State.episode)} ({hms(at)})"},
@@ -98,13 +101,15 @@ async def serve(args):
             print(m, json.dumps(p, ensure_ascii=False)[:120], flush=True)
             res = {}
             if m == "get-bound-media":
-                res = {"media": [{"id": "m1", "type": "streaming", "title": "Netflix",
+                res = {"media": [{"id": "m1", "type": "streaming", "title": args.title,
                                   "active": True, "loadedSubtitles": [
                                       {"trackNumber": 0, "fileName": track(State.episode)}]}]}
             elif m == "get-subtitles":
                 res = {"subtitles": cues(State.episode)}
             elif m == "seek-timestamp":
                 State.at = float(p.get("timestamp") or 0)
+            elif m == "get-playback-state":        # asbplayer 1.25+
+                res = {"playbackState": {"currentTimeMs": State.at * 1000, "paused": True}}
             elif m == "mine-subtitle":
                 if p.get("postMineAction") == 3:
                     frase = (p.get("fields") or {}).get("Frase", "")
@@ -131,9 +136,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lm", type=int, default=8978, help="puerto de LinguaMiner (aislado)")
     ap.add_argument("--ctl", type=int, default=8991)
+    ap.add_argument("--title", default="Netflix",
+                    help="título de la pestaña: «Harness | Disney+» para la de Disney+")
     ap.add_argument("--audio", type=Path, help="mp3 de muestra")
     ap.add_argument("--image", type=Path, help="jpeg de muestra")
     args = ap.parse_args()
+    State.disney = "Disney+" in args.title
     args.audio_b64 = base64.b64encode(args.audio.read_bytes() if args.audio else b"MP3").decode()
     args.image_b64 = base64.b64encode(args.image.read_bytes() if args.image else b"JPG").decode()
     srv = ThreadingHTTPServer(("127.0.0.1", args.ctl), Control)

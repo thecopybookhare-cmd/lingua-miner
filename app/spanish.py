@@ -1,0 +1,150 @@
+"""Does this Spanish sentence say this verb, even if conjugated?
+
+The translated line is what decides which sense gets highlighted: «Me duele la
+espalda» says «doler», and «Quítate los zapatos», «quitarse». Comparing letters
+isn't enough («duele» and «doler» only share the d), so here are the changes of
+the regular verbs and the stems of the most used irregular ones. It isn't a
+conjugator: it only has to recognise, among a few senses, the one in the sentence.
+"""
+import re
+import unicodedata
+
+_ENDINGS = set("""o as a amos ais an es e emos eis en imos is aba abas abamos abais aban ia ias iamos iais ian
+ aste asteis aron i iste io isteis ieron yo yeron ado ada ados adas ido ida idos idas ando iendo yendo
+ ara aras aramos arais aran ase ases asen iera ieras ieramos ierais ieran yera yeran iese ieses iesen
+ ad ed id""".split())
+_FUTURE = "e as a emos eis an ia ias iamos iais ian".split()
+_CLITICS = re.compile(r"(?:(?:me|te|se|nos|os)?(?:l[aeo]s?)|me|te|se|nos|os)$")
+
+# Stems that don't follow from the rule, with their endings
+_ROOTS = {
+    "tener": "teng tuv tendr", "venir": "veng vin vendr", "poner": "pong pus pondr puest", "salir": "salg saldr",
+    "hacer": "hag hic hiz har hech haz", "decir": "dig dic dij dir dich di", "querer": "quis querr",
+    "poder": "pud podr", "saber": "sep sup sabr", "caer": "caig cay ca", "traer": "traig traj tra",
+    "oír": "oig oy o", "morir": "muert", "volver": "vuelt", "romper": "rot", "abrir": "abiert",
+    "escribir": "escrit", "cubrir": "cubiert", "oler": "huel", "andar": "anduv", "caber": "quep cup cabr",
+    "valer": "valg valdr", "leer": "ley le", "creer": "crey cre", "reír": "ri re", "ver": "ve vist", "resolver": "resuelt",
+}
+# The ones that change entirely. With their accents: «está» is estar, «esta» isn't
+_WHOLE = {
+    "ser": "soy eres es somos sois son sea seas sean seamos fui fuiste fue fuimos fueron era eras éramos eran sido "
+           "siendo seré serás será seremos serán sería serían fuera fueran sé",
+    "ir": "voy vas va vamos vais van vaya vayas vayamos vayan ve vete vámonos váyase fui fuiste fue fuimos fueron iba "
+          "ibas íbamos iban ido yendo iré irás irá iremos irán iría irían fuera fueran",
+    "estar": "estoy estás está estamos estáis están esté estés estén estuve estuvo estuvimos estuvieron estuviera "
+             "estaba estabas estábamos estaban estado estando estaré estarás estará estaremos estarán estaría",
+    "haber": "he has ha hemos habéis han hay haya hayas hayan hubo hubiera hubiese había habías habían habrá habrán "
+             "habría habido habiendo",
+    "dar": "doy das da damos dais dan di diste dio dimos dieron dé des den dado dando daba daban daré dará darán "
+           "daría dame dale dales danos darle darme darte",
+}
+
+# Too short to be told by their stem. «ven» is also «ver», which has its own
+_SHORT = {"ven": "venir", "ten": "tener", "pon": "poner", "sé": "saber"}
+
+
+def fold(text: str) -> str:
+    """Without accents or capitals, but keeping the ñ."""
+    out = "".join(c for c in unicodedata.normalize("NFD", text.lower())
+                  if not unicodedata.combining(c) or c == "\u0303")
+    return unicodedata.normalize("NFC", out)
+
+
+def _roots(verb: str) -> set[str]:
+    """The stems of the infinitive (no accents): doler → dol, duel; buscar → busc, busqu."""
+    root, kind = verb[:-2], verb[-2:]
+    out = {root}
+    core = root[:-1] if root.endswith(("gu", "qu")) else root       # «seguir»: the one that changes is the e
+    at = max(core.rfind(v) for v in "aeiou")
+    if at >= 0:
+        change = {"o": ["ue"], "e": ["ie"], "u": ["ue"] if kind == "ar" else []}.get(root[at], [])
+        if kind == "ir":
+            change = change + {"e": ["i"], "o": ["u"]}.get(root[at], [])
+        out |= {root[:at] + new + root[at + 1:] for new in change}
+    spell = ({"c": ["qu"], "g": ["gu"], "z": ["c"]} if kind == "ar" else
+             {"c": ["z", "zc"], "g": ["j"]}).get(root[-1:], [])
+    out |= {r[:-1] + new for r in list(out) for new in spell}
+    if kind == "ir" and root.endswith("gu"):
+        out |= {r[:-1] for r in list(out)}
+    return out
+
+
+def _bare(word: str) -> set[str]:
+    """The word, and without attached pronouns: «quitate» → quita, «ponte» → pon."""
+    short = _CLITICS.sub("", word)
+    return {word, short} if len(short) >= 2 else {word}
+
+
+def inflected(word: str, words: set[str]) -> bool:
+    """Is the word there, plural, feminine or conjugated? «mes» in «meses»."""
+    word = word.lower()
+    forms = {word, word + "s", word + "es"}
+    if word.endswith("z"):
+        forms.add(word[:-1] + "ces")
+    if word.endswith("o") and len(word) > 3:
+        forms |= {word[:-1] + end for end in ("a", "os", "as")}
+    if re.search(r"[áéíóú]n$", word):          # «estación» → estaciones
+        forms.add(fold(word) + "es")
+    return bool(forms & words) or says(word, words)
+
+
+def related(es: str, word: str) -> bool:
+    """Do they start with the same five letters? «perjuicio» and «perjudicar»."""
+    return " " not in es and len(es) >= 5 and fold(es)[:5] == fold(word)[:5]
+
+
+def singular(word: str) -> list[str]:
+    """What a dictionary may have for it: «luces» → luz, «flores» → flor."""
+    if not word.endswith("s"):
+        return [word]
+    return [word, *([word[:-3] + "z"] if word.endswith("ces") else []), word[:-1], *([word[:-2]] if word.endswith("es") else [])]
+
+
+def infinitives(form: str) -> list[str]:
+    """The infinitives it could be a form of, whether they exist or not: «queje» →
+    quejar, quejer, quejir. Whoever asks knows which do."""
+    out = [v for v in (*_ROOTS, *_WHOLE) if says(v, {form})]
+    for w in _bare(fold(form)):
+        stems = {w[:-len(end)] for end in _ENDINGS if w.endswith(end)} | {w}
+        for old, new in (("ie", "e"), ("ue", "o"), ("ue", "u"), ("i", "e"), ("u", "o")):       # as in _roots, backwards
+            stems |= {re.sub(rf"{old}(?=[^aeiou]+u?$)", new, x) for x in stems}
+        for old, new in (("qu", "c"), ("gu", "g"), ("zc", "c"), ("c", "z"), ("z", "c"), ("j", "g"), ("g", "gu")):
+            stems |= {x[:-len(old)] + new for x in stems if x.endswith(old)}
+        out += [w] if is_infinitive(w) else []
+        out += [x + end for x in sorted(stems) if len(x) > 1 for end in ("ar", "er", "ir") if says(x + end, {form})]
+    return list(dict.fromkeys(out))
+
+
+def is_infinitive(word: str) -> bool:
+    return bool(re.fullmatch(r"[^\W\d_]*[aeií]r(?:se)?", word))
+
+
+def says(verb: str, words: set[str]) -> bool:
+    """Is this infinitive, conjugated, among the words of the sentence?"""
+    verb = verb.lower()
+    if verb.endswith("se") and is_infinitive(verb):
+        verb = verb[:-2]
+    if not is_infinitive(verb):
+        return False
+    if any(_SHORT.get(word) == verb for word in words):
+        return True
+    if verb in _WHOLE:
+        return verb in words or bool(words & set(_WHOLE[verb].split()))
+    plain = fold(verb)
+    if len(plain) < 4 and verb not in _ROOTS:
+        return False
+    roots = _roots(plain) | set(_ROOTS.get(verb, "").split())
+    for word in words:
+        for w in _bare(fold(word)):
+            if w.startswith(plain) and w[len(plain):] in ("", *_FUTURE):
+                return True
+            for r in roots:
+                if not w.startswith(r):
+                    continue
+                rest = w[len(r):]
+                if rest in _ENDINGS or (not rest and len(r) >= 3 and w != fold(word)):
+                    return True
+                if r.endswith("dr") or r in ("har", "dir", "querr", "sabr", "cabr"):
+                    if rest in _FUTURE:
+                        return True
+    return False

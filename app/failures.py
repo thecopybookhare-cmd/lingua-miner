@@ -1,53 +1,97 @@
-"""Avisar una vez de los fallos que degradan en silencio.
+"""Warn once about failures that degrade silently.
 
-La app está llena de `except Exception: return ""` a propósito: si no hay voz
-neural, o no hay IPA, mejor seguir que reventar. El problema es cuando lo que
-falla es una pieza CENTRAL — la traducción, el diccionario, los subtítulos —
-porque el usuario ve campos vacíos y no tiene forma de saber por qué.
+The app is full of `except Exception: return ""` on purpose: if there is no
+neural voice, or no IPA, better to carry on than blow up. The problem is when
+what fails is a CENTRAL piece (translation, dictionary, subtitles), because the
+user sees empty fields and has no way of knowing why.
 
-Esto no cambia la degradación: sigue devolviendo lo que devolvía. Solo deja
-una línea en el log, una sola vez por causa, para que el informe de
-diagnóstico la lleve. Tres veces en una semana un fallo silencioso costó horas
-de investigación: spaCy saliendo por SystemExit, wordfreq devolviendo 0 sin
-jieba y el hilo del servidor muriendo sin dejar rastro.
+This doesn't change the degradation: it still returns what it returned. It only
+leaves one line in the log, once per cause, so that the diagnostics report
+carries it. Three times in one week a silent failure cost hours of digging:
+spaCy exiting with SystemExit, wordfreq returning 0 without jieba and the
+server thread dying without a trace.
 """
 import logging
+import time
 
-# clave -> (mensaje para el usuario, detalle técnico). Separados a propósito:
-# volcar la excepción cruda en la interfaz da avisos de seis líneas ilegibles
-# (yt-dlp suelta el traceback entero dentro del mensaje).
+# key -> (message for the user, technical detail). Separate on purpose: dumping
+# the raw exception into the interface gives unreadable six-line warnings
+# (yt-dlp puts the whole traceback inside the message).
 _SEEN: dict[str, tuple[str, str]] = {}
+_SAID: dict[str, list[str]] = {}        # key -> [text of i18n.js, language it is about]
 
 
-def warn_once(key: str, msg: str, exc: BaseException | None = None) -> None:
-    """Registra `msg` la primera vez que se ve `key`. Las siguientes, calla.
+def warn_once(key: str, msg: str, exc: BaseException | None = None, say: list[str] | None = None) -> None:
+    """Logs `msg` the first time `key` is seen. After that, silent.
+    say: how the interface says it, in its own language.
 
-    La clave agrupa por causa, no por llamada: traducir 500 subtítulos con el
-    motor roto tiene que dejar una línea, no quinientas.
+    The key groups by cause, not by call: translating 500 subtitles with a
+    broken engine has to leave one line, not five hundred.
     """
     if key in _SEEN:
         return
     detalle = "" if exc is None else f"{type(exc).__name__}: {exc}"
     _SEEN[key] = (msg, detalle)
+    if say:
+        _SAID[key] = say
     logging.getLogger("degradado").warning(
         "%s", msg if not detalle else f"{msg} ({detalle})")
 
 
-def active() -> list[str]:
-    """Lo que va degradado, en cristiano y sin la excepción.
+def forget(key: str) -> None:
+    """It works now: the app must stop saying it is missing."""
+    _SEEN.pop(key, None)
+    _SAID.pop(key, None)
 
-    El log lo mira quien ya sabe que hay un problema. Esto es para que la app
-    lo DIGA: si el traductor está roto, el usuario ve las tarjetas vacías y
-    supone que es normal. Nadie reporta lo que cree normal.
+
+# What the language download brings. Until it has run, its absence is not a
+# failure: someone who had just installed the app was told «4 cosas no funcionan».
+_LANGUAGE = ("translate-load-", "spacy-", "piper-", "sample-", "nouns-", "slang-", "wikdict-")
+
+
+def forget_language() -> None:
+    """Language just downloaded: whatever is still broken will be reported again."""
+    for key in [k for k in _SEEN if k.startswith(_LANGUAGE)]:
+        forget(key)
+
+
+def active(language_ready: bool = True) -> list[str]:
+    """What is degraded, in plain words and without the exception.
+
+    The log is read by someone who already knows there is a problem. This is
+    for the app to SAY so: if the translator is broken, the user sees empty
+    cards and assumes that is normal. Nobody reports what they think is normal.
     """
-    return [msg for msg, _ in _SEEN.values()]
+    return [_SEEN[key][0] for key in _shown(language_ready)]
+
+
+def keys(language_ready: bool = True) -> list[list[str] | None]:
+    """The same, for the interface to say it in its language."""
+    return [_SAID.get(key) for key in _shown(language_ready)]
+
+
+def _shown(language_ready: bool) -> list[str]:
+    return [key for key in list(_SEEN) if language_ready or not key.startswith(_LANGUAGE)]
 
 
 def details() -> list[str]:
-    """Con la excepción: para el informe de diagnóstico, no para la interfaz."""
+    """With the exception: for the diagnostics report, not for the interface."""
     return [f"{msg} ({det})" if det else msg for msg, det in _SEEN.values()]
 
 
 def reset() -> None:
-    """Solo para los tests."""
+    """For tests only."""
     _SEEN.clear()
+    _SAID.clear()
+
+
+# Dictionaries that could not be downloaded are requested again after a while:
+# a network cut must not leave them missing until the app restarts.
+RETRY_SECS = 300.0
+PAUSES = (2, 8)            # and twice more on the spot: most cuts last a moment
+
+
+def retry_due(failed_at: dict, threads: dict, key: tuple) -> bool:
+    """Is it time to ask again for what could not be downloaded?"""
+    return (key in failed_at and key not in threads
+            and time.time() - failed_at[key] >= RETRY_SECS)

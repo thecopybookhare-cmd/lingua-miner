@@ -95,3 +95,21 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Dictionaries
+
+LinguaMiner does not include these dictionaries. It downloads the ones for the
+language you study, from the addresses below, and turns them into an index on
+your computer. Their licences ask that you credit them, and share under the same
+licence, if you pass their definitions on (for example, in a public Anki deck).
+
+| Dictionary | Used for | Licence |
+|---|---|---|
+| [Wiktionary](https://www.wiktionary.org/), extracted by [kaikki.org](https://kaikki.org/) | definitions and expressions | CC BY-SA and GFDL |
+| [WikDict](https://www.wikdict.com/) | definitions and translations | CC BY-SA 4.0 |
+| [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict), published by MDBG | Chinese and Cantonese | CC BY-SA 4.0 |
+| [CC-Canto](https://cantonese.org/), © 2015-17 Pleco Inc. | Cantonese | CC BY-SA 3.0 |
+| [german-nouns](https://github.com/gambolputty/german-nouns) | gender and plural of German nouns | CC BY-SA 4.0 |
+
+The index drops some entries and reorders the definitions; the originals are at
+the links.

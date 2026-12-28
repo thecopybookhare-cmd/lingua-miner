@@ -1,19 +1,18 @@
-"""El archivo «Ajustes para asbplayer»: lo que asbplayer necesita para
-LinguaMiner, listo para importar (asbplayer → Ajustes → Otros → «Importar
-Ajustes»).
+"""The «Ajustes para asbplayer» file: what asbplayer needs for LinguaMiner,
+ready to import (asbplayer → Ajustes → Otros → «Importar Ajustes»).
 
-asbplayer no deja que otro programa cambie sus ajustes (su WebSocket solo
-acepta mine-subtitle, load-subtitles, seek-timestamp, get-subtitles,
-get-bound-media y get-mining-history), pero importa un archivo parcial: solo
-cambia las claves que trae y deja el resto como estaba. Todas existen desde
-asbplayer 1.23.0, la versión que trajo las imágenes animadas.
+asbplayer doesn't let another program change its settings (its WebSocket only
+accepts mine-subtitle, load-subtitles, seek-timestamp, get-subtitles,
+get-bound-media and get-mining-history), but it does import a partial file: it
+only changes the keys the file carries and leaves the rest as they were. All of
+them exist since asbplayer 1.23.0, the version that brought animated images.
 """
 
 
 def settings(port: int, note_type: str) -> dict:
-    """Las claves de asbplayer para esta instalación (su puerto y su tipo de
-    nota). 420 px es el ancho de los GIF de la app (media.clip_cmd): sin
-    límite, asbplayer graba la ventana entera y no llega a los 25 fps."""
+    """The asbplayer keys for this install (its port and its note type). 420 px
+    is the width of the app's GIFs (media.clip_cmd): with no limit, asbplayer
+    records the whole window and doesn't reach 25 fps."""
     return {
         "webSocketClientEnabled": True,
         "webSocketServerUrl": f"ws://127.0.0.1:{port}/ws",
@@ -25,12 +24,12 @@ def settings(port: int, note_type: str) -> dict:
         "audioField": "Audio",
         "imageField": "Imatge",
         "sourceField": "Font",
-        "streamingAutoSync": True,             # carga sola la pista que detecta
-        "streamingDisplaySubtitles": False,    # la línea la pone LinguaMiner
+        "streamingAutoSync": True,             # loads the track it detects by itself
+        "streamingDisplaySubtitles": False,    # LinguaMiner fills in the line
         "streamingRecordMedia": True,
         "streamingTakeScreenshot": True,
         "streamingMediaFragmentFormat": "webp",    # Animated WebP
         "streamingAnimatedImageFps": 25,
         "maxImageWidth": 420,
-        "maxImageHeight": 0,                   # 0: sin límite; manda el ancho
+        "maxImageHeight": 0,                   # 0: no limit; the width rules
     }

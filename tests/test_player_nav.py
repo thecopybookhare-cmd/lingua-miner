@@ -1,7 +1,7 @@
-"""Teclas del reproductor: pasar de línea y esconder los subtítulos.
+"""Player keys: moving between lines and hiding the subtitles.
 
-Los dos fallos llegaron de un Windows (dic-2026): la D volvía al principio de la
-misma línea, y los subtítulos desaparecían sin decir nada.
+The two bugs came from a Windows machine (Dec 2026): D went back to the start of
+the same line, and the subtitles vanished without saying anything.
 """
 import json
 import re
@@ -34,14 +34,15 @@ def _run(names, script):
         "const said = []; const t = (k, ...a) => [k, ...a].join(' ');",
         "function lineToast(m){ said.push(m); } function hideLineToast(){ said.push('-'); }",
         "function renderOverlay(){} function fillDual(){}",
-        "let SEGS = [{start:2,end:4},{start:4.5,end:7},{start:6.5,end:9}], CUR = -1, OFFSET = 0;",
+        "let SEGS = [{start:2,end:4},{start:4.5,end:7},{start:6.5,end:9}], CUR = -1, OFFSET = 0, RATE = 1;",
+        *re.findall(r"^const (?:filmAt|lineAt) = .*$", (STATIC / "sync.js").read_text(encoding="utf-8"), re.M),
         "let RECS = [], LIVE = null, SESSION = {id: 's'}, SETTINGS = {keymap: {subs: 'x'}};",
-        "let DUAL = false, HIDE_CA = false, HIDE_ES = false, PANEL_MODE = 'subs';",
+        "let DUAL = false, HIDE_CA = false, HIDE_ES = false, PANEL_MODE = 'subs', DICT = null;",
         "function setCur(i){ CUR = i; }",
         *[_src(n) for n in names],
         script,
     ])
-    out = subprocess.run(["node", "-e", code], capture_output=True, text=True)
+    out = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8")
     assert out.returncode == 0, out.stderr
     return json.loads(out.stdout.strip().splitlines()[-1])
 
@@ -53,7 +54,7 @@ def test_next_reaches_the_end_and_says_so():
       LIVE = {sid: 's'}; nextSeg();
       console.log(JSON.stringify({seen, said, plays: V.plays}));
     """)
-    # en la última no vuelve atrás: lo dice
+    # on the last one it doesn't go back: it says so
     assert r["seen"] == [[0, 2.01], [1, 4.51], [2, 6.51], [2, 6.51]]
     assert r["said"] == ["ts.last_line", "ts.more_lines_soon"] and r["plays"] == 3
 
@@ -92,7 +93,7 @@ def test_next_recommended_uses_the_subtitle_clock():
 
 
 def test_every_jump_to_a_line_goes_through_goto():
-    # con la auto-pausa, un salto sin avisar de la línea nueva rebotaba a la vieja
+    # with auto-pause, an unannounced jump to the new line bounced back to the old one
     assert re.search(r'querySelector\("\.time"\)\.onclick = \(\) => gotoSeg\(i\)', APP_JS)
     replay = APP_JS[APP_JS.index('$("wp-replay").onclick'):]
     assert "else gotoSeg(POP.segIndex);" in replay[:replay.index("\n};")]

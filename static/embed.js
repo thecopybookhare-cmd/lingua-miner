@@ -1,17 +1,28 @@
-// LinguaMiner incrustado sobre Netflix (?embed=netflix).
+// LinguaMiner embedded over Netflix (?embed=netflix), Disney+ (?embed=disney) or the
+// video of any other page (?embed=web; the rest of it, in embed-web.js).
+// What follows says Netflix, which was the first; it holds for all.
 //
-// La extensión «LinguaMiner for Netflix» monta esta misma página en un iframe
-// transparente encima del reproductor de Netflix. Aquí `V` no es un <video>:
-// es un RemoteVideo que refleja el vídeo de Netflix (la extensión manda su
-// estado cada 100 ms) y le devuelve las órdenes (reproducir, pausar, saltar).
-// Así el reproductor de la app —subtítulo, popup, editor, auto-pausa, teclas—
-// corre con su código de siempre. Ver docs/specs/2026-11-29-netflix-overlay-design.md.
+// The LinguaMiner extension mounts this same page in a transparent iframe on top
+// of the Netflix player. Here `V` is not a <video>: it is a RemoteVideo that
+// mirrors the Netflix video (the extension sends its state every 100 ms) and
+// sends the commands back to it (play, pause, seek).
+// So the app's player (subtitle, popup, editor, auto-pause, keys) runs with its
+// usual code. See docs/architecture.md.
 //
-// Se carga entre i18n.js y app.js: app.js usa EMBED y RemoteVideo al cargar;
-// lo de aquí usa las funciones de app.js solo al ejecutarse.
+// Loaded between i18n.js and app.js: app.js uses EMBED and RemoteVideo on load;
+// the code here uses app.js functions only when run.
 
-const EMBED = new URLSearchParams(location.search).get("embed") === "netflix";
-let EMBED_ORIGIN = null;          // origen de la página de la extensión (el padre)
+// seekMs: how long a seek may take to show (Disney+ loads again)
+// subsMs: how long the extension may take to read the subtitles (Disney+'s come in
+// many files)
+const EMBED_SITES = { netflix: { name: "Netflix", seekMs: 2500, subsMs: 12000 },
+                      disney: { name: "Disney+", seekMs: 10000, subsMs: 30000, slow: true },
+                      web: { name: "", seekMs: 6000, subsMs: 20000 } };      // name: the page's
+const EMBED_LOADING_MS = 10000;   // and if the film stands still meanwhile: it is loading
+const EMBED_ID = new URLSearchParams(location.search).get("embed");
+const EMBED = Object.hasOwn(EMBED_SITES, EMBED_ID || "");
+const EMBED_SITE = EMBED_SITES[EMBED ? EMBED_ID : "netflix"];
+let EMBED_ORIGIN = null;          // origin of the extension page (the parent)
 
 function embedPost(msg) {
   if (EMBED && EMBED_ORIGIN) window.parent.postMessage(msg, EMBED_ORIGIN);
@@ -24,11 +35,17 @@ class RemoteVideo extends EventTarget {
     this._dur = NaN;
     this._rate = 1;
     this._stamp = 0;
-    this._confirmed = true;       // pausado, según el último estado de Netflix
-    this._want = null;            // {paused, until}: una orden todavía en camino
-    this._seekTo = null;
-    this._seekAt = 0;
-    this._hold = null;            // salto mínimo omitido en pausa: se finge hecho
+    this._confirmed = true;       // paused, per Netflix's latest state
+    this._want = null;            // {paused, until}: a command still on its way
+    this._seekTo = null;          // where the app wants it: what currentTime says meanwhile
+    this._going = null;           // the seek the site is doing now: on its way there, or to an earlier one
+    this._seekAt = -Infinity;     // when that one was asked for
+    this._from = 0;               // where the film was then
+    this._again = false;          // it can be asked for once more
+    this._was = null;             // what the last state said
+    this._away = 0;               // states in a row at a third place
+    this._hold = null;            // tiny seek skipped while paused: faked as done
+    this._floor = null;           // where the last seek went: just before it is still it
     this.src = "";
   }
 
@@ -36,32 +53,45 @@ class RemoteVideo extends EventTarget {
 
   get paused() { return this._want ? this._want.paused : this._confirmed; }
   get duration() { return this._dur; }
+  get seeking() { return this._seekTo !== null; }
 
   get currentTime() {
     if (this._seekTo !== null) return this._seekTo;
     if (this.paused) return this._t;
-    // entre dos estados (100 ms) el tiempo sigue corriendo; sin pasarse
+    // between two states (100 ms) time keeps running; without overshooting
     const ahead = ((performance.now() - this._stamp) / 1000) * this._rate;
     return this._t + Math.min(0.25, Math.max(0, ahead));
   }
 
   set currentTime(v) {
     v = Math.max(0, Number(v) || 0);
-    // La auto-pausa recoloca unas décimas al final de la línea. En Netflix
-    // cada salto vuelve a cargar el vídeo, así que en pausa no se salta por
-    // menos de un cuarto de segundo.
+    // Auto-pause repositions by a few tenths at the end of the line. On Netflix
+    // every seek loads the video again, so when paused there is no seek for
+    // less than a quarter of a second.
     if (this.paused && Math.abs(v - this.currentTime) < 0.25) {
-      // pero la app tiene que verlo hecho: si no, tras la auto-pausa el
-      // vídeo queda unas centésimas después de la línea y el subtítulo se borra
+      // but the app has to see it done: otherwise, after auto-pause the video
+      // stays a few hundredths past the line and the subtitle is cleared
       this._hold = v;
       this._t = v;
       return;
     }
-    this._hold = null;
+    this._hold = this._floor = null;
+    const from = this.currentTime;
     this._seekTo = v;
-    this._seekAt = performance.now();
     this._t = v;
-    embedPost({ type: "cmd", op: "seek", t: v });
+    // One seek at a time. "Next" twice in a row asked for the second with the first half
+    // done: some players lose it, and the old line came back. The last one asked for
+    // goes when the film gets there.
+    if (this._going === null) this._go(from, performance.now() - this._seekAt < EMBED_SITE.seekMs);
+  }
+
+  _go(from, again) {
+    this._from = from;
+    this._again = again;            // right behind another, it may have been lost
+    this._away = 0;
+    this._going = this._seekTo;
+    this._seekAt = performance.now();
+    embedPost({ type: "cmd", op: "seek", t: this._going });
   }
 
   get playbackRate() { return this._rate; }
@@ -86,14 +116,23 @@ class RemoteVideo extends EventTarget {
     embedPost({ type: "cmd", op: "pause" });
   }
 
-  // lo que un <video> tiene y aquí no significa nada
+  // The site couldn't seek: the video stays where it was, unless it was asked for another
+  // meanwhile. true: it stays.
+  seekFailed() {
+    const more = this._going !== null && this._going !== this._seekTo;
+    this._going = null;
+    if (more) this._go(this._from, false); else this._seekTo = null;
+    return !more;
+  }
+
+  // what a <video> has and means nothing here
   removeAttribute() {}
   load() {}
   canPlayType() { return ""; }
 
-  // Estado que manda la extensión: {t, paused, dur, rate}. Los eventos salen
-  // en el orden de un <video>: primero play/pause y seeked, después
-  // timeupdate (la auto-pausa de app.js depende de ese orden).
+  // State sent by the extension: {t, paused, dur, rate}. Events come out in a
+  // <video>'s order: first play/pause and seeked, then timeupdate (app.js's
+  // auto-pause depends on that order).
   onState(s) {
     const now = performance.now();
     const t = Number(s.t) || 0;
@@ -105,16 +144,32 @@ class RemoteVideo extends EventTarget {
     }
     if (s.rate) this._rate = s.rate;
     let seeked = false;
-    if (this._seekTo !== null) {
-      if (Math.abs(t - this._seekTo) < 0.6 || now - this._seekAt > 2500) {
-        this._seekTo = null;
+    if (this._going !== null) {
+      // Where a seek may take a while: it neither stays where it was nor arrives, so
+      // it was swapped for another (their bar). Three in a row, in case it's passing.
+      const gone = (now - this._seekAt) / 1000 * Math.max(1, this._rate);
+      const still = t > this._from - 1.5 && t < this._from + gone + 1.5;
+      this._away = EMBED_SITE.slow && !still ? this._away + 1 : 0;
+      const near = Math.abs(t - this._going) < 0.6, loading = !paused && t === this._was;
+      const late = now - this._seekAt > (loading ? Math.max(EMBED_LOADING_MS, EMBED_SITE.seekMs) : EMBED_SITE.seekMs);
+      const swapped = this._away >= 3, over = near || late;
+      if (!swapped && over && this._going !== this._seekTo) this._go(t, true);   // now, the last one asked for
+      else if (!swapped && over && !near && this._again) this._go(t, false);     // that one was lost
+      else if (swapped || over) {
+        if (near) this._floor = this._seekTo;
+        this._seekTo = this._going = null;
         seeked = true;
       }
     } else if (Math.abs(t - this.currentTime) > 1.5) {
-      seeked = true;               // un salto que no pidió la app (la barra de Netflix)
+      seeked = true;               // a seek the app didn't ask for (Netflix bar)
     }
     if (this._hold !== null && !(paused && Math.abs(t - this._hold) < 0.5)) this._hold = null;
-    if (this._seekTo === null) this._t = this._hold !== null ? this._hold : t;
+    // The site may land a little before the target, or not have left yet: with 0.08 s
+    // between two lines that was still the previous one, and "next" repeated it. Going
+    // past the target isn't the end of it: the film goes on until the seek lands.
+    if (this._floor !== null && (t < this._floor - 1 || now - this._seekAt > EMBED_SITE.seekMs)) this._floor = null;
+    if (this._seekTo === null) this._t = this._hold ?? Math.max(t, this._floor ?? 0);
+    this._was = t;
     this._stamp = now;
     if (this._want && (paused === this._want.paused || now > this._want.until)) this._want = null;
     const changed = paused !== this._confirmed;
@@ -125,12 +180,17 @@ class RemoteVideo extends EventTarget {
   }
 }
 
-// ---------- el resto solo existe incrustado ----------
-let NF_CAPTURING = false;         // asbplayer está grabando una línea: sin auto-pausa
+// ---------- the rest only exists embedded ----------
+let NF_CAPTURING = false;         // asbplayer is recording a line: no auto-pause
 let EMBED_RECTS = [], EMBED_LAST_ZONES = "", EMBED_LAST_KEYS = "", EMBED_RELEASED = 0;
-let EMBED_PX = -1, EMBED_PY = -1;      // último sitio del puntero dentro de la capa
+let EMBED_PX = -1, EMBED_PY = -1;      // last pointer position inside the overlay
 let EMBED_EP = "", EMBED_TITLE = "", EMBED_RETRY = null;
-let EMBED_OLD = null, EMBED_OLD_UNTIL = 0;   // sesión del episodio anterior
+let EMBED_OLD = null, EMBED_OLD_UNTIL = 0;   // previous episode's session
+let EMBED_CAN = new Set();             // what the extension does on its own: "subs", "record", "hear"
+let EMBED_SUBS = null, EMBED_SUBS_UNTIL = 0;  // the subtitles it read, and until when to wait for them
+let EMBED_LAST_LANG = "";
+let NF_RECORDING = null;               // {id, done}: the line it is recording
+let NF_FAIL = null;                    // why the last recording didn't come out
 
 function embedNote(key, ...args) {
   const el = document.getElementById("embed-note");
@@ -139,26 +199,72 @@ function embedNote(key, ...args) {
   el.hidden = !key;
 }
 
-// Antes de una tarjeta: asbplayer graba la línea (la reproduce una vez) y
-// devuelve su audio y su imagen. null si no pudo; la tarjeta sale igual.
-// asbplayer graba la pestaña tal como se ve: mientras graba, la capa entera
-// se esconde (clase nf-rec). En la prueba real, la línea con las palabras
-// marcadas y el aviso «Grabando…» salían en la imagen de la tarjeta.
+// Before a card: the extension records the line (plays it once), or asbplayer if
+// the extension can't, and the audio and image come back. null if neither could;
+// the card is made anyway.
+// The tab is recorded as it looks: meanwhile the whole overlay is hidden (class
+// nf-rec). In the real test, the line with the marked words and the
+// "Recording…" notice ended up in the card's image.
+const nfAsb = (i) => api("/api/asbplayer/capture", {
+  method: "POST",
+  body: JSON.stringify({ session_id: SESSION.id, segment_index: i }),
+});
+
+// the extension's own recording: {audio, image, from, until} or {error}.
+// wait: if Chrome doesn't allow it yet, ask for the click on the icon
+function nfOwn(seg, wait) {
+  const id = String(performance.now());
+  return new Promise((done) => {
+    // two clicks and Chrome's question (25 s each), the seek (10 s) and the line:
+    // past that, it isn't coming
+    const late = setTimeout(() => done({ error: "slow" }), 95000 + (seg.end - seg.start) * 1000);
+    NF_RECORDING = { id, done: (r) => { clearTimeout(late); done(r); } };
+    embedPost({ type: "cmd", op: "record", id, wait, start: filmAt(seg.start), end: filmAt(seg.end) });
+  }).finally(() => { NF_RECORDING = null; });
+}
+
+// Whoever uses asbplayer and hasn't allowed the extension to record goes on as
+// before, without being asked anything, as long as asbplayer does it.
+async function nfRecord(i) {
+  if (!EMBED_CAN.has("record")) return nfAsb(i);
+  const seg = SEGS[i], sid = SESSION.id;
+  const alone = EMBED_ID === "web";            // asbplayer isn't on other pages
+  let got = await nfOwn(seg, alone);
+  if (got.error === "not-allowed" && !alone) {
+    const r = await nfAsb(i);
+    if (r && !r.error) return r;
+    got = await nfOwn(seg, true);
+  }
+  if (got.error) {
+    const key = { "not-allowed": "err.rec_allow", slow: "err.rec_slow" }[got.error] || "err.rec_failed";
+    return { error: t(key), error_key: key };
+  }
+  const form = new FormData();
+  for (const [k, v] of Object.entries({ session_id: sid, segment_index: i, seg_start: seg.start,
+    start: got.from, end: got.until })) form.append(k, v);
+  if (got.audio) form.append("audio", embedFile(got.audio, "audio/webm"), "line.webm");
+  if (got.image) form.append("image", embedFile(got.image, "image/webp"), "line.webp");
+  return api("/api/streaming/clip", { method: "POST", body: form });
+}
+
+function embedFile(base64, type) {
+  const raw = atob(base64);
+  return new Blob([Uint8Array.from(raw, (c) => c.charCodeAt(0))], { type });
+}
+
 async function nfCapture(i) {
   if (!SESSION) return null;
   NF_CAPTURING = true;
+  NF_FAIL = null;
   document.documentElement.classList.add("nf-rec");
-  embedReport();                  // suelta el puntero: lo que se ve es Netflix
+  embedReport();                  // releases the pointer: what's seen is Netflix
   try {
-    const r = await api("/api/asbplayer/capture", {
-      method: "POST",
-      body: JSON.stringify({ session_id: SESSION.id, segment_index: i }),
-    });
-    if (!r || r.error) { toast(errMsg(r, t("err.asb_offline")), "err"); return null; }
+    const r = await nfRecord(i);
+    if (!r || r.error) { NF_FAIL = r; toast(errMsg(r, t("err.asb_offline")), "err"); return null; }
     const seg = SEGS[r.segment_index];
     if (seg) { seg.audio_file = r.audio_file; seg.image_file = r.image_file; }
-    // asbplayer grabó la ventana entera: la tarjeta irá a pocos fps. Después
-    // de los avisos de la tarjeta, que si no lo taparían enseguida.
+    // asbplayer recorded the whole window: the card will run at low fps. After the
+    // card's notices, which would otherwise cover it at once.
     if (r.image_warning)
       setTimeout(() => toast(t("ts.big_image", r.image_warning), "err", null, 10000), 3000);
     return r;
@@ -170,37 +276,201 @@ async function nfCapture(i) {
   }
 }
 
+// A card was saved without its voice: why, and a button that records the line again
+// for that same card. It stays a good while: nobody was looking for a notice.
+// card: {card_id, paraula, sid, start}
+function nfNoVoice(card, fail = NF_FAIL) {
+  const why = fail?.error_key === "err.asb_offline" ? t("ts.nf_offline") : errMsg(fail, t("err.rec_failed"));
+  toast(why, "err", { label: t("ts.rec_again"), fn: () => nfAgain(card) }, 20000);
+}
+
+async function nfAgain(card) {
+  const i = SESSION?.id === card.sid ? SEGS.findIndex((s) => s.start === card.start) : -1;
+  if (i < 0) { toast(t("ts.nf_gone"), "err"); return; }
+  // recorded already, but Anki was closed: it only has to reach the card
+  if (!SEGS[i].audio_file && !(await nfCapture(i))) { nfNoVoice(card); return; }
+  const r = await api(`/api/cards/${card.card_id}/record-again`, { method: "POST" }).catch(() => null);
+  if (!r || r.error) { nfNoVoice(card, r); return; }
+  toast(t("ts.card_voiced", card.paraula), "ok");
+  refreshAnki();
+}
+
+// The subtitles the extension read, turned into this episode's session.
+// undefined: it didn't bring them, and asbplayer is asked.
+async function embedOwnSubs() {
+  const d = EMBED_SUBS;
+  const r = await api("/api/streaming/open", {
+    method: "POST",
+    body: JSON.stringify({ site: EMBED_ID, episode: EMBED_EP, title: EMBED_TITLE,
+      lang: d.lang, format: d.format, text: d.text }),
+  });
+  if (r.error_key === "err.subs_lang") {      // the language changed in another window
+    SETTINGS = await api("/api/settings");
+    EMBED_SUBS = null;
+  }
+  return r.error ? undefined : r;
+}
+
+// The title can arrive after the subtitles (see content.js).
+function embedTitle(d) {
+  if (String(d.id || "") !== EMBED_EP) return;
+  EMBED_TITLE = String(d.title || "");
+  // with asbplayer, the name is the one of its subtitles
+  if (!SESSION || (SESSION.srt_source !== EMBED_ID && EMBED_ID !== "web") || SESSION.title === EMBED_TITLE) return;
+  SESSION.title = EMBED_TITLE;
+  embedPost({ type: "session", title: EMBED_TITLE });
+  api("/api/streaming/title", {
+    method: "POST",
+    body: JSON.stringify({ site: EMBED_ID, episode: EMBED_EP, title: EMBED_TITLE }),
+  }).catch(() => {});
+}
+
+function embedSubs(d) {
+  if (String(d.id || "") !== EMBED_EP) return;         // the previous episode's
+  EMBED_SUBS = d;
+  embedOpen();
+}
+
+// what to say when there are no lines and asbplayer isn't there either
+function embedWhy() {
+  if (!EMBED_CAN.has("subs")) return ["embed.asb_offline", ASB_PICK, EMBED_SITE.name];
+  const code = SETTINGS?.language;
+  const name = (SETTINGS?.languages || []).find((l) => l.code === code)?.name || code || "";
+  const key = { none: "embed.subs_none", pictures: "embed.subs_pictures" }[EMBED_SUBS?.state];
+  return [key || "embed.subs_failed", name, EMBED_SITE.name];
+}
+
 async function embedOpen() {
+  if (EMBED_ID === "web") { await webOpen(); return; }
   clearTimeout(EMBED_RETRY);
   const again = (ms) => { EMBED_RETRY = setTimeout(embedOpen, ms); };
+  const ep = EMBED_EP;
   let r = null;
+  if (EMBED_CAN.has("subs")) {
+    if (!EMBED_SUBS && Date.now() < EMBED_SUBS_UNTIL) {
+      embedNote("embed.reading_subs", EMBED_SITE.name);
+      again(1000);
+      return;
+    }
+    if (EMBED_SUBS?.state === "ok") {
+      try {
+        r = await embedOwnSubs();
+      } catch (e) {
+        embedNote("embed.lm_offline");
+        again(3000);
+        return;
+      }
+      if (EMBED_EP !== ep) return;            // another episode started meanwhile
+      if (r) {
+        await embedShow(r.session_id);
+        // opened another day, it kept the title it had then
+        if (EMBED_TITLE && EMBED_TITLE !== EMBED_SITE.name) embedTitle({ id: ep, title: EMBED_TITLE });
+        return;
+      }
+    }
+  }
   try {
     r = await api("/api/asbplayer/open", {
       method: "POST",
-      body: JSON.stringify({ site: "netflix", title: EMBED_TITLE }),
+      body: JSON.stringify({ site: EMBED_ID, title: EMBED_TITLE }),
     });
   } catch (e) {
-    embedNote("embed.lm_offline");          // el servidor se reinicia o se cerró
+    embedNote("embed.lm_offline");          // the server is restarting or was closed
     again(3000);
     return;
   }
   if (!r || r.error) {
     const offline = !r || r.error_key === "err.asb_offline";
-    embedNote(offline ? "embed.asb_offline" : "embed.waiting_subs", ASB_PICK);
+    embedNote(...(offline ? embedWhy() : ["embed.waiting_subs", ASB_PICK, EMBED_SITE.name]));
     again(offline ? 3000 : 2000);
     return;
   }
-  // episodio nuevo: asbplayer tarda un momento en cargar su pista
+  // new episode: asbplayer takes a moment to load its track
   if (r.session_id === EMBED_OLD && Date.now() < EMBED_OLD_UNTIL) {
-    embedNote("embed.waiting_subs", ASB_PICK);
+    embedNote("embed.waiting_subs", ASB_PICK, EMBED_SITE.name);
     again(2000);
     return;
   }
   EMBED_OLD = null;
+  await embedShow(r.session_id);
+}
+
+// The film whose session is open: until the next one's opens, SESSION is still that of the
+// episode before.
+let EMBED_FILM = null;                 // {ep, sid, at} and, left half-way, what leftNext() says
+const EMBED_SETTLE_MS = 5000;          // and the player may still say the time of that one
+
+// Is the time V says that of the film in SESSION? An ad in the film's own player is much
+// shorter (the session may only know when the last line ends).
+function embedPlays() {
+  const f = EMBED_FILM;
+  if (BEST_JOB?.tape) return false;     // it is where the lines being recorded are (best.js)
+  return !!f && f.ep === EMBED_EP && f.sid === SESSION?.id && V.duration > (SESSION.duration_secs || 0) * 0.9;
+}
+const embedKnows = () => embedPlays() && Date.now() - EMBED_FILM.at >= EMBED_SETTLE_MS;
+
+// ---------- left half-way, and the site starts it from 0 ----------
+// It is asked once, small, whether to go on from there. And until it is known what they
+// do, that place isn't saved over: closing the page at once keeps it.
+const LEFT_WAIT_MS = 3000;     // near the start this long: the site isn't going back by itself
+const LEFT_SHOWN = 20;         // seconds of film the offer stays. Paused, it isn't in the way
+const LEFT_SEEN = 120;         // having watched this much, they are seeing it again
+
+// f.left: the place, in seconds; 0, nothing to keep, the place saved follows the film.
+// f.offer: "" not asked yet, "on", "off" asked already. f.seen: seconds of film watched.
+// t: where the film is; now: the clock; sure: that time is this film's; busy: something
+// else is being asked.
+function leftNext(f, t, now, { rate = 1, sure = true, busy = false } = {}) {
+  const step = t - (f.was ?? t);
+  const jump = step < -1.5 || step > 1.5 + (now - f.clock) / 1000 * rate;    // a hidden tab says it less often
+  const near = t < Math.min(60, f.left / 2);
+  f.was = t;
+  f.clock = now;
+  if (!near || f.still === undefined) f.still = now;
+  if (!sure) return;
+  if (!jump && step > 0) f.seen += step;
+  if (f.offer === "on") {
+    if (busy) f.shown = f.seen;
+    if (jump || f.seen - f.shown >= LEFT_SHOWN) f.offer = "off";
+  } else if (!f.offer && now - f.still >= LEFT_WAIT_MS) {
+    f.offer = "on";
+    f.shown = f.seen;
+  }
+  if (t >= f.left || f.seen >= LEFT_SEEN) f.left = 0;
+}
+
+function embedLeft() {
+  const f = EMBED_FILM, box = $("embed-left"), film = embedPlays();
+  const busy = ["embed-ask", "sync-box", "embed-note"].some((id) => !$(id).hidden);
+  if (f?.left && film && !V.seeking) {
+    if (halfWay({ ...SESSION, duration_secs: V.duration }))
+      leftNext(f, V.currentTime, Date.now(), { rate: V.playbackRate, sure: embedKnows(), busy });
+    else f.left = 0;
+  }
+  const on = film && f.left > 0 && f.offer === "on" && !busy;
+  if (box.hidden === !on) return;
+  box.hidden = !on;
+  if (on) $("el-text").textContent = V.duration < 600 ? t("embed.left_at", fmtTime(f.left))
+    : t("embed.left_min", Math.max(1, Math.floor(f.left / 60)));
+}
+
+// If the site can't go there the place is still kept: it is let go on arriving.
+function leftGo() {
+  const at = EMBED_FILM.left;
+  EMBED_FILM.offer = "off";
+  embedLeft();
+  V.currentTime = at;
+  setCur(SegMap.at(SEGS, lineAt(at), -1));
+}
+
+async function embedShow(sid) {
+  const ep = EMBED_EP;
   embedNote("");
-  if (SESSION?.id !== r.session_id) await openSession(r.session_id);
-  // la línea de donde está Netflix ahora: con el vídeo en pausa no llegaría
-  // otro timeupdate hasta reproducir o saltar
+  if (SESSION?.id !== sid || !SEGS.length) await openSession(sid);
+  if (EMBED_FILM?.ep !== ep || EMBED_FILM.sid !== sid)
+    EMBED_FILM = { ep, sid, at: Date.now(), left: SESSION?.film_pos || 0, offer: "", seen: 0 };
+  // the line where Netflix is now: with the video paused no other timeupdate
+  // would arrive until playing or seeking
   V.dispatchEvent(new Event("timeupdate"));
   embedPost({ type: "session", title: SESSION?.title || "" });
 }
@@ -211,21 +481,39 @@ function embedEpisode(d) {
   const first = !EMBED_EP;
   EMBED_EP = id;
   EMBED_TITLE = String(d.title || "");
-  if (!first && SESSION) { EMBED_OLD = SESSION.id; EMBED_OLD_UNTIL = Date.now() + 60000; }
+  EMBED_SUBS = null;
+  EMBED_SUBS_UNTIL = Date.now() + EMBED_SITE.subsMs;
+  if (EMBED_ID === "web") webEpisode(d);
+  if (!first && SESSION) {
+    EMBED_OLD = SESSION.id;
+    // On Disney+ the track is chosen by hand, at leisure, and its file carries the
+    // episode's name: the same session is always the previous one's.
+    EMBED_OLD_UNTIL = EMBED_SITE.slow ? Infinity : Date.now() + 60000;
+    // its lines are no longer valid: meanwhile, the site's subtitles
+    stopDict();
+    closeCard();
+    closePopup();
+    SEG_GEN++;                    // a translation on its way is from the old list
+    SEGS = [];
+    CUR = -1;
+    renderOverlay();
+    embedPost({ type: "waiting" });
+  }
   embedOpen();
 }
 
 const EMBED_ZONES = ["overlay-ca", "overlay-es", "word-pop", "card-panel", "side-panel",
-  "help-view", "conj-view", "toast", "embed-note", "nf-bar"];
+  "help-view", "conj-view", "toast", "embed-note", "embed-ask", "embed-left", "nf-bar", "sync-box", "best-note", "best-tape",
+  "dict-box"];
 
-// ---------- la barra de comprensión: baja al llevar el ratón arriba ----------
-// content.js avisa («top») cuando el puntero entra o sale de la franja de
-// arriba de Netflix. Visible, la barra es zona de la app: el puntero sobre ella
-// ya no es de Netflix, y lo sigue el pointermove de initEmbed.
-const NFB_BAND = 90;              // px: la franja de arriba (la misma que content.js)
+// ---------- the comprehension bar: comes down when the mouse goes to the top ----------
+// content.js reports ("top") when the pointer enters or leaves the strip at the
+// top of Netflix. Visible, the bar is the app's area: the pointer over it no
+// longer belongs to Netflix, and initEmbed's pointermove follows it.
+const NFB_BAND = 90;              // px: the top strip (same as content.js)
 const NFB_HIDE_MS = 1000;
 let NFB_TIMER = null;
-let NFB_WANT = false;             // el ratón está arriba: si aún no hay datos, baja al tenerlos
+let NFB_WANT = false;             // mouse is at the top: if no data yet, drop when it arrives
 
 function nfBarInside(x, y) {
   const bar = document.getElementById("nf-bar");
@@ -234,23 +522,33 @@ function nfBarInside(x, y) {
   return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 }
 
+// the notices come out under it, not over its buttons; how tall it is depends on the window
+function nfBarShow(bar) {
+  bar.classList.add("show");
+  document.body.style.setProperty("--nf-end", `${bar.offsetTop + bar.offsetHeight}px`);
+}
+
 function nfBarHover(on) {
   const bar = document.getElementById("nf-bar");
   if (!bar) return;
   clearTimeout(NFB_TIMER);
   NFB_WANT = on;
-  if (on) { if (!bar.hidden) bar.classList.add("show"); return; }
+  if (on) { if (!bar.hidden) nfBarShow(bar); return; }
   NFB_TIMER = setTimeout(() => {
-    if (!nfBarInside(EMBED_PX, EMBED_PY)) bar.classList.remove("show");
+    // still on it (pressing a button also says "it left"): look again later, because it can
+    // go in one quick move, or out of the window, and nobody would say so
+    if (nfBarInside(EMBED_PX, EMBED_PY)) nfBarHover(false);
+    else bar.classList.remove("show");
   }, NFB_HIDE_MS);
 }
 
-// El puntero sobre la capa (una zona de la app) no lo ve content.js. Pasa al
-// bajar la barra: su zona cruza un instante bajo el puntero quieto y la capa
-// se queda con él; el siguiente movimiento solo llega aquí. Aquí la barra
-// solo se mantiene (sobre ella, o aún arriba) o se esconde: bajarla es cosa de
-// content.js, con el puntero sobre Netflix. Si no, bajaba también al pasar
-// por arriba de la lista (G), del editor o de la ayuda, y les quitaba clics.
+// content.js doesn't see the pointer over the overlay (an app area). It happens
+// when the bar comes down: its area passes for an instant under the still
+// pointer and the overlay keeps it; the next movement only arrives here. Here the
+// bar is only kept (over it, or still at the top) or hidden: bringing it down is
+// content.js's business, with the pointer over Netflix. Otherwise it also came
+// down when passing over the top of the list (G), the editor or the help, and
+// took clicks from them.
 function nfBarFollow(x, y) {
   const want = nfBarInside(x, y) || (NFB_WANT && y < NFB_BAND);
   if (want !== NFB_WANT) nfBarHover(want);
@@ -258,7 +556,7 @@ function nfBarFollow(x, y) {
 
 function embedRect(el) {
   if (!el || el.hidden) return null;
-  // escondida arriba no cuenta: si no, robaría clics a la barra de Netflix
+  // hidden at the top doesn't count: otherwise it'd steal clicks from Netflix's bar
   if (el.id === "nf-bar" && !el.classList.contains("show")) return null;
   const cs = getComputedStyle(el);
   if (cs.display === "none" || cs.visibility === "hidden") return null;
@@ -268,7 +566,7 @@ function embedRect(el) {
 }
 
 function embedZones() {
-  // grabando (nf-rec): no se ve nada de la app, así que nada atrapa el ratón
+  // recording (nf-rec): nothing of the app is visible, so nothing traps the mouse
   if (document.documentElement.classList.contains("nf-rec")) return { rects: [], modal: false };
   const rects = EMBED_ZONES.map((id) => embedRect(document.getElementById(id))).filter(Boolean);
   const open = (id) => !document.getElementById(id).hidden;
@@ -281,45 +579,57 @@ function embedKeys() {
   const km = SETTINGS?.keymap || DEFAULT_KEYMAP;
   const list = new Set([...Object.values(km), " ", "ArrowLeft", "ArrowRight", "ArrowUp",
     "ArrowDown", "1", "2", "3", "4", "5", "[", "]", "k", "?", "Escape"]);
+  if (syncKey()) list.add(syncKey());
   if (!document.getElementById("card-panel").hidden) list.add("Enter");
-  return { list: [...list], fsKey: km.fullscreen || "f" };
+  const writing = dictKeys(list);
+  return { list: [...list], fsKey: writing ? "none" : km.fullscreen || "f" };
 }
 
 function embedReport() {
   if (!EMBED_ORIGIN) return;
+  if (EMBED_ID === "web") webShowing();
   const z = embedZones();
   EMBED_RECTS = z.rects;
   const zs = JSON.stringify(z);
   if (zs !== EMBED_LAST_ZONES) {
     EMBED_LAST_ZONES = zs;
     embedPost({ type: "zones", ...z });
-    // se cerró lo que había bajo el puntero quieto: el próximo clic es de Netflix
+    // what was under the still pointer closed: the next click is Netflix's
     if (EMBED_PX >= 0 && !embedInside(EMBED_PX, EMBED_PY)) embedRelease();
   }
   const k = embedKeys();
   const ks = JSON.stringify(k);
   if (ks !== EMBED_LAST_KEYS) { EMBED_LAST_KEYS = ks; embedPost({ type: "keys", ...k }); }
+  // the extension looks for the subtitles in the language being studied
+  const lang = SETTINGS?.language || "";
+  if (EMBED_CAN.has("subs") && lang && lang !== EMBED_LAST_LANG) {
+    EMBED_LAST_LANG = lang;
+    embedPost({ type: "want", lang });
+  }
 }
 
 function embedInside(x, y) {
   return EMBED_RECTS.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
 }
 
-// el puntero salió de lo que es de la app: que los clics vuelvan a Netflix
+// the pointer left what belongs to the app: let clicks go back to Netflix
 function embedRelease() {
   const now = performance.now();
   if (now - EMBED_RELEASED < 100) return;
   EMBED_RELEASED = now;
-  // sin la capa, el puntero ya no pasa por aquí: su última posición caduca
+  // without the overlay the pointer no longer passes here: its last position expires
   EMBED_PX = EMBED_PY = -1;
   embedPost({ type: "release" });
 }
 
-// La extensión que necesita esta versión de la app. Tras actualizar
-// LinguaMiner, Chrome sigue con el content.js de antes hasta que se recarga la
-// extensión: sin esto, lo nuevo (la barra de comprensión) no aparecería y
-// nadie sabría por qué.
-const EXT_MIN = "1.44.0";
+// The extension this version of the app needs. After updating LinguaMiner,
+// Chrome keeps the old content.js until the extension is reloaded: without this,
+// the new part (the comprehension bar) wouldn't appear and nobody would know why.
+// It only goes up to a version the Chrome Web Store has already published
+// (app/config.py; tests/test_store.py checks it), or, until there is a first one, to
+// that of the folder that comes with the app. Messages the app doesn't know
+// are ignored, so a newer extension does no harm.
+const EXT_MIN = "2.0.0";
 let EMBED_EXT_WARNED = false;
 
 function verLess(a, b) {
@@ -331,10 +641,13 @@ function verLess(a, b) {
   return false;
 }
 
-function embedCheckExt(ext) {
+// install: how it was installed. Empty in extensions from before the store,
+// which were all from the folder.
+function embedCheckExt(ext, install) {
   if (EMBED_EXT_WARNED || (ext && !verLess(ext, EXT_MIN))) return;
   EMBED_EXT_WARNED = true;
-  toast(t("embed.ext_old"), "err", { label: t("embed.copy_ext"), fn: () => {
+  const folder = !install || install === "development";
+  toast(t(folder ? "embed.ext_old" : "embed.ext_old_store"), "err", { label: t("embed.copy_ext"), fn: () => {
     const text = "chrome://extensions";
     if (!document.hasFocus()) embedPost({ type: "cmd", op: "copy", text });
     else navigator.clipboard?.writeText(text).catch(() => embedPost({ type: "cmd", op: "copy", text }));
@@ -347,16 +660,18 @@ function embedOnMessage(e) {
   const d = e.data;
   if (!d || typeof d !== "object") return;
   if (d.type === "hello") {
-    EMBED_ORIGIN = e.origin;                 // desde aquí, solo a ese origen
-    EMBED_LAST_ZONES = EMBED_LAST_KEYS = "";
+    EMBED_ORIGIN = e.origin;                 // from here on, only to that origin
+    EMBED_LAST_ZONES = EMBED_LAST_KEYS = EMBED_LAST_LANG = "";
+    EMBED_CAN = new Set(Array.isArray(d.can) ? d.can : []);
     embedReport();
-    embedCheckExt(String(d.ext || ""));
+    embedCheckExt(String(d.ext || ""), String(d.install || ""));
     return;
   }
   if (!EMBED_ORIGIN || e.origin !== EMBED_ORIGIN) return;
   switch (d.type) {
     case "state":
       V.onState(d);
+      embedLeft();
       break;
     case "key":
       document.dispatchEvent(new KeyboardEvent("keydown", {
@@ -368,8 +683,35 @@ function embedOnMessage(e) {
     case "episode":
       embedEpisode(d);
       break;
+    case "title":
+      embedTitle(d);
+      break;
+    case "subs":
+      embedSubs(d);
+      break;
+    case "line":                    // over a small video, how high the line goes
+      document.documentElement.style.setProperty("--embed-sub-bottom", d.bottom > 0 ? `${Number(d.bottom)}px` : "13%");
+      break;
+    case "more":                    // the page asked for something else meanwhile
+      if (String(d.id || "") === EMBED_EP) webMore(d);
+      break;
+    case "media":
+      webMedia(d);
+      break;
+    case "file":                    // dropped on the video
+      if (d.bytes instanceof ArrayBuffer) webFile(String(d.name || ""), d.bytes);
+      break;
+    case "recorded":
+      if (NF_RECORDING && d.id === NF_RECORDING.id) NF_RECORDING.done(d);
+      break;
+    case "hearing":
+      if (SYNC_EAR && d.id === SYNC_EAR.id) SYNC_EAR.left(Number(d.left) || 0);
+      break;
+    case "heard":
+      if (SYNC_EAR && d.id === SYNC_EAR.id) SYNC_EAR.done(d);
+      break;
     case "click-at": {
-      // un clic que cayó en Netflix pero era sobre la línea (ver content.js)
+      // a click that landed on Netflix but was on the line (see content.js)
       const el = document.elementFromPoint(Number(d.x) || 0, Number(d.y) || 0);
       if (el) el.click();
       break;
@@ -383,7 +725,7 @@ function embedOnMessage(e) {
       document.getElementById("conj-view").hidden = true;
       break;
     case "seek-failed":
-      toast(t("embed.no_seek"), "err");
+      if (V.seekFailed()) toast(t("embed.no_seek", EMBED_SITE.name), "err");
       break;
   }
 }
@@ -400,9 +742,11 @@ function initEmbed() {
     }, true);
   }
   document.documentElement.addEventListener("mouseleave", embedRelease);
+  $("el-go").onclick = leftGo;
+  $("el-close").onclick = () => { EMBED_FILM.left = 0; embedLeft(); };
   setInterval(embedReport, 200);
-  // «estoy viva»: la página de la extensión contesta con hello. No lleva
-  // datos, así que puede ir a cualquier origen.
+  // "I'm alive": the extension page replies with hello. It carries no data, so it
+  // can go to any origin.
   window.parent.postMessage({ type: "alive" }, "*");
 }
 

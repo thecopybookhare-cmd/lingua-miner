@@ -1,6 +1,6 @@
 from app import conjugation, forms
 
-# (forma, tag LanguageTool) simuladas para no depender del diccionario real
+# simulated (form, LanguageTool tag) so as not to depend on the real dictionary
 _ROWS = [
     ("menjo", "VMIP1S0C"), ("menges", "VMIP2S00"), ("menja", "VMIP3S00"),
     ("mengem", "VMIP1P00"), ("mengeu", "VMIP2P00"), ("mengen", "VMIP3P00"),
@@ -18,7 +18,7 @@ def test_conjugation_parses_and_prefers_central(monkeypatch):
     assert "Participi" in t["nonfinite"]
     ind = next(m for m in t["moods"] if m["mood"] == "Indicatiu")
     present = next(te for te in ind["tenses"] if te["tense"] == "Present")
-    # gana la forma central 'menjo', no la valenciana 'menge'
+    # the central form 'menjo' wins, not the Valencian 'menge'
     assert present["forms"] == ["menjo", "menges", "menja",
                                 "mengem", "mengeu", "mengen"]
     assert t["pronouns"][0] == "jo" and t["pronouns"][2] == "ell/ella"

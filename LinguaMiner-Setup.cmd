@@ -1,16 +1,18 @@
 @echo off
-rem LinguaMiner - instalador de doble clic para Windows.
+rem LinguaMiner - installer for Windows: the line in the guide ends here.
 rem
-rem Baja el codigo con Git a tu carpeta de usuario y ejecuta el install.ps1 que
-rem viene en esa copia. Git y uv salen de winget, el instalador de programas de
-rem Microsoft. No baja scripts para ejecutarlos en memoria ni desactiva las
-rem protecciones de PowerShell: asi se descargan muchos troyanos, y Windows
-rem Defender bloqueaba este archivo por hacerlo igual.
+rem Downloads the code with Git to your user folder and runs the install.ps1 that
+rem comes in that copy. Git and uv come from winget, Microsoft's program
+rem installer. It does not download scripts to run them in memory or disable
+rem PowerShell protections: that is how many trojans are downloaded, and Windows
+rem Defender blocked this file for doing the same.
 rem
-rem Solo ASCII: cmd.exe lee este archivo con la pagina de codigos OEM.
+rem ASCII only: cmd.exe reads this file with the OEM code page.
 setlocal
 title LinguaMiner setup
 set "DEST=%USERPROFILE%\LinguaMiner"
+rem In a copy of LinguaMiner, that copy: the line in the guide runs it from there.
+if exist "%~dp0.git" for %%I in ("%~dp0.") do set "DEST=%%~fI"
 if defined LINGUAMINER_HOME set "DEST=%LINGUAMINER_HOME%"
 set "REPO=https://github.com/thecopybookhare-cmd/lingua-miner.git"
 if defined LINGUAMINER_REPO set "REPO=%LINGUAMINER_REPO%"
@@ -18,7 +20,7 @@ if defined LINGUAMINER_REPO set "REPO=%LINGUAMINER_REPO%"
 echo Installing LinguaMiner. This takes a few minutes: keep this window open.
 echo.
 
-rem winget no refresca el PATH de esta ventana: las carpetas de Git van a mano.
+rem winget doesn't refresh this window's PATH: the Git folders are added by hand.
 set "PATH=%PATH%;%ProgramFiles%\Git\cmd;%LocalAppData%\Programs\Git\cmd"
 where git >nul 2>nul
 if not errorlevel 1 goto install
@@ -34,9 +36,9 @@ pause
 exit /b 1
 
 :install
-rem Todo lo que sigue va en un solo bloque. Al actualizar, git reemplaza este
-rem mismo archivo mientras corre, y cmd.exe solo lee entero lo que va entre
-rem parentesis.
+rem Everything that follows goes in a single block. On updating, git replaces this
+rem very file while it runs, and cmd.exe only reads in full what is between
+rem parentheses.
 (
   if exist "%DEST%\.git" (
     echo -- Updating your copy --
@@ -54,7 +56,7 @@ rem parentesis.
     pause
     exit /b 1
   )
-  powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%DEST%\install.ps1"
+  powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%DEST%\install.ps1" -Open
   if errorlevel 1 (
     echo.
     pause

@@ -1,15 +1,16 @@
-"""Ancho y alto de una imagen leídos de su cabecera, sin librerías de imagen.
+"""Width and height of an image read from its header, without image libraries.
 
-Para las imágenes que manda asbplayer: sin «Anchura máxima de captura», graba
-la ventana entera (3420×2148 en un Mac retina) y comprime cada cuadro tan
-despacio que la tarjeta sale a ~2 fps aunque pidas 25. LinguaMiner mide la
-imagen para avisar. WebP (VP8X, VP8, VP8L), JPEG y PNG; lo demás, None.
+For the images asbplayer sends: without «Anchura máxima de captura», it records
+the whole window (3420×2148 on a retina Mac) and compresses each frame so
+slowly that the card comes out at ~2 fps even if you ask for 25. LinguaMiner
+measures the image to warn about it. WebP (VP8X, VP8, VP8L), JPEG and PNG;
+anything else, None.
 """
 import struct
 
 
 def dimensions(data: bytes) -> tuple[int, int] | None:
-    """(ancho, alto), o None si no es una imagen que se entienda. No lanza."""
+    """(width, height), or None if it is not an understandable image. Doesn't raise."""
     try:
         if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
             return _webp(data)
@@ -23,10 +24,25 @@ def dimensions(data: bytes) -> tuple[int, int] | None:
     return None
 
 
+def first_frame(data: bytes) -> bytes:
+    """The first picture of an animated WebP, as a still one (ffmpeg can't read the
+    animated ones). b"" if there is none; a still one, as it is."""
+    if data[:4] != b"RIFF" or data[8:12] != b"WEBP" or data[12:16] != b"VP8X":
+        return data
+    at = 12
+    while at + 8 <= len(data):
+        size = int.from_bytes(data[at + 4:at + 8], "little")
+        if data[at:at + 4] == b"ANMF":
+            body = b"WEBP" + data[at + 24:at + 8 + size]      # after its place and its time
+            return b"RIFF" + struct.pack("<I", len(body)) + body
+        at += 8 + size + (size & 1)
+    return b""
+
+
 def _webp(data: bytes) -> tuple[int, int] | None:
     kind = data[12:16]
     if kind == b"VP8X" and len(data) >= 30:
-        # lienzo: ancho−1 y alto−1 en 24 bits little-endian, desde el byte 24
+        # canvas: width−1 and height−1 in 24-bit little-endian, from byte 24
         w = int.from_bytes(data[24:27], "little") + 1
         h = int.from_bytes(data[27:30], "little") + 1
         return w, h
@@ -40,7 +56,7 @@ def _webp(data: bytes) -> tuple[int, int] | None:
     return None
 
 
-# Los SOF que dan el tamaño: 0xC0–0xCF salvo DHT (0xC4), JPG (0xC8) y DAC (0xCC)
+# The SOFs that give the size: 0xC0–0xCF except DHT (0xC4), JPG (0xC8) and DAC (0xCC)
 _SOF = set(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
 
 
@@ -50,13 +66,13 @@ def _jpeg(data: bytes) -> tuple[int, int] | None:
         if data[i] != 0xFF:
             return None
         marker = data[i + 1]
-        if marker == 0xFF:               # relleno
+        if marker == 0xFF:               # padding
             i += 1
             continue
         if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
-            i += 2                       # marcadores sin longitud
+            i += 2                       # markers with no length
             continue
-        if marker == 0xD9:               # fin de la imagen sin SOF
+        if marker == 0xD9:               # end of the image with no SOF
             return None
         length = struct.unpack(">H", data[i + 2:i + 4])[0]
         if marker in _SOF:

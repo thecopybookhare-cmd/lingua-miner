@@ -1,0 +1,19 @@
+name: An idea
+description: Something LinguaMiner could do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: What you do today and where it gets in your way.
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: If another app does it well, say which.
+    validations:
+      required: false

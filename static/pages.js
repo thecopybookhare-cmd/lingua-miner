@@ -1,32 +1,110 @@
-// Las páginas de listas y números: Lector (los libros), Palabras y Estadísticas.
-// app.js lleva lo demás (el vídeo, el libro abierto, la ventana de la palabra);
-// este archivo se carga antes y usa sus ayudantes al pintar ($, api, esc, t…).
+// The pages of lists and numbers: Library (its order and "Keep watching"), Reader (the
+// books), Words and Statistics.
+// app.js handles the rest (the video, the open book, the word window); this file
+// loads first and uses its helpers when painting ($, api, esc, t…).
 
-// ---------- números y fechas en el idioma de la interfaz ----------
+// ---------- numbers and dates in the interface language ----------
 const fmtInt = (n) => new Intl.NumberFormat(UILANG, { useGrouping: "always" }).format(n);
 const fmtPct = (n) => `${new Intl.NumberFormat(UILANG, { maximumFractionDigits: 1 }).format(n)} %`;
-// las fechas llegan como «2026-03-01» y van en UTC, como en charts.js
+// dates arrive as "2026-03-01" and are in UTC, as in charts.js
 function fmtDate(iso, opts = { day: "numeric", month: "short" }) {
   return new Intl.DateTimeFormat(UILANG, { ...opts, timeZone: "UTC" }).format(LMCharts.parse(iso));
 }
 const icon = (id) => `<svg class="ic"><use href="#i-${id}"/></svg>`;
 
-// ---------- Lector: los libros ----------
+// ---------- Library: the order of the videos ----------
+// What each order looks at, and which way. "recent" looks at nothing: as they were added.
+const LIB_SORTS = { recent: [], easy: ["comp_pct", -1], hard: ["comp_pct", 1], fresh: ["new_words", 1] };
+let LIB = [], LIB_SORT = "recent";
+let LIB_SEEN = "";                // what the server said last: the same isn't painted again
+
+// Without subtitles there is no number: at the end, whichever way it goes.
+function sortVideos(list, by) {
+  const [field, way] = LIB_SORTS[by];
+  const newest = (a, b) => (b.created_at || "").localeCompare(a.created_at || "");
+  if (!field) return [...list].sort(newest);
+  const none = (s) => (s[field] == null ? 1 : 0);
+  return [...list].sort((a, b) => none(a) - none(b) || (a[field] - b[field]) * way || newest(a, b));
+}
+
+function renderVideos() {
+  const several = LIB.length > 1, by = several ? LIB_SORT : "recent";
+  $("session-list").dataset.sort = by;
+  renderSessionCards($("session-list"), sortVideos(LIB, by));
+  $("lib-sort-box").hidden = !several;
+  // lines read or heard as the film plays: the number is of those there are so far
+  $("lib-sort-note").hidden = by === "recent" || !LIB.some((s) => ["web", "whisper"].includes(s.srt_source));
+}
+
+function initLibSort() {
+  let kept = null;
+  try { kept = localStorage.getItem("lm.lib-sort"); } catch (e) {}
+  LIB_SORT = Object.hasOwn(LIB_SORTS, kept || "") ? kept : "recent";
+  $("lib-sort").value = LIB_SORT;
+  $("lib-sort").onchange = () => {
+    LIB_SORT = $("lib-sort").value;
+    try { localStorage.setItem("lm.lib-sort", LIB_SORT); } catch (e) {}
+    renderVideos();
+  };
+}
+
+// ---------- Library: "Keep watching" ----------
+// Where a video was left, in seconds, and when. In a film of a page, resume_pos is the
+// line its lines were read up to (saveReadPos); the place in the film goes apart.
+const onSite = (s) => s.source_type === "asbplayer";
+const videoPos = (s) => (onSite(s) ? s.film_pos : s.resume_pos) || 0;
+const videoAt = (s) => (onSite(s) ? s.film_at : s.resumed_at) || "";
+
+// Neither just opened nor finished: the last 5 %, or the last minute if that is more (of a
+// short one, its last tenth). With 15 s left or less, openSession() starts it again.
+function halfWay(s) {
+  const dur = s.duration_secs || 0, pos = videoPos(s);
+  return !!videoAt(s) && pos >= 15 && dur - pos > Math.max(15, dur * 0.05, Math.min(60, dur * 0.1));
+}
+
+function keepAt(s) {
+  const pos = videoPos(s), dur = s.duration_secs, min = (x) => Math.max(1, Math.floor(x / 60));
+  return dur < 600 ? t("lib.keep_at", fmtTime(pos), fmtTime(dur)) : t("lib.keep_min", min(pos), min(dur));
+}
+
+function renderKeep() {
+  const list = LIB.filter(halfWay).sort((a, b) => videoAt(b).localeCompare(videoAt(a))).slice(0, 3);
+  $("keep").hidden = !list.length;
+  $("keep-list").innerHTML = list.map((s) => `
+    <button type="button" class="keep-one" data-keep="${s.id}" title="${esc(s.title)}">
+      <span class="keep-pic" style="${s.thumb ? `background-image:url('${s.thumb}')` : ""}">${s.thumb ? "" : icon(onSite(s) ? "tv" : "folder")}</span>
+      <span class="keep-txt"><span class="keep-t">${esc(s.title)}</span>
+        <span class="keep-at">${esc([keepAt(s), onSite(s) ? sourceBadge(s).t : ""].filter(Boolean).join(", "))}</span>
+        <span class="bar"><i style="width:${(videoPos(s) / s.duration_secs * 100).toFixed(1)}%"></i></span></span>
+    </button>`).join("");
+  for (const b of $("keep-list").querySelectorAll("[data-keep]")) b.onclick = () => keepGo(b.dataset.keep);
+}
+
+// A film of a page goes on in its page, in Chrome. The lines of asbplayer don't say which
+// one it is, and from another computer this Chrome can't be opened: then, its lines here.
+async function keepGo(id) {
+  if (!onSite(LIB.find((s) => s.id === id))) { await openSession(id); return; }
+  const r = await api("/api/netflix/open", { method: "POST", body: JSON.stringify({ session: id }) }).catch(() => null);
+  if (["err.no_page", "err.host_only"].includes(r?.error_key)) await openSession(id);
+  else if (!r || r.error) toast(errMsg(r, t("err.net")), "err");
+}
+
+// ---------- Reader: the books ----------
 const bookPct = (s) => s.duration_secs
   ? Math.min(100, Math.round((s.resume_pos || 0) / s.duration_secs * 100)) : 0;
 
 const bookFacts = (s) => [
   s.comp_pct != null ? t("books.know", s.comp_pct) : "",
   s.new_words ? tn("books.new", s.new_words) : "",
-  s.duration_secs ? t("lib.sentences", fmtInt(Math.round(s.duration_secs))) : "",
+  s.duration_secs ? t(s.duration_secs === 1 ? "lib.sentences.one" : "lib.sentences", fmtInt(Math.round(s.duration_secs))) : "",
 ].filter(Boolean).join(", ");
 
-// `list`, las sesiones de texto. Arriba, el último que se leyó y no está acabado.
+// `list`, the text sessions. On top, the last one read and not finished.
 function renderBooks(list) {
   const byRead = [...list].sort((a, b) => (b.resumed_at || "").localeCompare(a.resumed_at || ""));
   const now = byRead.find((s) => s.resumed_at && bookPct(s) > 0 && bookPct(s) < 100);
   $("books-empty").hidden = list.length > 0;
-  $("book-open").classList.toggle("primary", !now);      // un solo botón lleno
+  $("book-open").classList.toggle("primary", !now);      // a single filled button
   $("book-now").hidden = !now;
   $("book-now").innerHTML = !now ? "" : `
     <div class="bn-txt"><h3>${esc(now.title)}</h3>
@@ -37,7 +115,7 @@ function renderBooks(list) {
     <div class="row">
       <button type="button" class="row-main" data-open="${s.id}">
         <span class="row-t">${esc(s.title)}</span><span class="row-s">${esc(bookFacts(s))}</span></button>
-      <span class="row-n">${bookPct(s) ? bookPct(s) + " %" : esc(t("books.unread"))}</span>
+      <span class="row-n">${bookPct(s) % 100 ? bookPct(s) + " %" : esc(t(bookPct(s) ? "books.read" : "books.unread"))}</span>
       <button type="button" class="row-x" data-del="${s.id}" title="${esc(t("lib.delete"))}" aria-label="${esc(t("books.delete", s.title))}">${icon("trash")}</button>
     </div>`).join("");
   for (const b of $("books").querySelectorAll("[data-open]")) b.onclick = () => openSession(b.dataset.open);
@@ -45,12 +123,74 @@ function renderBooks(list) {
     b.onclick = () => deleteSession(b.dataset.del, list.find((s) => s.id === b.dataset.del).title);
 }
 
-// ---------- Palabras ----------
+// ---------- Reader: a text that is pasted ----------
+const PASTE_MAX = 2000000;       // the server cuts there (textimport.MAX_CHARS)
+
+function checkPaste() {
+  const text = $("paste-text").value;
+  $("paste-read").disabled = !/\S/.test(text);
+  $("paste-note").textContent = text.length > PASTE_MAX ? t("paste.long", fmtInt(PASTE_MAX)) : "";
+}
+
+// Without `text`, as it was left: closing it by accident loses nothing.
+function openPaste(text = null) {
+  if (text !== null) { $("paste-name").value = ""; $("paste-text").value = text; }
+  checkPaste();
+  $("paste-dlg").showModal();
+  $("paste-text").setSelectionRange(0, 0);
+  $("paste-text").scrollTop = 0;
+}
+
+async function readPaste() {
+  const text = $("paste-text").value;
+  $("paste-read").disabled = true;            // two clicks don't make two
+  const r = await api("/api/sessions/paste", { method: "POST",
+    body: JSON.stringify({ title: $("paste-name").value, text }) }).catch(() => null);
+  if (!r?.job_id) {
+    checkPaste();
+    $("paste-note").textContent = errMsg(r, t("err.net"));
+    return;
+  }
+  $("paste-dlg").close();
+  if (await openRead(r.job_id, t("paste.btn")) && $("paste-text").value === text)
+    $("paste-name").value = $("paste-text").value = "";
+}
+
+// The job that makes the session, of a file or of what was pasted; then, to read.
+async function openRead(jid, label) {
+  const res = await pollJob(jid, label);
+  if (!res?.session_id) return false;
+  toast(tn("rd.imported", res.sentences), "ok");
+  openSession(res.session_id);
+  return true;
+}
+
+// Ctrl/⌘+V with the list of books in view and nowhere to write: only with a text to
+// read, more than a couple of lines. An address or a loose word opens nothing.
+function pasteOnPage(e) {
+  if (PAGE !== "lector" || $("books").hidden || !$("help-view").hidden || !$("conj-view").hidden
+    || document.querySelector("dialog[open]")
+    || e.target.closest?.('input:not([type="file"]), textarea, select, [contenteditable]')) return;
+  const text = e.clipboardData?.getData("text/plain") || "", trimmed = text.trim();
+  if (/^\w+:\/\/\S+$/.test(trimmed) || (trimmed.length < 200 && trimmed.split(/\s*\n\s*/).length < 3)) return;
+  e.preventDefault();
+  openPaste(text);
+}
+
+function initPaste() {
+  $("paste-open").onclick = () => openPaste();
+  $("paste-text").oninput = checkPaste;
+  $("paste-cancel").onclick = () => $("paste-dlg").close();
+  $("paste-dlg").onsubmit = (e) => { e.preventDefault(); return readPaste(); };
+  document.addEventListener("paste", pasteOnPage);
+}
+
+// ---------- Words ----------
 const WL = { status: "", q: "", sort: "recent", words: [], total: 0, counts: {}, seq: 0 };
 const WL_PAGE = 100;
 const WL_STATES = ["learning", "known", "tracking", "ignored"];
 
-// `status` llega de Estadísticas («Aprendiendo, 31»): entra ya filtrada
+// `status` comes from Statistics ("Learning, 31"): it arrives already filtered
 function openWords() { return loadWords(); }
 
 async function loadWords({ more = false } = {}) {
@@ -58,7 +198,7 @@ async function loadWords({ more = false } = {}) {
   const p = new URLSearchParams({ status: WL.status, q: WL.q, sort: WL.sort,
     offset: more ? WL.words.length : 0, limit: WL_PAGE });
   const r = await api("/api/words?" + p).catch(() => null);
-  if (seq !== WL.seq) return;                       // ya se pidió otra cosa
+  if (seq !== WL.seq) return;                       // something else was requested
   if (!r?.words) { $("wl-count").textContent = t("wl.error"); return; }
   WL.words = more ? WL.words.concat(r.words) : r.words;
   WL.total = r.total; WL.counts = r.counts;
@@ -96,7 +236,7 @@ function renderWordList() {
   }
 }
 
-// Debajo de la fila: qué significa y dónde ha salido en tus vídeos y libros.
+// Below the row: what it means and where it has come up in your videos and books.
 async function toggleWord(row, w) {
   const btn = row.querySelector(".row-main");
   const open = btn.getAttribute("aria-expanded") === "true";
@@ -110,7 +250,7 @@ async function toggleWord(row, w) {
     api("/api/lookup", { method: "POST", body: JSON.stringify({ selection: w.lemma, sentence: w.lemma }) }).catch(() => null),
     api("/api/examples?lemma=" + encodeURIComponent(w.lemma)).catch(() => null)]);
   if (!box.isConnected) return;
-  // la de la tarjeta ya está en la fila
+  // the card's one is already in the row
   const senses = [...new Set([...(info?.senses || []).map((s) => s.es), info?.word_es]
     .filter((x) => x && x !== w.meaning))].slice(0, 5);
   const list = ex?.examples || [];
@@ -123,7 +263,7 @@ async function toggleWord(row, w) {
     b.onclick = () => openSession(b.dataset.sid, { seg: +b.dataset.seg, start: +b.dataset.start });
 }
 
-// ---------- Estadísticas ----------
+// ---------- Statistics ----------
 const RANGES = [14, 30, 90];
 const ST = { data: null, range: 14, day: null, seq: 0 };
 
@@ -147,7 +287,7 @@ function renderStats() {
   const s = ST.data, week = (by) => LMCharts.perDay(by, s.today, 7).reduce((n, d) => n + d.n, 0);
   const cards7 = week(s.cards_by_day), known7 = week(s.known_by_day);
   const known = s.status_counts.known || 0;
-  // retención nula: Anki conectado pero el mazo aún sin repasos; igual que sin Anki, «—»
+  // null retention: Anki connected but the deck has no reviews yet; like no Anki, "—"
   const ret = s.anki?.retention != null ? fmtPct(s.anki.retention) : "—";
   $("stats-body").innerHTML = `
     <div class="figs">
@@ -182,7 +322,7 @@ function renderStats() {
   drawCharts();
 }
 
-// El resto de la semana en Anki: siete columnas con su número encima.
+// The rest of the week in Anki: seven columns with their number on top.
 function reviewsHtml(s) {
   const a = s.anki;
   if (!a) return `<p class="dim">${esc(t("stats.no_anki"))}</p>`;
@@ -200,7 +340,7 @@ function bindForecast(box, s) {
   }).join("");
 }
 
-// «Tus palabras»: cuántas en cada estado; el clic abre Palabras con ese filtro.
+// "Your words": how many in each state; clicking opens Words with that filter.
 function wordsHtml(c) {
   const k = c.known || 0, l = (c.learning || 0) + (c.tracking || 0), sum = k + l || 1;
   return `<div class="wbar" role="img" aria-label="${esc(t("stats.aria_words", fmtInt(k), fmtInt(l)))}">
@@ -214,13 +354,13 @@ function drawCharts() {
   const s = ST.data;
   if (!s || !$("known-chart")) return;
   const name = t("stats.in" + ST.range);
-  // palabras conocidas
+  // known words
   const run = LMCharts.running(s.known_by_day, s.today, ST.range);
   const gained = run.reduce((n, d) => n + d.n, 0), total = run[run.length - 1].total;
   $("known-sum").textContent = total ? t("stats.known_sum", fmtInt(total), fmtInt(gained), name) : "";
   if (total) lineChart($("known-chart"), run);
   else $("known-chart").innerHTML = `<p class="dim">${esc(t("stats.empty_known"))}</p>`;
-  // tarjetas por día
+  // cards per day
   const days = LMCharts.perDay(s.cards_by_day, s.today, ST.range);
   const sum = days.reduce((n, d) => n + d.n, 0), active = days.filter((d) => d.n).length;
   if (!sum) {
@@ -236,8 +376,8 @@ function drawCharts() {
   else showDay([...days].reverse().find((d) => d.n).date);
 }
 
-// Al cambiar el ancho se vuelven a dibujar; la altura cambia también al abrir la
-// tabla, y redibujar entonces la cerraría.
+// When the width changes they are drawn again; the height also changes on
+// opening the table, and redrawing then would close it.
 let CH_W = 0;
 function redrawCharts() {
   const w = $("stats-body").clientWidth;
@@ -246,7 +386,7 @@ function redrawCharts() {
   drawCharts();
 }
 
-// Medidas comunes: el SVG va a tamaño real, así el texto no se estira.
+// Shared measures: the SVG is at real size, so the text isn't stretched.
 const CH = { h: 190, left: 38, right: 12, top: 14, bottom: 26 };
 function chartFrame(box, dates, ticks) {
   const w = Math.max(280, box.clientWidth || 860);
@@ -262,8 +402,8 @@ function chartFrame(box, dates, ticks) {
   return { w, x, y, x0, x1, y0, y1, step, grid };
 }
 
-// Lo que comparten los dos gráficos: un recuadro con el dato del día bajo el
-// ratón o elegido con las flechas, y la tabla con todos los números.
+// What the two charts share: a box with the day's figure under the mouse or
+// chosen with the arrows, and the table with all the numbers.
 function chartHover(box, days, f, { mark, text, pick }) {
   box.insertAdjacentHTML("beforeend", `<div class="tip" role="status" hidden><b></b><span></span></div>`);
   const tip = box.querySelector(".tip"), svg = box.querySelector("svg");
@@ -305,7 +445,7 @@ function lineChart(box, days) {
   const f = chartFrame(box, days.map((d) => d.date), dom.ticks);
   const pts = days.map((d, i) => `${f.x(i).toFixed(1)},${f.y(d.total).toFixed(1)}`);
   const last = days.length - 1;
-  // sin el cero abajo, el relleno engañaría sobre el tamaño: solo la línea
+  // without zero at the bottom, the fill would mislead about size: just the line
   const area = dom.zero ? `<polygon class="area" points="${f.x(0).toFixed(1)},${f.y0} ${pts.join(" ")} ${f.x(last).toFixed(1)},${f.y0}"/>` : "";
   box.innerHTML = `<svg role="img" tabindex="0" aria-label="${esc(t("stats.aria_known"))}. ${esc($("known-sum").textContent)}" width="${f.w}" height="${CH.h}" viewBox="0 0 ${f.w} ${CH.h}">
     ${f.grid}${area}<polyline class="line" points="${pts.join(" ")}"/>
@@ -357,7 +497,7 @@ function markDay() {
   for (const b of $("daily-chart").querySelectorAll(".bar")) b.classList.toggle("on", b.dataset.d === ST.day);
 }
 
-// Las tarjetas del día elegido, debajo de las barras.
+// The cards of the chosen day, below the bars.
 async function showDay(day) {
   ST.day = day;
   markDay();
@@ -369,34 +509,71 @@ async function showDay(day) {
   $("day-cards").innerHTML = `<h4>${esc(when)}: ${esc(tn("stats.n_cards", list.length))}</h4>
     <div class="rows">${list.map((c, i) => `<div class="row"><button type="button" class="row-main" data-i="${i}">
       <span class="row-t">${esc(c.word)}</span><span class="row-s">${esc(c.meaning)}</span></button>
-      <span class="row-n row-src">${esc(c.title)}</span></div>`).join("")}</div>`;
+      ${noVoiceHtml(c, i)}<span class="row-n row-src">${esc(c.title)}</span></div>`).join("")}</div>
+    ${list.some((c) => c.at != null) ? `<p class="dim">${esc(t("stats.to_line_how"))}</p>` : ""}`;
   for (const b of $("day-cards").querySelectorAll("[data-i]")) {
     const c = list[+b.dataset.i];
     b.title = c.sentence;
     b.onclick = () => openSession(c.session_id, { seg: c.segment_index });
   }
+  for (const b of $("day-cards").querySelectorAll("[data-voice]"))
+    b.onclick = () => cardVoice(list[+b.dataset.voice], b);
 }
 
-// ---------- Tutoriales ----------
-// Cada capítulo: su icono y la página a la que lleva, si lleva a alguna.
+// A card that came out without voice: says so and, if it can be put right, how. On
+// a site, its line in the episode (at: its second); a video of yours is cut again.
+function noVoiceHtml(c, i) {
+  if (!c.no_voice) return "";
+  const label = c.at != null ? t("stats.to_line", fmtTime(c.at))
+    : c.source_type !== "asbplayer" ? t("ts.rec_again") : "";
+  return `<span class="row-n">${esc(t("stats.no_voice"))}</span>${label
+    ? `<button type="button" class="small" data-voice="${i}">${esc(label)}</button>` : ""}`;
+}
+
+async function cardVoice(c, btn) {
+  const site = c.at != null;
+  btn.disabled = true;
+  // in Chrome, not with a link: the default browser may be one without the extension
+  const r = await api(site ? "/api/netflix/open" : `/api/cards/${c.id}/record-again`,
+    { method: "POST", body: JSON.stringify(site ? { card: c.id } : {}) }).catch(() => null);
+  btn.disabled = false;
+  if (!r || r.error) { toast(errMsg(r, t("err.net")), "err"); return; }
+  if (site) return;
+  toast(t("ts.card_voiced", c.word), "ok");
+  if (PAGE === "estadisticas") showDay(ST.day);
+}
+
+// ---------- Tutorials ----------
+// Each chapter: its icon and the page it leads to, if it leads to one.
 const CHAPTERS = [
-  ["anki", "i-link", "ajustes/anki", "set.sec_anki"], ["video", "i-folder", "biblioteca", "nav.library"],
+  ["anki", "i-link", "ajustes/anki", "set.sec_anki", "https://apps.ankiweb.net", "need.anki_do"], ["netflix", "i-tv", "netflix", "nav.netflix"],
+  ["video", "i-folder", "biblioteca", "nav.library"],
   ["subs", "i-captions"], ["colors", "i-words"], ["card", "i-star"],
-  ["books", "i-book", "lector", "nav.reader"], ["netflix", "i-tv", "netflix", "nav.netflix"],
-  ["known", "i-gauge", "nivel", "nav.level"],
+  ["books", "i-book", "lector", "nav.reader"], ["known", "i-gauge", "nivel", "nav.level"],
+  ["trouble", "i-alert", "ajustes/reporte", "nav.settings"],
 ];
 
-// Solo se rehace si cambian el idioma o las teclas: repintar cerraría el
-// capítulo que se está leyendo.
+// What makes the app better and needs a key: where to get it, and where it goes.
+const NEXT_LEVEL = [
+  ["deepl", "i-globe", "ajustes/deepl", "nav.settings", "https://www.deepl.com/en/developers", "set.deepl_get"],
+  ["gemini", "i-speech", "ajustes/explain", "nav.settings", "https://aistudio.google.com/apikey", "set.explain_get_google"],
+  ["other", "i-puzzle", "ajustes/explain", "nav.settings"],
+];
+
+// Only rebuilt if the language or the keys change: repainting would close the
+// chapter being read.
 function renderChapters() {
   const box = $("tut-chapters"), K = SETTINGS?.keymap || {};
   const keys = [K.mine || "q", K.recommended || "r"].map((k) => k.toUpperCase());
   const sig = [UILANG, ...keys].join();
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
-  box.innerHTML = CHAPTERS.map(([id, icon, page, name], i) => `
+  const chapter = ([id, icon, page, name, url, site], n) => `
     <details class="tut-ch"><summary><svg class="ic"><use href="#${icon}"/></svg>
-      <span><b>${i + 1}. ${esc(t(`tut.${id}_t`))}</b><span class="dim">${esc(t(`tut.${id}_d`))}</span></span></summary>
+      <span><b>${n}${esc(t(`tut.${id}_t`))}</b><span class="dim">${esc(t(`tut.${id}_d`))}</span></span></summary>
       <div class="tut-text">${t(`tut.${id}_p`, ...keys).split("\n").map((p) => `<p>${esc(p)}</p>`).join("")}
-      ${page ? `<a href="#${page}">${esc(t("tut.go", t(name)))}</a>` : ""}</div></details>`).join("");
+      ${url ? `<a href="${url}" target="_blank" rel="noopener">${esc(t(site))}</a> · ` : ""}${
+        page ? `<a href="#${page}">${esc(t("tut.go", t(name)))}</a>` : ""}</div></details>`;
+  box.innerHTML = CHAPTERS.map((c, i) => chapter(c, `${i + 1}. `)).join("");
+  $("tut-next").innerHTML = NEXT_LEVEL.map((c) => chapter(c, "")).join("");
 }

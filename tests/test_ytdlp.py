@@ -1,4 +1,4 @@
-"""yt-dlp con Deno, y «Ver online» sin sesiones mudas en 0:00."""
+"""yt-dlp with Deno, and "Watch online" without silent sessions stuck at 0:00."""
 import sys
 import types
 
@@ -26,12 +26,12 @@ def test_without_deno_it_says_so(monkeypatch):
     monkeypatch.setattr(ytdlp.shutil, "which", lambda _: None)
     monkeypatch.setattr(ytdlp.failures, "_SEEN", {})
     assert "js_runtimes" not in ytdlp.base_opts()
-    assert "ytdlp-no-js" in ytdlp.failures._SEEN          # visible en la app, no solo en el log
+    assert "ytdlp-no-js" in ytdlp.failures._SEEN          # visible in the app, not just in the log
 
 
 def test_youtube_client_is_not_forced():
-    # Forzar «web» (issue #9) acabó en «No video formats found» para todos
-    # los vídeos: yt-dlp elige los clientes
+    # Forcing "web" (issue #9) ended in "No video formats found" for every video:
+    # yt-dlp chooses the clients
     assert "extractor_args" not in ytdlp.base_opts()
 
 
@@ -87,7 +87,7 @@ class _Resp:
 @pytest.mark.parametrize("acao,ok", [
     ("*", True),
     ("http://localhost:8977", True),
-    (None, False),                          # YouTube: 200, pero sin CORS
+    (None, False),                          # YouTube: 200, but without CORS
     ("https://www.youtube.com", False),
 ])
 def test_hls_needs_cors_for_the_browser(monkeypatch, acao, ok):
@@ -103,8 +103,8 @@ def test_unreachable_hls_is_not_offered(monkeypatch):
 
 
 def test_youtube_hls_without_cors_sends_to_download(monkeypatch):
-    # Sin Deno, YouTube no da el formato 18 y solo queda su HLS, que el
-    # navegador no puede cargar. Antes se abría la sesión y se quedaba en 0:00.
+    # Without Deno, YouTube doesn't give format 18 and only its HLS is left, which
+    # the browser can't load. Before, the session opened and stayed at 0:00.
     stream._CACHE.clear()
     info = {"title": "Rick", "duration": 213, "formats": [
         {"protocol": "m3u8_native", "height": 2160, "vcodec": "avc1", "acodec": "mp4a",
@@ -119,9 +119,9 @@ def test_youtube_hls_without_cors_sends_to_download(monkeypatch):
     stream._CACHE.clear()
 
 
-# ---------- cadena de clientes de YouTube ----------
-# Medido el 13-nov-2026: desde GitHub (EE. UU.) los clientes por defecto dan
-# 403 y «web» funciona; desde Múnich (PR #16) es al revés. Ninguno vale fijo.
+# ---------- YouTube client chain ----------
+# Measured on 13 Nov 2026: from GitHub (USA) the default clients give 403 and
+# "web" works; from Munich (PR #16) it is the reverse. Neither works as fixed.
 
 def test_only_youtube_gets_several_attempts():
     assert ytdlp.youtube_attempts("https://www.rtve.es/play/videos/x/1/") == [None]
@@ -145,7 +145,7 @@ _OK = {"title": "v", "duration": 9, "formats": [
 
 
 def test_watch_online_survives_a_client_that_cannot_extract(monkeypatch):
-    """Lo de Múnich: el primer cliente lanza «No video formats found»."""
+    """The Munich case: the first client raises "No video formats found"."""
     import yt_dlp
     stream._CACHE.clear()
     calls = []
@@ -179,7 +179,7 @@ def test_other_sites_are_tried_once(monkeypatch):
 
 
 def test_import_retries_youtube_with_the_next_client(monkeypatch, tmp_path):
-    """Lo de GitHub: con los clientes por defecto la descarga da 403."""
+    """The GitHub case: with the default clients the download gives 403."""
     import yt_dlp
 
     from app import config
