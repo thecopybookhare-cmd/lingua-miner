@@ -232,8 +232,37 @@ def test_define_extracts_catalan_section(mock_get, tmp_path):
         "query": {"pages": {"1": {"extract":
             "== Català ==\nNom. Animal domèstic.\n== Espanyol ==\notro"}}}}
     r = c.get("/api/define?word=gos").json()
+    assert mock_get.call_args[0][0] == "https://ca.wiktionary.org/w/api.php"
     assert "Animal domèstic" in r["text"]
     assert "otro" not in r["text"]
+
+
+@patch("requests.get")
+def test_define_uses_studied_language_wiktionary_for_german(mock_get, tmp_path):
+    c = client(tmp_path)
+    c.post("/api/settings", json={"online_enabled": True, "language": "de"})
+    mock_get.return_value.json.return_value = {
+        "query": {"pages": {"1": {"extract":
+            "== Hund (Deutsch) ==\n=== Substantiv ===\nHaustier.\n"
+            "== Hund (Englisch) ==\nother"}}}}
+    r = c.get("/api/define?word=Hund").json()
+    assert mock_get.call_args[0][0] == "https://de.wiktionary.org/w/api.php"
+    assert "Haustier." in r["text"]
+    assert "other" not in r["text"]
+
+
+@patch("requests.get")
+def test_define_uses_studied_language_wiktionary_for_french(mock_get, tmp_path):
+    c = client(tmp_path)
+    c.post("/api/settings", json={"online_enabled": True, "language": "fr"})
+    mock_get.return_value.json.return_value = {
+        "query": {"pages": {"1": {"extract":
+            "== Français ==\n=== Nom commun ===\nAnimal domestique.\n"
+            "== Anglais ==\nconversation"}}}}
+    r = c.get("/api/define?word=chat").json()
+    assert mock_get.call_args[0][0] == "https://fr.wiktionary.org/w/api.php"
+    assert "Animal domestique." in r["text"]
+    assert "conversation" not in r["text"]
 
 
 # ---------- export / import ----------

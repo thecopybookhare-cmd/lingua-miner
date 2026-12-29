@@ -5426,30 +5426,66 @@ def get_tts(text: str):
     return {"file": tts.speak(text)}
 
 
+# Wiktionary subdomain and top-level section heading markers per studied language.
+_WIKTIONARY: dict[str, tuple[str, tuple[str, ...]]] = {
+    "ca": ("ca", ("Català",)),
+    "fr": ("fr", ("Français",)),
+    "en": ("en", ("English",)),
+    "es": ("es", ("Español",)),
+    "de": ("de", ("(Deutsch)", "Deutsch")),
+    "pt": ("pt", ("Português",)),
+    "it": ("it", ("Italiano",)),
+    "ru": ("ru", ("Русский",)),
+    "nl": ("nl", ("Nederlands",)),
+    "zh": ("zh", ("漢語", "汉语", "中文")),
+    "ja": ("ja", ("日本語",)),
+    "ko": ("ko", ("한국어",)),
+    "yue": ("zh", ("粵語", "粤语", "漢語", "汉语")),
+}
+
+
+def _extract_wiktionary_section(extract: str, markers: tuple[str, ...]) -> str:
+    """Keep the first top-level ``== ... ==`` section whose heading matches a marker."""
+    if not extract or not markers:
+        return extract.strip()
+    lines = extract.splitlines()
+    start = None
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.startswith("==") and not s.startswith("===") and s.endswith("=="):
+            if any(m in s for m in markers):
+                start = i + 1
+                break
+    if start is None:
+        return extract.strip()
+    end = len(lines)
+    for i in range(start, len(lines)):
+        s = lines[i].strip()
+        if s.startswith("==") and not s.startswith("===") and s.endswith("=="):
+            end = i
+            break
+    return "\n".join(lines[start:end]).strip()
+
+
 @app.get("/api/define")
 def define(word: str):
-    """Viccionari extract (online, optional). Best-effort: '' if it fails."""
+    """Wiktionary extract for the active language (online, optional). Best-effort: '' if it fails."""
     word = (word or "").strip()
     if not word or not _settings().get("online_enabled"):
         return {"text": ""}
+    lang = languages.active_code()
+    host_code, markers = _WIKTIONARY.get(lang, (lang, ()))
     try:
         import requests
         r = requests.get(
-            "https://ca.wiktionary.org/w/api.php",
+            f"https://{host_code}.wiktionary.org/w/api.php",
             params={"action": "query", "prop": "extracts",
                     "explaintext": 1, "redirects": 1, "format": "json",
                     "titles": word},
             timeout=6, headers={"User-Agent": "LinguaMiner/0.7"})
         pages = r.json()["query"]["pages"]
         extract = next(iter(pages.values())).get("extract", "")
-        # keep the Catalan section if it exists
-        if "== Català ==" in extract:
-            extract = extract.split("== Català ==", 1)[1]
-            for stop in ("\n== ", "\n=="):
-                if stop in extract:
-                    extract = extract.split(stop, 1)[0]
-                    break
-        return {"text": extract.strip()[:800]}
+        return {"text": _extract_wiktionary_section(extract, markers)[:800]}
     except Exception:
         return {"text": ""}
 
