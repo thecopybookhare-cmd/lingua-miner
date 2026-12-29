@@ -30,7 +30,7 @@ lists. They only exist for Catalan, French, German and English, translated into 
 us. What it's like day to day, we don't know.
 
 **Guides and interface in more languages.** The interface is in English, Spanish and
-Catalan. The tutorial is only in English.
+Catalan. The tutorial is in English and Spanish, not yet in Catalan.
 
 **Verb tables.** Only Catalan has them.
 

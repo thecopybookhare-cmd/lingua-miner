@@ -22,9 +22,9 @@ or just oddly, [say so](https://github.com/thecopybookhare-cmd/lingua-miner/issu
 is all we need.
 
 **Translate.** The interface is in Spanish, Catalan and English, and its texts are
-all in one file, `static/i18n.js`. The [install guide](docs/es/install-guide.md)
-and the [Netflix guide](docs/es/netflix.md) are also in Spanish; the
-[tutorial](docs/tutorial.md) is only in English. If you'd rather not use git, say
+all in one file, `static/i18n.js`. The [install guide](docs/es/install-guide.md),
+the [Netflix guide](docs/es/netflix.md) and the [tutorial](docs/es/tutorial.md) are
+also in Spanish; none of them is in Catalan yet. If you'd rather not use git, say
 which one you want to do and we'll sort out the rest.
 
 Questions, ideas and things you made with it go in the

@@ -2,6 +2,7 @@
 
 A walkthrough of everything the app does, in the order you'll meet it. Each
 section has a clip, so you can skim the pictures and only read what you need.
+[En español](es/tutorial.md)
 
 Haven't installed it yet? Start with the
 [step-by-step install guide](install-guide.md), then come back.
