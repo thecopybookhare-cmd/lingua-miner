@@ -249,3 +249,43 @@ def test_live_texts():
         for key in ("job.asking", "job.asking_slow", "job.first_sound", "job.first_listen", "job.live", "job.live_end", "job.live_before",
                     "job.behind", "job.live_done", "pl.live_wait"):
             assert key in d[lang], f"{lang} no tiene {key}"
+
+
+def test_job_errors_send_translatable_keys(tmp_path, monkeypatch):
+    """url_session, stream_session and words_seed_anki send error_key for i18n."""
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    monkeypatch.setattr(main, "CON", main.db.connect(tmp_path / "test.db"))
+    c = TestClient(main.app)
+
+    def wait_job(jid: str) -> dict:
+        for _ in range(100):
+            j = c.get(f"/api/jobs/{jid}").json()
+            if j["status"] != "running":
+                return j
+            time.sleep(0.02)
+        raise AssertionError(f"job {jid} did not finish")
+
+    monkeypatch.setattr(main.media, "duration", lambda _url: 0)
+    jid = c.post("/api/sessions/url", json={"url": "https://example.com/page"}).json()["job_id"]
+    j = wait_job(jid)
+    assert j["status"] == "error"
+    assert j["key"] == "err.not_direct_video"
+
+    monkeypatch.setattr(main.stream, "is_direct", lambda _url: False)
+    monkeypatch.setattr(main.stream, "resolve", lambda _url: {})
+    jid = c.post("/api/sessions/stream", json={"url": "https://example.com/page"}).json()["job_id"]
+    j = wait_job(jid)
+    assert j["status"] == "error"
+    assert j["key"] == "err.no_video_in_page"
+
+    monkeypatch.setattr(main.anki, "deck_names", lambda: ["Default"])
+    monkeypatch.setattr(main.vocab, "seed_from_anki", lambda *_a, **_kw: (_ for _ in ()).throw(OSError("closed")))
+    jid = c.post("/api/words/seed-anki", json={"deck": "Default"}).json()["job_id"]
+    j = wait_job(jid)
+    assert j["status"] == "error"
+    assert j["key"] == "err.anki_stopped"
