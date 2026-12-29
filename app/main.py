@@ -174,7 +174,7 @@ from . import diagnostics  # noqa: E402
 
 diagnostics.install()          # capture the log even if not started through the launcher
 
-app = FastAPI(title="LinguaMiner", lifespan=lifespan)
+app = FastAPI(title="LinguaMiner", version=diagnostics.app_version(), lifespan=lifespan)
 
 
 # the sites where the extension puts LinguaMiner over the video (?embed=<site>)

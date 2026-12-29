@@ -87,7 +87,7 @@ def _short_links(text: str) -> str:
     return re.sub(r"""(https?://[^\s?'"<>]+\?)([^\s'"<>)]+)""", cut, text)
 
 
-def _version() -> str:
+def app_version() -> str:
     try:
         import tomllib
         root = Path(__file__).resolve().parent.parent
@@ -210,7 +210,7 @@ def report(extra: str = "") -> str:
         f"{extra.strip() or '_Describe what you did and what you expected._'}\n",
         "### Environment\n",
         "```",
-        f"LinguaMiner {_version()}" + (f"  ·  commit {_commit()}" if _commit() else ""),
+        f"LinguaMiner {app_version()}" + (f"  ·  commit {_commit()}" if _commit() else ""),
         f"{platform.platform()}",
         f"{platform.machine()}  ·  Python {sys.version.split()[0]}",
         f"studying {lang} → {base}",
