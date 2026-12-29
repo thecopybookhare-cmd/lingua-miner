@@ -1,7 +1,10 @@
 # The images in the README and the tutorial
 
 Every clip and screenshot in `docs/screenshots` and `docs/tutorial` is made from
-here, with the real app. Nothing comes from a real show: the film is drawn
+here, with the real app, except `film-subtitles.webp`: that one is a recording of the
+extension over *Tears of Steel*, a film with a free licence that asks to be credited
+([credits](../../THIRD_PARTY_NOTICES.md#pictures-in-the-documentation)). Nothing else comes
+from a real show: the film is drawn
 ([`scene.svg`](../store_assets/scene.svg)), its lines were written for this and
 the app's own voice reads them. The book is the Grimms' *Der Froschkönig*, in the
 public domain.

@@ -16,6 +16,13 @@ Free and open source, for Windows, Mac and Linux. It runs on your own computer:
 no account and no subscription. One person looks after it, and
 [help is welcome](#want-to-help).
 
+**It works over almost any video on the web.** Click the extension, and the page's
+subtitles become LinguaMiner's:
+
+![A film on a web page. One click on the extension, and its subtitles become LinguaMiner's; pointing at a word shows what it means](docs/screenshots/film-subtitles.webp)
+
+<sub>Film: [Tears of Steel](https://mango.blender.org), (CC) Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).</sub>
+
 ## Install
 
 | | |
