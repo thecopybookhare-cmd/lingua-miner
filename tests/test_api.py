@@ -37,3 +37,12 @@ def test_card_preview_uses_context(_snap, _cut, _tr, tmp_path):
     assert body["paraula_es"] == "ES:gos"
     assert body["audio_file"].endswith(".mp3")
     assert body["image_file"].endswith(".jpg")
+
+
+def test_openapi_version_matches_pyproject(tmp_path):
+    import tomllib
+    from pathlib import Path
+    expected = tomllib.loads(
+        (Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8")
+    )["project"]["version"]
+    assert client(tmp_path).get("/openapi.json").json()["info"]["version"] == expected
