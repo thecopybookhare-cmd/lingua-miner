@@ -113,3 +113,11 @@ licence, if you pass their definitions on (for example, in a public Anki deck).
 
 The index drops some entries and reorders the definitions; the originals are at
 the links.
+
+## Pictures in the documentation
+
+`docs/screenshots/film-subtitles.webp` shows a few seconds of
+[Tears of Steel](https://commons.wikimedia.org/wiki/File:Tears_of_Steel_1080p.webm),
+(CC) Blender Foundation | mango.blender.org, under
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). It was cut, and it is shown in a
+browser with LinguaMiner on top.
