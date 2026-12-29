@@ -301,8 +301,10 @@ no Russian→Spanish model exists.
 **Recommended words** is the frequency threshold from section 3.
 
 **Share mode** serves the app to your local network or your Tailscale, so your
-phone or a friend can use it in a browser. It's off by default and gives
-whoever connects full access, so only turn it on for people you trust.
+phone or a friend can use it in a browser. It's off by default and has no
+password: whoever opens the address sees your library and can mark words and
+make cards in it, but can't change the settings or delete videos. Only turn it
+on for people you trust.
 
 **Updates** pulls the latest version without touching a terminal.
 
