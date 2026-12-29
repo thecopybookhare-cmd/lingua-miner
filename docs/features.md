@@ -139,7 +139,7 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   shortcuts, daily DB backups.
 - 📱 **Installable PWA + share mode**: serve the app on your LAN or
   [Tailscale](https://tailscale.com) so a friend or your phone can use it in
-  a browser (off by default, full access — share only with people you trust).
+  a browser (off by default, no password — share only with people you trust).
 
 
 ## The same thing, on books

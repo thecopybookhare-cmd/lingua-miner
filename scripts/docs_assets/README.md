@@ -58,6 +58,10 @@ python scripts/docs_assets/to_webp.py /tmp/lm-docs/frames docs/screenshots demo 
 python scripts/docs_assets/to_webp.py /tmp/lm-docs/frames docs/tutorial 00-guide 01-library 02-colors 03-mining 04-transcript 05-words 06-settings
 ```
 
+The still picture of the two sides, `anki-card-sides`, is `card.html?side=both` on the
+fake Anki after making a card, at 900×660 with a scale of 2. Save it as
+`/tmp/lm-docs/frames/anki-card-sides.png` and pack it with the others.
+
 It needs `img2webp` and `cwebp` (`brew install webp`, `apt install webp`).
 Look at every clip before committing it.
 

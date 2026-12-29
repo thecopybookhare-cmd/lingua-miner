@@ -61,7 +61,12 @@ First time doing something like this? The
 4. **Press Q.** The card goes to [Anki](https://apps.ankiweb.net), the free
    flashcard app that decides when you review it.
 
-![The card: the sentence, the scene and the voice in front, the translation behind](docs/screenshots/anki-card.webp)
+### What the card looks like
+
+![The two sides of a card in Anki. Front: the word, its sentence, the scene and the voice. Back: the same, with the translation, the definition, and where it comes from](docs/screenshots/anki-card-sides.webp)
+
+On the front, the word in its sentence, with the scene and the speaker's voice. On the
+back, what it means, the sentence translated, and the video and minute it comes from.
 
 ## What you get
 

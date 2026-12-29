@@ -2,7 +2,8 @@
 <meta charset="utf-8">
 <title>Anki</title>
 <!-- The card as Anki paints it: the template and style are the ones the app
-     sends; only the window frame is drawn here. ?side=back flips it. -->
+     sends; only the window frame is drawn here. ?side=back flips it, and
+     ?side=both puts the two sides next to each other. -->
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; height: 100vh; display: grid; place-items: center; background: #e9e8ee;
@@ -13,24 +14,43 @@
     background: #f3f2f6; border-bottom: 1px solid #dddbe4; }
   .bar i { position: absolute; top: 14px; width: 11px; height: 11px; border-radius: 50%; background: #cfcdd6; }
   .bar i:nth-child(1) { left: 14px; } .bar i:nth-child(2) { left: 32px; } .bar i:nth-child(3) { left: 50px; }
-  #card { overflow: hidden; padding: 18px 20px 0; }
-  #card img { max-height: 34vh; }
+  .side { overflow: hidden; padding: 18px 20px 0; }
+  .side img { max-height: 34vh; }
   .play { display: inline-block; width: 38px; height: 38px; margin-top: 10px; border: 2px solid #777; border-radius: 50%; }
   .play::after { content: ""; display: block; margin: 9px 0 0 13px; border: 8px solid transparent;
     border-left: 13px solid #777; border-right: 0; }
   .foot { display: flex; justify-content: center; gap: 10px; padding: 12px; background: #f3f2f6; border-top: 1px solid #dddbe4; }
   .foot span { padding: 6px 16px; background: #fff; border: 1px solid #c9c7d1; border-radius: 7px; }
+  body.both { grid-template-columns: 1fr 1fr; gap: 0 20px; padding: 16px 20px 20px; }
+  .both figure { display: grid; grid-template-rows: auto 1fr; gap: 10px; width: 100%; height: 100%; margin: 0; }
+  .both figcaption { text-align: center; font-size: 19px; font-weight: 600; color: #333; }
+  .both .win { width: 100%; height: auto; }
+  .both .side { padding-bottom: 14px; }
+  .both .side img { max-height: none; }
 </style>
 <div class="win">
   <div class="bar"><i></i><i></i><i></i>Anki</div>
-  <div id="card"></div>
-  <div class="foot" id="foot"></div>
+  <div class="side"></div>
+  <div class="foot"></div>
 </div>
 <script>
-  const show = async (side) => {
-    document.getElementById("card").innerHTML = await (await fetch("/card/" + side)).text();
-    document.getElementById("foot").innerHTML = (side === "back" ? ["Again", "Hard", "Good", "Easy"] : ["Show Answer"])
+  const paint = async (win, side) => {
+    win.querySelector(".side").innerHTML = await (await fetch("/card/" + side)).text();
+    win.querySelector(".foot").innerHTML = (side === "back" ? ["Again", "Hard", "Good", "Easy"] : ["Show Answer"])
       .map((t) => `<span>${t}</span>`).join("");
+  };
+  const show = async (side) => {
+    const win = document.querySelector(".win");
+    if (side !== "both") return paint(win, side);
+    document.body.className = "both";
+    for (const [one, name] of [["front", "Front"], ["back", "Back"]]) {
+      const fig = document.createElement("figure");
+      fig.innerHTML = `<figcaption>${name}</figcaption>`;
+      fig.append(win.cloneNode(true));
+      document.body.append(fig);
+      await paint(fig.querySelector(".win"), one);
+    }
+    win.remove();
   };
   window.show = show;
   show(new URLSearchParams(location.search).get("side") || "front");
