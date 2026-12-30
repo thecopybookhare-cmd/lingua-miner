@@ -146,6 +146,16 @@ Delante van la frase, un **clip animado** del momento (no una foto fija) y el au
 línea. Detrás se añaden la palabra y la frase en tu idioma, el episodio y el minuto de donde
 salió, y si la palabra es frecuente.
 
+**Una tarjeta de la palabra o de la frase.** Debajo de los significados, elige **Palabra** o
+**Frase**. La de frase pregunta la frase entera, con la palabra marcada. Las siguientes serán
+así hasta que lo cambies.
+
+**Definiciones en vez de traducciones.** En **Ajustes → Anki → Detrás de la tarjeta**, elige
+**Solo la definición**. Si estudias inglés, sale en inglés.
+
+**Tu propio tipo de nota.** Si ya tienes uno, elígelo en **Ajustes → Anki** y comprueba que
+cada cosa va en su campo.
+
 ## 5. Leer libros y artículos
 
 ![Leer un libro, con los mismos colores que en los subtítulos](../screenshots/reader.webp)

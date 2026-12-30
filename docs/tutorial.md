@@ -149,6 +149,16 @@ still) and the audio of that line. The back adds the word and sentence
 in your language, the episode and timestamp it came from, and how
 common the word is.
 
+**A card for the word or for the sentence.** Under the word's meanings, choose **Word** or
+**Sentence**. A sentence card asks the whole sentence, with the word marked. It stays that
+way for the next ones until you change it.
+
+**Definitions instead of translations.** In **Settings → Anki → Back of the card**, choose
+**Only the definition**. If you study English, it is in English.
+
+**Your own note type.** If you already have one, choose it in **Settings → Anki**, and check
+that each thing goes in the right field.
+
 ## 5. Reading books and articles
 
 ![Reading a book, with the same word colours as the subtitles](screenshots/reader.webp)

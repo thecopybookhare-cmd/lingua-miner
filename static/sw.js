@@ -13,6 +13,7 @@ const SHELL = [
   "/segmap.js",
   "/sync.js",
   "/explain.js",
+  "/cards.js",
   "/best.js",
   "/compare.js",
   "/dictation.js",

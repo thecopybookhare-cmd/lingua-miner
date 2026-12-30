@@ -193,6 +193,15 @@ def test_the_cards_of_asbplayer_follow_the_setting(c, their):
     assert (note["fields"]["ParaulaES"], note["fields"]["FraseES"]) == ("mías", "mía"), "what was typed stays"
 
 
+def test_choosing_it_gets_the_dictionary_and_going_back_takes_its_notice_away(c, monkeypatch):
+    calls = []
+    monkeypatch.setattr(main, "_get_definitions", lambda: calls.append(main._settings()["card_back"]))
+    c.post("/api/settings", json={"card_back": "definition"})
+    c.post("/api/settings", json={"card_sentences": 2})
+    c.post("/api/settings", json={"card_back": "both"})
+    assert calls == ["definition", "both"]
+
+
 # ---------- their note type ----------
 
 def test_choosing_a_note_type_guesses_its_fields_and_the_next_card_goes_there(c, their):

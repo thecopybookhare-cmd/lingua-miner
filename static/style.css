@@ -785,7 +785,8 @@ dialog input { width: 100%; margin: 10px 0; }
 #page-ajustes section h3 { margin: 10px 0 4px; font-size: 14px; }
 #page-ajustes .set-row { display: flex; align-items: center; justify-content: space-between;
   gap: 12px; min-height: 40px; margin: 0; }
-#page-ajustes .set-row + .set-row { border-top: 1px solid var(--line); }
+#page-ajustes .set-row + .set-row, #page-ajustes #set-ours > .set-row:first-child { border-top: 1px solid var(--line); }
+#set-nt-fields:not(:empty) { margin: 0 0 8px 16px; }
 #page-ajustes section p.dim { margin: 4px 0 8px; font-size: 13px; }
 #page-ajustes .set-row p.dim { margin: 6px 0; }        /* centred on its button */
 /* the title bar is fixed (48 px): on jumping to a section, its title doesn't end

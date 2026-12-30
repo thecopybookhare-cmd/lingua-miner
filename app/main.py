@@ -2958,7 +2958,9 @@ def _only_definition(selection: str, info: dict) -> str:
 def _get_definitions():
     """The dictionary of those definitions, if they were asked for and it isn't here yet:
     in the background, so that the first card already finds it."""
-    if _settings()["card_back"] == "definition" and wikdict.has_definitions():
+    if _settings()["card_back"] != "definition":
+        wikdict.forget_definitions()
+    elif wikdict.has_definitions():
         threading.Thread(target=_guarded, args=(wikdict.definitions, "a"), daemon=True).start()
 
 

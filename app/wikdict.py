@@ -397,6 +397,11 @@ def _say(key: tuple, sources: list, found: dict, wrong: Exception | None):
     failures.forget(name)
     if wrong is None:
         return
+    if key[1] == _DEFINITIONS:
+        failures.warn_once(name, f"El diccionario que explica las palabras en su idioma ({key[0]}) no se ha podido "
+                           "descargar: mientras, las tarjetas llevan la traducción", wrong,
+                           say=["deg.no_definitions", key[0]])
+        return
     some = any(dbp in found for _, dbp in sources)
     failures.warn_once(
         name, f"El diccionario ({key[0]}) no se ha podido descargar{' entero' if some else ''}: "
@@ -478,6 +483,12 @@ def lookup(term: str, limit: int = 6) -> list[tuple[str, str]]:
 def has_definitions() -> bool:
     """Is there a dictionary that explains the study language in the study language?"""
     return bool(_url_for(_key()[0], _DEFINITIONS))
+
+
+def forget_definitions() -> None:
+    """They aren't wanted any more: that they couldn't be downloaded doesn't matter."""
+    for key in [k for k in _CONS if k[1] == _DEFINITIONS]:
+        failures.forget(f"wikdict-{key}")
 
 
 def definitions(term: str) -> list[tuple[str, str]]:

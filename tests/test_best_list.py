@@ -287,7 +287,7 @@ def test_over_a_page_each_line_is_recorded_and_the_film_goes_back(tmp_path):
       return [recorded(), cards, seen, [site.t, site.paused], $('side-panel').hidden, says(), MINING, $('best-tape').hidden];""", late)
     assert got[0] == [2, 22]
     assert got[1] == [{"session_id": "A", "segment_index": i, "seg_start": 10 * i, "selection": WORDS[i], "paraula_es": "",
-                       "offset": 2, "rate": 1, "replay": False} for i in (0, 2)]
+                       "offset": 2, "rate": 1, "replay": False, "kind": "word"} for i in (0, 2)]
     assert got[2] == [[True, False]] * 2, "with the column away, and the place of a line isn't that of the film"
     assert got[3] == [pytest.approx(100, abs=0.5), False], "where it was, and playing"
     assert got[4:] == [False, "2 cards made.", 0, True]

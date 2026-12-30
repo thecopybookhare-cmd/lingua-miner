@@ -6,7 +6,7 @@ import zipfile
 
 import pytest
 
-from app import languages, wikdict
+from app import failures, languages, wikdict
 
 FILES = {
     "entries-m.json": {
@@ -85,3 +85,18 @@ def test_it_is_downloaded_once_and_only_for_english(wordnet, monkeypatch):
     monkeypatch.setattr(languages, "active_code", lambda: "fr")
     assert not wikdict.has_definitions() and wikdict.definitions("pluie") == []
     assert len(wordnet) == 1
+
+
+def test_without_it_the_cards_say_that_they_carry_the_translation(wordnet, monkeypatch):
+    """The other notice, «the words come up without a definition», would be about the popup,
+    whose dictionary is fine."""
+    failures.reset()
+    monkeypatch.setattr(failures, "PAUSES", ())
+    monkeypatch.setattr(wikdict, "_open", lambda *a: (_ for _ in ()).throw(OSError("cut")))
+    assert wikdict.definitions("rain") == []
+    for th in list(wikdict._THREADS.values()):
+        th.join(5)
+    assert failures.keys() == [["deg.no_definitions", "en"]]
+    assert "traducción" in failures.active()[0]
+    wikdict.forget_definitions()                     # they went back to translations
+    assert failures.keys() == []

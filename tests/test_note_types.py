@@ -55,6 +55,7 @@ def test_the_question_of_a_sentence_card_is_the_sentence():
     # the only field for the question, called «Expression», takes it
     subs2srs = notetypes.guess(["SequenceMarker", "Expression", "Meaning", "Audio", "Snapshot"], "sentence")
     assert subs2srs["sentence"] == "Expression" and subs2srs["word"] == "" and subs2srs["word_tr"] == "Meaning"
+    assert subs2srs["sentence_tr"] == "Meaning", "its translation is what the card is for"
     # and the word goes behind, where it says what it means
     sides = notetypes.guess(["Front", "Back"], "sentence")
     assert sides["sentence"] == sides["picture"] == "Front" and sides["word"] == "Back"
@@ -163,6 +164,8 @@ def test_a_new_picture_takes_the_place_of_the_old_one_and_no_other():
 @pytest.mark.parametrize("sentence,word,marked", [
     ("Il fait semblant de dormir.", "faire semblant", "Il fait <b>semblant</b> de dormir."),
     ("He gave it up.", "give up", "He gave it <b>up</b>."),
+    ("You're freaked out by it.", "freak out", "You're <b>freaked</b> out by it."),
+    ("The outer rim is out.", "work out", "The outer rim is <b>out</b>."),
     ("On y va.", "faire semblant", "On y va."),
 ])
 def test_an_expression_that_is_conjugated_marks_its_main_word(sentence, word, marked):

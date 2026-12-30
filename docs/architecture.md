@@ -39,6 +39,11 @@ Anki with the next card, except whoever changed them there: theirs stays. To tel
 apart, `anki_designs.py` has the fingerprint of every design the app has written. After
 changing the design, run `python scripts/anki_designs.py` and commit the table with it.
 
+The cards of a word and the cards of a sentence are two note types, each with its own
+design. Someone can choose a note type of their own for either: `notetypes.py` guesses
+which field each thing goes in, and nothing of that note type is ever changed, only
+notes added to it.
+
 ## The server
 
 `app/main.py` has every route, and most of the glue between the modules below. It
@@ -56,7 +61,7 @@ is long. Searching for the path of the route is the quickest way in.
 | Opening links and playing them | `stream.py`, `ytdlp.py`, `youtube.py`, `media.py` |
 | Listening to the video of any other page | `webaudio.py`, and `door.py`: what a page brings only goes out to the internet, never to this computer or its network |
 | Listening to a video and writing its subtitles | `transcribe.py`, `hub.py` (its models, from Hugging Face), `progressive.py`, `feed.py` (the sound, as it comes), `webaudio.py` (the film of a web page) |
-| Cards and Anki | `anki.py`, `anki_designs.py`, `apkg.py` |
+| Cards and Anki | `anki.py`, `anki_designs.py`, `notetypes.py`, `apkg.py` |
 | Netflix and Disney+ | `asbws.py`, `ankiproxy.py`, `asbsettings.py` |
 | Pronunciation | `piper_tts.py`, `tts.py`, `ipa.py` |
 | Word lists from other apps, and your level | `wordlist.py`, `vocab.py` |
@@ -103,6 +108,7 @@ scope:
 | `embed-web.js` | Only for any other page: its subtitles, a file of one's own, or opening the video in LinguaMiner |
 | `nav.js`, `segmap.js`, `charts.js`, `compare.js` | Calculations that don't touch the page, so they are easy to test |
 | `explain.js` | "Explain it": its button in the word popup and its box in Settings |
+| `cards.js` | Cards of a word or of a sentence, and the note type they go to: its buttons and its rows in Settings |
 | `best.js` | The best words of a video: which ones and in what order, their list, and all their cards in one go. Over a page it plays the lines again one by one to record them; the rest are a job in the server (`/api/cards/batch`) |
 | `dictation.js` | The dictation: a line is heard, with its text hidden, and written |
 | `pages.js` | The order of the library and its "Keep watching", and the Reader, Words and Statistics pages |

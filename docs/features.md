@@ -32,6 +32,19 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
 - 👂 **Listening cards**: under **Settings → Anki → Card front** you can put only the
   image and the audio on the front, so you answer by ear instead of by
   reading; the text waits on the back.
+- 📝 **Sentence cards**: under the word, choose **Word** or **Sentence**. A sentence card
+  has only the sentence in front, with the word marked, and on the back its
+  translation and what the word means. They are a note type apart, so the cards you
+  already have don't change.
+- 📖 **Only the definition**: under **Settings → Anki → Back of the card** you can leave
+  the translations out. The definition comes from your own dictionaries or, for
+  English, from [Open English WordNet](https://github.com/globalwordnet/english-wordnet), in English. For the other languages
+  LinguaMiner's definitions are in Spanish or English, so import a dictionary of
+  that language if you want them in it. A word with no definition gets its translation.
+- 🗂️ **Your own note type**: do you already have one for mining? Choose it in
+  **Settings → Anki** and LinguaMiner works out which field takes the word, the
+  sentence, the audio, the picture… You can change any of them. It only adds cards:
+  the note type stays as you made it.
 - 🖌️ **Your own card design**: change the front, the back or the styling of the
   *LinguaMiner* note type in Anki and it stays that way. **Settings → Anki** puts
   LinguaMiner's if you want it, and keeps yours so you can go back.

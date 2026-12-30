@@ -109,6 +109,7 @@ licence, if you pass their definitions on (for example, in a public Anki deck).
 | [WikDict](https://www.wikdict.com/) | definitions and translations | CC BY-SA 4.0 |
 | [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict), published by MDBG | Chinese and Cantonese | CC BY-SA 4.0 |
 | [CC-Canto](https://cantonese.org/), © 2015-17 Pleco Inc. | Cantonese | CC BY-SA 3.0 |
+| [Open English WordNet](https://github.com/globalwordnet/english-wordnet), derived from [Princeton WordNet](https://wordnet.princeton.edu/) | English definitions in English, for the cards with only the definition | CC BY 4.0 and the [WordNet licence](https://wordnet.princeton.edu/license-and-commercial-use) |
 | [german-nouns](https://github.com/gambolputty/german-nouns) | gender and plural of German nouns | CC BY-SA 4.0 |
 
 The index drops some entries and reorders the definitions; the originals are at
