@@ -30,7 +30,7 @@ def _client(tmp_path, monkeypatch, replies=None, up=True):
     monkeypatch.setattr(main, "_word_info", lambda sel, frase: {
         "lemma": "kunst", "pos": "NOUN", "headword": "die Kunst",
         "gloss_key": "kunst", "word_es": "el arte"})
-    monkeypatch.setattr(main, "_definition", lambda *a: "art<br>skill")
+    monkeypatch.setattr(main, "_definition_text", lambda *a: "art\nskill")
     monkeypatch.setattr(main.nlp, "zipf", lambda w: 4.2)
     return c, sent
 

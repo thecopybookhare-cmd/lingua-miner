@@ -52,6 +52,7 @@ from . import (
     media,
     net,
     nlp,
+    notetypes,
     nouns,
     piper_tts,
     progress,
@@ -219,7 +220,7 @@ _ADMIN_POSTS = {
     # it is the host's key that pays
     "/api/explain", "/api/explain/remove", "/api/explain/models", "/api/explain/word",
     "/api/settings", "/api/anki/deck", "/api/anki/port",
-    "/api/anki/design", "/api/anki/design/own",
+    "/api/anki/design", "/api/anki/design/own", "/api/anki/note-type",
     "/api/setup/download", "/api/words/import", "/api/words/import-list",
     "/api/sessions/upload", "/api/sessions/youtube", "/api/sessions/stream",
     "/api/sessions/text", "/api/sessions/paste", "/api/sessions/url",
@@ -1225,6 +1226,12 @@ DEFAULT_SETTINGS = {
     # card template in Anki: "reading" (word and sentence on the front) or
     # "listening" (only image and audio on the front, to train the ear)
     "card_layout": "reading",
+    # what the card asks: the word, or the whole sentence
+    "card_kind": "word",
+    # on its back: "both" (translation and definition) or only the "definition"
+    "card_back": "both",
+    # the note types of theirs that were chosen, and where things go in each (anki.py)
+    "note_types": {"use": {"word": "", "sentence": ""}, "fields": {"word": {}, "sentence": {}}},
     "keymap": {"prev": "a", "next": "d", "replay": "s", "mine": "q",
                "subs": "w", "browser": "g", "copy": "c", "dual": "e",
                "reveal": "v", "autopause": "p", "dictation": "t", "fullscreen": "f", "recommended": "r"},
@@ -2799,7 +2806,7 @@ def sync_statuses():
     if not anki.is_up(_settings().get("anki_port")):
         return {"synced": 0}
     try:
-        anki.ensure_note_type(_settings()["card_layout"])  # keeps card template in sync
+        anki.sync_note_types(_settings()["card_layout"], _settings()["note_types"])  # keeps card template in sync
     except Exception:
         pass
     pairs = db.cards_with_notes(CON, _lang())
@@ -2917,6 +2924,56 @@ def _definition_text(selection: str, lemma: str, pos: str) -> str:
     return "\n".join(lines)
 
 
+_MOST_DEFINITIONS = 3
+_LONGEST_DEFINITION = 500      # some dictionaries have a whole page of each word
+
+
+def _only_definition(selection: str, info: dict) -> str:
+    """What the word means, for a card without translations: from the person's own
+    dictionaries or, if none has it, from the app's. "" if there is no definition."""
+    terms = list(dict.fromkeys(t for t in (info["gloss_key"], info["lemma"], selection) if t))
+    for term in terms:
+        found = userdict.lookup(term)
+        if found:
+            lines = [d for d, name in found if name == found[0][1]]
+            return "\n".join(d if len(d) <= _LONGEST_DEFINITION else d[:_LONGEST_DEFINITION].rstrip() + "…"
+                             for d in lines)
+    if info["own_form"]:                  # vénérer's one is not «vénère»'s
+        return ""
+    if not wikdict.has_definitions():
+        return _definition_text(selection, info["gloss_key"], info["pos"])
+    # What English has in the other dictionary are translations. And of its small words
+    # this one only knows their homographs: «at» is the astatine, and «in» the inch.
+    if info["pos"] in _CLOSED_POS:
+        return ""
+    want = _GLOSS_POS.get(info["pos"], ())
+    for term in terms:
+        rows = wikdict.definitions(term)
+        if rows:
+            rows = [r for r in rows if r[1] in want] or rows
+            return "\n".join(g for g, _ in rows[:_MOST_DEFINITIONS])
+    return ""
+
+
+def _get_definitions():
+    """The dictionary of those definitions, if they were asked for and it isn't here yet:
+    in the background, so that the first card already finds it."""
+    if _settings()["card_back"] == "definition" and wikdict.has_definitions():
+        threading.Thread(target=_guarded, args=(wikdict.definitions, "a"), daemon=True).start()
+
+
+def _back(selection: str, info: dict, frase_es: str) -> dict:
+    """What the back of the card says, by the card_back setting."""
+    if _settings()["card_back"] == "definition":
+        definition = _guarded(_only_definition, selection, info)
+        if definition:
+            # the dictionary form («der Handschuh») isn't a translation
+            return {"paraula_es": info["headword"], "frase_es": "", "definicio": definition, "translated": False}
+    return {"paraula_es": _card_word(info), "frase_es": frase_es, "translated": True,
+            # vénérer's one is not «vénère»'s
+            "definicio": "" if info["own_form"] else _definition_text(selection, info["gloss_key"], info["pos"])}
+
+
 @app.post("/api/lookup")
 def lookup(req: LookupReq, request: Request):
     """Instant word info for the Migaku-style popup (no media generated)."""
@@ -3018,7 +3075,8 @@ def _explain_cards(sid: str, i: int, word: str, text: str) -> bool:
     with _FLUSH_LOCK:                 # one on its way to Anki would arrive without it
         for c in db.cards_without_notes(CON, sid, i, word):
             try:
-                if c["anki_note_id"] and not anki.add_notes(c["anki_note_id"], notes):
+                if c["anki_note_id"] and not anki.add_notes(
+                        c["anki_note_id"], notes, _settings()["note_types"], c["kind"]):
                     kept = False
                     continue
             except Exception as e:                      # noqa: BLE001
@@ -3336,14 +3394,10 @@ def _build_preview(s: dict, segment_index: int, selection: str,
     return {
         "paraula": selection,
         "lema": lemma, "pos": pos, "headword": info["headword"],
-        "paraula_es": _card_word(info),
         "senses": _sense_rows(senses, info),
         "active": _active(senses, info, frase_es, word_es),
         "frase": frase,
-        "frase_es": frase_es,
-        # vénérer's one is not «vénère»'s
-        "definicio": "" if info["own_form"] else _definition_text(
-            selection, info["gloss_key"], pos),
+        **_back(selection, info, frase_es),
         "exemples": "\n".join(_examples_for(lemma, s["id"], frase)),
         "freq_zipf": z, "freq_rank": nlp.freq_badge(z),
         "audio_file": audio_name,
@@ -3388,14 +3442,10 @@ def _text_preview(s: dict, segs: list, idx: int, selection: str,
     return {
         "paraula": selection,
         "lema": lemma, "pos": pos, "headword": info["headword"],
-        "paraula_es": _card_word(info),
         "senses": _sense_rows(senses, info),
         "active": _active(senses, info, frase_es, word_es),
         "frase": frase,
-        "frase_es": frase_es,
-        # vénérer's one is not «vénère»'s
-        "definicio": "" if info["own_form"] else _definition_text(
-            selection, info["gloss_key"], pos),
+        **_back(selection, info, frase_es),
         "exemples": "\n".join(_examples_for(lemma, s["id"], frase)),
         "freq_zipf": z, "freq_rank": nlp.freq_badge(z),
         "audio_file": audio_name,
@@ -3449,6 +3499,7 @@ class MineReq(BaseModel):
     rate: float = Field(1.0, ge=0.5, le=2)
     seg_start: float | None = None
     replay: bool = True           # see _mine
+    kind: Literal["word", "sentence"] | None = None      # None: as in Settings
 
 
 @app.post("/api/cards/mine")
@@ -3461,16 +3512,16 @@ def card_mine(req: MineReq):
     bad = _bad_index(s, idx, req.seg_start)
     if bad:
         return bad
-    return _mine(s, idx, req.selection, req.paraula_es, req.offset, req.rate, req.replay)
+    return _mine(s, idx, req.selection, req.paraula_es, req.offset, req.rate, req.replay, req.kind)
 
 
 def _mine(s: dict, idx: int, selection: str, paraula_es: str = "", offset: float = 0.0,
-          rate: float = 1.0, replay: bool = True) -> dict:
+          rate: float = 1.0, replay: bool = True, kind: str | None = None) -> dict:
     """The card of a word in line idx, made and on its way to Anki. replay: over a page and
     still without voice, asbplayer may play the line again to record it."""
     p = _build_preview(s, idx, selection, offset=offset, rate=rate)
     active_es = (p["senses"][p["active"]]["es"]
-                 if p["senses"] and p["active"] >= 0 else "")
+                 if p["translated"] and p["senses"] and p["active"] >= 0 else "")
     paraula_es = paraula_es or p["paraula_es"] or active_es
     cid = db.create_card(
         CON, session_id=s["id"], segment_index=idx,
@@ -3480,7 +3531,7 @@ def _mine(s: dict, idx: int, selection: str, paraula_es: str = "", offset: float
         image_file=p["clip_file"] or p["image_file"], font=p["font"],
         language=_lang(),
         definicio=_html_lines(p["definicio"]),
-        exemples=_html_lines(p["exemples"]),
+        exemples=_html_lines(p["exemples"]), kind=kind or _settings()["card_kind"],
         # looked up now and not before: the audio takes a while, and it may have come meanwhile
         notes=_html_lines(_explained(json.loads(s["transcript_json"])[idx]["text"], selection)))
     if p["lema"]:
@@ -3638,6 +3689,7 @@ class CardReq(BaseModel):
     exemples: str = ""
     notes: str = ""
     seg_start: float | None = None
+    kind: Literal["word", "sentence"] | None = None
 
 
 @app.post("/api/cards")
@@ -3660,7 +3712,8 @@ def create_card(req: CardReq):
                                     if req.definicio is None
                                     else _html_lines(req.definicio)),
                          exemples=_html_lines(req.exemples),
-                         notes=_html_lines(req.notes))
+                         notes=_html_lines(req.notes),
+                         kind=req.kind or _settings()["card_kind"])
     if req.lema:
         db.mark_learning_if_new(CON, req.lema, _lang())
     _flush()
@@ -3693,11 +3746,11 @@ def _flush() -> int:
 def _flush_locked() -> int:
     if not anki.is_up(_settings().get("anki_port")):
         return 0
-    layout = _settings()["card_layout"]
-    n = 0
+    layout, theirs = _settings()["card_layout"], _settings()["note_types"]
+    n, gone = 0, None
     for card in db.pending_cards(CON):
         try:
-            note_id = anki.send_card(card, _deck_for(card.get("language")), layout)
+            note_id = anki.send_card(card, _deck_for(card.get("language")), layout, theirs)
             db.mark_card_sent(CON, card["id"], note_id)
             n += 1
         except anki.AnkiError as e:
@@ -3713,8 +3766,18 @@ def _flush_locked() -> int:
                 f"Anki rechazó la tarjeta «{card.get('paraula') or card.get('frase', '')[:40]}»; "
                 "se queda en la cola y las demás se envían igual.", e)
             continue
+        except (anki.NoteTypeGone, anki.FieldGone) as e:
+            # a note type of theirs that isn't as they chose it: its cards wait
+            gone = (theirs["use"][card["kind"]], e)
+            continue
         except Exception:
             break                         # Anki stopped answering: don't insist
+    failures.forget("anki-note-type")
+    if gone:
+        name, e = gone
+        failures.warn_once(
+            "anki-note-type", f"El tipo de nota «{name}» ya no está en Anki como lo elegiste: esas "
+            "tarjetas esperan. Vuelve a elegirlo en Ajustes → Anki.", e, say=["deg.note_type", name])
     return n
 
 
@@ -3733,7 +3796,7 @@ def _mute(cards: list[dict]) -> set[str]:
     sent = [c["anki_note_id"] for c in cards if c["anki_note_id"]]
     empty = None
     if sent and anki.is_up(_settings().get("anki_port")):
-        empty = _guarded(anki.notes_without_audio, sent, default=None)
+        empty = _guarded(anki.notes_without_audio, sent, _settings()["note_types"], default=None)
     return {c["id"] for c in cards if not c["anki_note_id"] or (
         c["source_type"] != "asbplayer" if empty is None else c["anki_note_id"] in empty)}
 
@@ -3742,9 +3805,10 @@ def _give_voice(card: dict, audio: str, image: str):
     """The voice, and the image if there is one, into a card already made: its note
     in Anki first, so that a failure there leaves it still marked. Whoever calls
     holds _FLUSH_LOCK: a card on its way to Anki would arrive without them."""
-    card = {**card, "audio_file": audio, "image_file": image or card["image_file"]}
+    old_image = card["image_file"] or ""
+    card = {**card, "audio_file": audio, "image_file": image or old_image}
     if card["anki_note_id"]:
-        anki.update_media(card)
+        anki.update_media(card, _settings()["note_types"], old_image)
     db.set_card_media(CON, card["id"], card["audio_file"], card["image_file"])
 
 
@@ -3896,6 +3960,8 @@ def _enrich_note(note: dict) -> dict | None:
     def empty(k):
         return not plain(f.get(k))
 
+    untranslated = [k for k in ("ParaulaES", "FraseES") if empty(k)]
+
     frase_raw = f.get("Frase") or ""
     frase = plain(frase_raw)
     typed = plain(f.get("Paraula"))
@@ -3922,10 +3988,14 @@ def _enrich_note(note: dict) -> dict | None:
         lemma, pos = info["lemma"], info["pos"]
         if empty("ParaulaES"):
             f["ParaulaES"] = esc(_card_word(info))
-        # vénérer's one is not «vénère»'s
-        if empty("Definicio") and not info.get("own_form"):
-            f["Definicio"] = _guarded(
-                _definition, word, info.get("gloss_key") or lemma, pos)
+        if empty("Definicio"):
+            back = _guarded(_back, word, {**info, "gloss_key": info.get("gloss_key") or lemma,
+                                          "own_form": info.get("own_form", False)}, "", default=None)
+            f["Definicio"] = _html_lines(back["definicio"]) if back else ""
+            if back and not back["translated"]:
+                f.update(dict.fromkeys(untranslated, ""))
+                if "ParaulaES" in untranslated:
+                    f["ParaulaES"] = esc(back["paraula_es"])
         if empty("Exemples"):
             ex = _guarded(_examples_for, lemma, _ASB_SESSION, frase, default=[])
             f["Exemples"] = _html_lines("\n".join(ex))
@@ -3944,7 +4014,7 @@ def _enrich_note(note: dict) -> dict | None:
     note["tags"] = tags
     return {"paraula": plain(f.get("Paraula")), "lema": lemma, "pos": pos,
             "paraula_es": plain(f.get("ParaulaES")), "frase": frase,
-            "frase_es": frase_es, "freq_rank": plain(f.get("Freq")) or freq,
+            "frase_es": plain(f.get("FraseES")), "freq_rank": plain(f.get("Freq")) or freq,
             "font": plain(f.get("Font")) or "asbplayer",
             "definicio": f.get("Definicio") or "",
             "exemples": f.get("Exemples") or "", "notes": f.get("Notes") or ""}
@@ -3961,6 +4031,29 @@ def _record_card(card: dict, note_id: int):
             db.mark_learning_if_new(CON, card["lema"], _lang())
     except Exception as e:                              # noqa: BLE001
         _log.warning("puente asbplayer, guardar la tarjeta: %s", e)
+
+
+def _into_its_fields(note: dict):
+    """asbplayer brings the voice and the picture for a card made here (_asb_record), and it
+    only knows the fields of our note type for words. If the card is in another one, they go
+    to theirs; and its sentence, which has its word marked, stays."""
+    card = db.card_of_note(CON, note.get("id"))
+    theirs = _settings()["note_types"]
+    if not card or not isinstance(note.get("fields"), dict):
+        return
+    model, now = anki.note_now(note["id"])
+    places = anki.places_of(model, theirs, card["kind"])
+    if places is None:
+        if model == config.NOTE_TYPE_SENTENCE:
+            note["fields"].pop("Frase", None)
+        return
+    note["fields"] = notetypes.add({k: v for k, v in note["fields"].items() if k in ("Audio", "Imatge")},
+                                   places, now)
+    for key, what in (("audio", "audio"), ("picture", "picture")):
+        media = note.get(key)
+        for m in media if isinstance(media, list) else [media]:
+            if isinstance(m, dict):
+                m["fields"] = [f for f in [places.get(what)] if f]
 
 
 def _ankiconnect(payload) -> dict:
@@ -3997,6 +4090,8 @@ def _ankiconnect(payload) -> dict:
         if (note.get("modelName") in (config.NOTE_TYPE, config.NOTE_TYPE_LEGACY)
                 and note.get("deckName")):
             _guarded(anki.ensure_deck, note["deckName"], default=None)
+    if action == "updateNoteFields" and isinstance(note, dict):
+        _guarded(_into_its_fields, note, default=None)
     try:
         resp = anki.forward(payload, pref)
     except Exception as e:                              # noqa: BLE001
@@ -5590,9 +5685,11 @@ _SETTING_TYPES = {
     "card_examples": int,
     "base_language": str, "rec_min_zipf": (int, float),
     "reader_mark_known": bool, "card_layout": str, "deck_by_lang": dict,
+    "card_kind": str, "card_back": str,
     "language_chosen": bool, "update_notice": bool, "ext_notice": bool, "ext_seen": bool, "guide": str, "guide_where": str,
 }
-_SETTING_VALUES = {"guide": ("", "on", "done"), "guide_where": ("", "own", "netflix")}
+_SETTING_VALUES = {"guide": ("", "on", "done"), "guide_where": ("", "own", "netflix"),
+                   "card_kind": anki.CARD_KINDS, "card_back": ("both", "definition")}
 _SETTING_RANGES = {"sub_scale": (0.3, 3.0), "speed_default": (0.25, 3.0),
                    "anki_port": (1, 65535), "rec_min_zipf": (0, 7),
                    "card_sentences": (1, 3), "card_examples": (0, 3)}
@@ -5600,7 +5697,7 @@ _SETTING_RANGES = {"sub_scale": (0.3, 3.0), "speed_default": (0.25, 3.0),
 
 @app.post("/api/settings")
 def post_settings(body: dict):
-    unknown = set(body) - set(DEFAULT_SETTINGS)
+    unknown = set(body) - set(_SETTING_TYPES)      # note_types has its own route
     if unknown:
         return JSONResponse({"error": f"claves desconocidas: {sorted(unknown)}"},
                             status_code=400)
@@ -5677,9 +5774,11 @@ def post_settings(body: dict):
         # in Anki. If Anki is closed, it applies on the next send.
         try:
             if anki.is_up(_settings().get("anki_port")):
-                anki.ensure_note_type(body["card_layout"])
+                anki.sync_note_types(body["card_layout"], _settings()["note_types"])
         except Exception:  # noqa: BLE001
             pass
+    if {"card_back", "language"} & set(body):
+        _get_definitions()
     return _settings_payload()
 
 
@@ -5734,15 +5833,19 @@ def anki_design(request: Request):
     nothing to choose there."""
     if not _is_local_client(request) or not anki.is_up(_settings().get("anki_port")):
         return _DESIGN_OURS
-    return _guarded(anki.design, default=_DESIGN_OURS)
+    kind = _settings()["card_kind"]
+    if _settings()["note_types"]["use"].get(kind):
+        return _DESIGN_OURS             # those cards go to a note type of theirs
+    return _guarded(anki.design, kind, default=_DESIGN_OURS)
 
 
 def _change_design(change, *args):
     if not anki.is_up(_settings().get("anki_port")):
         return _err("err.anki_closed", "Anki no está abierto", 409)
     try:
-        change(*args)
-        return anki.design()
+        kind = _settings()["card_kind"]
+        change(*args, kind)
+        return anki.design(kind)
     except anki.DesignNotKept as e:
         _log.warning("la copia del diseño de las tarjetas: %s", e)
         return _err("err.anki_design_keep", "No se ha podido guardar una copia de tu diseño, "
@@ -5771,6 +5874,75 @@ def anki_design_ours():
 def anki_design_own():
     """«Volver a mi diseño»."""
     return _change_design(anki.use_own_design)
+
+
+def _note_type(name: str, kind: str) -> dict | JSONResponse:
+    """A note type of theirs as it is in Anki now: {name, fields, places}. The places are the
+    ones they had set, if they still hold; otherwise, a guess by the names of the fields."""
+    if not anki.is_up(_settings().get("anki_port")):
+        return _err("err.anki_closed", "Anki no está abierto", 409)
+    try:
+        if name not in (anki.invoke("modelNames") or []):
+            return _err("err.note_type_gone", f"El tipo de nota «{name}» ya no está en Anki.", 409, [name])
+        if notetypes.is_cloze(anki.invoke("modelTemplates", modelName=name) or {}):
+            return _err("err.note_type_cloze", f"«{name}» es de huecos, y LinguaMiner todavía no "
+                        "puede rellenarlos. Elige otro.", 400, [name])
+        fields = anki.invoke("modelFieldNames", modelName=name) or []
+    except Exception as e:                              # noqa: BLE001
+        _log.warning("los tipos de nota: %s", e)
+        return _err("err.anki_closed", "Anki no está abierto", 409)
+    saved = _settings()["note_types"]["fields"][kind].get(name)
+    held = saved is not None and all(f in fields for f in saved.values() if f)
+    return {"name": name, "fields": fields, "places": saved if held else notetypes.guess(fields, kind)}
+
+
+@app.get("/api/anki/note-types")
+def anki_note_types(request: Request):
+    """The note types of their Anki, except ours: to choose where the cards go."""
+    if not _is_local_client(request) or not anki.is_up(_settings().get("anki_port")):
+        return {"up": False, "types": []}
+    names = _guarded(anki.invoke, "modelNames", default=[]) or []
+    return {"up": True, "types": sorted(set(names) - set(anki.OUR_NOTE_TYPES), key=str.casefold)}
+
+
+@app.get("/api/anki/note-type")
+def anki_note_type(name: str, request: Request, kind: Literal["word", "sentence"] = "word"):
+    if not _is_local_client(request):
+        return _err("err.host_only", "solo disponible desde el equipo anfitrión", 403)
+    return _note_type(name, kind)
+
+
+class NoteTypeReq(BaseModel):
+    kind: Literal["word", "sentence"]
+    name: str = ""                                # "": the one of LinguaMiner
+    places: dict[str, str] | None = None          # None: the ones it had, or guessed
+
+
+@app.post("/api/anki/note-type")
+def anki_choose_note_type(req: NoteTypeReq):
+    """From now on, the cards of this kind go to that note type. Nothing is written in Anki."""
+    if req.name in ("", *anki.OUR_NOTE_TYPES):
+        found = {"name": "", "fields": [], "places": {}}
+    else:
+        found = _note_type(req.name, req.kind)
+        if isinstance(found, JSONResponse):
+            return found
+        if req.places is not None:
+            found["places"] = {what: req.places.get(what, "") for what in notetypes.CONTENT}
+        wrong = next((f for f in found["places"].values() if f and f not in found["fields"]), None)
+        if wrong:
+            return _err("err.note_type_field", f"«{req.name}» no tiene ningún campo «{wrong}».", 400, [req.name, wrong])
+        if not (found["places"]["word"] or found["places"]["sentence"]):
+            return _err("err.note_type_empty", "Elige al menos el campo de la palabra o el de la frase.")
+    with config.SETTINGS_LOCK:
+        s = _settings()
+        now = s["note_types"]
+        kept = {**now["fields"][req.kind], **({found["name"]: found["places"]} if found["name"] else {})}
+        s["note_types"] = {"use": {**now["use"], req.kind: found["name"]},
+                           "fields": {**now["fields"], req.kind: kept}}
+        _save_settings(s)
+    _flush()                              # the ones that were waiting for this
+    return {**found, "note_types": s["note_types"]}
 
 
 @app.get("/api/words")

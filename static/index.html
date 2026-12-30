@@ -357,6 +357,7 @@
             <button type="button" id="wp-card" class="primary"><span data-i18n="wp.create">Crear tarjeta</span><kbd></kbd></button>
             <button type="button" id="wp-edit"><span data-i18n="wp.edit_first">Editar antes</span><kbd></kbd></button>
           </div>
+          <div id="wp-kind-row"><span data-i18n="card.kind_of">Tarjeta de</span><div id="wp-kind" class="segmented" role="group" aria-label="Qué pregunta la tarjeta" data-i18n-aria="set.card_kind"><button type="button" data-kind="word" aria-pressed="true" data-i18n="card.kind_word">Palabra</button><button type="button" data-kind="sentence" aria-pressed="false" data-i18n="card.kind_sentence">Frase</button></div></div>
           <div id="wp-status">
             <button type="button" data-st="unknown" title="Atajo: 1" data-i18n-title="tip.sc1" data-i18n="st.unknown">Nueva</button>
             <button type="button" data-st="learning" title="Atajo: 2" data-i18n-title="tip.sc2" data-i18n="st.learning">Aprendiendo</button>
@@ -433,7 +434,7 @@
         </div>
       </div>
       <aside id="card-panel" hidden>
-        <h3 data-i18n="card.new">Nueva tarjeta</h3>
+        <div class="card-head"><h3 data-i18n="card.new">Nueva tarjeta</h3><div id="c-kind" class="segmented" role="group" aria-label="Qué pregunta la tarjeta" data-i18n-aria="set.card_kind"><button type="button" data-kind="word" aria-pressed="true" data-i18n="card.kind_word">Palabra</button><button type="button" data-kind="sentence" aria-pressed="false" data-i18n="card.kind_sentence">Frase</button></div></div>
         <div class="row"><label data-i18n="card.word">Palabra</label><input id="c-paraula"></div>
         <div class="row"><label id="lbl-word-es">Palabra ES</label><input id="c-paraula-es"></div>
         <div id="senses"></div>
@@ -739,16 +740,17 @@
     <section id="sec-ajustes-anki">
       <h3 data-i18n="set.sec_anki">Anki</h3>
       <div class="set-row"><label data-i18n="set.deck">Mazo de minado</label><select id="set-deck"></select></div>
-      <div class="set-row"><label data-i18n="set.card_layout">Anverso de la tarjeta</label>
-        <select id="set-card-layout">
-          <option value="reading" data-i18n="set.layout_reading">Lectura: palabra y frase</option>
-          <option value="listening" data-i18n="set.layout_listening">Oído: solo imagen y audio</option>
+      <div class="set-row"><label for="set-card-kind" data-i18n="set.card_kind">Qué pregunta la tarjeta</label>
+        <select id="set-card-kind">
+          <option value="word" data-i18n="set.kind_word">La palabra</option>
+          <option value="sentence" data-i18n="set.kind_sentence">La frase entera, con la palabra marcada</option>
         </select></div>
-      <div class="set-row" id="set-design" hidden>
-        <p id="set-design-msg" class="dim" role="status" data-i18n="set.design_own">Tus tarjetas llevan tu propio diseño y este ajuste no lo cambia; el botón pone el nuestro y guarda el tuyo.</p>
-        <button id="set-design-ours" class="small" type="button" aria-describedby="set-design-msg" data-i18n="set.design_ours">Usar el diseño de LinguaMiner</button>
-        <button id="set-design-own" class="small" type="button" aria-describedby="set-design-msg" data-i18n="set.design_back" hidden>Volver a mi diseño</button>
-      </div>
+      <div class="set-row"><label for="set-card-back" data-i18n="set.card_back">Detrás de la tarjeta</label>
+        <select id="set-card-back">
+          <option value="both" data-i18n="set.back_both">Traducción y definición</option>
+          <option value="definition" data-i18n="set.back_definition">Solo la definición</option>
+        </select></div>
+      <p class="dim" id="set-back-note" data-i18n="set.back_note" hidden>Primero la de tus diccionarios y, si no, la de LinguaMiner. La palabra que no tenga definición lleva la traducción.</p>
       <div class="set-row"><label data-i18n="set.card_sentences">Contexto de la tarjeta</label>
         <select id="set-card-sentences">
           <option value="1" data-i18n="set.sent_1">1 oración</option>
@@ -762,7 +764,23 @@
           <option value="2" data-i18n="set.ex_2">2 frases</option>
           <option value="3" data-i18n="set.ex_3">3 frases</option>
         </select></div>
+      <div class="set-row"><label id="set-note-type-label" for="set-note-type" data-i18n="set.note_type_word">Tipo de nota de las tarjetas de palabra</label>
+        <select id="set-note-type"></select></div>
+      <p class="dim" id="set-nt-msg" role="status" hidden></p>
+      <div id="set-nt-fields"></div>
+      <div id="set-ours">
+      <div class="set-row"><label data-i18n="set.card_layout">Anverso de la tarjeta</label>
+        <select id="set-card-layout">
+          <option id="set-layout-reading" value="reading" data-i18n="set.layout_reading">Lectura: palabra y frase</option>
+          <option value="listening" data-i18n="set.layout_listening">Oído: solo imagen y audio</option>
+        </select></div>
+      <div class="set-row" id="set-design" hidden>
+        <p id="set-design-msg" class="dim" role="status" data-i18n="set.design_own">Tus tarjetas llevan tu propio diseño y este ajuste no lo cambia; el botón pone el nuestro y guarda el tuyo.</p>
+        <button id="set-design-ours" class="small" type="button" aria-describedby="set-design-msg" data-i18n="set.design_ours">Usar el diseño de LinguaMiner</button>
+        <button id="set-design-own" class="small" type="button" aria-describedby="set-design-msg" data-i18n="set.design_back" hidden>Volver a mi diseño</button>
+      </div>
       <p class="dim" id="set-layout-note" data-i18n="set.card_layout_note">Cambia también las tarjetas que ya están en Anki, de todos los idiomas. Se puede volver atrás cuando quieras.</p>
+      </div>
       <div class="set-row"><label data-i18n="set.port">Puerto AnkiConnect</label>
         <input id="set-port" type="number" min="1" max="65535" placeholder="automático" data-i18n-ph="set.port_ph"></div>
       <div class="set-row"><label data-i18n="set.apkg_pending">Exportar solo las que aún no están en Anki</label>
@@ -855,7 +873,7 @@
     </section>
     <section>
       <h3 data-i18n="set.sec_userdict">Diccionarios propios</h3>
-      <p class="dim" data-i18n="set.userdict_desc">Importa un diccionario <b>StarDict</b> (.ifo) o <b>Yomitan</b> (.zip) de tu equipo; sus definiciones aparecerán en el popup.</p>
+      <p class="dim" data-i18n="set.userdict_desc">Importa un diccionario <b>StarDict</b> (.ifo) o <b>Yomitan</b> (.zip) de tu equipo; sus definiciones aparecerán en el popup y, con «Solo la definición», en las tarjetas.</p>
       <div class="set-row">
         <input id="set-userdict-path" type="text" placeholder="Ruta del archivo (.ifo / .zip)…" data-i18n-ph="set.userdict_ph">
         <button id="set-userdict-import" class="small" data-i18n="set.userdict_import">Importar</button>
@@ -1055,6 +1073,7 @@
 <script src="/segmap.js?v=2.0.0"></script>
 <script src="/sync.js?v=2.0.0"></script>
 <script src="/explain.js?v=2.0.0"></script>
+<script src="/cards.js?v=2.0.0"></script>
 <script src="/best.js?v=2.0.0"></script>
 <script src="/compare.js?v=2.0.0"></script>
 <script src="/dictation.js?v=2.0.0"></script>

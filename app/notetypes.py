@@ -40,8 +40,9 @@ def _plain(name: str) -> str:
     return "".join(c for c in bare if c.isalnum())
 
 
-def guess(fields: list[str]) -> dict[str, str]:
-    """{content: field} for a note type with these fields; "" for what has no place."""
+def guess(fields: list[str], kind: str = "word") -> dict[str, str]:
+    """{content: field} for a note type with these fields; "" for what has no place.
+    `kind`: what its cards ask, the word or the sentence."""
     known = {}
     for f in fields:
         known.setdefault(_plain(f), f)
@@ -50,7 +51,10 @@ def guess(fields: list[str]) -> dict[str, str]:
     if not out["word"] and not out["sentence"]:
         # «Front» and «Back», or names that say nothing: the question and the answer
         front, back = fields[0], fields[min(1, len(fields) - 1)]
-        return {what: front if what in QUESTION else back for what in CONTENT}
+        asked = set(QUESTION) - ({"word"} if kind == "sentence" else set())
+        return {what: front if what in asked else back for what in CONTENT}
+    if kind == "sentence" and not out["sentence"]:      # «Expression», with no field for a sentence
+        out["sentence"], out["word"] = out["word"], ""
     # what the word means is what the card is for: it shares a field before being left out
     out["word_tr"] = out["word_tr"] or out["definition"] or out["sentence_tr"]
     out["definition"] = out["definition"] or out["word_tr"]
@@ -102,14 +106,22 @@ def mark(sentence: str, word: str) -> str:
     """The sentence, as HTML, with the word in bold. If the word is the whole sentence
     there is nothing to point out."""
     word = word.strip()
-    # not inside another word («art» in «start»); Chinese and Japanese have no spaces
-    edges = [r"(?<!\w)" if word[:1].isalnum() and word[:1].isascii() or _latin(word[:1]) else "",
-             r"(?!\w)" if word[-1:].isalnum() and _latin(word[-1:]) else ""]
-    m = re.search(edges[0] + re.escape(word) + edges[1], sentence, re.I) if word else None
+    # «faire semblant», in «il fait semblant»: the longest of its words that is there
+    parts = sorted(word.split(), key=len, reverse=True)
+    m = next(filter(None, (_find(sentence, w) for w in [word, *parts])), None)
     if not m or not re.search(r"\w", sentence[:m.start()] + sentence[m.end():]):
         return html.escape(sentence, quote=False)
     a, b, c = (html.escape(x, quote=False) for x in (sentence[:m.start()], m[0], sentence[m.end():]))
     return f"{a}<b>{b}</b>{c}"
+
+
+def _find(sentence: str, word: str) -> re.Match | None:
+    if not word:
+        return None
+    # not inside another word («art» in «start»); Chinese and Japanese have no spaces
+    before = r"(?<!\w)" if word[0].isdecimal() or _latin(word[0]) else ""
+    after = r"(?!\w)" if word[-1].isdecimal() or _latin(word[-1]) else ""
+    return re.search(before + re.escape(word) + after, sentence, re.I)
 
 
 def _latin(ch: str) -> bool:

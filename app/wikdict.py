@@ -225,14 +225,54 @@ def build_from_cedict(text: str, db_path: Path, code: str):
     config.put_in_place(tmp, db_path)
 
 
+_WORDNET_POS = {"n": "noun", "v": "verb", "a": "adj", "s": "adj", "r": "adv"}
+
+
+def build_from_wordnet(archive: zipfile.ZipFile, db_path: Path):
+    """Converts Open English WordNet into the usual glosses index: what each word means, in
+    English. Its files are the words (entries-a.json…), with the number of each of their
+    senses, the usual one first; and the texts of those (verb.weather.json…)."""
+    names = [n for n in archive.namelist() if n.endswith(".json")]
+    words = [n for n in names if n.rsplit("/", 1)[-1].startswith("entries-")]
+    texts: dict[str, str] = {}
+    for name in names:
+        if name not in words and not name.endswith("frames.json"):
+            for key, synset in json.loads(archive.read(name)).items():
+                if synset.get("definition"):
+                    texts[key] = synset["definition"][0]
+
+    def rows():
+        for name in words:
+            entries = json.loads(archive.read(name))
+            for word in sorted(entries, key=lambda w: w != w.lower()):     # «march», then «March»
+                for pos, entry in entries[word].items():
+                    for sense in entry.get("sense") or []:
+                        if sense["synset"] in texts:
+                            yield word.lower(), _WORDNET_POS.get(pos[0], ""), texts[sense["synset"]]
+    tmp = db_path.with_suffix(".part")
+    tmp.unlink(missing_ok=True)
+    con = sqlite3.connect(str(tmp))
+    con.execute("CREATE TABLE glosses (word TEXT, pos TEXT, gloss TEXT)")
+    con.executemany("INSERT INTO glosses VALUES (?,?,?)", rows())
+    con.execute("CREATE INDEX ix_gw ON glosses(word)")
+    con.commit()
+    con.close()
+    config.put_in_place(tmp, db_path)
+
+
 def build(jsonl_text: str, db_path: Path):
     """Compat: the same construction from the full text."""
     build_from_lines(jsonl_text.splitlines(), db_path)
 
 
+_DEFINITIONS = "definitions"      # in place of the base language: explained in its own
+
+
 def _url_for(code: str, base: str) -> str | None:
     from . import languages
     p = languages.PROFILES.get(code) or {}
+    if base == _DEFINITIONS:
+        return p.get("definitions_url")
     return p.get("wikdict_url_en") if base == "en" else p.get("wikdict_url")
 
 
@@ -250,8 +290,10 @@ def _open(url: str, dbp: Path, code: str = ""):
             with requests.get(url, timeout=600) as r:
                 r.raise_for_status()
                 with zipfile.ZipFile(io.BytesIO(r.content)) as z:
-                    text = z.read(z.namelist()[0]).decode("utf-8-sig")
-            build_from_cedict(text, dbp, code)
+                    if "wordnet" in url:
+                        build_from_wordnet(z, dbp)
+                    else:
+                        build_from_cedict(z.read(z.namelist()[0]).decode("utf-8-sig"), dbp, code)
         elif url.endswith((".sqlite3", ".sqlite")):
             src = dbp.with_suffix(".src.part")
             with requests.get(url, stream=True, timeout=600) as r:
@@ -297,14 +339,14 @@ def _key() -> tuple[str, str]:
     return languages.active_code(), languages.base_code()
 
 
-def _cons() -> list:
+def _cons(key: tuple[str, str] | None = None) -> list:
     """Connections to the gloss sources of the active pair, in order of preference:
     Wiktionary first (definitions), WikDict after.
 
     What is missing is downloaded in the background and added when it arrives. It
     used to be downloaded right here, and the words looked up in the meantime
     also went without the sources that were already on disk."""
-    key = _key()
+    key = key or _key()
     th = None
     with _LOCK:
         first = key not in _CONS
@@ -431,6 +473,19 @@ def lookup(term: str, limit: int = 6) -> list[tuple[str, str]]:
     if not out and not term.endswith("다") and languages.active_code() == "ko":
         return lookup(term + "다", limit)    # the model gives the verb's stem: «모르», from «모르다»
     return out
+
+
+def has_definitions() -> bool:
+    """Is there a dictionary that explains the study language in the study language?"""
+    return bool(_url_for(_key()[0], _DEFINITIONS))
+
+
+def definitions(term: str) -> list[tuple[str, str]]:
+    """[(definition, pos)] of the term in that dictionary, the usual sense first."""
+    if not term or not has_definitions():
+        return []
+    return [(g, p) for con in _cons((_key()[0], _DEFINITIONS)) for g, p in con.execute(
+        "SELECT gloss, pos FROM glosses WHERE word IN (?,?) ORDER BY rowid", _apostrophes(term))]
 
 
 def translations(term: str, pos: str = "") -> list[tuple[str, str]]:

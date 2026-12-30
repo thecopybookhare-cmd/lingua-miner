@@ -336,7 +336,7 @@ async function bestTape(rows, job) {
         if (!same()) { out.stopped = true; break; }
       }
       const r = await api("/api/cards/mine", { method: "POST", body: JSON.stringify({ session_id: sid, segment_index: i,
-        seg_start: w.seg_start, selection: w.selection, paraula_es: "", offset: OFFSET, rate: RATE, replay: false }) }).catch(() => null);
+        seg_start: w.seg_start, selection: w.selection, paraula_es: "", offset: OFFSET, rate: RATE, replay: false, kind: cardKind() }) }).catch(() => null);
       const word = { lemma: w.lemma, word: w.selection };
       if (!r || r.error) out.missed.push({ ...word, why: "failed" });
       else if (r.duplicate) out.missed.push({ ...word, why: "dup" });

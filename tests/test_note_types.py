@@ -51,6 +51,16 @@ def test_a_note_type_with_two_sides_gets_the_question_in_one_and_the_answer_in_t
     assert {m[k] for k in ("word_tr", "sentence_tr", "definition", "notes")} == {names[1]}
 
 
+def test_the_question_of_a_sentence_card_is_the_sentence():
+    # the only field for the question, called «Expression», takes it
+    subs2srs = notetypes.guess(["SequenceMarker", "Expression", "Meaning", "Audio", "Snapshot"], "sentence")
+    assert subs2srs["sentence"] == "Expression" and subs2srs["word"] == "" and subs2srs["word_tr"] == "Meaning"
+    # and the word goes behind, where it says what it means
+    sides = notetypes.guess(["Front", "Back"], "sentence")
+    assert sides["sentence"] == sides["picture"] == "Front" and sides["word"] == "Back"
+    assert notetypes.guess(MIGAKU, "sentence") == notetypes.guess(MIGAKU)
+
+
 def test_with_a_single_field_everything_goes_in_it():
     assert set(notetypes.guess(["Todo"]).values()) == {"Todo"}
 
@@ -148,3 +158,12 @@ def test_a_new_picture_takes_the_place_of_the_old_one_and_no_other():
     now = {"Front": '<img src="mine.png">Wellen<br><img src="old.gif">', "Back": ""}
     assert notetypes.add({"Imatge": '<img src="new.gif">'}, m, now, {"Imatge": '<img src="old.gif">'}) == {
         "Front": '<img src="mine.png">Wellen<br><img src="new.gif">'}
+
+
+@pytest.mark.parametrize("sentence,word,marked", [
+    ("Il fait semblant de dormir.", "faire semblant", "Il fait <b>semblant</b> de dormir."),
+    ("He gave it up.", "give up", "He gave it <b>up</b>."),
+    ("On y va.", "faire semblant", "On y va."),
+])
+def test_an_expression_that_is_conjugated_marks_its_main_word(sentence, word, marked):
+    assert notetypes.mark(sentence, word) == marked

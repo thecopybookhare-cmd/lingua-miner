@@ -140,7 +140,8 @@ def test_a_word_with_signs_that_anki_searches_with(their):
 # ---------- a note type of the person's ----------
 
 def _in(name, fields, **more):
-    return {"use": {"word": name, "sentence": name}, "fields": {name: {**notetypes.guess(fields), **more}}}
+    return {"use": dict.fromkeys(anki.CARD_KINDS, name),
+            "fields": {kind: {name: {**notetypes.guess(fields, kind), **more}} for kind in anki.CARD_KINDS}}
 
 
 def test_a_card_goes_to_their_note_type_and_nothing_of_it_changes(their):
@@ -217,7 +218,7 @@ def test_an_own_field_for_the_notes_keeps_what_they_wrote(their):
     nid = anki.send_card({**WAVES, "kind": "word"}, "D", "reading", theirs)
     assert anki.add_notes(nid, "one", theirs) and a.last["fields"]["Notes"] == "one"
     assert not anki.add_notes(nid, "two", theirs) and a.last["fields"]["Notes"] == "one"
-    del theirs["fields"]["Own"]["notes"]                 # it has no place for them
+    del theirs["fields"]["word"]["Own"]["notes"]         # it has no place for them
     assert not anki.add_notes(nid, "three", theirs)
 
 

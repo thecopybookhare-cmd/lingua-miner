@@ -158,6 +158,10 @@ PROFILES = {
         # expressions («run out of», «put up with»): it has about 800. WikDict,
         # 24,000 (17 MB, CC BY-SA).
         "wikdict_extra": {"es": "https://download.wikdict.com/dictionaries/sqlite/2/en-es.sqlite3"},
+        # English explained in English, for the cards with only the definition: Open English
+        # WordNet (9 MB, WordNet licence and CC BY 4.0). Only downloaded for them.
+        "definitions_url": ("https://github.com/globalwordnet/english-wordnet/releases/download/"
+                            "2026-edition/english-wordnet-2026-json.zip"),
         "piper_voice": "en/en_US/amy/low/en_US-amy-low.onnx",
         "sources": [
             {"name": "TED Talks", "kind": "tv",

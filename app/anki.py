@@ -190,6 +190,7 @@ SENTENCE_CSS = CARD_CSS + """
 .word { margin-top: 12px; }"""
 
 CARD_KINDS = ("word", "sentence")
+OUR_NOTE_TYPES = (config.NOTE_TYPE, config.NOTE_TYPE_LEGACY, config.NOTE_TYPE_SENTENCE)
 CARD_LAYOUTS = ("reading", "listening")
 CARD = "Card 1"             # the name of the note type's only card
 
@@ -543,20 +544,22 @@ def _kind(card: dict) -> str:
 
 
 # `theirs`, below, is the note_types setting: {"use": {kind of card: name of a note type of the
-# person's, or ""}, "fields": {name: its places (notetypes.py)}}. The places of a note type
+# person's, or ""}, "fields": {kind: {name: its places (notetypes.py)}}}. Those of a note type
 # they no longer use stay: the cards that went there are still in it.
 
 def _chosen(theirs: dict | None, kind: str) -> str:
     return ((theirs or {}).get("use") or {}).get(kind) or ""
 
 
-def _places(theirs: dict | None, note: dict) -> dict[str, str] | None:
-    """Where things go in this note, if it is in a note type of the person's."""
-    return ((theirs or {}).get("fields") or {}).get(note.get("modelName") or "")
+def places_of(model: str, theirs: dict | None, kind: str) -> dict[str, str] | None:
+    """Where things go in this note type, if it is one of the person's."""
+    return ((theirs or {}).get("fields") or {}).get(kind, {}).get(model)
 
 
-def _note(note_id: int) -> dict:
-    return (invoke("notesInfo", notes=[note_id]) or [{}])[0] or {}
+def note_now(note_id: int) -> tuple[str, dict[str, str]]:
+    """(its note type, {field: what it has}) of a note, as it is in Anki now."""
+    n = (invoke("notesInfo", notes=[note_id]) or [{}])[0] or {}
+    return n.get("modelName") or "", {k: f["value"] for k, f in (n.get("fields") or {}).items()}
 
 
 def notes_without_audio(note_ids: list[int], theirs: dict | None = None) -> set[int]:
@@ -564,28 +567,29 @@ def notes_without_audio(note_ids: list[int], theirs: dict | None = None) -> set[
     whose note type has no place for it, isn't among them."""
     out = set()
     for n in invoke("notesInfo", notes=note_ids) or []:
-        places = _places(theirs, n) if n else None
-        value = ((n or {}).get("fields") or {}).get("Audio" if places is None else places.get("audio"))
+        if not n:
+            continue
+        places = [p for k in CARD_KINDS if (p := places_of(n.get("modelName") or "", theirs, k)) is not None]
+        found = [n["fields"][f]["value"] for f in ({p.get("audio") for p in places} or {"Audio"}) if f in n["fields"]]
         # a field of theirs can have other things besides the audio
-        if value and not (value["value"].strip() if places is None else "[sound:" in value["value"]):
+        if found and not any("[sound:" in v if places else v.strip() for v in found):
             out.add(n["noteId"])
     return out
 
 
-def add_notes(note_id: int, notes: str, theirs: dict | None = None) -> bool:
+def add_notes(note_id: int, notes: str, theirs: dict | None = None, kind: str = "word") -> bool:
     """Puts the notes of a card into the note it already has, if it says nothing there:
     what the person wrote in Anki stays. True if they are in it."""
-    note = _note(note_id)
-    places = _places(theirs, note)
+    model, now = note_now(note_id)
+    places = places_of(model, theirs, kind)
     field = "Notes" if places is None else places.get("notes")
-    now = (note.get("fields") or {}).get(field)
-    if now is None:
+    if field not in now:
         return False
     fields = {field: notes}
-    if now["value"].strip():
+    if now[field].strip():
         if not places or list(places.values()).count(field) == 1:
             return False
-        fields = notetypes.add({"Notes": notes}, places, {field: now["value"]})    # a shared field
+        fields = notetypes.add({"Notes": notes}, places, now)       # a shared field
     if fields:
         invoke("updateNoteFields", note={"id": note_id, "fields": fields})
     return True
@@ -625,7 +629,7 @@ def _their_note(card: dict, deck: str, name: str, theirs: dict) -> dict:
     was when they chose it, they are told instead of getting cards with holes."""
     if name not in (invoke("modelNames") or []):
         raise NoteTypeGone(name)
-    places = (theirs.get("fields") or {}).get(name) or {}
+    places = places_of(name, theirs, _kind(card)) or {}
     fields = invoke("modelFieldNames", modelName=name) or []
     for field in places.values():
         if field and field not in fields:
@@ -644,7 +648,7 @@ def send_card(card: dict, deck: str, layout: str = "reading", theirs: dict | Non
     chosen = _chosen(theirs, kind)
     if chosen:
         note = _their_note(card, deck, chosen, theirs)
-        places = theirs["fields"].get(chosen) or {}
+        places = places_of(chosen, theirs, kind) or {}
         alone = [f for f in places.values() if list(places.values()).count(f) == 1]
         word, sentence = (f if (f := places.get(what)) in alone else "" for what in ("word", "sentence"))
     else:
@@ -670,11 +674,11 @@ def update_media(card: dict, theirs: dict | None = None, old_image: str = "") ->
     _store_media(card)
     ours = build_note(card, "")["fields"]
     fields = {k: ours[k] for k in ("Audio", "Imatge") if ours[k]}
-    note = _note(card["anki_note_id"]) if (theirs or {}).get("fields") else {}
-    places = _places(theirs, note)
-    if places is not None:
-        before = build_note({**card, "image_file": old_image}, "")["fields"]["Imatge"]
-        fields = notetypes.add(fields, places, {k: f["value"] for k, f in (note.get("fields") or {}).items()},
-                               {"Imatge": before})
+    if any(((theirs or {}).get("fields") or {}).values()):
+        model, now = note_now(card["anki_note_id"])
+        places = places_of(model, theirs, _kind(card))
+        if places is not None:
+            before = build_note({**card, "image_file": old_image}, "")["fields"]["Imatge"]
+            fields = notetypes.add(fields, places, now, {"Imatge": before})
     if fields:
         invoke("updateNoteFields", note={"id": card["anki_note_id"], "fields": fields})

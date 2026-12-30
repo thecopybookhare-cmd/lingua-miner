@@ -117,6 +117,9 @@ def connect(path: Path) -> "sqlshare.Locked":
         if col not in card_cols:
             con.execute(f"ALTER TABLE cards ADD COLUMN {col} TEXT NOT NULL "
                         "DEFAULT ''")
+    # what the card asks: the word, or the whole sentence
+    if "kind" not in card_cols:
+        con.execute("ALTER TABLE cards ADD COLUMN kind TEXT NOT NULL DEFAULT 'word'")
     ws_cols = {r["name"] for r in con.execute("PRAGMA table_info(word_status)")}
     if "language" not in ws_cols:
         con.executescript("""
@@ -311,7 +314,7 @@ def has_media(con, kinds: list[str]) -> bool:
 def create_card(con, *, session_id, segment_index, paraula, lema, pos,
                 paraula_es, frase, frase_es, freq_rank, audio_file,
                 image_file, font, language="ca", definicio="", exemples="",
-                notes="", anki_note_id=None) -> str:
+                notes="", kind="word", anki_note_id=None) -> str:
     """Card in the send queue. With anki_note_id it is already in Anki (asbplayer
     sent it): it is saved straight as sent. Pending first and sent afterwards
     left a gap in which the queue sender could send it again."""
@@ -322,11 +325,11 @@ def create_card(con, *, session_id, segment_index, paraula, lema, pos,
             "INSERT INTO cards (id, session_id, segment_index, paraula, lema,"
             " pos, paraula_es, frase, frase_es, freq_rank, audio_file,"
             " image_file, font, anki_note_id, status, created_at, language,"
-            " definicio, exemples, notes) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " definicio, exemples, notes, kind) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (cid, session_id, segment_index, paraula, lema, pos, paraula_es,
              frase, frase_es, freq_rank, audio_file, image_file, font,
-             anki_note_id, status, _now(), language, definicio, exemples, notes))
+             anki_note_id, status, _now(), language, definicio, exemples, notes, kind))
         con.commit()
     return cid
 
@@ -348,10 +351,10 @@ def get_card(con, cid) -> dict | None:
 
 
 def twin_cards(con, card: dict) -> list[dict]:
-    """The others of the same word in the same line."""
+    """The others of the same word in the same line, and of the same kind."""
     return [dict(r) for r in con.execute(
-        _CARDS + "c.session_id=? AND c.segment_index=? AND c.paraula=? AND c.id!=?",
-        (card["session_id"], card["segment_index"], card["paraula"], card["id"])).fetchall()]
+        _CARDS + "c.session_id=? AND c.segment_index=? AND c.paraula=? AND c.kind=? AND c.id!=?",
+        (card["session_id"], card["segment_index"], card["paraula"], card["kind"], card["id"])).fetchall()]
 
 
 def set_card_media(con, cid, audio_file: str, image_file: str):
@@ -390,6 +393,11 @@ def mark_card_sent(con, cid, anki_note_id):
 def card_note_id(con, cid) -> int | None:
     r = con.execute("SELECT anki_note_id FROM cards WHERE id=?", (cid,)).fetchone()
     return r["anki_note_id"] if r else None
+
+
+def card_of_note(con, note_id: int) -> dict | None:
+    r = con.execute("SELECT * FROM cards WHERE anki_note_id=?", (note_id,)).fetchone()
+    return dict(r) if r else None
 
 
 def card_status(con, cid) -> str:

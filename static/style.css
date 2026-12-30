@@ -536,8 +536,9 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 #panel-tabs[hidden] { display: none; }
 #card-panel h3 {
   font-weight: 700;
-  margin: 2px 0 12px;
+  margin: 2px 0;
 }
+#card-panel .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 12px; }
 #card-panel .row { margin: 9px 0; }
 #card-panel label {
   display: block; font-size: 11.5px;
@@ -643,6 +644,11 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 .wp-icons kbd:empty { display: none; }
 /* a single grey selector; each option always has its stripe, the chosen one also
    the background */
+/* what the card asks: the word or the whole sentence */
+#wp-kind-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--dim); }
+#wp-kind { background: var(--well); }
+#wp-kind button { padding: 4px 12px; }
+#wp-kind button[aria-pressed="true"] { background: var(--seg-on); color: var(--ink); box-shadow: none; }
 #wp-status { display: flex; gap: 2px; margin: 10px 0 2px; padding: 2px; background: var(--well); border-radius: 6px; }
 #wp-status button {
   position: relative; flex: 1; font-size: 11.5px; padding: 6px 3px 8px; border-radius: 6px;
