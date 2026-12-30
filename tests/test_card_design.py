@@ -218,14 +218,15 @@ def _designs_the_app_writes():
     for layout in anki.CARD_LAYOUTS:
         for n in range(len(anki.OPTIONAL) + 1):
             for fields in itertools.combinations(anki.OPTIONAL, n):
-                yield anki.templates(layout, fields)
+                for kind in anki.CARD_KINDS:
+                    yield anki.templates(layout, fields, kind)
 
 
 def test_the_design_of_this_version_is_in_the_table():
     """Without its fingerprint, whoever updates later without having touched the cards
     would be taken for somebody with their own design, and would stay with this one."""
     new = {anki_designs.fingerprint(*c) for c in _designs_the_app_writes()} - set(anki_designs.CARDS)
-    new |= {anki_designs.fingerprint(anki.CARD_CSS)} - set(anki_designs.CSS)
+    new |= {anki_designs.fingerprint(anki.styling(kind)) for kind in anki.CARD_KINDS} - set(anki_designs.CSS)
     assert not new, ("the design of the cards changed: run `python scripts/anki_designs.py` "
                      "and commit app/anki_designs.py with it")
 
@@ -246,7 +247,7 @@ def _script():
 def test_the_script_finds_every_design_of_a_version():
     cards, css = _script().designs((ROOT / "app/anki.py").read_text(encoding="utf-8"))
     assert set(cards) == {anki_designs.fingerprint(*c) for c in _designs_the_app_writes()}
-    assert css == anki_designs.fingerprint(anki.CARD_CSS)
+    assert css == [anki_designs.fingerprint(anki.styling(kind)) for kind in anki.CARD_KINDS]
 
 
 def test_the_script_keeps_the_designs_it_no_longer_finds():

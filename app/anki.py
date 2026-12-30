@@ -16,14 +16,15 @@ from pathlib import Path
 
 import requests
 
-from . import anki_designs, config, failures
+from . import anki_designs, config, failures, notetypes
 
 
 class AnkiError(Exception):
     pass
 
 
-# Why a design of the person can't be put away or put back (the buttons in Settings)
+# Why a design of the person can't be put away or put back (the buttons in Settings).
+# The last two are also why a card can't go to a note type of theirs.
 class DesignNotKept(Exception):
     """There was no way to save a copy, so it wasn't replaced."""
 
@@ -129,13 +130,16 @@ def forward(payload: dict, preferred: int | None = None) -> dict:
     return r.json()
 
 
-# After changing the design of the cards: python scripts/anki_designs.py (anki_designs.py)
+# After changing the design of the cards: python scripts/anki_designs.py (anki_designs.py).
+# A card with only the definition has it in the place, and the size, of the translation.
 CARD_CSS = """.card { font-family: -apple-system, sans-serif; font-size: 22px;
 text-align: center; color: #222; background: #fdfdfd; }
 .front { font-size: 34px; font-weight: 700; }
 .frase { margin-top: 12px; } .es { color: #666; font-size: 18px; }
 .font { color: #999; font-size: 13px; margin-top: 10px; }
 .def { color: #888; font-size: 15px; font-style: italic; margin-top: 8px; }
+.es:empty + .es:empty + .def, .es:empty + .word + .def { color: #333; font-size: 19px;
+  font-style: normal; }
 .ex { color: #555; font-size: 16px; margin-top: 10px; }
 .notes { font-size: 16px; margin-top: 10px; padding-top: 8px;
   border-top: 1px dashed #bbb; }
@@ -168,28 +172,56 @@ LISTEN_BACK = """{{FrontSide}}<hr id=answer>
 <div class="es">{{FraseES}}</div>
 """ + EXTRA + """<div class="font">{{Font}} · {{Freq}}</div>"""
 
+# The cards of a sentence have a note type of their own, so choosing them doesn't change the
+# ones already made. The sentence comes with its word marked (notetypes.mark).
+SENTENCE_FRONT = """<div class="sentence">{{Frase}}</div>
+{{Imatge}}<br>{{Audio}}"""
+_ANSWER = """<div class="es">{{FraseES}}</div>
+<div class="word"><b>{{Paraula}}</b>{{#ParaulaES}}: {{ParaulaES}}{{/ParaulaES}}</div>
+""" + EXTRA + """<div class="font">{{Font}} · {{Freq}}</div>"""
+SENTENCE_BACK = """{{FrontSide}}<hr id=answer>
+""" + _ANSWER
+SENTENCE_LISTEN_BACK = """{{FrontSide}}<hr id=answer>
+<div class="sentence">{{Frase}}</div>
+""" + _ANSWER
+SENTENCE_CSS = CARD_CSS + """
+.sentence { font-size: 28px; line-height: 1.35; }
+.sentence b { color: #b3261e; }
+.word { margin-top: 12px; }"""
+
+CARD_KINDS = ("word", "sentence")
 CARD_LAYOUTS = ("reading", "listening")
 CARD = "Card 1"             # the name of the note type's only card
 
 
-def templates(layout: str = "reading", fields=None) -> tuple[str, str]:
+def templates(layout: str = "reading", fields=None, kind: str = "word") -> tuple[str, str]:
     """(front, back) of the template according to the card_layout setting.
 
     `fields` are the fields the note type has (None: all of them). Optional
     ones that are missing are removed from the template: one that names a field
     the note type lacks shows an error on every card
     ("{{Definicio}}: field not found")."""
-    front, back = (LISTEN_FRONT, LISTEN_BACK) if layout == "listening" else (FRONT, BACK)
+    if kind == "sentence":
+        front, back = ((LISTEN_FRONT, SENTENCE_LISTEN_BACK) if layout == "listening"
+                       else (SENTENCE_FRONT, SENTENCE_BACK))
+    else:
+        front, back = (LISTEN_FRONT, LISTEN_BACK) if layout == "listening" else (FRONT, BACK)
     for name, block in OPTIONAL.items():
         if fields is not None and name not in fields:
             back = back.replace(block + "\n", "")
     return front, back
 
 
-def model_in_use() -> str:
-    """Name of the model in the user's Anki. Earlier installs created
+def styling(kind: str = "word") -> str:
+    return SENTENCE_CSS if kind == "sentence" else CARD_CSS
+
+
+def model_in_use(kind: str = "word") -> str:
+    """Name of our model in the user's Anki. Earlier installs created
     "CatalaMiner"; if it exists (and the new one does not) it is still used, so
     as not to split the collection into two note types."""
+    if kind == "sentence":
+        return config.NOTE_TYPE_SENTENCE
     names = invoke("modelNames") or []
     if config.NOTE_TYPE not in names and config.NOTE_TYPE_LEGACY in names:
         return config.NOTE_TYPE_LEGACY
@@ -232,8 +264,8 @@ def _in_anki(model: str) -> tuple[str, dict[str, tuple[str, ...]]]:
     return name, {"cards": (card.get("Front") or "", card.get("Back") or ""), "css": (css or "",)}
 
 
-def _ours(layout: str, fields) -> dict[str, tuple[str, ...]]:
-    return {"cards": templates(layout, fields), "css": (CARD_CSS,)}
+def _ours(layout: str, fields, kind: str = "word") -> dict[str, tuple[str, ...]]:
+    return {"cards": templates(layout, fields, kind), "css": (styling(kind),)}
 
 
 def _write(model: str, name: str, part: str, texts: tuple[str, ...]) -> None:
@@ -285,10 +317,10 @@ def _keep_designs(kept: dict) -> None:
 _FIELD = re.compile(r"\{\{[#^/]?(?:[^{}]*:)?([^{}:]+)\}\}")       # {{Frase}}, {{#Notes}}, {{hint:Notes}}
 
 
-def design() -> dict[str, bool]:
+def design(kind: str = "word") -> dict[str, bool]:
     """For Settings: which parts of the design are the person's and, if none is,
     whether there is one of theirs kept, to go back to."""
-    model = model_in_use()
+    model = model_in_use(kind)
     if model not in (invoke("modelNames") or []):
         return {"cards": False, "css": False, "kept": False}
     theirs = {part: not _is_ours(model, part, texts) for part, texts in _in_anki(model)[1].items()}
@@ -296,11 +328,11 @@ def design() -> dict[str, bool]:
                               and model in _read(config.ANKI_OWN_DESIGN_PATH)}
 
 
-def use_our_design(layout: str = "reading") -> None:
+def use_our_design(layout: str = "reading", kind: str = "word") -> None:
     """Our design in place of the person's, who asked for it in Settings. Theirs is
     saved first, to be able to go back (use_own_design). If it can't be, or Anki
     doesn't let it, nothing changes, and neither does what was saved before."""
-    model = ensure_note_type(layout)
+    model = ensure_note_type(layout, kind)
     name, now = _in_anki(model)
     theirs = {part: texts for part, texts in now.items() if not _is_ours(model, part, texts)}
     if not theirs:
@@ -318,7 +350,7 @@ def use_our_design(layout: str = "reading") -> None:
                 **{part: list(texts) for part, texts in theirs.items()}}})
         except OSError as e:
             raise DesignNotKept(str(e)) from e
-    ours = {part: texts for part, texts in _ours(layout, fields).items() if part in theirs}
+    ours = {part: texts for part, texts in _ours(layout, fields, kind).items() if part in theirs}
     try:
         _swap_design(model, name, now, ours)
     except Exception:
@@ -329,9 +361,9 @@ def use_our_design(layout: str = "reading") -> None:
     _remember(model, **{part: anki_designs.fingerprint(*texts) for part, texts in ours.items()})
 
 
-def use_own_design() -> None:
+def use_own_design(kind: str = "word") -> None:
     """The reverse of use_our_design: the person's design, as it was. The copy stays."""
-    model = model_in_use()
+    model = model_in_use(kind)
     saved = _read(config.ANKI_OWN_DESIGN_PATH).get(model)
     if not saved:
         raise NoDesignKept()
@@ -347,19 +379,20 @@ def use_own_design() -> None:
         _swap_design(model, name, now, {part: tuple(saved[part]) for part in now if part in saved})
 
 
-def ensure_note_type(layout: str = "reading") -> str:
-    """Create the note type, or sync its templates/styling if it exists
+def ensure_note_type(layout: str = "reading", kind: str = "word") -> str:
+    """Create our note type, or sync its templates/styling if it exists
     (so template improvements reach decks created by older versions).
     What the person changed in Anki stays as they left it.
     Returns the model name in use."""
-    model = model_in_use()
+    model = model_in_use(kind)
     if model not in (invoke("modelNames") or []):
-        front, back = templates(layout)
+        front, back = templates(layout, kind=kind)
         invoke("createModel", modelName=model,
-               inOrderFields=config.NOTE_FIELDS, css=CARD_CSS,
+               inOrderFields=config.NOTE_FIELDS_SENTENCE if kind == "sentence" else config.NOTE_FIELDS,
+               css=styling(kind),
                cardTemplates=[{"Name": CARD, "Front": front, "Back": back}])
         _remember(model, cards=anki_designs.fingerprint(front, back),
-                  css=anki_designs.fingerprint(CARD_CSS))
+                  css=anki_designs.fingerprint(styling(kind)))
         return model
     # New fields (Definicio, Exemples, Notes) on note types created by earlier
     # versions. If they can't be added (AnkiConnect older than modelFieldAdd,
@@ -381,13 +414,23 @@ def ensure_note_type(layout: str = "reading") -> str:
                     "edición de Anki y actualiza el complemento AnkiConnect.", e)
     # If Anki rejects it, the card is sent with whatever template is there.
     try:
-        _update_design(model, _ours(layout, have))
+        _update_design(model, _ours(layout, have, kind))
     except AnkiError as e:
         failures.warn_once(
             "anki-template",
             "no pude actualizar la plantilla de las tarjetas en Anki (¿hay una "
             "ventana de edición abierta?). Se aplicará en el próximo envío.", e)
     return model
+
+
+def sync_note_types(layout: str = "reading", theirs: dict | None = None) -> None:
+    """Our note types, up to date. The one of the words is created if it isn't there, unless
+    those cards go to a note type of the person's; the one of the sentences waits for the
+    first of them."""
+    names = invoke("modelNames") or []
+    for kind in CARD_KINDS:
+        if model_in_use(kind) in names or (kind == "word" and not _chosen(theirs, kind)):
+            ensure_note_type(layout, kind)
 
 
 def deck_names() -> list[str]:
@@ -441,14 +484,12 @@ def note_intervals(note_ids: list[int]) -> dict[int, int]:
     """Max card interval (days) per note id, for status sync."""
     if not note_ids:
         return {}
-    card_ids = invoke("findCards",
-                      query=f'"note:{model_in_use()}"')
-    infos = invoke("cardsInfo", cards=card_ids) or []
     out: dict[int, int] = {}
-    wanted = set(note_ids)
-    for info in infos:
-        nid = info.get("note")
-        if nid in wanted:
+    for i in range(0, len(note_ids), 500):             # in batches
+        # by note and not by note type: they can be in several, and in the person's
+        cids = invoke("findCards", query="nid:" + ",".join(map(str, note_ids[i:i + 500])))
+        for info in (invoke("cardsInfo", cards=cids) or []) if cids else []:
+            nid = info.get("note")
             out[nid] = max(out.get(nid, 0), int(info.get("interval") or 0))
     return out
 
@@ -467,46 +508,86 @@ def build_note(card: dict, deck: str, model: str | None = None) -> dict:
     # book, the subtitles or the video. Definicio, Exemples and Notes come escaped.
     def text(value) -> str:
         return html.escape(value or "", quote=False)
+    kind = _kind(card)
+    fields = {
+        # Paraula is the first field: if it is empty Anki rejects the note
+        # ("cannot create note because it is empty") and, as sending stops
+        # at the first error, the whole queue stayed stuck on «enviando N».
+        # The lemma is always there.
+        "Paraula": text(card["paraula"] or card.get("lema")),
+        "ParaulaES": text(card["paraula_es"]),
+        "Frase": text(card["frase"]),
+        "FraseES": text(card["frase_es"]),
+        "Audio": f"[sound:{card['audio_file']}]" if card.get("audio_file") else "",
+        "Imatge": f'<img src="{card["image_file"]}">' if card.get("image_file") else "",
+        "Font": text(card.get("font")),
+        "Freq": text(card.get("freq_rank")),
+        "Definicio": card.get("definicio") or "",
+        "Exemples": card.get("exemples") or "",
+        "Notes": card.get("notes") or "",
+    }
+    if kind == "sentence":
+        fields["Frase"] = notetypes.mark(card["frase"] or "", card["paraula"] or "") or fields["Paraula"]
+        fields = {f: fields[f] for f in config.NOTE_FIELDS_SENTENCE}
     return {
         "deckName": deck,
-        "modelName": model or config.NOTE_TYPE,
-        "fields": {
-            # Paraula is the first field: if it is empty Anki rejects the note
-            # ("cannot create note because it is empty") and, as sending stops
-            # at the first error, the whole queue stayed stuck on «enviando N».
-            # The lemma is always there.
-            "Paraula": text(card["paraula"] or card.get("lema")),
-            "ParaulaES": text(card["paraula_es"]),
-            "Frase": text(card["frase"]),
-            "FraseES": text(card["frase_es"]),
-            "Audio": f"[sound:{card['audio_file']}]" if card.get("audio_file") else "",
-            "Imatge": f'<img src="{card["image_file"]}">' if card.get("image_file") else "",
-            "Font": text(card.get("font")),
-            "Freq": text(card.get("freq_rank")),
-            "Definicio": card.get("definicio") or "",
-            "Exemples": card.get("exemples") or "",
-            "Notes": card.get("notes") or "",
-        },
+        "modelName": model or (config.NOTE_TYPE_SENTENCE if kind == "sentence" else config.NOTE_TYPE),
+        "fields": fields,
         "options": {"allowDuplicate": False},
         "tags": ["lingua-miner"],
     }
 
 
-def notes_without_audio(note_ids: list[int]) -> set[int]:
-    """Those of these notes whose Audio field is empty. One that was deleted, or
-    whose note type has no such field, isn't among them."""
-    return {n["noteId"] for n in invoke("notesInfo", notes=note_ids) or []
-            if n and "Audio" in n["fields"] and not n["fields"]["Audio"]["value"].strip()}
+def _kind(card: dict) -> str:
+    return card.get("kind") or "word"
 
 
-def add_notes(note_id: int, notes: str) -> bool:
+# `theirs`, below, is the note_types setting: {"use": {kind of card: name of a note type of the
+# person's, or ""}, "fields": {name: its places (notetypes.py)}}. The places of a note type
+# they no longer use stay: the cards that went there are still in it.
+
+def _chosen(theirs: dict | None, kind: str) -> str:
+    return ((theirs or {}).get("use") or {}).get(kind) or ""
+
+
+def _places(theirs: dict | None, note: dict) -> dict[str, str] | None:
+    """Where things go in this note, if it is in a note type of the person's."""
+    return ((theirs or {}).get("fields") or {}).get(note.get("modelName") or "")
+
+
+def _note(note_id: int) -> dict:
+    return (invoke("notesInfo", notes=[note_id]) or [{}])[0] or {}
+
+
+def notes_without_audio(note_ids: list[int], theirs: dict | None = None) -> set[int]:
+    """Those of these notes with nothing where the audio goes. One that was deleted, or
+    whose note type has no place for it, isn't among them."""
+    out = set()
+    for n in invoke("notesInfo", notes=note_ids) or []:
+        places = _places(theirs, n) if n else None
+        value = ((n or {}).get("fields") or {}).get("Audio" if places is None else places.get("audio"))
+        # a field of theirs can have other things besides the audio
+        if value and not (value["value"].strip() if places is None else "[sound:" in value["value"]):
+            out.add(n["noteId"])
+    return out
+
+
+def add_notes(note_id: int, notes: str, theirs: dict | None = None) -> bool:
     """Puts the notes of a card into the note it already has, if it says nothing there:
     what the person wrote in Anki stays. True if they are in it."""
-    info = (invoke("notesInfo", notes=[note_id]) or [{}])[0]
-    now = ((info or {}).get("fields") or {}).get("Notes")
-    if now is None or now["value"].strip():
+    note = _note(note_id)
+    places = _places(theirs, note)
+    field = "Notes" if places is None else places.get("notes")
+    now = (note.get("fields") or {}).get(field)
+    if now is None:
         return False
-    invoke("updateNoteFields", note={"id": note_id, "fields": {"Notes": notes}})
+    fields = {field: notes}
+    if now["value"].strip():
+        if not places or list(places.values()).count(field) == 1:
+            return False
+        fields = notetypes.add({"Notes": notes}, places, {field: now["value"]})    # a shared field
+    if fields:
+        invoke("updateNoteFields", note={"id": note_id, "fields": fields})
     return True
 
 
@@ -516,12 +597,63 @@ def ensure_deck(deck: str) -> None:
         invoke("createDeck", deck=deck)
 
 
-def send_card(card: dict, deck: str, layout: str = "reading") -> int:
-    """Upload media + note. Raises AnkiError/requests errors if Anki is down."""
-    model = ensure_note_type(layout)
+def _searched(text: str) -> str:
+    """As it goes inside quotes in a search of Anki's."""
+    return re.sub(r'([\\"*_:])', r"\\\1", text)
+
+
+def _check_duplicate(note: dict, kind: str, word: str, sentence: str) -> None:
+    """Anki takes for a duplicate the note whose first field is already in another one. That
+    is right when it is the word, on the cards of a word. If it is the sentence, the second
+    word of a sentence would be refused; and on the cards of a sentence, the second sentence
+    of a word. So it is looked at here: the same word and, on those, in the same sentence.
+    `word` and `sentence` are the fields they are in."""
+    fields = note["fields"]
+    if not fields.get(word) or (kind == "word" and next(iter(fields)) == word):
+        return
+    note["options"]["allowDuplicate"] = True
+    same = [word] + ([sentence] if kind == "sentence" and sentence in fields else [])
+    found = invoke("findNotes", query=f'"note:{_searched(note["modelName"])}" '
+                                      f'"{_searched(word)}:{_searched(fields[word])}"') or []
+    for n in (invoke("notesInfo", notes=found) or []) if found else []:
+        if n and all((n["fields"].get(f) or {}).get("value") == fields[f] for f in same):
+            raise AnkiError("cannot create note because it is a duplicate")
+
+
+def _their_note(card: dict, deck: str, name: str, theirs: dict) -> dict:
+    """The card as a note of theirs. Nothing of the note type is written: if it isn't as it
+    was when they chose it, they are told instead of getting cards with holes."""
+    if name not in (invoke("modelNames") or []):
+        raise NoteTypeGone(name)
+    places = (theirs.get("fields") or {}).get(name) or {}
+    fields = invoke("modelFieldNames", modelName=name) or []
+    for field in places.values():
+        if field and field not in fields:
+            raise FieldGone(field)
+    note = build_note(card, deck, name)
+    filled = notetypes.fill(note["fields"], places, fields, _kind(card))
+    # in the order they have there: the first one is the one Anki looks at
+    note["fields"] = {f: filled[f] for f in fields if f in filled}
+    return note
+
+
+def send_card(card: dict, deck: str, layout: str = "reading", theirs: dict | None = None) -> int:
+    """Upload media + note. Raises AnkiError/requests errors if Anki is down, and
+    NoteTypeGone or FieldGone if it can't go to the note type they chose."""
+    kind = _kind(card)
+    chosen = _chosen(theirs, kind)
+    if chosen:
+        note = _their_note(card, deck, chosen, theirs)
+        places = theirs["fields"].get(chosen) or {}
+        alone = [f for f in places.values() if list(places.values()).count(f) == 1]
+        word, sentence = (f if (f := places.get(what)) in alone else "" for what in ("word", "sentence"))
+    else:
+        note = build_note(card, deck, ensure_note_type(layout, kind))
+        word, sentence = "Paraula", "Frase"
+    _check_duplicate(note, kind, word, sentence)
     ensure_deck(deck)
     _store_media(card)
-    return invoke("addNote", note=build_note(card, deck, model))
+    return invoke("addNote", note=note)
 
 
 def _store_media(card: dict) -> None:
@@ -532,10 +664,17 @@ def _store_media(card: dict) -> None:
                    data=base64.b64encode(path.read_bytes()).decode())
 
 
-def update_media(card: dict) -> None:
+def update_media(card: dict, theirs: dict | None = None, old_image: str = "") -> None:
     """The card's audio and image, into the note it already has. The rest of the
     note isn't touched: it may have been edited in Anki."""
     _store_media(card)
-    fields = build_note(card, "")["fields"]
-    invoke("updateNoteFields", note={"id": card["anki_note_id"], "fields": {
-        k: fields[k] for k in ("Audio", "Imatge") if fields[k]}})
+    ours = build_note(card, "")["fields"]
+    fields = {k: ours[k] for k in ("Audio", "Imatge") if ours[k]}
+    note = _note(card["anki_note_id"]) if (theirs or {}).get("fields") else {}
+    places = _places(theirs, note)
+    if places is not None:
+        before = build_note({**card, "image_file": old_image}, "")["fields"]["Imatge"]
+        fields = notetypes.add(fields, places, {k: f["value"] for k, f in (note.get("fields") or {}).items()},
+                               {"Imatge": before})
+    if fields:
+        invoke("updateNoteFields", note={"id": card["anki_note_id"], "fields": fields})

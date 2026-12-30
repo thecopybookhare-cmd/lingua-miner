@@ -27,8 +27,8 @@ TABLE = ROOT / "app" / "anki_designs.py"
 MARK = "# ---------- written by scripts/anki_designs.py ----------\n"
 
 
-def designs(source: str) -> tuple[dict[str, str], str]:
-    """({fingerprint of a front and back: its layout}, fingerprint of the styling) that
+def designs(source: str) -> tuple[dict[str, str], list[str]]:
+    """({fingerprint of a front and back: its layout}, fingerprints of the stylings) that
     this version of anki.py writes. Only its texts and `templates` are run."""
     env: dict = {}
     for node in ast.parse(source).body:
@@ -47,7 +47,11 @@ def designs(source: str) -> tuple[dict[str, str], str]:
             every = [env["templates"](layout) if "templates" in env
                      else (env["FRONT"], env["BACK"])]
         cards |= {fingerprint(*c): layout for c in every}
-    return cards, fingerprint(env["CARD_CSS"])
+        for kind in env.get("CARD_KINDS", ("word",))[1:]:          # and the cards of a sentence
+            cards |= {fingerprint(*env["templates"](layout, some, kind)): f"{kind} {layout}"
+                      for n in range(len(env["OPTIONAL"]) + 1)
+                      for some in itertools.combinations(env["OPTIONAL"], n)}
+    return cards, [fingerprint(env[css]) for css in ("CARD_CSS", "SENTENCE_CSS") if css in env]
 
 
 def _git(*args: str) -> str:
@@ -76,10 +80,11 @@ def main() -> None:
     cards: dict[str, str] = {}
     css: dict[str, str] = {}
     for day, source in versions():
-        found, style = designs(source)
+        found, styles = designs(source)
         for f, layout in found.items():
             cards.setdefault(f, f"{day} {layout}")
-        css.setdefault(style, day)
+        for style in styles:
+            css.setdefault(style, day)
     new = len(cards.keys() - CARDS.keys()) + len(css.keys() - CSS.keys())
     text = written(TABLE.read_text(encoding="utf-8"), CARDS | cards, CSS | css)
     TABLE.write_text(text, encoding="utf-8", newline="\n")
