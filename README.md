@@ -121,8 +121,9 @@ step. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup,
 Thank you to [ihonomic](https://github.com/ihonomic), who wrote the listening
 cards and fixed five bugs, and to [brimalval](https://github.com/brimalval), who
 found a security hole and closed it. To
-[daichunghy](https://github.com/daichunghy) and
-[moaedsamer](https://github.com/moaedsamer), who fixed what the open issues asked for, and
+[daichunghy](https://github.com/daichunghy),
+[moaedsamer](https://github.com/moaedsamer) and
+[langrenlibai](https://github.com/langrenlibai), who fixed what the open issues asked for, and
 to [jmanuellb](https://github.com/jmanuellb), who wrote the tutorial in Spanish. And to
 [huwhowell](https://github.com/huwhowell),
 [Programmedtokill](https://github.com/Programmedtokill),
