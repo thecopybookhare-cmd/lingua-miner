@@ -3,17 +3,13 @@ name: Windows .exe
 # Builds LinguaMiner-Setup.exe and tests it on another Windows, clean and with
 # Defender on: install, open, update, use and uninstall. It publishes nothing:
 # the .exe remains as an "artifact" of the run for a week.
+#
+# It is run by hand while the .exe isn't signed, and so isn't published: without a
+# signature, Defender lets the same installer through one day and calls it a trojan the
+# next. Once it is signed (docs/code-signing.md), pull requests go back here.
 on:
   push:
     branches: ["prueba/windows-exe"]
-  pull_request:
-    paths:
-      - "installer/windows/**"
-      - "app/desktop.py"
-      - "app/update.py"
-      - "pyproject.toml"
-      - "uv.lock"
-      - ".github/workflows/windows-exe.yml"
   workflow_dispatch:
 
 permissions:
