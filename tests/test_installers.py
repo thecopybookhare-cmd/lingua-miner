@@ -148,6 +148,29 @@ def test_docs_never_tell_windows_users_to_paste_a_download_and_run_line(name):
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="bash")
+@pytest.mark.parametrize("manager, args", [
+    ("dnf", "install -y espeak-ng"),
+    ("pacman", "-S --needed --noconfirm espeak-ng"),
+])
+def test_espeak_install_is_optional_and_only_runs_when_missing(tmp_path, manager, args):
+    src = read("install.sh")
+    step = src[src.index("# 2)"):src.index("# 3)")]
+    # Only the chosen package manager is available. Even if it fails, setup continues.
+    for command, body in [("sudo", 'exec "$@"'), (manager, 'echo "$@"; exit 1')]:
+        path = tmp_path / command
+        path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        path.chmod(0o755)
+
+    def run():
+        script = 'set -euo pipefail\nPATH="$1"\n' + step + '\necho continued'
+        return subprocess.check_output(["bash", "-c", script, "bash", str(tmp_path)], text=True)
+
+    assert run().splitlines() == [args, "continued"]
+    (tmp_path / "espeak-ng").touch(mode=0o755)
+    assert run().splitlines() == ["continued"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash")
 def test_the_startup_check_does_not_share_a_file_with_other_users(tmp_path):
     """The errors went to /tmp/linguaminer-smoke.log. On a computer with several
     users, the second one couldn't write there and was told the app doesn't

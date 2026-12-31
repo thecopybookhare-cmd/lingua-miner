@@ -29,7 +29,10 @@ command -v uv >/dev/null 2>&1 || { echo "Could not install uv. See https://docs.
 # 2) espeak-ng (optional: the main voice is Piper; this only adds IPA)
 if ! command -v espeak-ng >/dev/null 2>&1; then
   if command -v brew >/dev/null 2>&1; then brew install espeak-ng || true
-  elif command -v apt-get >/dev/null 2>&1; then sudo apt-get install -y espeak-ng || true; fi
+  elif command -v apt-get >/dev/null 2>&1; then sudo apt-get install -y espeak-ng || true
+  elif command -v dnf >/dev/null 2>&1; then sudo dnf install -y espeak-ng || true
+  elif command -v pacman >/dev/null 2>&1; then sudo pacman -S --needed --noconfirm espeak-ng || true
+  fi
 fi
 
 # 3) environment and dependencies, with the exact versions of uv.lock: the same
