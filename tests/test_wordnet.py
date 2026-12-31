@@ -19,7 +19,8 @@ FILES = {
         "run out": {"v": {"sense": [{"id": "run_out%2:30:00::", "synset": "00561498-v"},
                                     {"id": "run_out%2:30:01::", "synset": "99999999-v"}]}}},
     "entries-b.json": {
-        "bass": {"n-1": {"sense": [{"id": "bass%1:07:01::", "synset": "04995331-n"}]},
+        "bass": {"n-1": {"sense": [{"id": "bass%1:07:01::", "synset": "04995331-n"},
+                                   {"id": "bass%1:10:00::", "synset": "07044760-n"}]},
                  "n-2": {"sense": [{"id": "bass%1:13:01::", "synset": "07792492-n"}]}},
         "bright": {"a": {"sense": [{"id": "bright%3:00:00::", "synset": "00278551-a"}]},
                    "r": {"sense": [{"id": "bright%4:02:00::", "synset": "00511301-r"}]}}},
@@ -27,6 +28,7 @@ FILES = {
     "noun.time.json": {"15235650-n": {"definition": ["the month following February and preceding April"]}},
     "noun.attribute.json": {"04995331-n": {"definition": ["the lowest part of the musical range"]},
                             "07792492-n": {"definition": ["the lean flesh of a saltwater fish"]}},
+    "noun.communication.json": {"07044760-n": {"definition": ["the lowest part in polyphonic music"]}},
     "noun.phenomenon.json": {"11521547-n": {"definition": ["water falling in drops from vapor condensed in the atmosphere"]}},
     "verb.motion.json": {"01924488-v": {"definition": ["march in a procession"]}},
     "verb.weather.json": {"02762516-v": {"definition": ["precipitate as rain"], "example": ["It rains"]}},
@@ -64,17 +66,22 @@ def test_a_word_has_its_definitions_with_their_category(wordnet):
         ("water falling in drops from vapor condensed in the atmosphere", "noun"), ("precipitate as rain", "verb")]
     assert wikdict.definitions("Bright") == [
         ("emitting or reflecting light readily", "adj"), ("with brightness", "adv")]
-    # two words written the same, and an expression with a sense that has no text
-    assert [g for g, _ in wikdict.definitions("bass")] == [
-        "the lowest part of the musical range", "the lean flesh of a saltwater fish"]
+    # an expression with a sense that has no text
     assert wikdict.definitions("run out") == [("become used up; be exhausted", "verb")]
     assert wikdict.definitions("whom") == []
 
 
-def test_the_common_word_goes_before_the_one_with_a_capital(wordnet):
-    assert [g for g, _ in wikdict.definitions("march")] == [
-        "the act of marching; walking with regular steps", "march in a procession",
-        "the month following February and preceding April"]
+def test_two_words_written_the_same_take_turns(wordnet):
+    """A card has room for three: with the ones of the voice first, the fish never came out."""
+    assert [g for g, _ in wikdict.definitions("bass")] == [
+        "the lowest part of the musical range", "the lean flesh of a saltwater fish",
+        "the lowest part in polyphonic music"]
+
+
+def test_the_common_word_goes_before_the_name(wordnet):
+    assert wikdict.definitions("march") == [
+        ("the act of marching; walking with regular steps", "noun"), ("march in a procession", "verb"),
+        ("the month following February and preceding April", "name")]
 
 
 def test_it_is_downloaded_once_and_only_for_english(wordnet, monkeypatch):

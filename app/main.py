@@ -2928,6 +2928,35 @@ _MOST_DEFINITIONS = 3
 _LONGEST_DEFINITION = 500      # some dictionaries have a whole page of each word
 
 
+# «I'm gonna leave», «I used to smoke»: grammar, and the dictionary has the other ones,
+# «be present at» and «in the habit of»
+_NOT_THE_EXPRESSION = {"go to", "used to"}
+
+
+def _in_english(selection: str, info: dict, terms: list[str]) -> list[str]:
+    """What English says of its own word, in Open English WordNet. [] if it doesn't have it."""
+    word, lemma, pos = selection.strip(), info["lemma"], info["pos"]
+    # Of its small words it only knows the homographs: «at» is the astatine, and «in» the
+    # inch. «Gotta» is not «get to» either.
+    if pos in _CLOSED_POS or lemma in _NOT_THE_EXPRESSION or (" " in lemma and " " not in word):
+        return []
+    # a name is only what is written with a capital: «China» isn't the porcelain
+    name = pos == "PROPN" and word[:1].isupper()
+    want = {"name"} if name else {"verb"} if pos == "EXPR" else _GLOSS_POS.get(pos, ())
+    if pos in ("ADJ", "ADV"):
+        terms = [word, *terms]            # spaCy takes «better» to «well», and it has its own
+    found = [wikdict.definitions(t) for t in terms]
+    right = [said for rows in found if (said := [g for g, p in rows if p in want])]
+    if pos == "NOUN" and len(right) > 1:
+        # «glasses» are more than several of one: theirs goes second, because «eyes» also
+        # has its own («opinion or judgment»)
+        one, own = right[0], right[-1]
+        return list(dict.fromkeys([one[0], own[0], *one[1:]]))
+    if right or name:
+        return right[0] if right else []
+    return next(([g for g, _ in rows] for rows in found if rows), [])
+
+
 def _only_definition(selection: str, info: dict) -> str:
     """What the word means, for a card without translations: from the person's own
     dictionaries or, if none has it, from the app's. "" if there is no definition."""
@@ -2942,17 +2971,8 @@ def _only_definition(selection: str, info: dict) -> str:
         return ""
     if not wikdict.has_definitions():
         return _definition_text(selection, info["gloss_key"], info["pos"])
-    # What English has in the other dictionary are translations. And of its small words
-    # this one only knows their homographs: «at» is the astatine, and «in» the inch.
-    if info["pos"] in _CLOSED_POS:
-        return ""
-    want = _GLOSS_POS.get(info["pos"], ())
-    for term in terms:
-        rows = wikdict.definitions(term)
-        if rows:
-            rows = [r for r in rows if r[1] in want] or rows
-            return "\n".join(g for g, _ in rows[:_MOST_DEFINITIONS])
-    return ""
+    # what English has in the other dictionary are translations
+    return "\n".join(_in_english(selection, info, terms)[:_MOST_DEFINITIONS])
 
 
 def _get_definitions():

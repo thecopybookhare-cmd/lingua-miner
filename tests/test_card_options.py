@@ -182,6 +182,47 @@ def test_english_is_explained_in_english(c, monkeypatch, pos, said):
     assert main._only_definition("rain", info) == (said or "")
 
 
+# with the real rows of Open English WordNet, cut short
+WORDNET = {
+    "well": [("in good health", "adj"), ("in a good manner", "adv")],
+    "better": [("superior to another", "adj"), ("someone who bets", "noun"), ("in a more excellent manner", "adv")],
+    "light": [("of little weight", "adj"), ("electromagnetic radiation", "noun")],
+    "lighter": [("a device for lighting cigarettes", "noun")],
+    "find": [("come upon", "verb")], "found": [("set up", "verb")],
+    "may": [("thorny Eurasian shrub", "noun"), ("the month following April", "name")],
+    "china": [("high quality porcelain", "noun")],
+    "go to": [("be present at", "verb")], "used to": [("in the habit of", "adj")],
+    "get to": [("reach a goal", "verb")],
+    "freak out": [("a wild delusion", "noun"), ("lose one's nerve", "verb")],
+    "time out": [("a brief suspension of play", "noun")],
+    "glass": [("a brittle transparent solid", "noun"), ("a container for drinking", "noun"), ("the quantity it holds", "noun")],
+    "glasses": [("a frame that holds a pair of lenses", "noun")],
+    "clothe": [("provide with clothes", "verb")], "clothes": [("clothing in general", "noun")],
+}
+
+
+@pytest.mark.parametrize("word, lemma, pos, said", [
+    ("better", "well", "ADJ", "superior to another"),              # spaCy: from «well»
+    ("better", "well", "ADV", "in a more excellent manner"),
+    ("lighter", "light", "ADJ", "of little weight"),               # not the one for cigarettes
+    ("found", "find", "VERB", "come upon"),
+    ("May", "may", "PROPN", "the month following April"),
+    ("China", "china", "PROPN", ""),                               # the country isn't in it
+    ("gonna", "go to", "EXPR", ""), ("going to", "go to", "EXPR", ""), ("used to", "used to", "EXPR", ""),
+    ("gotta", "get to", "EXPR", ""), ("got to", "get to", "EXPR", "reach a goal"),
+    ("freaked out", "freak out", "EXPR", "lose one's nerve"),
+    ("time out", "time out", "EXPR", "a brief suspension of play"),
+    ("glasses", "glass", "NOUN", "a brittle transparent solid\na frame that holds a pair of lenses\na container for drinking"),
+    ("clothes", "clothe", "NOUN", "clothing in general"),
+])
+def test_the_definition_is_the_one_of_that_word(monkeypatch, word, lemma, pos, said):
+    monkeypatch.setattr(main.userdict, "lookup", lambda term: [])
+    monkeypatch.setattr(main.wikdict, "has_definitions", lambda: True)
+    monkeypatch.setattr(main.wikdict, "definitions", lambda term: WORDNET.get(term.lower(), []))
+    info = {"lemma": lemma, "gloss_key": lemma, "pos": pos, "own_form": False}
+    assert main._only_definition(word, info) == said
+
+
 def test_the_cards_of_asbplayer_follow_the_setting(c, their):
     c.post("/api/settings", json={"card_back": "definition"})
     note = {"modelName": config.NOTE_TYPE, "fields": {"Paraula": "Wellen", "Frase": "Angst vor den Wellen."}}

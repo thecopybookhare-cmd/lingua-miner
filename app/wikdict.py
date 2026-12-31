@@ -15,6 +15,7 @@ same glosses(word, pos, gloss) index, so lookup() can't tell where an entry came
 from.
 """
 import io
+import itertools
 import json
 import re
 import sqlite3
@@ -231,7 +232,8 @@ _WORDNET_POS = {"n": "noun", "v": "verb", "a": "adj", "s": "adj", "r": "adv"}
 def build_from_wordnet(archive: zipfile.ZipFile, db_path: Path):
     """Converts Open English WordNet into the usual glosses index: what each word means, in
     English. Its files are the words (entries-a.json…), with the number of each of their
-    senses, the usual one first; and the texts of those (verb.weather.json…)."""
+    senses, the usual one first; and the texts of those (verb.weather.json…). What is written
+    with a capital («May», «Monday») goes as a name."""
     names = [n for n in archive.namelist() if n.endswith(".json")]
     words = [n for n in names if n.rsplit("/", 1)[-1].startswith("entries-")]
     texts: dict[str, str] = {}
@@ -245,10 +247,14 @@ def build_from_wordnet(archive: zipfile.ZipFile, db_path: Path):
         for name in words:
             entries = json.loads(archive.read(name))
             for word in sorted(entries, key=lambda w: w != w.lower()):     # «march», then «March»
+                same: dict[str, list] = {}       # n-1 and n-2: «lead» the metal and the one ahead
                 for pos, entry in entries[word].items():
-                    for sense in entry.get("sense") or []:
-                        if sense["synset"] in texts:
-                            yield word.lower(), _WORDNET_POS.get(pos[0], ""), texts[sense["synset"]]
+                    said = [texts[s["synset"]] for s in entry.get("sense") or [] if s["synset"] in texts]
+                    same.setdefault(pos[0], []).append(said)
+                for letter, each in same.items():
+                    pos = "name" if letter == "n" and word != word.lower() else _WORDNET_POS.get(letter, "")
+                    for turn in itertools.zip_longest(*each):      # one of each, by turns
+                        yield from ((word.lower(), pos, text) for text in turn if text)
     tmp = db_path.with_suffix(".part")
     tmp.unlink(missing_ok=True)
     con = sqlite3.connect(str(tmp))
