@@ -333,3 +333,78 @@ def test_putting_it_away_leaves_the_window_as_it_was(tmp_path):
     got = popup(tmp_path, """await open(); const b = $('wp-body'); b.scrollTop = 30; await press();
       b.scrollTop = 200; await press(); return b.scrollTop;""")
     assert got == 30
+
+
+# ---------- an explanation in every card ----------
+
+MAKE = """
+  const asked = [], told = () => $('toast').textContent, gate = {};
+  let made = { card_id: 'c', sent_now: true, paraula: 'semblant', lema: 'semblant', explain: true }, reply = { text: SAYS };
+  const says = { '/api/cards/mine': () => made, '/api/cards': () => made, '/api/explain/word': () => reply,
+    '/api/cards/preview': () => ({ paraula: 'semblant', paraula_es: '', lema: 'semblant', pos: 'NOUN', frase: '', frase_es: '',
+      senses: [], freq_rank: '', freq_zipf: 4, font: '', notes: '', audio_file: '', explain: true }) };
+  const net = fetch;
+  fetch = async (u, o) => { u = String(u); if (!says[u]) return net(u, o);
+    asked.push([u, JSON.parse(o.body)]); if (gate[u]) await gate[u];
+    return { ok: true, status: 200, json: async () => says[u]() }; };
+  const asks = () => asked.filter((a) => a[0] === '/api/explain/word').map((a) => a[1]);
+  const later = async () => { for (let i = 0; i < 60; i++) await null; };
+  renderSegs = renderOverlay = updateComp = refreshAnki = sampleTip = nfCardToast = () => {}; V.pause = () => {};
+  SESSION = { id: 'S' }; SEGS = [{ start: 3, end: 4, text: 'Il fait toujours semblant.' }];
+  $('card-panel').hidden = true; $('toast').textContent = '';
+""".replace("SAYS", repr(SAYS))
+ASKED = {"selection": "semblant", "session_id": "S", "segment_index": 0, "seg_start": 3}
+
+
+def made(tmp_path, code):
+    r = run_page(tmp_path, [{"eval": MAKE + code}])
+    assert not r["errors"], r["errors"]
+    return r["results"][0]
+
+
+def test_a_card_just_made_is_explained_if_the_server_says_so(tmp_path):
+    got = made(tmp_path, """await mineQuick(0, 'semblant'); await later(); const first = [asks(), told()];
+      made = { ...made, explain: false }; await mineQuick(0, 'semblant'); await later(); return [...first, asks().length];""")
+    assert got == [[ASKED], "«semblant» → Anki", 1]
+
+
+def test_a_card_left_without_it_is_said(tmp_path):
+    got = made(tmp_path, """const n = []; reply = { error: 'x', error_key: 'err.explain_limit', error_args: ['Gemini', 'flash'] };
+      await mineQuick(0, 'semblant'); await later(); n.push(told());
+      reply = { text: 'x', kept: false }; await mineQuick(0, 'semblant'); await later(); n.push(told()); return n;""")
+    assert got[0].startswith("«semblant» va sin explicación. ") and "Gemini" in got[0]
+    assert got[1] == "«semblant» va sin explicación. No se pudo añadir en Anki."
+
+
+def test_the_editor_gets_it_in_its_notes(tmp_path):
+    got = made(tmp_path, """await mine(0, 'semblant'); $('c-notes').value = 'mío'; await later(); const notes = $('c-notes').value;
+      await sendCard(); await later(); return [asks(), notes, asked.at(-1)[1].notes];""")
+    assert got == [[ASKED], "mío\n" + SAYS, "mío\n" + SAYS]
+
+
+def test_taken_out_of_the_editor_it_does_not_come_back(tmp_path):
+    got = made(tmp_path, """await mine(0, 'semblant'); await later(); $('c-notes').value = '';
+      await sendCard(); await later(); return [asks().length, asked.at(-1)[0]];""")
+    assert got == [1, "/api/cards"]
+
+
+def test_an_editor_sent_before_the_answer_gets_it_too(tmp_path):
+    """The answer finds no editor, and it may have come before the card was in the queue:
+    it is asked for again once it is. What was said is kept, so it isn't another question."""
+    got = made(tmp_path, """let open; gate['/api/explain/word'] = new Promise((r) => { open = r; });
+      await mine(0, 'semblant'); await sendCard(); const before = asks().length; open(); await later();
+      return [before, asks().length, asked.at(-1)[0], $('c-notes').value];""")
+    assert got == [1, 2, ASK, ""]
+
+
+def test_the_button_does_not_write_it_twice(tmp_path):
+    got = popup(tmp_path, f"$('card-panel').hidden = false; $('c-notes').value = {SAYS!r}; await open(); await press(); return $('c-notes').value;")
+    assert got == SAYS
+
+
+def test_its_box_is_there_once_somebody_explains(tmp_path):
+    got = page(tmp_path, FORM + """const row = () => $('set-explain-cards-row').hidden, n = [];
+      fillExplain({ set: false }); n.push(row()); SETTINGS.explain_cards = true; await refreshExplain(); n.push(row(), $('set-explain-cards').checked);
+      $('set-explain-cards').checked = false; await $('set-explain-cards').onchange(); return [...n, at('/api/settings')];""",
+               **{"/api/explain": GEMINI})
+    assert got == [True, False, True, [{"explain_cards": False}]]

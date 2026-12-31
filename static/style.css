@@ -800,7 +800,7 @@ dialog input { width: 100%; margin: 10px 0; }
 /* «Explícamelo»: closed until it is opened (explain.js) */
 #set-explain > summary { cursor: pointer; }
 #set-explain > summary h3 { display: inline-block; }
-#set-explain .set-row > :is(input, select) { flex: 0 1 340px; min-width: 0; max-width: none; }
+#set-explain .set-row > :is(input:not([type="checkbox"]), select) { flex: 0 1 340px; min-width: 0; max-width: none; }
 #set-explain-end { flex-wrap: wrap; }
 #set-explain-status { flex: 1 1 220px; font-size: 13px; overflow-wrap: anywhere; }
 #set-explain-status.err { color: var(--err); }

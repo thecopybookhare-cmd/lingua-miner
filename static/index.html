@@ -842,7 +842,7 @@
     <section id="sec-ajustes-explain">
       <details id="set-explain">
       <summary><h3 data-i18n="set.sec_explain">Explícamelo, con IA (opcional)</h3></summary>
-      <p class="dim" data-i18n="set.explain_desc">Añade el botón «Explícamelo» a la ventana de cada palabra: una IA te cuenta qué significa en esa línea y por qué se dice así. Solo cuando lo pulsas se envían la palabra, su línea, la de antes, la de después y tus dos idiomas. Nada más. Mientras esté apagado no se envía nada.</p>
+      <p class="dim" data-i18n="set.explain_desc">Añade el botón «Explícamelo» a la ventana de cada palabra: una IA te cuenta qué significa en esa línea y por qué se dice así. Lo que diga se guarda en las notas de su tarjeta. Se envían la palabra, su línea, la de antes, la de después y tus dos idiomas, y nada más: solo cuando lo pulsas o, si activas la casilla de abajo, al crear una tarjeta. Mientras esté apagado no se envía nada.</p>
       <div class="set-row"><label for="set-explain-by" data-i18n="set.explain_by">Quién lo explica</label>
         <select id="set-explain-by">
           <option value="gemini" data-i18n="set.explain_gemini">Gemini de Google, con plan gratis</option>
@@ -868,6 +868,9 @@
         <button id="set-explain-remove" class="small" data-i18n="set.explain_remove" hidden>Quitar</button>
         <button id="set-explain-save" class="small" data-i18n="set.explain_save">Guardar</button>
       </div>
+      <div class="set-row" id="set-explain-cards-row" hidden><label for="set-explain-cards" data-i18n="set.explain_cards">Una explicación en cada tarjeta</label>
+        <input id="set-explain-cards" type="checkbox" aria-describedby="set-explain-cards-note"></div>
+      <p id="set-explain-cards-note" class="dim" data-i18n="set.explain_cards_note" hidden>Al crear una tarjeta, la explicación se pide sola y va a sus notas, sin pulsar nada. Cada tarjeta gasta una pregunta de tu plan. Las de «Mejores» van sin ella.</p>
       <p class="dim"><a id="set-explain-get" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener" data-i18n="set.explain_get">Conseguir una clave de Claude</a><a id="set-explain-google" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" data-i18n="set.explain_get_google" hidden>Conseguir una clave de Google</a><a id="set-explain-ollama" href="https://ollama.com/download" target="_blank" rel="noopener" data-i18n="set.explain_ollama" hidden>Descargar Ollama</a> · <a href="#tutoriales/next" data-i18n="set.steps">Cómo se hace, paso a paso</a></p>
       </details>
     </section>

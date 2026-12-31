@@ -71,7 +71,8 @@ is long. Searching for the path of the route is the quickest way in.
 A line is translated by DeepL if the user has put in a key, by the macOS translator
 if that Mac has it, and otherwise by the model that comes with the language.
 
-"Explain it" asks whoever the user has set up, and only when it is pressed. Each one is a
+"Explain it" asks whoever the user has set up, and only when it is pressed, or when a card is made if the user wants it in all of
+them (`explain_cards`): the page asks once the card is made, so that it doesn't wait. Each one is a
 `Provider` in `explain.py`: a name, whether it is ready, and how it is asked. What the
 model is told is at the top of that file, and is the same for all of them.
 

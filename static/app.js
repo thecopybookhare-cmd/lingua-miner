@@ -2429,6 +2429,7 @@ async function mineQuick(segIndex, selection, paraula_es = "") {
              r.sent_now ? "ok" : "err");
   if (!r.duplicate) sampleTip(r);
   nfCardToast({ ...r, sid, start: segStart });
+  if (r.explain) explainMade({ sid, i: segIndex, start: segStart, word: selection });
 }
 
 // ---------- mining ----------
@@ -2481,6 +2482,7 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   if (conImagen) $("c-image").src = "/media/" + CARD.image_file;
   else $("c-image").removeAttribute("src");
   openCard();
+  if (!padB && !padA) explainEditor(p.explain ? { sid, i: segIndex, start: segStart, word: selection } : null);
   if (p.audio_file) $("c-audio").play().catch(() => {});
 }
 
@@ -2509,6 +2511,8 @@ async function sendCard() {
     freq_rank: CARD.freq_rank, audio_file: CARD.audio_file,
     image_file: CARD.image_file, font: CARD.font, kind: cardKind(),
   };
+  const why = EDIT_WHY;
+  EDIT_WHY = null;                       // what comes from now on isn't in what is sent
   const r = await api("/api/cards", { method: "POST", body: JSON.stringify(body) });
   closeCard();
   if (r.word_status) STATUS[CARD.lema] = r.word_status;
@@ -2522,6 +2526,7 @@ async function sendCard() {
   else lineToast(r.sent_now ? t("ts.card_added") : t("ts.card_queue"), r.sent_now ? "ok" : "err");
   if (!r.duplicate) sampleTip(r);
   nfCardToast({ ...r, paraula: body.paraula, sid: body.session_id, start: body.seg_start });
+  if (!r.error && !r.duplicate && !r.voiced) explainSent(why);
 }
 $("c-send").onclick = sendCard;
 

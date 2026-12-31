@@ -147,7 +147,7 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   in that line and why it is said that way, with Google's Gemini (it has a free plan), Claude,
   any service that speaks like OpenAI's or a model on your computer (Ollama), and keeps it in
   the notes of its card. [How to set it up](next-level.md#2-have-an-ai-explain-it-with-gemini). Off by default; one press sends
-  that line and the two next to it.
+  that line and the two next to it. It can also go in every card you make, if you turn that on.
 - 🔊 Neural TTS pronunciation (Piper), IPA, conjugation tables, remappable
   shortcuts, daily DB backups.
 - 📱 **Installable PWA + share mode**: serve the app on your LAN or

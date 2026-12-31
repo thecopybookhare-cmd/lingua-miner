@@ -1230,6 +1230,9 @@ DEFAULT_SETTINGS = {
     "card_kind": "word",
     # on its back: "both" (translation and definition) or only the "definition"
     "card_back": "both",
+    # making a card also asks the AI model for its explanation (explain.py). Off: until it
+    # is turned on, nothing is sent without pressing «Explain it»
+    "explain_cards": False,
     # the note types of theirs that were chosen, and where things go in each (anki.py)
     "note_types": {"use": {"word": "", "sentence": ""}, "fields": {"word": {}, "sentence": {}}},
     "keymap": {"prev": "a", "next": "d", "replay": "s", "mine": "q",
@@ -3088,6 +3091,18 @@ def _explained(line: str, word: str) -> str:
         return ""
 
 
+def _to_explain(request: Request, kind: str, line: str, word: str) -> bool:
+    """Whether the page has to ask for the explanation of a card: it is wanted in all of
+    them (explain_cards), nothing was said yet of that word, and the card has a place for it."""
+    if not _settings()["explain_cards"] or not _is_local_client(request) or not explain.enabled():
+        return False
+    theirs = _settings()["note_types"]
+    model = theirs["use"].get(kind) or ""
+    if model and not (anki.places_of(model, theirs, kind) or {}).get("notes"):
+        return False
+    return not _explained(line, word)
+
+
 def _explain_cards(sid: str, i: int, word: str, text: str) -> bool:
     """The explanation into the cards of that word already made without notes. Those made
     later take it by themselves (_mine). False if one of them was left without it."""
@@ -3509,7 +3524,8 @@ def card_preview(req: PreviewReq, request: Request):
         return bad
     p = _build_preview(s, idx, req.selection, req.pad_before, req.pad_after, req.offset, req.rate)
     line = json.loads(s["transcript_json"])[idx]["text"]
-    return {**p, "notes": _explained(line, req.selection) if _is_local_client(request) else ""}
+    return {**p, "notes": _explained(line, req.selection) if _is_local_client(request) else "",
+            "explain": _to_explain(request, _settings()["card_kind"], line, req.selection)}
 
 
 class MineReq(BaseModel):
@@ -3525,7 +3541,7 @@ class MineReq(BaseModel):
 
 
 @app.post("/api/cards/mine")
-def card_mine(req: MineReq):
+def card_mine(req: MineReq, request: Request):
     """One-shot mining: preview + create + send to Anki, without a panel."""
     s = db.get_session(CON, req.session_id)
     if not s:
@@ -3534,7 +3550,10 @@ def card_mine(req: MineReq):
     bad = _bad_index(s, idx, req.seg_start)
     if bad:
         return bad
-    return _mine(s, idx, req.selection, req.paraula_es, req.offset, req.rate, req.replay, req.kind)
+    r = _mine(s, idx, req.selection, req.paraula_es, req.offset, req.rate, req.replay, req.kind)
+    # the card doesn't wait for it: the page asks now, and it goes to the card made
+    return {**r, "explain": not r["duplicate"] and not r["voiced"] and _to_explain(
+        request, req.kind or _settings()["card_kind"], json.loads(s["transcript_json"])[idx]["text"], req.selection)}
 
 
 def _mine(s: dict, idx: int, selection: str, paraula_es: str = "", offset: float = 0.0,
@@ -5707,7 +5726,7 @@ _SETTING_TYPES = {
     "card_examples": int,
     "base_language": str, "rec_min_zipf": (int, float),
     "reader_mark_known": bool, "card_layout": str, "deck_by_lang": dict,
-    "card_kind": str, "card_back": str,
+    "card_kind": str, "card_back": str, "explain_cards": bool,
     "language_chosen": bool, "update_notice": bool, "ext_notice": bool, "ext_seen": bool, "guide": str, "guide_where": str,
 }
 _SETTING_VALUES = {"guide": ("", "on", "done"), "guide_where": ("", "own", "netflix"),

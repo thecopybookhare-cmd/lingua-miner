@@ -53,6 +53,10 @@ significa en esa línea y por qué se dice así, y lo guarda en las notas de su 
 
 Verás «Activo» y el nombre del modelo. Abre cualquier palabra y pulsa **Explícamelo**.
 
+Si la quieres en todas tus tarjetas sin pulsar nada, activa **Una explicación en cada tarjeta**,
+justo debajo. La tarjeta se crea igual de rápido, y la explicación llega a sus notas un momento
+después.
+
 **Antes de usarlo, conviene saber:**
 
 - Google pide tener 18 años o más, y ofrece estas claves pensando en desarrolladores. Aquí están
@@ -105,7 +109,8 @@ peor.
 - **A DeepL**, la línea de cada palabra que abres y la frase de cada tarjeta, con las líneas de
   al lado. En [sus condiciones](https://www.deepl.com/es/pro-license), se reserva el derecho de
   guardar lo que se envía con una clave gratis.
-- **A la IA**, solo cuando pulsas «Explícamelo»: la palabra, su línea, la de antes, la de después y
+- **A la IA**, solo cuando pulsas «Explícamelo», o al crear una tarjeta si activaste «Una
+  explicación en cada tarjeta»: la palabra, su línea, la de antes, la de después y
   tus dos idiomas.
 - **A quien hace LinguaMiner, nada.** Más en la [política de privacidad](../privacy.md#español).
 
