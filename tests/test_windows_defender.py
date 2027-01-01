@@ -85,3 +85,13 @@ def test_the_parts_never_reach_a_release():
 @pytest.mark.parametrize("name", ["defender-on.ps1", "defender-parts.ps1"])
 def test_they_only_run_in_ci(name):
     assert 'if (-not $env:CI) { throw "Only in CI" }' in read(WIN / name)
+
+
+def test_a_version_does_not_wait_for_an_installer_nobody_gets():
+    """Unsigned, Defender lets the same installer through one day and calls it a trojan the
+    next. It isn't published until it is signed: meanwhile it is tested by hand, and versions
+    depend on the ways people really install (install-test.yml)."""
+    exe, line = (f.read_text(encoding="utf-8") for f in FLOWS)
+    published = "LinguaMiner-Setup.exe" in (FLOWS[0].parent / "release-assets.yml").read_text(encoding="utf-8")
+    assert ("pull_request:" in exe) == published
+    assert "pull_request:" in line and "paste-line.ps1" in line and "defender-on.ps1" in line

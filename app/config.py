@@ -114,9 +114,12 @@ FORMS_URL = ("https://raw.githubusercontent.com/Softcatala/catalan-dict-tools/"
 
 NOTE_TYPE = "LinguaMiner"
 NOTE_TYPE_LEGACY = "CatalaMiner"      # earlier installs: don't split the collection
+NOTE_TYPE_SENTENCE = "LinguaMiner Sentence"      # the cards that ask for a whole sentence
 NOTE_FIELDS = ["Paraula", "ParaulaES", "Frase", "FraseES",
                "Audio", "Imatge", "Font", "Freq", "Definicio",
                "Exemples", "Notes"]
+# the same ones, with what the card is about first: it is what Anki shows in its lists
+NOTE_FIELDS_SENTENCE = ["Frase", "FraseES", "Paraula", "ParaulaES", *NOTE_FIELDS[4:]]
 
 
 # ---------- settings ----------

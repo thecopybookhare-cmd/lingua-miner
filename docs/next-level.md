@@ -57,6 +57,10 @@ its card.
 
 You will see "On" and the name of the model. Open any word and press **Explain it**.
 
+If you want it in all your cards without pressing anything, turn on **An explanation in every
+card**, right below. The card is made as fast as always, and the explanation goes into its notes
+a moment later.
+
 **Good to know before you use it:**
 
 - Google asks you to be 18 or older, and offers these keys with developers in mind. Here are
@@ -109,7 +113,8 @@ things worse.
 - **To DeepL**, the line of each word you open and the sentence of each card, with the lines next
   to them. In [its terms](https://www.deepl.com/en/pro-license), it keeps the right to store what
   is sent with a free key.
-- **To the AI**, only when you press "Explain it": the word, its line, the one before, the one
+- **To the AI**, only when you press "Explain it", or when you make a card if you turned on "An
+  explanation in every card": the word, its line, the one before, the one
   after and your two languages.
 - **To the developer of LinguaMiner, nothing.** More in the [privacy policy](privacy.md).
 

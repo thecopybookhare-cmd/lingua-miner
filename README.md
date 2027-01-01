@@ -77,6 +77,8 @@ back, what it means, the sentence translated, and the video and minute it comes 
   the ones worth learning next stand out.
 - **Dictionaries, slang and whole expressions:** *faire semblant* is one thing,
   not two words.
+- **Cards your way:** a card for a word or for the whole sentence, with the translation
+  or only the definition, in LinguaMiner's note type or in your own.
 - **Books and articles:** import a `.txt` or `.epub` and read with the same
   clickable words.
 - **Your words, wherever they come from:** import what you already know from
@@ -118,7 +120,11 @@ step. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup,
 
 Thank you to [ihonomic](https://github.com/ihonomic), who wrote the listening
 cards and fixed five bugs, and to [brimalval](https://github.com/brimalval), who
-found a security hole and closed it. And to
+found a security hole and closed it. To
+[daichunghy](https://github.com/daichunghy),
+[moaedsamer](https://github.com/moaedsamer) and
+[langrenlibai](https://github.com/langrenlibai), who fixed what the open issues asked for, and
+to [jmanuellb](https://github.com/jmanuellb), who wrote the tutorial in Spanish. And to
 [huwhowell](https://github.com/huwhowell),
 [Programmedtokill](https://github.com/Programmedtokill),
 [Rene-V](https://github.com/Rene-V) and

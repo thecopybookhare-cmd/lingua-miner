@@ -19,15 +19,18 @@ from . import anki, config
 # to the next, and each note carries a guid derived from the card id, so
 # importing the same .apkg twice updates instead of duplicating.
 MODEL_ID = 1874263951
+MODEL_ID_SENTENCE = 1874263952
 
 
-def _model(layout: str = "reading") -> genanki.Model:
-    front, back = anki.templates(layout)
+def _model(layout: str = "reading", kind: str = "word") -> genanki.Model:
+    front, back = anki.templates(layout, kind=kind)
+    sentence = kind == "sentence"
     return genanki.Model(
-        MODEL_ID, config.NOTE_TYPE,
-        fields=[{"name": f} for f in config.NOTE_FIELDS],
+        MODEL_ID_SENTENCE if sentence else MODEL_ID,
+        config.NOTE_TYPE_SENTENCE if sentence else config.NOTE_TYPE,
+        fields=[{"name": f} for f in (config.NOTE_FIELDS_SENTENCE if sentence else config.NOTE_FIELDS)],
         templates=[{"name": "Card 1", "qfmt": front, "afmt": back}],
-        css=anki.CARD_CSS)
+        css=anki.styling(kind))
 
 
 def deck_id(name: str) -> int:
@@ -46,15 +49,15 @@ def build(cards: list[dict], deck_name: str, dest: Path,
 
     `deck_for(card)` splits into decks (one per language); without it, all go
     to `deck_name`."""
-    model = _model(layout)
+    models = {kind: _model(layout, kind) for kind in anki.CARD_KINDS}
     decks: dict[str, genanki.Deck] = {}
     media = []
     for c in cards:
         name = (deck_for(c) if deck_for else None) or deck_name
         deck = decks.setdefault(name, genanki.Deck(deck_id(name), name))
         fields = anki.build_note(c, name)["fields"]
-        deck.add_note(genanki.Note(model=model, guid=guid(c["id"]), tags=["lingua-miner"],
-                                   fields=[fields[f] for f in config.NOTE_FIELDS]))
+        deck.add_note(genanki.Note(model=models[c.get("kind") or "word"], guid=guid(c["id"]), tags=["lingua-miner"],
+                                   fields=list(fields.values())))
         for key in ("audio_file", "image_file"):
             path = anki.media_path(c.get(key))
             if path and path.is_file():

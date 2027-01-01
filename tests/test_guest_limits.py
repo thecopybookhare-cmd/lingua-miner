@@ -53,7 +53,7 @@ def test_an_old_card_with_such_a_name_does_not_send_the_file_to_anki(tmp_path, m
     (media / "cm-1.mp3").write_bytes(b"audio")
     monkeypatch.setattr(main.config, "MEDIA_DIR", media)
     calls = []
-    monkeypatch.setattr(anki, "ensure_note_type", lambda layout="reading": "LinguaMiner")
+    monkeypatch.setattr(anki, "ensure_note_type", lambda *a: "LinguaMiner")
     monkeypatch.setattr(anki, "ensure_deck", lambda deck: None)
     monkeypatch.setattr(anki, "invoke", lambda action, **p: calls.append((action, p)))
     anki.send_card({"paraula": "gos", "paraula_es": "", "frase": "", "frase_es": "",

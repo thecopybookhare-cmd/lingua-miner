@@ -121,7 +121,8 @@ computer. It uses the internet only to:
   and in [its terms](https://www.deepl.com/en/pro-license) it keeps the right to store what is
   sent with a free key;
 - have a word explained by an AI model, if you set one up in Settings, and only each time you
-  press "Explain it". It then sends the word or expression, its line, the line before, the
+  press "Explain it" or, if you also turn on "An explanation in every card", each time you make
+  a card. It then sends the word or expression, its line, the line before, the
   line after, and which two languages you use, and nothing else. It goes to Anthropic, if
   you use your own Claude key ([privacy policy](https://www.anthropic.com/legal/privacy)); to
   Google, if you use your own Gemini key ([terms](https://ai.google.dev/gemini-api/terms): on
@@ -253,7 +254,8 @@ ordenador. Usa internet solo para:
   en [sus condiciones](https://www.deepl.com/es/pro-license) se reserva el derecho de guardar lo
   que se envía con una clave gratis;
 - que un modelo de IA te explique una palabra, si pones uno en Ajustes, y solo cada vez que
-  pulsas «Explícamelo». Entonces envía la palabra o la expresión, su línea, la de antes, la
+  pulsas «Explícamelo» o, si además activas «Una explicación en cada tarjeta», cada vez que creas
+  una. Entonces envía la palabra o la expresión, su línea, la de antes, la
   de después y qué dos idiomas usas, y nada más. Va a Anthropic, si usas tu propia clave de
   Claude ([política de privacidad](https://www.anthropic.com/legal/privacy)); a Google, si
   usas tu propia clave de Gemini ([condiciones](https://ai.google.dev/gemini-api/terms): en el

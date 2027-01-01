@@ -3,6 +3,7 @@
 Everything is of the language being studied: with two languages, adding up
 their cards would give a number that belongs to neither.
 """
+import html
 import unicodedata
 from datetime import date, timedelta
 
@@ -17,15 +18,20 @@ def _plain(s: str) -> str:
     return "".join(c for c in d if not unicodedata.combining(c))
 
 
+def _says(translation: str | None, definition: str | None) -> str:
+    """What a card says the word means. The ones with only the definition: its first line."""
+    return (translation or "").strip() or html.unescape((definition or "").split("<br>")[0]).strip()
+
+
 def _meanings(con, lang: str) -> dict[str, dict]:
     """lemma -> {"meaning": that of its last card, "cards": how many it has}."""
     out: dict[str, dict] = {}
-    for r in con.execute("SELECT lema, paraula, paraula_es FROM cards WHERE language=? "
+    for r in con.execute("SELECT lema, paraula, paraula_es, definicio FROM cards WHERE language=? "
                          "ORDER BY created_at", (lang,)).fetchall():
         e = out.setdefault((r["lema"] or r["paraula"]).strip().lower(),
                            {"meaning": "", "cards": 0})
         e["cards"] += 1
-        e["meaning"] = (r["paraula_es"] or "").strip() or e["meaning"]
+        e["meaning"] = _says(r["paraula_es"], r["definicio"]) or e["meaning"]
     return out
 
 
@@ -100,9 +106,12 @@ def local_stats(con, lang: str) -> dict:
 
 def cards_of_day(con, lang: str, day: str) -> list[dict]:
     """The cards made that day, in order."""
-    return [dict(r) for r in con.execute(
-        "SELECT c.id, c.audio_file, c.status, c.anki_note_id, c.paraula word, COALESCE(c.paraula_es,'') meaning, c.frase sentence, "
+    out = [dict(r) for r in con.execute(
+        "SELECT c.id, c.audio_file, c.status, c.anki_note_id, c.paraula word, c.paraula_es meaning, c.definicio, c.frase sentence, "
         "c.session_id, COALESCE(s.title,'') title, COALESCE(s.source_type,'') source_type, "
         "c.segment_index FROM cards c LEFT JOIN sessions s ON s.id=c.session_id "
         "WHERE c.language=? AND substr(c.created_at,1,10)=? ORDER BY c.created_at",
         (lang, day)).fetchall()]
+    for card in out:
+        card["meaning"] = _says(card["meaning"], card.pop("definicio"))
+    return out

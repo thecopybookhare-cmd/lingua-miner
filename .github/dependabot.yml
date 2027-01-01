@@ -23,3 +23,7 @@ updates:
     groups:
       python:
         patterns: ["*"]
+    ignore:
+      # av 19 breaks the transcription: pyproject.toml keeps it below that on purpose
+      - dependency-name: av
+        update-types: ["version-update:semver-major"]

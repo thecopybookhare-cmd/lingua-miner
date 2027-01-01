@@ -2417,7 +2417,7 @@ async function mineQuick(segIndex, selection, paraula_es = "") {
     r = await api("/api/cards/mine", {
       method: "POST",
       body: JSON.stringify({ session_id: sid, segment_index: segIndex,
-        seg_start: segStart, selection, paraula_es, offset: OFFSET, rate: RATE }),
+        seg_start: segStart, selection, paraula_es, offset: OFFSET, rate: RATE, kind: cardKind() }),
     });
   } finally { MINING--; }
   if (r.error) { toast(errMsg(r), "err"); return; }
@@ -2429,6 +2429,7 @@ async function mineQuick(segIndex, selection, paraula_es = "") {
              r.sent_now ? "ok" : "err");
   if (!r.duplicate) sampleTip(r);
   nfCardToast({ ...r, sid, start: segStart });
+  if (r.explain) explainMade({ sid, i: segIndex, start: segStart, word: selection });
 }
 
 // ---------- mining ----------
@@ -2481,6 +2482,7 @@ async function mine(segIndex, selection, padB = 0, padA = 0, extra = {}) {
   if (conImagen) $("c-image").src = "/media/" + CARD.image_file;
   else $("c-image").removeAttribute("src");
   openCard();
+  if (!padB && !padA) explainEditor(p.explain ? { sid, i: segIndex, start: segStart, word: selection } : null);
   if (p.audio_file) $("c-audio").play().catch(() => {});
 }
 
@@ -2507,8 +2509,10 @@ async function sendCard() {
     definicio: $("c-definicio").value, exemples: $("c-exemples").value,
     notes: $("c-notes").value,
     freq_rank: CARD.freq_rank, audio_file: CARD.audio_file,
-    image_file: CARD.image_file, font: CARD.font,
+    image_file: CARD.image_file, font: CARD.font, kind: cardKind(),
   };
+  const why = EDIT_WHY;
+  EDIT_WHY = null;                       // what comes from now on isn't in what is sent
   const r = await api("/api/cards", { method: "POST", body: JSON.stringify(body) });
   closeCard();
   if (r.word_status) STATUS[CARD.lema] = r.word_status;
@@ -2522,6 +2526,7 @@ async function sendCard() {
   else lineToast(r.sent_now ? t("ts.card_added") : t("ts.card_queue"), r.sent_now ? "ok" : "err");
   if (!r.duplicate) sampleTip(r);
   nfCardToast({ ...r, paraula: body.paraula, sid: body.session_id, start: body.seg_start });
+  if (!r.error && !r.duplicate && !r.voiced) explainSent(why);
 }
 $("c-send").onclick = sendCard;
 
@@ -2649,6 +2654,7 @@ function applySettings() {
   renderTitlebar();                              // the page name, in the new language
   $("set-ui-lang").value = SETTINGS.ui_lang || "auto";
   $("set-card-layout").value = SETTINGS.card_layout || "reading";
+  paintCards();
   $("set-card-sentences").value = String(SETTINGS.card_sentences || 1);
   $("set-card-examples").value = String(SETTINGS.card_examples ?? 2);
   // The server can't see navigator.languages, so it resolves "auto" as English.
@@ -2917,7 +2923,7 @@ $("set-userdict-file").onchange = async () => {
 async function openSettings() {
   refreshShare();
   refreshUserdicts();
-  refreshDeepl(); refreshExplain(); refreshMacTranslator(); refreshCardDesign();
+  refreshDeepl(); refreshExplain(); refreshMacTranslator(); refreshCardDesign(); refreshNoteTypes();
   const st = await api("/api/anki/status");
   // the active language's deck may not exist in Anki yet (it's created with the
   // first card): if it isn't added, the dropdown showed another one
@@ -3028,7 +3034,7 @@ $("set-port").onchange = async () => {
   const v = $("set-port").value.trim();
   const r = await api("/api/anki/port", { method: "POST", body: JSON.stringify({ port: v === "" ? null : parseInt(v, 10) }) });
   toast(r.port ? t("ts.anki_port", r.port) : t("ts.anki_none"), r.port ? "ok" : "err");
-  refreshAnki(); refreshCardDesign();
+  refreshAnki(); refreshCardDesign(); refreshNoteTypes();
 };
 $("set-sub-scale").oninput = () => {
   const v = $("set-sub-scale").value;
@@ -4103,6 +4109,7 @@ if (!EMBED) {                           // embedded, overlay already follows the
 
 initSync();
 initExplain();
+initCards();
 initBest();
 initDictation();
 initLibSort();

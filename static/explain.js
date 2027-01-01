@@ -2,7 +2,7 @@
 // (app/explain.py). Its box in Settings, and its button in the word popup.
 //
 // Until it is set up there is no button. Then, one press is one question: nothing is
-// asked by itself, and what was answered is kept.
+// asked by itself, unless one wants it in every card, and what was answered is kept.
 //
 // Loaded before app.js; it uses its functions only when run.
 
@@ -54,6 +54,8 @@ function paintExplain() {
     : { gemini: "set.explain_key_google", server: "set.explain_key_opt" }[by] || "set.explain_key_ph");
   $("set-explain-to").textContent = t("set.explain_to_" + by);
   $("set-explain-remove").hidden = !r.set;
+  $("set-explain-cards-row").hidden = $("set-explain-cards-note").hidden = !r.set;
+  $("set-explain-cards").checked = !!SETTINGS?.explain_cards;
   explainSays(!r.set ? t("set.explain_off") : r.problem ? t("err.explain_" + r.problem, r.who, r.label)
     : t("set.explain_on", r.who, r.label), !!r.problem);
 }
@@ -185,10 +187,50 @@ async function pressWhy() {
 }
 
 function noteWhy() {
-  const notes = $("c-notes"), text = POP?.lookup?.why?.text;
+  const text = POP?.lookup?.why?.text;
   if (!text) return;
-  notes.value = [notes.value.trim(), text].filter(Boolean).join("\n");
+  intoNotes(text);
   paintWhy();
+}
+
+function intoNotes(text) {
+  const notes = $("c-notes");
+  if (!notes.value.includes(text)) notes.value = [notes.value.trim(), text].filter(Boolean).join("\n");
+}
+
+// ---------- an explanation in every card ----------
+// With it on (Settings), the server says of which card to ask. The card doesn't wait: it is
+// already made, and the server puts in it what the AI says.
+let EDIT_WHY = null;                     // the question of the open editor: {sid, i, start, word, noted}
+
+const unexplained = (word, why) => toast(t("ts.card_unexplained", word, why), "err", null, 6000);
+
+async function explainCard({ sid, i, start, word }) {
+  const r = await explainPost("/api/explain/word", { selection: word, session_id: sid, segment_index: i, seg_start: start });
+  if (r.error) unexplained(word, errMsg(r));
+  return r;
+}
+
+async function explainMade(card) {
+  const r = await explainCard(card);
+  if (r.kept === false) unexplained(card.word, t("ts.card_not_kept"));
+}
+
+// In the editor it goes to the notes, to be read and changed before sending
+function explainEditor(card) {
+  EDIT_WHY = card;
+  if (card) card.noted = explainCard(card).then((r) => {
+    if (r.error) return true;                                       // already said
+    if (EDIT_WHY !== card || $("card-panel").hidden) return false;  // sent, or closed
+    intoNotes(r.text);
+    return true;
+  });
+}
+
+// The editor was sent before the answer came, which may have found no card yet. What was
+// said is kept: this isn't another question.
+async function explainSent(card) {
+  if (card && !await card.noted) explainMade(card);
 }
 
 function initExplain() {
@@ -206,6 +248,7 @@ function initExplain() {
   $("set-explain-model").onblur = closeExplainModels;
   $("set-explain-save").onclick = saveExplain;
   $("set-explain-remove").onclick = removeExplain;
+  $("set-explain-cards").onchange = () => saveSettings({ explain_cards: $("set-explain-cards").checked });
   for (const id of ["set-explain-key", "set-explain-url", "set-explain-model"])
     $(id).onkeydown = (e) => { if (e.key === "Enter") saveExplain(); };
 }
