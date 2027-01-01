@@ -48,7 +48,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install, as a user would (macOS / Linux)
         if: runner.os != 'Windows'
@@ -74,7 +74,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2                  # the one before, to update from it
       - name: Turn Microsoft Defender on, as on a normal PC
@@ -108,7 +108,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Turn Microsoft Defender on, as on a normal PC
         # GitHub ships it turned off. With it on, the v1.41.0 installer was detected as
         # Trojan:Win32/Commando.B!ml and never got to run.

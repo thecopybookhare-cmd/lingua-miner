@@ -24,11 +24,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Build
         shell: pwsh
         run: ./installer/windows/build.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: LinguaMiner-Setup
           path: dist/LinguaMiner-Setup.exe
@@ -37,7 +37,7 @@ jobs:
       - name: Build its pieces apart, for the Defender check
         shell: pwsh
         run: ./installer/windows/build-parts.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: parts
           path: dist/*.exe
@@ -51,11 +51,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Turn Microsoft Defender on, as on a normal PC
         shell: powershell
         run: ./installer/windows/defender-on.ps1
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: parts
           path: dist
@@ -69,8 +69,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: LinguaMiner-Setup
           path: dist
@@ -83,8 +83,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: LinguaMiner-Setup
           path: dist
@@ -102,7 +102,7 @@ jobs:
           $found = Get-MpThreatDetection
           if ($found) { Get-MpThreat | Format-List ThreatName,Resources; exit 1 }
           Write-Host "No threats."
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screenshots
