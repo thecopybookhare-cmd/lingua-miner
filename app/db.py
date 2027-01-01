@@ -97,6 +97,10 @@ def connect(path: Path) -> "sqlshare.Locked":
         con.execute("ALTER TABLE sessions ADD COLUMN film_pos REAL NOT NULL DEFAULT 0")
     if "film_at" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN film_at TEXT")
+    # the page it was being watched on. page_url is the address of the video itself: with
+    # a player of another site, the player's
+    if "film_page" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN film_page TEXT NOT NULL DEFAULT ''")
     # windowed Whisper migration: spans [[from, to], …] already transcribed
     if "whisper_done" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN whisper_done TEXT NOT NULL "
@@ -272,11 +276,12 @@ def set_resume_pos(con, sid, pos: float):
         con.commit()
 
 
-def set_film_pos(con, sid, pos: float):
+def set_film_pos(con, sid, pos: float, page: str = ""):
     # leaves updated_at alone, like the position
     with LOCK:
-        con.execute("UPDATE sessions SET film_pos=?, film_at=? WHERE id=?",
-                    (max(0.0, float(pos)), _now(), sid))
+        con.execute("UPDATE sessions SET film_pos=?, film_at=?, "
+                    "film_page=COALESCE(NULLIF(?, ''), film_page) WHERE id=?",
+                    (max(0.0, float(pos)), _now(), page, sid))
         con.commit()
 
 
@@ -290,7 +295,7 @@ def set_sync(con, sid, offset: float, rate: float = 1.0):
 
 def list_sessions(con, lang: str | None = None):
     q = ("SELECT id,title,source_type,srt_source,model_size,duration_secs,"
-         "created_at,updated_at,page_url,language,resume_pos,resumed_at,film_pos,film_at "
+         "created_at,updated_at,page_url,language,resume_pos,resumed_at,film_pos,film_at,film_page "
          "FROM sessions")
     args: tuple = ()
     if lang:

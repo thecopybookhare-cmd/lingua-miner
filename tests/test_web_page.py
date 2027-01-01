@@ -41,7 +41,7 @@ const chrome = {
              onMessage: { addListener: (f) => heard.push(f) }, sendMessage: async () => {} },
   storage: { local: { get: async (d) => ({ ...d, ...plan.saved }) } },
   action: { setBadgeText: async ({ text }) => { log.push("badge " + text); }, onClicked: { addListener: (f) => clicks.push(f) } },
-  tabs: { create() {}, onRemoved: { addListener() {} }, get: async () => ({ title: "The tab" }),
+  tabs: { create() {}, onRemoved: { addListener() {} }, get: async () => plan.tab || { title: "The tab" },
           onUpdated: { addListener: (f) => updated.add(f), removeListener: (f) => updated.delete(f) },
           sendMessage: async (id, m, o) => { log.push([m.type, [m.what, m.host].filter(Boolean).join(" "), o && o.frameId, ...(m.quiet ? ["quiet"] : [])]); return { enabled: false }; } },
   permissions: {
@@ -94,6 +94,16 @@ def click(tmp_path, *looks, **plan):
 
 def types(log):
     return [x[0] if isinstance(x, list) else x for x in log]
+
+
+@node
+@pytest.mark.parametrize("tab, said", [
+    ({"title": "The Film", "url": "https://films.example/x#server-b"}, {"title": "The Film", "url": "https://films.example/x#server-b"}),
+    ({"title": "The Film"}, {"title": "The Film", "url": ""}),       # Chrome keeps the address of a page it can't see
+    ({}, {"title": "", "url": ""}),
+])
+def test_a_player_in_a_frame_asks_what_the_tab_has(tmp_path, tab, said):
+    assert click(tmp_path, [frame()], tab=tab, steps='return await say({ type: "tab" });')["out"] == said
 
 
 @node
@@ -566,9 +576,14 @@ def test_its_title(page, raw, title):
 
 def test_a_player_in_a_frame_has_the_title_of_the_tab(page):
     got = page("""box.top = { get location() { throw new Error("other site"); } };
-      const say = (own, outer) => { doc.title = own; S.outer = outer; return S.title(); };
-      return [say("", "(1) The Film"), say("Video Player", "The Film"), say("Own name", "The Film"), S.more().page];""")
-    assert got == ["The Film", "The Film", "Own name", "https://films.example/watch?id=7"]
+      const none = S.more().tab, say = (own, title) => { doc.title = own; S.outer = { title, url: "https://pages.example/the-film#b" }; return S.title(); };
+      return [say("", "(1) The Film"), say("Video Player", "The Film"), say("Own name", "The Film"), none, S.more().page, S.more().tab];""")
+    assert got[:3] == ["The Film", "The Film", "Own name"]
+    assert got[3:] == ["", "https://films.example/watch?id=7", "https://pages.example/the-film#b"], "the player's, and the page around"
+
+
+def test_the_page_it_is_watched_on(page):
+    assert page("return [S.more().page, S.more().tab];") == ["https://films.example/watch?id=7"] * 2
 
 
 def test_what_the_page_asked_for(page):
@@ -690,7 +705,7 @@ def test_a_frame_that_is_not_where_its_address_says(page):
 
 # ---------- content.js over that video ----------
 
-def over(tmp_path, *steps):
+def over(tmp_path, *steps, before=""):
     """The real content.js on the fake page, with the click already given and the film found."""
     setup = """
       const v = w.v = w.video({ currentTime: 12.5, paused: false, box: { left: 100, top: 50, width: 640, height: 360, right: 740, bottom: 410 } });
@@ -718,11 +733,19 @@ def over(tmp_path, *steps):
     """
     sc = tmp_path / "scene.json"
     sc.write_text(json.dumps({"host": "films.example", "path": "/x", "title": "Film", "files": ["content.js"],
-                              "steps": [setup, *steps]}), encoding="utf-8")
+                              "steps": [setup + before, *steps]}), encoding="utf-8")
     r = subprocess.run(["node", str(ROOT / "tests" / "fakestream.js"), str(EXT), str(sc)], capture_output=True, text=True,
                        encoding="utf-8", timeout=30)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)[1:]
+
+
+@node
+def test_a_player_in_a_frame_is_told_what_the_tab_has(tmp_path):
+    tab = {"title": "The Film", "url": "https://pages.example/x#b"}
+    got = over(tmp_path, "for (let i = 0; i < 9; i++) await null; return w.win.LMSite.outer;",
+               before=f'g.top = {{}}; g.chrome.runtime.sendMessage = async (m) => (m.type === "tab" ? {json.dumps(tab)} : null);')
+    assert got == [tab]
 
 
 @node

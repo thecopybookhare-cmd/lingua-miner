@@ -266,7 +266,7 @@ const SRC_LABEL = () => ({ whisper: "Whisper", srt: "SRT", youtube_subs: t("src.
 
 // source badge (top left of the thumbnail)
 function sourceBadge(s) {
-  const p = (s.page_url || "").toLowerCase();
+  const p = (s.film_page || s.page_url || "").toLowerCase();
   if (s.source_type === "stream" && p.includes("youtube")) return { t: "YouTube", c: "yt" };
   if (s.source_type === "stream" && (p.includes("3cat") || p.includes("ccma"))) return { t: "3cat", c: "tv" };
   if (s.source_type === "stream") return { t: t("lib.stream"), c: "st" };
@@ -293,6 +293,7 @@ function renderSessionCards(box, list) {
       <div class="thumb" style="${s.thumb ? `background-image:url('${s.thumb}')` : ""}">
         ${s.thumb ? "" : `<svg class="ic thumb-ph"><use href="#i-${s.source_type === "asbplayer" ? "tv" : "folder"}"/></svg>`}
         <span class="src-badge src-${sourceBadge(s).c}">${esc(sourceBadge(s).t)}</span>
+        ${onSite(s) && s.srt_source !== "none" ? `<button class="scard-read" title="${esc(t("lib.lines"))}" aria-label="${esc(t("lib.lines"))}"><svg class="ic"><use href="#i-captions"/></svg></button>` : ""}
         <button class="scard-del" title="${esc(t("lib.delete"))}" aria-label="${esc(t("lib.delete"))}"><svg class="ic"><use href="#i-trash"/></svg></button>
         ${s.duration_secs ? `<span class="dur">${s.source_type === "text"
             ? t("lib.sentences", Math.round(s.duration_secs))
@@ -309,8 +310,9 @@ function renderSessionCards(box, list) {
       </div>
     </article>`).join("");
   for (const card of box.children) {
-    card.onclick = () => openSession(card.dataset.id);
-    const del = card.querySelector(".scard-del");
+    card.onclick = () => keepGo(card.dataset.id);
+    const read = card.querySelector(".scard-read"), del = card.querySelector(".scard-del");
+    if (read) read.onclick = (e) => { e.stopPropagation(); openSession(card.dataset.id); };
     del.onclick = (e) => {
       e.stopPropagation();                 // don't open the session on delete
       deleteSession(card.dataset.id, card.querySelector(".scard-title").textContent);
@@ -868,7 +870,8 @@ async function openSession(sid, opts = {}) {
     $("reader-say").hidden = true;
     $("reader-auto").hidden = false;
     $("reader-auto-cb").checked = !!SETTINGS?.reader_mark_known;
-    $("reader-nf").hidden = !isNF();
+    $("reader-watch").hidden = !byExt();
+    $("reader-nf").hidden = !isNF() || byExt();
     READ_PAGE = Math.floor((s.resume_pos || 0) / READ_PER_PAGE);
     if (opts.seg != null) READ_PAGE = Math.floor(opts.seg / READ_PER_PAGE);
     renderReader();
@@ -1921,7 +1924,7 @@ function saveResume(force) {
   const now = Date.now();
   if (!force && now - LAST_SAVE < (EMBED ? 10000 : 5000)) return;
   LAST_SAVE = now;
-  const body = JSON.stringify({ pos: V.currentTime, film: EMBED });
+  const body = JSON.stringify({ pos: V.currentTime, film: EMBED, page: EMBED && EMBED_ID === "web" ? WEB.tab : undefined });
   const url = "/api/sessions/" + SESSION.id + "/position";
   if (force && navigator.sendBeacon)
     navigator.sendBeacon(url, new Blob([body], { type: "application/json" }));
@@ -3469,11 +3472,11 @@ function setReaderMode(frase) {
 async function saySentence() {
   const i = readerOne() ? READ_ONE : -1;
   if (i < 0 || !SEGS[i]) return;
-  if (isNF()) { nfSeek(i); return; }   // the voice is the show's, on Netflix
-  const btn = $("reader-say");
+  if (isNF() && !byExt()) { nfSeek(i); return; }   // the voice is the show's, on Netflix
+  const btn = $("reader-say"), own = byExt() && SEGS[i].audio_file;     // recorded for a card
   btn.disabled = true;
   try {
-    const r = await api("/api/tts?text=" + encodeURIComponent(SEGS[i].text));
+    const r = own ? { file: own } : await api("/api/tts?text=" + encodeURIComponent(SEGS[i].text));
     if (!r.file) { toast(t("rd.novoice"), "err"); return; }
     if (RD_AUDIO) RD_AUDIO.pause();
     RD_AUDIO = new Audio("/media/" + r.file);
@@ -3834,22 +3837,31 @@ loadSettings().catch(() => {}).then(() => {
 // Netflix: the server captures it (audio and image) and here we jump to it to
 // pick the word.
 const isNF = () => SESSION?.source_type === "asbplayer";
+// Read by the extension, and then its page is known. Of those of asbplayer, only the name
+// of the file: it is asbplayer that has to be asked.
+const byExt = () => isNF() && /^(netflix|disney|web):/.test(SESSION.media_path || "");
 let NF_AFTER = -1, NF_CONNECTED = false;
 
 function nfStamp(seg, i) {
   const cap = seg.audio_file ? " cap" : "";
-  return `<button class="rd-ts${cap}" data-i="${i}" title="${esc(t("rd.nf_seek"))}">`
-    + `${seg.audio_file ? `<svg class="ic ic-xs"><use href="#i-wave"/></svg> ` : ""}${fmtTime(seg.start)}</button>`;
+  const at = `${seg.audio_file ? `<svg class="ic ic-xs"><use href="#i-wave"/></svg> ` : ""}${fmtTime(seg.start)}`;
+  // only Netflix has an address for a second of the film
+  if (byExt() && !SESSION.media_path.startsWith("netflix:")) return `<span class="rd-ts${cap}">${at}</span>`;
+  return `<button class="rd-ts${cap}" data-i="${i}" title="${esc(t("rd.nf_seek"))}">${at}</button>`;
 }
 
 function bindNfStamps() {
-  for (const b of $("reader-page").querySelectorAll(".rd-ts"))
+  for (const b of $("reader-page").querySelectorAll("button.rd-ts"))
     b.onclick = (ev) => { ev.stopPropagation(); nfSeek(Number(b.dataset.i)); };
 }
 
+// The film of a session, in its page, in Chrome. line: at that one, where it can be.
+const openFilm = (session, line) =>
+  api("/api/netflix/open", { method: "POST", body: JSON.stringify({ session, line }) }).catch(() => null);
+
 async function nfSeek(i) {
-  const r = await api("/api/asbplayer/seek", { method: "POST",
-    body: JSON.stringify({ session_id: SESSION.id, segment_index: i }) }).catch(() => null);
+  const r = await (byExt() ? openFilm(SESSION.id, i) : api("/api/asbplayer/seek", { method: "POST",
+    body: JSON.stringify({ session_id: SESSION.id, segment_index: i }) }).catch(() => null));
   if (r?.error) toast(errMsg(r), "err");
 }
 
@@ -4053,6 +4065,10 @@ function closeNfGuide() {
   NFG_TIMER = null;
 }
 
+$("reader-watch").onclick = async () => {
+  const r = await openFilm(SESSION.id);
+  if (!r || r.error) toast(errMsg(r, t("err.net")), "err");
+};
 $("reader-nf").onclick = () => {
   const mp = SESSION?.media_path || "";
   openNetflix(mp.includes(":") ? mp.slice(mp.indexOf(":") + 1) : null);

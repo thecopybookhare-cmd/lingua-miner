@@ -128,7 +128,9 @@ mismo clic las tarjetas ya pueden llevar voz e imagen.
 
 - **Puede que Chrome te pregunte por otra web.** Muchas páginas enseñan un reproductor que
   es de otra. Chrome dice cuál y pregunta si LinguaMiner puede leerla: hace falta para
-  ponerse sobre el vídeo. Lo pregunta una vez por cada web.
+  ponerse sobre el vídeo. Lo pregunta una vez por cada web. Algunos reproductores pasan a otra
+  web más al cargar, y Chrome no dice a cuál: entonces LinguaMiner pide permiso para todas, una
+  sola vez. Sigue mirando solo la página donde pulsas su icono.
 - **«Dale al play»** quiere decir que todavía no hay vídeo. LinguaMiner espera y sale cuando
   empieza.
 - **Te pregunta qué subtítulos quieres.** La primera vez que abres una película que trae

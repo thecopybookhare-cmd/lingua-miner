@@ -4,7 +4,7 @@ title: Privacy policy
 
 # Privacy policy
 
-Last updated: 2026-12-27. *En español, más abajo.*
+Last updated: 2027-01-01. *En español, más abajo.*
 
 This covers the browser extension **LinguaMiner: Interactive Subtitles** and the
 free, open source desktop app it belongs to, **LinguaMiner**.
@@ -46,7 +46,9 @@ tab, it reads:
 - which videos there are, their time, length, speed and frames per second, and whether they are
   playing;
 - the address and the title of the page. If the player belongs to another site, also that
-  site's name, and its address once Chrome asks you and you say yes;
+  site's name, and its address once Chrome asks you and you say yes. Some players go on to
+  one more site as they load, and Chrome doesn't tell LinguaMiner which. Only then does it
+  ask for all sites, and with that yes it still reads nothing until you click its icon;
 - the text of the subtitles the page has for its video. To find them it looks at the list of
   files the page has loaded, and downloads the subtitle ones again from where the page got
   them. If that isn't possible, it reads the lines as the page shows them;
@@ -67,8 +69,8 @@ stretch at a time, saying it comes from that page and with your browser's name, 
 your cookies. It turns it into text on your computer and deletes each stretch as soon as it
 is done. If you left it halfway, it goes on when you open that video again with LinguaMiner.
 
-The permission you give for a player's site stays in Chrome until you take it away, in the
-extension's details in `chrome://extensions`.
+The permission you give for a player's site, or for all of them, stays in Chrome until you
+take it away, in the extension's details in `chrome://extensions`.
 
 ### Where it goes
 
@@ -188,7 +190,9 @@ pestaña, lee:
 
 - qué vídeos hay, su tiempo, su duración, su velocidad y si se están reproduciendo;
 - la dirección y el título de la página. Si el reproductor es de otra web, también el nombre
-  de esa web, y su dirección cuando Chrome te pregunta y dices que sí;
+  de esa web, y su dirección cuando Chrome te pregunta y dices que sí. Algunos reproductores
+  pasan a otra web más al cargar, y Chrome no le dice a LinguaMiner a cuál. Solo entonces pide
+  permiso para todas, y con ese sí tampoco lee nada hasta que pulsas su icono;
 - el texto de los subtítulos que la página tiene para su vídeo. Para encontrarlos mira la lista
   de archivos que la página ha cargado, y descarga otra vez los de subtítulos de donde los sacó
   la página. Si no se puede, lee las líneas según las enseña la página;
@@ -203,8 +207,8 @@ sesiones. Si eliges **Abrirlo en LinguaMiner**, la app se conecta a esa web para
 vídeo, igual que cuando pegas un enlace. Si eliges **Transcribirlo aquí**, la app pide el
 sonido de la película a las webs de esas direcciones, y escribe el texto en tu ordenador.
 
-El permiso que das para la web de un reproductor se queda en Chrome hasta que lo quites, en
-los detalles de la extensión, en `chrome://extensions`.
+El permiso que das para la web de un reproductor, o para todas, se queda en Chrome hasta que
+lo quites, en los detalles de la extensión, en `chrome://extensions`.
 
 ### Adónde va
 

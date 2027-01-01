@@ -244,8 +244,10 @@ const ASKED = {
     passes.delete(m.pass);
     return { good };
   },
+  // its address, only if Chrome lets the extension see that page
   async tab(tabId) {
-    return { title: (await chrome.tabs.get(tabId)).title || "" };
+    const { title = "", url = "" } = await chrome.tabs.get(tabId);
+    return { title, url };
   },
   look: (tabId) => new Promise((ok) => look(tabId, (seen, sites) => {
     const found = choose(seen, sites);

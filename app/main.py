@@ -1674,6 +1674,7 @@ def media_file(sid: str):
 class PosReq(BaseModel):
     pos: float
     film: bool = False                   # the second of a film on its page, not a line of the reader
+    page: str = ""                       # and the address of that page
 
 
 @app.post("/api/sessions/{sid}/position")
@@ -1682,8 +1683,14 @@ def save_position(sid: str, req: PosReq, request: Request):
     # JSON has no infinity: once saved, the library would stop loading
     if not math.isfinite(req.pos):
         return JSONResponse({"error": "bad position"}, status_code=400)
-    (db.set_film_pos if req.film else db.set_resume_pos)(CON, sid, req.pos)
-    if _is_local_client(request) and jobs.running_with_label(f"transcribe:{sid}"):
+    here = _is_local_client(request)
+    if req.film:
+        # only from here: it is what this computer's Chrome will be asked to open
+        page = req.page if here and len(req.page) <= 4000 and stream.web_host(req.page) else ""
+        db.set_film_pos(CON, sid, req.pos, page)
+    else:
+        db.set_resume_pos(CON, sid, req.pos)
+    if here and jobs.running_with_label(f"transcribe:{sid}"):
         _TR_PLAY[sid] = req.pos          # what is coming from there is transcribed first
     return {"ok": True}
 
@@ -3923,6 +3930,13 @@ def card_record_again(card_id: str):
     return {"ok": True}
 
 
+def _said_at(s: dict, segs: list[dict], idx: int | None) -> float | None:
+    """The second of the film when line `idx` is said; None if there is no such line."""
+    if idx is None or not 0 <= idx < len(segs):
+        return None
+    return _on_film(segs[idx]["start"], s["sub_offset"], s["sub_rate"])
+
+
 def _line_start(card: dict) -> float | None:
     """The second of its episode where the card's line is; None if it isn't known
     which episode it was (asbplayer only gives the name of the subtitle file)."""
@@ -3930,8 +3944,7 @@ def _line_start(card: dict) -> float | None:
     if not s or not _episode_url(s, 0):
         return None
     segs = json.loads(s["transcript_json"])
-    idx = _card_lines(card, segs)[0]
-    return segs[idx]["start"] if idx >= 0 else None
+    return _said_at(s, segs, _card_lines(card, segs)[0])
 
 
 @app.post("/api/anki/flush")
@@ -4891,13 +4904,14 @@ def _episode_url(s: dict, start: float | None = None) -> str:
     at = "" if start is None else f"?t={int(start)}"
     return {"netflix": f"https://www.netflix.com/watch/{episode}{at}",
             "disney": f"https://www.disneyplus.com/play/{episode}",
-            "web": s["page_url"]}.get(_streaming_site(s), "")
+            "web": s["film_page"] or s["page_url"]}.get(_streaming_site(s), "")
 
 
 class StreamingReq(BaseModel):
     site: str = "netflix"
     card: str = ""                       # to the line of this card
-    session: str = ""                    # or to the film of this session
+    session: str = ""                    # or to the film of this session,
+    line: int | None = None              # at this line
 
 
 @app.post("/api/netflix/open")
@@ -4913,7 +4927,8 @@ def netflix_open(req: StreamingReq | None = None):
             db.get_session(CON, c["session_id"]), start)
     elif req and req.session:
         s = db.get_session(CON, req.session)
-        url = _episode_url(s) if s else None
+        at = _said_at(s, json.loads(s["transcript_json"]), req.line) if s else None
+        url = _episode_url(s, at) if s else None
     return _open_in_chrome(url) if url else _err("err.no_page", "esa página no existe", 404)
 
 

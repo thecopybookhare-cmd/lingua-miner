@@ -1177,18 +1177,20 @@ button.kv:hover span { text-decoration: underline; text-underline-offset: .2em; 
   padding: 3px 8px; border-radius: 7px; backdrop-filter: blur(4px);
   background: var(--video-shade); color: var(--on-video);
 }
-/* Delete button: appears on hovering the card (always visible on touch screens,
-   which have no hover). */
-.scard-del {
+/* Delete button and, for a film of a page, its lines: they appear on hovering the card
+   (always visible on touch screens, which have no hover). */
+.scard-del, .scard-read {
   position: absolute; right: 8px; top: 8px; z-index: 2;
   width: 28px; height: 28px; border: none; border-radius: 8px; cursor: pointer;
   font-size: 13px; line-height: 1; padding: 0;
   background: var(--video-shade); color: var(--on-video); backdrop-filter: blur(4px);
   opacity: 0; transition: opacity .15s ease, background .15s ease;
 }
-.scard:hover .scard-del { opacity: 1; }
+.scard-read { right: 42px; }
+.scard:hover :is(.scard-del, .scard-read), :is(.scard-del, .scard-read):focus-visible { opacity: 1; }
 .scard-del:hover { background: var(--w-new); }
-@media (hover: none) { .scard-del { opacity: .85; } }
+.scard-read:hover { background: var(--acc-fill); }
+@media (hover: none) { .scard-del, .scard-read { opacity: .85; } }
 
 /* ---------- subtitle markers on the progress bar ---------- */
 #seek-row { flex: 1 1 100%; order: 9; display: flex; align-items: center; gap: 10px; padding: 2px 4px 4px; }
@@ -1382,7 +1384,8 @@ button.kv:hover span { text-decoration: underline; text-underline-offset: .2em; 
 .rd-ts { font-size: 12px; padding: 1px 7px; margin-right: 8px; vertical-align: 2px;
   color: var(--dim); background: transparent; border: 1px solid var(--btn-line);
   border-radius: 6px; cursor: pointer; font-variant-numeric: tabular-nums; }
-.rd-ts:hover { color: var(--ink); background: var(--tile); border-color: var(--btn-line); }
+span.rd-ts { border-color: transparent; padding: 0; cursor: default; }
+button.rd-ts:hover { color: var(--ink); background: var(--tile); border-color: var(--btn-line); }
 .rd-ts.cap { color: var(--ink); border-color: var(--acc); }
 #reader-page .rd-p.nf { margin-bottom: 8px; }
 .rd-p.rd-flash { background: var(--acc-soft); border-radius: 8px;
@@ -1602,7 +1605,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .yt button { flex: 1; }
   /* touch targets: 28x28 is half of what Apple (44pt) and Google (48dp)
      recommend, and deleting a session can't be undone */
-  .scard-del { width: 40px; height: 40px; }
+  .scard-del, .scard-read { width: 40px; height: 40px; }
+  .scard-read { right: 54px; }
   .close-btn { min-width: 40px; min-height: 40px; }
   button.small { min-height: 40px; }
   main, .page-body { padding: 18px 14px; }

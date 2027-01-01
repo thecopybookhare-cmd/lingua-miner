@@ -137,7 +137,9 @@ your cards have voice and picture.
   transcribed goes off now and then, **Transcribe it again** starts from scratch.
 - **Chrome may ask about another site.** Many pages show a player that belongs to somebody
   else. Chrome names that site and asks whether LinguaMiner can read it: it needs to, to go
-  over the video. It asks once for each site.
+  over the video. It asks once for each site. Some players go on to one more site as they
+  load, and Chrome doesn't say which: then LinguaMiner asks for all of them, once. It still
+  only looks at the page where you click its icon.
 - **"Press play"** means there is no video yet. LinguaMiner waits, and comes when it starts.
 - **The keys are LinguaMiner's while you use the video.** Click anywhere else on the page
   and they are the page's again.

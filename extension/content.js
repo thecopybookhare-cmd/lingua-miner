@@ -655,8 +655,8 @@
       const f = e.dataTransfer.files[0];
       if (f) post({ type: "file", name: f.name, bytes: await f.arrayBuffer() });
     }, true);
-    // the whole tab knows the title better than the frame of a player
-    const outer = async () => { const t = await tell("tab"); if (t) WEB.outer = String(t.title || ""); };
+    // the whole tab knows the title better than the frame of a player, and has its page
+    const outer = async () => { const t = await tell("tab"); if (t) WEB.outer = t; };
     if (window !== window.top) { outer(); setInterval(() => { if (frame) outer(); }, 5000); }
     // the page goes on to another one: background.js looks for the video there
     window.addEventListener("pagehide", () => {

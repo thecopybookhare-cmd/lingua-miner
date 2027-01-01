@@ -191,7 +191,8 @@ on its icon. That is what `activeTab` gives: nothing is asked for on installing.
 
 ```text
 background.js       on the click, puts web-video.js in every frame it can reach, and
-                    chooses. For a player of another site it asks Chrome for that site only
+                    chooses. For a player of another site it asks Chrome for that site only,
+                    and for all of them if the player went on to one Chrome doesn't name
   web-video.js      which <video> is being watched, also inside components
   web-site.js       the same things NETFLIX and DISNEY say in content.js, on the <video> itself
   page-web-subs.js  finds the page's subtitles
@@ -199,6 +200,7 @@ background.js       on the click, puts web-video.js in every frame it can reach,
 
 A film is known by the address of the page or, if the player is another site's, by the
 player's: `web:<hash>`. The address goes without what only says where the visit came from.
+The address of the page around is kept too (`film_page`): it is the one the library opens.
 What isn't told by the brand of the player but by what each `<video>` does: a short one over
 the film is an ad, one that repeats without sound is decoration, one inside a link is a
 preview.

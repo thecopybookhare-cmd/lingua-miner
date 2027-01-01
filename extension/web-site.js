@@ -150,11 +150,11 @@ var LMSite = LMSite || (() => {
     // «The film - Its site»: the site is already said
     return s.replace(/\s+[|–—·-]\s+([^|–—·]+)$/, (all, end) => (plain(end) && plain(NAME).includes(plain(end)) ? "" : all));
   }
-  let outer = "";                  // the title of the tab, for a player in a frame
+  let outer = {};                  // the title and the address of the tab, for a player in a frame
   function title() {
     const own = tidy(document.title);
     const says = own && !/^(video|v[ií]deo|media)?\s*(player|embed(ded)?|reproductor|iframe)?$/i.test(own) && plain(own) !== plain(NAME);
-    return (window === window.top || says ? own : tidy(outer)) || NAME;
+    return (window === window.top || says ? own : tidy(outer.title)) || NAME;
   }
 
   // ---------- what the page already asked for ----------
@@ -199,8 +199,8 @@ var LMSite = LMSite || (() => {
   }
   let locked = null;               // the <video> that asked for a key
   window.addEventListener("encrypted", (e) => { locked = e.target; }, true);
-  const more = () => ({ page: link(), duration: film.secs, locked: !!film.v && locked === film.v,
-    fps: pace.id === film.id ? pace.fps : 0 });
+  const more = () => ({ page: link(), tab: window === window.top ? link() : String(outer.url || ""), duration: film.secs,
+    locked: !!film.v && locked === film.v, fps: pace.id === film.id ? pace.fps : 0 });
 
   // ---------- the site's own subtitles ----------
   // out of sight and still there: page-web-subs.js may be reading them from the screen.

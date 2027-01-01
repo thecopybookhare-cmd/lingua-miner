@@ -80,11 +80,11 @@ function renderKeep() {
   for (const b of $("keep-list").querySelectorAll("[data-keep]")) b.onclick = () => keepGo(b.dataset.keep);
 }
 
-// A film of a page goes on in its page, in Chrome. The lines of asbplayer don't say which
+// A film of a page goes on in its page, in Chrome, from here or from its card. The lines of asbplayer don't say which
 // one it is, and from another computer this Chrome can't be opened: then, its lines here.
 async function keepGo(id) {
   if (!onSite(LIB.find((s) => s.id === id))) { await openSession(id); return; }
-  const r = await api("/api/netflix/open", { method: "POST", body: JSON.stringify({ session: id }) }).catch(() => null);
+  const r = await openFilm(id);
   if (["err.no_page", "err.host_only"].includes(r?.error_key)) await openSession(id);
   else if (!r || r.error) toast(errMsg(r, t("err.net")), "err");
 }
