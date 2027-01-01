@@ -80,14 +80,21 @@ var LMVideo = LMVideo || (() => {
   // the frames that may hold a player: from another site, Chrome doesn't let us see inside
   function frames(every) {
     return everywhere("iframe", every).filter(big).flatMap((f) => {
-      let url;
-      try { url = new URL(f.src, location.href); } catch (e) { return []; }
+      let origin = "";
+      try { const u = new URL(f.src, location.href); if (/^https?:$/.test(u.protocol)) origin = u.origin; } catch (e) { /* not an address */ }
       const { width: w, height: h } = box(f);
       const player = f.allowFullscreen || /fullscreen|autoplay|encrypted-media/.test(f.allow || "");
       // without a site of its own: Chrome doesn't let any extension in
       const sealed = f.hasAttribute("sandbox") && !/allow-same-origin/.test(f.getAttribute("sandbox"));
-      return /^https?:$/.test(url.protocol) && (player || (w >= 400 && w > h * 1.2 && w < h * 2.7))
-        ? [{ origin: url.origin, player: !!player, area: Math.round(w * h), sealed }] : [];
+      // Until it loads, what is inside is still the page's own. If its address says this
+      // site, or none, and it isn't, it went on to one that nobody names.
+      const loading = !!f.contentDocument;
+      if (!origin || origin === self.origin) {
+        if (loading || !player) return [];
+        origin = "";
+      }
+      return player || (w >= 400 && w > h * 1.2 && w < h * 2.7)
+        ? [{ origin, player: !!player, area: Math.round(w * h), sealed, loading }] : [];
     });
   }
 

@@ -69,47 +69,80 @@ async function toggle(tabId, frameId) {
 
 // ---------- any other page ----------
 // Every frame of the tab that can be reached says what it has (web-video.js): a video,
-// and the frames of other sites, which can't be looked into without permission.
+// and the frames of other sites, which can't be looked into without permission. With it,
+// the sites that are allowed.
+// Both at once, and not one after the other: Chrome takes the first answer to something
+// asked in the click as the click itself, and the answer to that answer no longer.
 function look(tabId, then) {
+  let seen, sites;
+  const both = () => { if (seen && sites) then(seen, sites); };
+  chrome.permissions.getAll((all) => { sites = all.origins || []; both(); });
   chrome.scripting.executeScript(
     { target: { tabId, allFrames: true }, files: ["web-video.js"], injectImmediately: true },
     (got) => {
       const failed = chrome.runtime.lastError || !got;       // a page of Chrome's own, or left behind
-      then(failed ? [] : got.filter((r) => r.result).map((r) => ({ id: r.frameId, ...r.result })));
+      seen = failed ? [] : got.filter((r) => r.result).map((r) => ({ id: r.frameId, ...r.result }));
+      both();
     });
 }
 
-// Where the video is. locked: a player of another site, larger than what there is here;
-// sealed: one that can't be entered even with permission.
-function choose(seen) {
-  const film = seen.filter((f) => f.film).sort((a, b) =>
-    b.film.playing - a.film.playing || b.film.secs - a.film.secs || b.film.area - a.film.area)[0];
-  const reached = new Set(seen.map((f) => f.origin));
-  const frames = seen.flatMap((f) => f.frames), sealed = frames.some((x) => x.sealed && x.player);
+const ALL = ["http://*/*", "https://*/*"];
+// Chrome writes what is allowed as "https://player.example/*" or "*://*.player.example/*"
+function allows(sites, origin) {
+  const { protocol, hostname } = new URL(origin);
+  return sites.some((site) => {
+    const [, scheme, host = ""] = /^([^:]+):\/\/([^/:]+)/.exec(site) || [];
+    return ["*", protocol.slice(0, -1)].includes(scheme)
+      && (["*", hostname].includes(host) || (host.startsWith("*.") && `.${hostname}`.endsWith(host.slice(1))));
+  });
+}
+
+// Where the video is. locked: a player of another site, larger than what there is here.
+// jumped: its site is allowed, or has no name, and it is still out of reach. On loading it
+// went on to another one, and Chrome doesn't say which: all of them have to be asked for.
+// sealed: without a site of its own (sandbox), the overlay doesn't work inside.
+function choose(seen, sites) {
+  const films = seen.filter((f) => f.film && f.origin !== "null")
+    .sort((a, b) => b.film.secs - a.film.secs || b.film.area - a.film.area);
+  // in a frame of its own: short, and smaller than a film that hasn't started
+  const ad = ({ film: f }) => f.secs > 0 && f.secs < 180 && f.secs < films[0].film.secs / 4 && f.area < films[0].film.area;
+  const film = films.find((f) => f.film.playing && !ad(f)) || films[0];
+
+  const frames = seen.flatMap((f) => f.frames), reached = new Set(seen.map((f) => f.origin));
+  // a frame that no address announces: where one of them went is allowed too, and there is
+  // only no video yet
+  const known = ["null", ...frames.map((x) => x.origin), ...seen.filter((f) => !f.id).map((f) => f.origin)];
+  const arrived = seen.some((f) => !known.includes(f.origin)) || ALL.every((site) => sites.includes(site));
   const locked = frames.filter((x) => !x.sealed && !reached.has(x.origin))
+    .map((x) => ({ ...x, jumped: !x.origin || allows(sites, x.origin) }))
+    .filter((x) => !(x.jumped && (x.loading || arrived)))
     .sort((a, b) => b.player - a.player || b.area - a.area)[0];
   if (film && (!locked || film.film.playing || film.film.area >= locked.area)) return { film };
-  return { locked, sealed };
+  return { locked, sealed: frames.some((x) => x.sealed && x.player) || seen.some((f) => f.film && f.origin === "null") };
 }
-const hostOf = (locked) => (locked ? new URL(locked.origin).hostname : "");
+const hostOf = (locked) => (locked.origin ? new URL(locked.origin).hostname : "");
+
+// What to say while there is no video. quiet: only what a click solves.
+function lacks({ locked, sealed }, quiet) {
+  if (locked) return { what: locked.jumped ? "jumps" : "more", host: hostOf(locked) };
+  return sealed && !quiet ? { what: "blocked" } : {};
+}
 
 function anyPage(tabId) {
-  look(tabId, (seen) => {
+  look(tabId, (seen, sites) => {
     if (!seen.length) return;
-    const on = seen.find((f) => f.on);
-    const { film, locked, sealed } = choose(seen);
+    const on = seen.find((f) => f.on), found = choose(seen, sites), { film, locked } = found;
     if (on) toggle(tabId, on.id);
     else if (film) start(tabId, film.id, seen);
-    else if (!locked && sealed) say(tabId, "blocked");
-    else if (!locked) waitFor(tabId, {});
+    else if (!locked) waitFor(tabId, lacks(found));
     else {
-      // Here and not later: Chrome only takes the question from the click itself, and
-      // the first answer to it still counts.
-      chrome.permissions.request({ origins: [`${locked.origin}/*`] }, (yes) => {
+      const all = locked.jumped ? "All" : "";
+      // here and not later: Chrome only takes the question from the click
+      chrome.permissions.request({ origins: all ? ALL : [`${locked.origin}/*`] }, (yes) => {
         const no = chrome.runtime.lastError || !yes;
-        if (no) say(tabId, "denied", hostOf(locked)); else settle(tabId, {});
+        if (no) say(tabId, "denied" + all, hostOf(locked)); else settle(tabId, {});
       });
-      say(tabId, "asking", hostOf(locked));
+      say(tabId, "asking" + all, hostOf(locked));
     }
   });
 }
@@ -118,10 +151,10 @@ function anyPage(tabId) {
 // site: only if the tab is still there. Another one needs its own click, even if the
 // person allowed it some day.
 function settle(tabId, { site, ...how }) {
-  look(tabId, (seen) => {
+  look(tabId, (seen, sites) => {
     if (!seen.length || (site && !seen.some((f) => f.id === 0 && f.origin === site))) return;
-    const { film, locked } = choose(seen);
-    if (film) start(tabId, film.id, seen); else waitFor(tabId, { ...how, host: hostOf(locked) });
+    const found = choose(seen, sites);
+    if (found.film) start(tabId, found.film.id, seen); else waitFor(tabId, { ...how, ...lacks(found, how.quiet) });
   });
 }
 
@@ -214,10 +247,10 @@ const ASKED = {
   async tab(tabId) {
     return { title: (await chrome.tabs.get(tabId)).title || "" };
   },
-  look: (tabId) => new Promise((ok) => look(tabId, (seen) => {
-    const { film, locked } = choose(seen);
-    if (film) start(tabId, film.id, seen);
-    ok({ found: !!film, host: hostOf(locked) });
+  look: (tabId) => new Promise((ok) => look(tabId, (seen, sites) => {
+    const found = choose(seen, sites);
+    if (found.film) start(tabId, found.film.id, seen);
+    ok({ found: !!found.film, ...lacks(found, true) });
   })),
   async gone(tabId, m) { follow(tabId, String(m.site || "-")); return {}; },
   async can(tabId, m) {
