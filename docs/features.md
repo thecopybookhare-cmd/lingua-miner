@@ -162,8 +162,8 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
 - 🍎 **Your Mac's own translator**: on macOS 26 or later, sentences are translated by macOS,
   free and offline, once you download the languages in System Settings → General →
   Language & Region → Translation Languages. Otherwise the app's own model does it
-- 🔑 **DeepL, if you want it**: paste your own API key in Settings and the lines you look up
-  and the sentences on your cards are translated by DeepL. Off by default; without a key
+- 🔑 **DeepL, if you want it**: with a key of your own, which the app helps you get in three
+  drawn steps, the lines you look up and the sentences on your cards are translated by DeepL. Off by default; without a key
   nothing leaves your computer. [How to get one](next-level.md#1-better-translations-with-deepl).
 - 💬 **"Explain it", if you want it**: a button in the word popup tells you what the word means
   in that line and why it is said that way, with Google's Gemini (it has a free plan), Claude,

@@ -48,8 +48,8 @@ def test_a_new_person_starts_with_what_each_piece_is_for(tmp_path):
 def test_netflix_adds_its_extension_and_nothing_else_does(tmp_path):
     own, nf = page(tmp_path, 'return [guideSteps("own"), guideSteps("netflix")];')
     # Anki, at the end: it's twenty steps, and the first card can wait in the queue
-    assert own == ["how", "lang", "where", "first", "anki"]
-    assert nf == ["how", "lang", "where", "ext", "first", "anki"]
+    assert own == ["how", "lang", "where", "first", "anki", "next"]
+    assert nf == ["how", "lang", "where", "ext", "first", "anki", "next"]
 
 
 @needs_node
@@ -58,7 +58,7 @@ def test_steps_tick_themselves(tmp_path):
         GUIDE.where = "netflix"; GUIDE.nf = { asb: true, ext: false };
         return Object.fromEntries(guideSteps("netflix").map((s) => [s, guideDone(s)]));""", READY)
     assert done == {"how": True, "lang": True, "anki": True, "where": True,
-                    "ext": False, "first": False}
+                    "ext": False, "first": False, "next": False}
 
 
 @needs_node
@@ -71,13 +71,13 @@ def test_it_opens_at_the_first_thing_missing(tmp_path):
 
 @needs_node
 def test_next_is_always_available(tmp_path):
-    """You can carry on without a card too, and the guide ends at Anki."""
+    """You can carry on without a card too, and without the optional at the end."""
     before, after, last, back = page(tmp_path, """
         GUIDE.where = "own"; guideGo("first"); const a = [$("gd-next").textContent, $("gd-next").disabled];
-        $("gd-next").onclick(); const b = GUIDE.step, c = $("gd-next").textContent;
-        $("gd-back").onclick(); return [a, b, c, GUIDE.step];""")
+        $("gd-next").onclick(); const b = GUIDE.step; $("gd-next").onclick(); const c = [GUIDE.step, $("gd-next").textContent];
+        $("gd-back").onclick(); $("gd-back").onclick(); return [a, b, c, GUIDE.step];""")
     assert before == ["Seguir sin esto", False]
-    assert (after, last, back) == ("anki", "Cerrar la guía", "first")
+    assert (after, last, back) == ("anki", ["next", "Cerrar la guía"], "first")
 
 
 @needs_node

@@ -2606,7 +2606,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") {
     // pages aren't closed with Esc: only what sits on top
-    closePopup(); closeCard(); closeSync(); if (WEB_CHOOSING) webClose();
+    closePopup(); closeCard(); closeSync(); closeKeys(); if (WEB_CHOOSING) webClose();
     $("help-view").hidden = true; $("conj-view").hidden = true;
     if ($("video-col").classList.contains("fake-fs")) setFakeFs(false);
     sbStep("escape");                   // and the sidebar, if on top
@@ -2618,7 +2618,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.key === " " || e.key === "Enter") && e.target.closest?.("#more-menu, #best-view")) return;
   // player and reader keys, only with it in view
   const target = LMNav.keysTarget({ page: PAGE, view: VIEW,
-    blocked: CAPTURING || !!document.querySelector("dialog[open]") || !$("conj-view").hidden });
+    blocked: CAPTURING || !!document.querySelector("dialog[open]") || !$("conj-view").hidden || !$("keys-view").hidden });
   if (target === "reader") { readerKey(e); return; }
   if (target !== "player") return;
   const k = e.key.toLowerCase();
@@ -2856,7 +2856,7 @@ async function loadTutorials() {
   renderHelp($("tut-keys"));
   $("tut-first").hidden = !SETTINGS?.has_sample;
   $("tut-first-p").textContent = t("tut.first_p", activeLangName());
-  await refreshNeeds();
+  await Promise.all([refreshNeeds(), refreshKeys()]);
 }
 function toggleHelp() {
   const v = $("help-view");
@@ -2898,7 +2898,9 @@ async function refreshMacTranslator() {
   if (mac) $("set-mac-status").textContent = t(mac === "installed" ? "set.mac_on" : "set.mac_get");
 }
 // ---------- DeepL with each person's own key ----------
+let DEEPL = { set: false };              // what is saved, without the key: GET /api/deepl
 function renderDeepl(r) {
+  DEEPL = r;
   $("set-deepl-new").hidden = r.set;
   $("set-deepl-on").hidden = !r.set;
   if (!r.set) return;
@@ -2910,30 +2912,24 @@ function renderDeepl(r) {
 async function refreshDeepl() {
   try { renderDeepl(await api("/api/deepl")); } catch { /* noop */ }
 }
+// "", or what went wrong. The key is put in in the window of the three steps (keys.js)
 async function changeDeepl(path, body) {
-  $("set-deepl-save").disabled = $("set-deepl-remove").disabled = true;
+  $("set-deepl-remove").disabled = true;
   try {
     const r = await api(path, { method: "POST", body: JSON.stringify(body) });
-    if (r.error) { toast(errMsg(r), "err", null, 6000); return false; }
-    $("set-deepl-key").value = "";
+    if (r.error) return errMsg(r);
     // what was already looked up was translated with the other translator
     for (const k in LOOKUP_CACHE) delete LOOKUP_CACHE[k];
     renderDeepl(r);
-    return true;
+    return "";
   } catch {
-    toast(t("err.deepl_net"), "err");
-    return false;
-  } finally { $("set-deepl-save").disabled = $("set-deepl-remove").disabled = false; }
+    return t("err.deepl_net");
+  } finally { $("set-deepl-remove").disabled = false; }
 }
-$("set-deepl-save").onclick = () => {
-  const key = $("set-deepl-key").value.trim();
-  if (!key) { $("set-deepl-key").focus(); return; }
-  toast(t("set.deepl_checking"));
-  changeDeepl("/api/deepl", { key }).then((ok) => { if (ok) toast($("set-deepl-status").textContent); });
+$("set-deepl-remove").onclick = async () => {
+  const bad = await changeDeepl("/api/deepl/remove", {});
+  toast(bad || t("set.deepl_removed"), bad ? "err" : "ok", null, bad ? 6000 : null);
 };
-$("set-deepl-key").onkeydown = (e) => { if (e.key === "Enter") $("set-deepl-save").click(); };
-$("set-deepl-remove").onclick = () =>
-  changeDeepl("/api/deepl/remove", {}).then((ok) => { if (ok) toast(t("set.deepl_removed")); });
 
 async function refreshUserdicts() {
   try { renderUserdicts((await api("/api/userdict/list")).dicts || []); } catch { /* noop */ }
@@ -3774,8 +3770,6 @@ function showPage(page, { push = false, section = null } = {}) {
   // the window is what scrolls: a new page starts at the top, or at its section.
   // Back and Forward (no push) let the browser restore the position.
   const target = section && document.getElementById(`sec-${page}-${section}`);
-  const closed = target?.querySelector(":scope > details");      // a section that is a closed box
-  if (closed) closed.open = true;
   if (target) target.scrollIntoView({ block: "start" });
   else if (push && old !== page) window.scrollTo(0, 0);
   // the same address isn't stacked twice (the green Anki status, again)
@@ -4182,6 +4176,7 @@ initSync();
 initOpensubs();
 initOtherLanguage();
 initExplain();
+initKeys();
 initCards();
 initBest();
 initOldCards();

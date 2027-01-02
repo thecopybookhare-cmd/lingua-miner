@@ -15,6 +15,7 @@ const SHELL = [
   "/opensubs.js",
   "/other-language.js",
   "/explain.js",
+  "/keys.js",
   "/cards.js",
   "/best.js",
   "/old-cards.js",

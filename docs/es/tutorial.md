@@ -18,7 +18,8 @@ imágenes la app sale en inglés; aquí los botones se llaman como en la app en 
 - [8. Audio condensado](#8-audio-condensado)
 - [9. Traer las palabras que ya sabes](#9-traer-las-palabras-que-ya-sabes)
 - [10. Ajustes que conviene conocer](#10-ajustes-que-conviene-conocer)
-- [11. Atajos de teclado](#11-atajos-de-teclado)
+- [11. Mejores traducciones, y una IA que te lo explica](#11-mejores-traducciones-y-una-ia-que-te-lo-explica)
+- [12. Atajos de teclado](#12-atajos-de-teclado)
 
 ---
 
@@ -313,11 +314,29 @@ confianza.
 
 **Actualizaciones** trae la última versión sin tocar una terminal.
 
-**Traducción con DeepL** y **Explícamelo, con IA** son lo que lleva la app al siguiente nivel: mejores
-traducciones, y una IA que te cuenta por qué se dice así una palabra. Cada una necesita una clave
-tuya, y se puede empezar gratis. [Cómo se consiguen, paso a paso](next-level.md).
+**Traducción con DeepL** y **Explícamelo, con IA** están en el capítulo siguiente.
 
-## 11. Atajos de teclado
+## 11. Mejores traducciones, y una IA que te lo explica
+
+![Lo que da cada una, en Tutoriales](../tutorial/next-level-es.webp)
+
+La app funciona entera sin esto. Pero con dos claves, que puedes empezar a usar gratis, le sacas más
+a cada frase:
+
+- **DeepL** traduce mejor, sobre todo cómo habla la gente. La frase que traduce lleva «DeepL» al
+  lado.
+- **Gemini**, la IA de Google, pone el botón **Explícamelo** en cada palabra: te cuenta qué significa
+  en esa línea y por qué se dice así, y lo guarda en las notas de la tarjeta.
+
+Pulsa **Activar paso a paso**, en **Tutoriales** o en **Ajustes**. Se abre una ventana con los tres
+pasos dibujados: abrir su página, copiar la clave y pegarla. Se comprueba sola.
+
+![Los tres pasos, en la app](../tutorial/next-explain-es.webp)
+
+Antes de poner la clave, la ventana dice qué se envía a cada servicio y qué da el plan gratis.
+[Todo con detalle, y cómo usar Claude, OpenAI o un modelo en tu propio ordenador](next-level.md).
+
+## 12. Atajos de teclado
 
 Son los de Migaku, y las letras se pueden cambiar en **Ajustes → Atajos de teclado**.
 

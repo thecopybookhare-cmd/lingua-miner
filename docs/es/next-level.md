@@ -12,6 +12,11 @@ gratis, traduce mejor y te explica por qué se dice así cada palabra.
 
 Puedes poner solo una, las dos o ninguna, y quitarlas cuando quieras.
 
+![Lo que da cada una, en Tutoriales](../tutorial/next-level-es.webp)
+
+La app te lleva con dibujos: pulsa **Activar paso a paso**. Está en **Tutoriales**, en **Ajustes** y
+al final de la guía de instalación. Aquí está lo mismo, con más detalle.
+
 **¿Qué es una clave de API?** Una contraseña larga que te da un servicio para que un programa,
 en este caso LinguaMiner, lo use en tu nombre. No la compartas ni la publiques. LinguaMiner la
 guarda solo en tu ordenador.
@@ -26,12 +31,12 @@ cada palabra que abres y la frase de cada tarjeta.
 2. Crea la cuenta. Para el plan gratis, DeepL no pide tarjeta.
 3. En tu cuenta, abre [**API Keys & Limits**](https://www.deepl.com/your-account/keys) y copia la
    clave. Si no hay ninguna, pulsa **Create key**.
-4. En LinguaMiner, ve a **Ajustes → Traducción con DeepL**, pégala y pulsa **Guardar**.
+4. Pégala en LinguaMiner. Se comprueba sola.
 
-![El apartado de DeepL en Ajustes](../tutorial/next-deepl-es.webp)
+![Los tres pasos de DeepL, en la app](../tutorial/next-deepl-es.webp)
 
-Verás «Activa» y cuánto llevas usado. Desde ese momento, las líneas que traduzca llevan debajo
-«Traducido con DeepL».
+Desde ese momento, las frases que traduzca llevan «DeepL» al lado. Cuánto llevas usado está en
+**Ajustes → Traducción con DeepL**.
 
 **¿Para cuánto da?** El millón de caracteres son unas 25.000 líneas de subtítulo. Es un total:
 no se renueva cada mes. Si se acaba, no se rompe nada: vuelve a traducir la app.
@@ -45,16 +50,15 @@ significa en esa línea y por qué se dice así, y lo guarda en las notas de su 
    Google y acepta las condiciones.
 2. Si es tu primera vez, Google ya te ha creado una clave. Si no ves ninguna, pulsa **Create API
    key**. Cópiala.
-3. En LinguaMiner, ve a **Ajustes → Explícamelo, con IA** y, en «Quién lo explica», elige
-   **Gemini de Google, con plan gratis**.
-4. Pega la clave y pulsa **Guardar**. El modelo se pone solo; si quieres otro, elígelo de la lista.
+3. Pégala en LinguaMiner. Se comprueba, y el modelo se pone solo.
 
-![El apartado de Explícamelo en Ajustes, con Gemini elegido](../tutorial/next-explain-es.webp)
+![Los tres pasos de Gemini, en la app](../tutorial/next-explain-es.webp)
 
-Verás «Activo» y el nombre del modelo. Abre cualquier palabra y pulsa **Explícamelo**.
+Abre cualquier palabra y pulsa **Explícamelo**. Si quieres otro modelo, está en **Ajustes →
+Explícamelo, con IA → Cambiar de IA o de modelo**.
 
-Si la quieres en todas tus tarjetas sin pulsar nada, activa **Una explicación en cada tarjeta**,
-justo debajo. La tarjeta se crea igual de rápido, y la explicación llega a sus notas un momento
+Si la quieres en todas tus tarjetas sin pulsar nada, activa **Una explicación en cada tarjeta**, en
+el mismo apartado. La tarjeta se crea igual de rápido, y la explicación llega a sus notas un momento
 después.
 
 **Antes de usarlo, conviene saber:**
@@ -70,7 +74,8 @@ después.
 
 ## 3. O la IA que tú prefieras
 
-«Explícamelo» no depende de Gemini. En «Quién lo explica» puedes elegir:
+«Explícamelo» no depende de Gemini. En **Ajustes → Explícamelo, con IA**, pulsa **Otra IA** y elige
+en «Quién lo explica»:
 
 **Claude, con tu clave.** Crea una en
 [platform.claude.com](https://platform.claude.com/settings/keys), pégala y elige el modelo. Pagas

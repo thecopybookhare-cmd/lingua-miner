@@ -17,7 +17,8 @@ Haven't installed it yet? Start with the
 - [8. Condensed audio](#8-condensed-audio)
 - [9. Bringing in words you already know](#9-bringing-in-words-you-already-know)
 - [10. Settings worth knowing](#10-settings-worth-knowing)
-- [11. Keyboard shortcuts](#11-keyboard-shortcuts)
+- [11. Better translations, and an AI that explains](#11-better-translations-and-an-ai-that-explains)
+- [12. Keyboard shortcuts](#12-keyboard-shortcuts)
 
 ---
 
@@ -326,12 +327,30 @@ on for people you trust.
 
 **Updates** pulls the latest version without touching a terminal.
 
-**Translation with DeepL** and **Explain it, with AI** are what takes the app to the next
-level: better translations, and an AI that tells you why a word is said that way. Each one
-needs a key of your own, and you can start free. [How to get them, step by
-step](next-level.md).
+**Translation with DeepL** and **Explain it, with AI** are in the next chapter.
 
-## 11. Keyboard shortcuts
+## 11. Better translations, and an AI that explains
+
+![What each one gives you, in Tutorials](tutorial/next-level.webp)
+
+The app does everything without this. But two keys, which you can start using for free, let you
+get more out of each sentence:
+
+- **DeepL** translates better, above all the way people talk. The sentence it translates says
+  "DeepL" next to it.
+- **Gemini**, Google's AI, puts an **Explain it** button on every word: it tells you what it
+  means in that line and why it is said that way, and keeps it in the notes of the card.
+
+Press **Turn on, step by step**, in **Tutorials** or in **Settings**. A window opens with the
+three steps drawn: open their page, copy the key, paste it. It is checked by itself.
+
+![The three steps, in the app](tutorial/next-explain.webp)
+
+Before the key goes in, the window says what is sent to each service and what the free plan
+gives. [Everything in detail, and how to use Claude, OpenAI or a model on your own
+computer](next-level.md).
+
+## 12. Keyboard shortcuts
 
 Migaku's layout, all remappable under **Settings → Keyboard shortcuts**.
 

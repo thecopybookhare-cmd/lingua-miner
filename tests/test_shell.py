@@ -582,8 +582,7 @@ SETTINGS_ORDER = ["set.sec_lang", "set.sec_anki", "set.sec_subs", "set.sec_play"
 
 
 def test_the_deepl_key_is_never_shown():
-    key = _by_id("set-deepl-key")
-    assert key.attrs["type"] == "password" and key.attrs["autocomplete"] == "off"
+    # (the field is in the window of the three steps: test_keys_page.py)
     # before pasting it, it says what gets sent and to whom
     note = next(n for n in _by_id("sec-ajustes-deepl").walk()
                 if n.attrs.get("data-i18n") == "set.deepl_desc")

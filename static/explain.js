@@ -8,6 +8,7 @@
 
 // ---------- Settings: who explains ----------
 let EXPLAINER = { set: false };          // what is saved, without the key: GET /api/explain
+let EXPLAIN_FORM = false;                // the whole form is in view: for another AI, or to change the model
 let EXPLAIN_ASK = 0;                     // the last search for models: an older one isn't painted
 
 // Gemini is one more address of the server's kind: with its own name, nobody has to know it
@@ -40,7 +41,30 @@ function fillExplain(r) {
     if (explainBy() === "server") $("set-explain-url").value = r.url;
   }
   $("set-explain-key").value = "";
+  // Gemini's has its own window (keys.js): here, only what somebody wants to change
+  $("set-explain-form").hidden = !EXPLAIN_FORM;
   paintExplain();
+}
+
+function showExplainForm(by) {
+  EXPLAIN_FORM = true;
+  $("set-explain-form").hidden = false;
+  if (by && !EXPLAINER.set) $("set-explain-by").value = by;
+  paintExplain();
+  $("set-explain-by").focus();
+}
+
+// Gemini's key, from its window: the model is put by itself. "", or what went wrong
+async function saveGemini(key) {
+  const r = await explainPost("/api/explain/models", { url: GEMINI, key });
+  if (r.error) return errMsg(r);
+  const model = geminiModel(r.models || []);
+  if (!model) return t("set.explain_none", "Gemini");
+  const saved = await explainPost("/api/explain", { provider: "server", key, model, url: GEMINI });
+  if (saved.error) return errMsg(saved);
+  for (const k in LOOKUP_CACHE) delete LOOKUP_CACHE[k];      // they came without the button
+  fillExplain(saved);
+  return "";
 }
 
 function paintExplain() {
@@ -54,6 +78,9 @@ function paintExplain() {
     : { gemini: "set.explain_key_google", server: "set.explain_key_opt" }[by] || "set.explain_key_ph");
   $("set-explain-to").textContent = t("set.explain_to_" + by);
   $("set-explain-remove").hidden = !r.set;
+  $("set-explain-pick").hidden = r.set || EXPLAIN_FORM;
+  $("set-explain-change").hidden = !r.set || EXPLAIN_FORM;
+  $("set-explain-save").hidden = !EXPLAIN_FORM;
   $("set-explain-cards-row").hidden = $("set-explain-cards-note").hidden = !r.set;
   $("set-explain-cards").checked = !!SETTINGS?.explain_cards;
   explainSays(!r.set ? t("set.explain_off") : r.problem ? t("err.explain_" + r.problem, r.who, r.label)
@@ -247,6 +274,8 @@ function initExplain() {
   $("set-explain-model").onfocus = openExplainModels;
   $("set-explain-model").onblur = closeExplainModels;
   $("set-explain-save").onclick = saveExplain;
+  $("set-explain-other").onclick = () => showExplainForm("claude");
+  $("set-explain-change").onclick = () => showExplainForm();
   $("set-explain-remove").onclick = removeExplain;
   $("set-explain-cards").onchange = () => saveSettings({ explain_cards: $("set-explain-cards").checked });
   for (const id of ["set-explain-key", "set-explain-url", "set-explain-model"])

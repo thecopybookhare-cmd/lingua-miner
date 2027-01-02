@@ -553,10 +553,9 @@ const CHAPTERS = [
   ["trouble", "i-alert", "ajustes/reporte", "nav.settings"],
 ];
 
-// What makes the app better and needs a key: where to get it, and where it goes.
+// What makes the app better and needs a key. DeepL's and Gemini's have their own window,
+// with drawings (keys.js); this is for the other ones.
 const NEXT_LEVEL = [
-  ["deepl", "i-globe", "ajustes/deepl", "nav.settings", "https://www.deepl.com/en/developers", "set.deepl_get"],
-  ["gemini", "i-speech", "ajustes/explain", "nav.settings", "https://aistudio.google.com/apikey", "set.explain_get_google"],
   ["other", "i-puzzle", "ajustes/explain", "nav.settings"],
 ];
 
@@ -575,5 +574,6 @@ function renderChapters() {
       ${url ? `<a href="${url}" target="_blank" rel="noopener">${esc(t(site))}</a> · ` : ""}${
         page ? `<a href="#${page}">${esc(t("tut.go", t(name)))}</a>` : ""}</div></details>`;
   box.innerHTML = CHAPTERS.map((c, i) => chapter(c, `${i + 1}. `)).join("");
+  paintKeyCards();
   $("tut-next").innerHTML = NEXT_LEVEL.map((c) => chapter(c, "")).join("");
 }

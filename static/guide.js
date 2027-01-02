@@ -20,7 +20,7 @@ const GUIDE = {
 // Anki, at the end: installing it is twenty steps, and the first card can wait
 // in the queue. First you see what the app is for.
 function guideSteps(where = GUIDE.where) {
-  return ["how", "lang", "where", ...(where === "netflix" ? ["ext"] : []), "first", "anki"];
+  return ["how", "lang", "where", ...(where === "netflix" ? ["ext"] : []), "first", "anki", "next"];
 }
 
 const langReady = (st = GUIDE.st) => {
@@ -35,6 +35,7 @@ function guideDone(step) {
     case "anki": return !!GUIDE.st?.checks.anki;
     case "where": return !!GUIDE.where;
     case "ext": return !!GUIDE.nf?.ext;
+    case "next": return DEEPL.set || EXPLAINER.set;
     default: return !!GUIDE.st?.has_cards;
   }
 }
@@ -42,7 +43,7 @@ function guideDone(step) {
 // Is everything there? An extension added with the app closed isn't known yet: with
 // episodes in the library, it has worked already.
 const guideFinished = () => guideSteps().every((s) =>
-  guideDone(s) || (s === "ext" && GUIDE.nf?.episodes > 0));
+  s === "next" || guideDone(s) || (s === "ext" && GUIDE.nf?.episodes > 0));
 
 // ---------- the drawings ----------
 // Little windows with the bare minimum: what has to be clicked has the violet
@@ -72,6 +73,8 @@ const GUIDE_PICS = {
     <p>${esc(t("gd.scene_a"))} <mark>${esc(t("gd.scene_word"))}</mark> ${esc(t("gd.scene_b"))}</p><kbd>${esc(guideKey())}</kbd></div>`,
 };
 
+GUIDE_PICS.next = () => KEY_GAIN.gemini();
+
 const guideKey = () => (SETTINGS?.keymap?.mine || "q").toUpperCase();
 
 // ---------- before starting: what there is to have ----------
@@ -79,7 +82,7 @@ const guideKey = () => (SETTINGS?.keymap?.mine || "q").toUpperCase();
 // there and where to get what isn't.
 const NEEDS = [
   ["lang", () => langReady()], ["anki", (st) => st?.apps?.anki || st?.checks.anki], ["connect", (st) => st?.checks.anki],
-  ["chrome", (st) => st?.apps?.chrome], ["ext", () => GUIDE.nf?.ext], ["next", () => false],
+  ["chrome", (st) => st?.apps?.chrome], ["ext", () => GUIDE.nf?.ext], ["next", () => DEEPL.set || EXPLAINER.set],
 ];
 const NEED_LINK = { anki: "https://apps.ankiweb.net", chrome: "https://www.google.com/chrome/" };
 const NEED_STEP = { lang: "lang", connect: "anki", ext: "ext" };      // its step in the guide
@@ -165,6 +168,7 @@ const GUIDE_BODY = {
     `${esc(t("gd.ext_open"))} ${siteButtons()}`)
     + (GUIDE.nf?.ext_store_url
       ? `<p class="dim">${esc(t("gd.ext_disney"))} <a class="gd-link" href="#netflix">${esc(t("nfp.disney_how"))}</a></p>` : ""),
+  next: () => keyChoices(),
   first: () => gdList(...(GUIDE.where === "netflix" ? [esc(t("gd.first_nf", activeLangName()) + " " + t("gd.first_web"))] : []),
     esc(t("gd.first_1")), esc(t("gd.first_2")), esc(t("gd.first_3", guideKey())),
     ...(GUIDE.where === "netflix" ? [esc(t("gd.first_rec"))] : [])) + firstButtons(),
@@ -207,10 +211,10 @@ function renderGuide() {
   // the extension may be there without being ticked (added with the app closed): to
   // those who had added it, "Continue without this" said they'd left something out
   const last = s === steps.at(-1), ext = s === "ext";
-  const free = s === "how" || s === "where" || ext || (s === "lang" && GUIDE.busy);
+  const free = last || s === "how" || s === "where" || ext || (s === "lang" && GUIDE.busy);
   gdSet("gd-next", "textContent", t(last ? "gd.close" : done || free ? "gd.next" : "gd.skip"));
   // a single filled button: the one that's next
-  $("gd-next").classList.toggle("primary", done || s === "how" || ext);
+  $("gd-next").classList.toggle("primary", done || last || s === "how" || ext);
 }
 
 function guideGo(step) {
@@ -219,6 +223,7 @@ function guideGo(step) {
   renderGuide();
   $("gd-title").focus();                  // the new step is read from the title
   if (GUIDE_WAITS.includes(step)) refreshOnboarding();
+  if (step === "next") refreshKeys().then(renderGuide);
 }
 
 // `alone`: without the library underneath (it's empty, or the person opened it)

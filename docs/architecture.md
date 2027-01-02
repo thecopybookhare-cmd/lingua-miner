@@ -122,6 +122,7 @@ scope:
 | `opensubs.js` | The box that looks for subtitles on OpenSubtitles, in the app's player and over a page |
 | `other-language.js` | The notice that the lines are in another language than the one studied, and changing the video to it |
 | `guide.js` | The setup guide |
+| `keys.js` | DeepL's and Gemini's keys, in three drawn steps: from the guide, Tutorials and Settings |
 | `app.js` | The rest: the library, the player, the word popup, the card editor, the settings |
 
 A new text needs its key in the three languages, or a test fails. The scripts are

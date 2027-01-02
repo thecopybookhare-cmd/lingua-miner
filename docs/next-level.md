@@ -12,6 +12,11 @@ free, it translates better and explains why each word is said that way.
 
 Set up one, both or neither, and remove them whenever you like.
 
+![What each one gives you, in Tutorials](tutorial/next-level.webp)
+
+The app takes you there with drawings: press **Turn on, step by step**. It is in **Tutorials**, in
+**Settings**, and at the end of the setup guide. Here is the same, with more detail.
+
 **What is an API key?** A long password that a service gives you so that a program, LinguaMiner
 in this case, can use it in your name. Don't share it or post it. LinguaMiner keeps it only on
 your computer.
@@ -27,12 +32,12 @@ each word you open and the sentence of each card.
 2. Create the account. DeepL doesn't ask for a card on the free plan.
 3. In your account, open [**API Keys & Limits**](https://www.deepl.com/your-account/keys) and copy
    the key. If there is none, press **Create key**.
-4. In LinguaMiner, go to **Settings → Translation with DeepL**, paste it and press **Save**.
+4. Paste it in LinguaMiner. It is checked by itself.
 
-![The DeepL section in Settings](tutorial/next-deepl.webp)
+![The three steps of DeepL, in the app](tutorial/next-deepl.webp)
 
-You will see "On" and how much you have used. From then on, the lines it translates say
-"Translated with DeepL" underneath.
+From then on, the sentences it translates say "DeepL" next to them. How much you have used is in
+**Settings → Translation with DeepL**.
 
 **How far does it go?** A million characters is about 25,000 subtitle lines. It is a total: it
 doesn't renew every month. If it runs out, nothing breaks: the app goes back to translating by
@@ -48,17 +53,15 @@ its card.
    account and accept the terms.
 2. The first time, Google has already made a key for you. If you see none, press **Create API
    key**. Copy it.
-3. In LinguaMiner, go to **Settings → Explain it, with AI** and, under "Who explains it", choose
-   **Google's Gemini, with a free plan**.
-4. Paste the key and press **Save**. The model is put by itself; if you want another one, pick it
-   from the list.
+3. Paste it in LinguaMiner. It is checked, and the model is put by itself.
 
-![The Explain it section in Settings, with Gemini chosen](tutorial/next-explain.webp)
+![The three steps of Gemini, in the app](tutorial/next-explain.webp)
 
-You will see "On" and the name of the model. Open any word and press **Explain it**.
+Open any word and press **Explain it**. If you want another model, it is in **Settings → Explain
+it, with AI → Change the AI or the model**.
 
 If you want it in all your cards without pressing anything, turn on **An explanation in every
-card**, right below. The card is made as fast as always, and the explanation goes into its notes
+card**, in the same section. The card is made as fast as always, and the explanation goes into its notes
 a moment later.
 
 **Good to know before you use it:**
@@ -74,7 +77,8 @@ a moment later.
 
 ## 3. Or the AI you prefer
 
-"Explain it" doesn't depend on Gemini. Under "Who explains it" you can choose:
+"Explain it" doesn't depend on Gemini. In **Settings → Explain it, with AI**, press **Another AI**
+and choose under "Who explains it":
 
 **Claude, with your key.** Create one at
 [platform.claude.com](https://platform.claude.com/settings/keys), paste it and choose the model.

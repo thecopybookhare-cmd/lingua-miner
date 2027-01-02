@@ -44,9 +44,8 @@ FORM = """
 """
 
 
-def test_its_box_is_closed_and_comes_after_deepl():
+def test_its_box_comes_after_deepl():
     box = re.search(r'<section id="sec-ajustes-explain">(.*?)</section>', HTML, re.S)[1]
-    assert re.match(r'\s*<details id="set-explain">\s*<summary>', box)
     assert HTML.index('id="sec-ajustes-deepl"') < HTML.index('id="sec-ajustes-explain"')
     assert re.search(r'id="set-explain-key" type="password" autocomplete="off"', box)
 
