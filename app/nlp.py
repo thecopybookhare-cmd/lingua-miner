@@ -38,7 +38,8 @@ _FR_TABLES: dict = {}   # {the French model: what its lemmatizer knows}
 #     dialogue isn't part of the word («-Oui»).
 # v9: in Catalan, the right base among the several of the dictionary («penses» → «pensar»,
 #     and not «pensa»; «cas», a case and not a dog): see catalan_bases.py.
-# v10: two lines joined without a space are two sentences («bé?Sí» was one word).
+# v10: two lines joined without a space are two sentences («bé?Sí» was one word). In French,
+#     «on vit» is «vivre».
 TOK_VERSION = 10
 
 # Which entries of the Russian dictionary (OpenCorpora) are valid for each

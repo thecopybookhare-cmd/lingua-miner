@@ -112,7 +112,6 @@ truc = cosa, truco
 voiture = coche
 œil = ojo
 autre = otro
-faux-semblant = apariencia, engaño
 fiche = ficha
 """,
         "adj": """
@@ -300,8 +299,12 @@ toll = genial
 voll = lleno, borracho
 weit = lejos, lejano
 ehrlich = sincero
+ganz = todo, entero
 ganze = todo, entero
-innerlich = por dentro
+ganzen = todo, entero
+ganzer = todo, entero
+ganzes = todo, entero
+innerlich = por dentro, -interno
 krass = fuerte, flipante
 richtig = correcto, de verdad
 schlimm = grave, malo
@@ -331,6 +334,7 @@ wirklich = de verdad
 wohl = probablemente, bien
 ziemlich = bastante
 echt = de verdad
+selbst = mismo, incluso
 ehrlich = sinceramente
 gern = con gusto
 mal = una vez, un momento
@@ -444,7 +448,7 @@ mind = mente
 office = oficina, despacho
 part = parte, papel
 party = fiesta, partido
-people = gente
+people = gente, personas
 place = lugar, sitio
 play = obra de teatro, juego
 point = punto
@@ -481,7 +485,7 @@ sorry = lo siento
 well = bien
 wrong = equivocado
 close = cercano, cerca
-worth = que vale la pena, que vale
+worth = valer la pena, valer
 """,
         "adv": """
 anyway = de todos modos
@@ -506,6 +510,7 @@ too = también, demasiado
 well = bien
 close = cerca
 kind = algo, más o menos
+notoriously = notoriamente, como es sabido
 """,
     },
 }
@@ -529,6 +534,12 @@ def senses(code: str, word: str, kind: str) -> list[tuple[str, str]]:
         kinds = [kind, "adj", "adv", ""]
     row = next((r for k in kinds if (r := book.get(k, {}).get(word))), [])
     return [(es, kind) for es in row if es[0] != "-"]
+
+
+def of_any_kind(code: str, word: str) -> bool:
+    """Is it one of the "" section? There it is that word whatever the analyser, the slang or
+    the line says: «flippant» is scary, and not «rayarse»."""
+    return word.lower().replace("’", "'") in _WORDS.get(code, {}).get("", {})
 
 
 def doubted(code: str, word: str, kind: str) -> set[str]:

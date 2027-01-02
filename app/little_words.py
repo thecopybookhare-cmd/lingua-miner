@@ -229,6 +229,8 @@ ey = oye, eh
 äh = eh
 hm = mm, eh
 ach = ay, ah
+ah = ah
+oh = oh, ay
 boah = hala, guau
 nee = no
 nö = no
@@ -332,6 +334,7 @@ en = de eso, de ahí
 un = uno
 ce = eso, lo
 tout = todo
+leur = les, su
 """,
     ("fr", "grammar"): """
 je = yo
@@ -342,7 +345,7 @@ lui = él, le
 elle = ella
 eux = ellos
 elles = ellas
-leur = les, su
+leur = su, les
 leurs = sus
 nous = nosotros, nos
 vous = vosotros, usted, os, ustedes, le
@@ -441,6 +444,8 @@ def _read(text: str) -> dict[str, list[str]]:
 _LISTS = {key: _read(text) for key, text in TEXTS.items()}
 # The small words of the grammar; X and SYM are how it calls the ones it can't place
 _SMALL = {"ADP", "DET", "PRON", "CCONJ", "SCONJ", "PART", "X", "SYM"}
+_AFTER_THAT = (r"(?:ich|du|er|sie|es|wir|ihr|man|mich|dich|sich|uns|euch|mir|dir|ihm|ihn|ihnen|da|hier|dort|nicht|nie|immer|so|auch|"
+               r"jetzt|gerade|schon|noch|in|im|auf|mit|an|am|bei|zu|von|für|aus|nach|vor)\b")
 _RELATIVE = {"der", "die", "das", "den", "dem"}
 
 
@@ -454,11 +459,14 @@ def senses(code: str, form: str, pos: str, sentence: str = "") -> list[str]:
     if (found := _LISTS.get((code, "alone"), {}).get(word)) and sentence and _by_itself(form.strip(), sentence):
         return found
     if code == "fr" and pos == "NOUN" and word in ("ton", "son") and not re.search(rf"\b(?:l|d'un|un|du|de|ce|au|quel|m[êe]me|bon|le)\s+{word}\b", sentence, re.I):
-        pos = "DET"                     # «Regarde, ton copain»: it took it for a tone of voice
+        pos = "DET"                          # «Regarde, ton copain»: it took it for a tone of voice
+    if code == "ca" and word == "en" and re.search(r"\b(?:no|que|se|us|te|me|jo|tu|ja)\s+en\b", sentence, re.I):
+        pos = "PRON"                         # «No en vull»: it took it for the preposition
     kinds = ("pron", "grammar") if pos == "PRON" else ("grammar",) if pos in _SMALL else ()
     if found := next((x for kind in kinds if (x := _LISTS.get((code, kind), {}).get(word))), None):
         # «der Mann, der kam», «das Haus, in dem…»
-        if code == "de" and pos == "PRON" and word in _RELATIVE and re.search(rf",\s*(?:\w+\s+)?{word}\b", sentence, re.I):
+        after = "" if pos == "PRON" else rf"\s+{_AFTER_THAT}"          # «der Mann, der da steht», but «Hans, der Bäcker»
+        if code == "de" and word in _RELATIVE and re.search(rf",\s*(?:\w+\s+)?{word}\b{after}", sentence, re.I):
             return ["que", *found]
         return found
     return _LISTS.get((code, "any"), {}).get(word, [])

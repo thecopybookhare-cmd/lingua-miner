@@ -1759,6 +1759,9 @@ s'y prendre = hacerlo, apañárselas
 y regarder à deux fois = pensárselo dos veces
 y voir clair = ver claro
 y voir goutte = ver ni torta
+foncer sur = ir a por, lanzarse sobre
+barrer la route = cerrar el paso
+barrer le passage = cerrar el paso
 """,
         "": """
 à bientôt = hasta pronto
@@ -4116,6 +4119,11 @@ yeux bandés = ojos vendados
 œil pour œil = ojo por ojo
 œil pour œil dent pour dent = ojo por ojo, diente por diente
 œuvre d'art = obra de arte
+faux-semblant = apariencia, engaño
+faux-semblants = apariencias, engaños
+fiche de paie = nómina
+fiches de paie = nóminas
+canard laqué = pato laqueado
 """,
     },
     "de": {
@@ -12907,6 +12915,7 @@ work one's ass off = matarse a trabajar
 work out = salir bien, hacer ejercicio
 would rather = preferir
 wrap one's head around = entender
+hold prisoner = tener preso, tener prisionero
 """,
         "": """
 a bit = un poco
@@ -13732,6 +13741,7 @@ you've got to be kidding = estás de broma
 your call = tú decides
 your turn = te toca
 yours truly = un servidor, atentamente
+the jig is up = se acabó el juego, nos han pillado
 """,
     },
 }

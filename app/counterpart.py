@@ -105,6 +105,11 @@ def sense(said: Said, kind: str, book) -> str:
     if kind != "verb":                   # «una chiflada» is one, but not «la chica pelirroja»
         noun = noun or (adj if before[-1] in _ARTICLES else "")
         return {"noun": noun, "name": noun, "adj": adj}.get(kind, "")
+    # «va a atacarnos», «tenemos que cerrar»: what it says is the second verb
+    first = at if _verb(word, _LIGHT) else next((i for i in range(max(0, at - 2), at) if _verb(words[i], _LIGHT)), None)
+    if first is not None and words[first + 1:first + 2] and words[first + 1] in ("a", "que") and len(words) > first + 2:
+        if (then := _infinitive(Said([(w, 0.0) for w in words], first + 2), known)) and re.search(r"[aeií]r(?:[mts]e|[nl]?[oe]s?|l[aoe]s?)?$", words[first + 2]):
+            return then.removesuffix("se")
     participle = bool(_PARTICIPLE.search(word))
     for i in range(max(0, at - 2), at):
         if (light := _verb(words[i], _LIGHT)) and (noun and not participle or light == "dar" or said.lean[i] >= .5):

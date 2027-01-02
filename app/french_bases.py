@@ -123,6 +123,8 @@ class Tables:
 def correct(form: str, lemma: str, pos: str, sentence: str, tables: Tables) -> tuple[str, str]:
     """(base, category) of a word: spaCy's, unless it made it up."""
     form = form.lower()
+    if lemma == "voir" and form in ("vit", "vis"):
+        return "vivre", "VERB"                       # «la vie qu'on vit»: nobody says «il vit la maison» aloud
     if form.replace("’", "'") in _PRONOUNS:
         # «tu» is a preposition for it, and «te» a verb
         return form if tables.made_up(form, lemma, pos) else lemma, "PRON"

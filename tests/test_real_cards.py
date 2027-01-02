@@ -4,7 +4,7 @@ The lines here are made up; each one has the same problem as a real one."""
 import pytest
 
 import app.main as main
-from app import config, counterpart, little_words, nlp, spanish, verbforms
+from app import config, counterpart, french_bases, little_words, nlp, spanish, verbforms
 from tests.test_idioms import _said
 from tests.test_right_sense import look  # noqa: F401
 
@@ -206,3 +206,48 @@ def test_to_let_see_is_not_to_let_oneself_be_seen(monkeypatch, line, lemmas, hea
 
 def test_to_shout_a_lot_is_not_to_call(monkeypatch):
     assert "cridar tant" in _said(monkeypatch, "ca", "No cal cridar tant", cridar=("cridar", "VERB"))
+
+
+def test_a_form_of_the_list_goes_before_its_base(look):  # noqa: F811
+    """«La iaia» was «yayo», and «els deures», «deber»."""
+    assert look("iaia", "NOUN", "Es ella.", "xyz", "abuelo", lemma="iaio", code="ca")[:2] == ("abuela", "abuela")
+    assert look("ganze", "ADJ", "Toda la noche.", "xyz", "muy", lemma="ganz", code="de")[:2] == ("todo", "todo")
+
+
+# ---------- what was still wrong in the second round ----------
+
+@pytest.mark.parametrize("form", ["vit", "vis"])
+def test_on_vit_is_to_live_and_not_to_see(form):
+    assert french_bases.correct(form, "voir", "VERB", f"Je {form} ici.", None) == ("vivre", "VERB")
+
+
+@pytest.mark.parametrize("line, at, want", [
+    ("va a atacarnos", 0, "atacar"), ("va a atacarnos", 2, "atacar"), ("tenemos que cerrar", 0, "cerrar"), ("tenemos que cerrar", 2, "cerrar"),
+])
+def test_going_to_attack_us_is_to_attack(line, at, want):
+    """«foncer» was «ir a atacarnos», and «barrer», «tener que cerrar»."""
+    known = dict.fromkeys(("atacar", "cerrar"), counterpart._VERB)
+    counterpart_vocabulary, counterpart._vocabulary = counterpart._vocabulary, lambda book: known
+    try:
+        said = counterpart.Said([(w, 3.0 if i == at or w[-1] not in "ae" else .1) for i, w in enumerate(line.split())], at)
+        assert counterpart.sense(said, "verb", None) == want
+    finally:
+        counterpart._vocabulary = counterpart_vocabulary
+
+
+def test_a_name_no_dictionary_has_stays_too(look):  # noqa: F811
+    config.write_settings({"language": "de", "base_language": "es"})
+    info = {"lemma": "calvin", "gloss_key": "calvin", "headword": "", "pos": "PROPN", "word_es": "Calvino", "mt": True,
+            "sentence": "Zwischen dir und Calvin."}
+    assert main._word_senses("Calvin", info, "Entre Calvin y tú.")[1] == "Calvin"
+
+
+def test_the_same_meaning_is_not_there_twice(look):  # noqa: F811
+    """«agraïts»: agradecido, agradecido."""
+    assert look("agraïts", "ADJ", "Estamos muy agradecidos.", "agradecidos", "reconocido", "agradecido", lemma="agraït", code="ca")[2].count("agradecido") == 1
+
+
+def test_slang_does_not_hide_a_word_of_the_list(look, monkeypatch):  # noqa: F811
+    config.write_settings({"language": "fr", "base_language": "es"})
+    monkeypatch.setattr(main, "_all_senses", lambda sel, info, line: (info.update(slang_first=True, book_first=False), ([("rayarse", "verb")], "rayarse", False))[1])
+    assert look("flippant", "VERB", "Este lugar es raro.", "xyz", "rayarse", lemma="flipper")[0] == "espeluznante"
