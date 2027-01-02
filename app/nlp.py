@@ -36,10 +36,9 @@ _FR_TABLES: dict = {}   # {the French model: what its lemmatizer knows}
 # v8: in French and Catalan, the first word of a sentence isn't a name because of its
 #     capital («Viens !» → «venir»): see sentence_starts.py. In all, the dash of a
 #     dialogue isn't part of the word («-Oui»).
-TOK_VERSION = 8
-
-_POS_EQ = {("VERB", "AUX"), ("AUX", "VERB")}
-
+# v9: in Catalan, the right base among the several of the dictionary («penses» → «pensar»,
+#     and not «pensa»; «cas», a case and not a dog): see catalan_bases.py.
+TOK_VERSION = 9
 
 # Which entries of the Russian dictionary (OpenCorpora) are valid for each
 # spaCy category, in order
@@ -82,27 +81,24 @@ def _french_tables():
     return _FR_TABLES[model]
 
 
-def _correct(form: str, lemma: str, pos: str, sentence: str = "") -> tuple[str, str]:
+def _correct(form: str, lemma: str, pos: str, sentence: str = "", before: str = "",
+             after: str = "") -> tuple[str, str]:
     """Fix spaCy's lemma with the Softcatalà forms dictionary.
 
     spaCy sm mangles capitalized sentence-initial forms ('Ets' -> 'et' NOUN);
     the forms dict is authoritative, spaCy only disambiguates homographs.
+    before, after: the words around it, in lowercase.
     """
-    from . import forms, french_bases, languages, spanish_verbs
+    from . import catalan_bases, forms, french_bases, languages, spanish_verbs
     cands = forms.lookup(form)
     if not cands and languages.active_code() == "es":
         return spanish_verbs.correct(form, lemma, pos)
     if not cands and languages.active_code() == "fr" and (tables := _french_tables()):
         return french_bases.correct(form, lemma, pos, sentence, tables)
-    if not cands:
-        return (_russian_base(lemma, pos) if lemma == form.lower() else lemma), pos
-    if lemma in {c[0].lower() for c in cands}:
-        return lemma, pos
-    for cl, cp in cands:
-        if cp == pos or (cp, pos) in _POS_EQ:
-            return cl.lower(), pos
-    cl, cp = cands[0]
-    return cl.lower(), cp or pos
+    base = _russian_base(lemma, pos) if not cands and lemma == form.lower() else lemma
+    if cands or base == lemma and languages.active_code() == "ca":
+        return catalan_bases.correct(form, lemma, pos, before, after)
+    return base, pos
 
 
 def _head_morpheme(lemma: str) -> str:
@@ -350,7 +346,8 @@ def tokenize(text: str) -> list[dict]:
         if is_word and tok.i in sep:
             lemma, pos = sep[tok.i][0], "VERB"
         elif is_word:
-            lemma, pos = _correct(tok.text, tok.lemma_.lower(), tok.pos_, text)
+            lemma, pos = _correct(tok.text, tok.lemma_.lower(), tok.pos_, text, doc[n - 1].text.lower() if n else "",
+                                  doc[n + 1].text.lower() if n + 1 < len(doc) else "")
             if opens and pos == "PROPN" and tok.text[0].isupper():
                 after = doc[n + 1] if n + 1 < len(doc) else None
                 name_next = after is not None and not after.is_punct and after.pos_ == "PROPN" and after.text[:1].isupper()
