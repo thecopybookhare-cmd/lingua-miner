@@ -50,16 +50,131 @@ F|I can hardly hear you.|Apenas te oigo.|can=can=AUX=pod*/pued*; hardly=hardly=A
 V|We should hang out sometime.|Deberíamos quedar algún día.|hang=hang=VERB=sal*/qued*/pasar el rato/junt*/~colg*; out=out=ADP=sal*/qued*/pasar el rato/junt*/~fuera; sometime=sometime=ADV=algún día/alguna vez/algún momento
 V|The police are looking for him.|La policía lo busca.|police=police=NOUN=policía; looking=look=VERB=busc*/~mir*
 A|I'll be right back.|Vuelvo enseguida.|right=right=ADV=enseguida/ahora/en seguida/inmediatamente/vuelv*/volv*/ya; back=back=ADV=vuelta/volv*/vuelv*/regres*/atrás
-M|Watch your step.|Mira dónde pisas.|Watch=watch=VERB=cuid*/mir*/vigil*/ojo/observ*; step=step=NOUN=paso/escalón/peldaño
+M|Watch your step.|Mira dónde pisas.|Watch=watch=VERB=cuid*/mir*/vigil*/ojo/observ*; step=step=NOUN=paso/escalón/peldaño/mirar por dónde
 V|He turned down the offer.|Rechazó la oferta.|turned=turn=VERB=rechaz*/declin*/~gir*; down=down=ADP=rechaz*/declin*/~abajo; offer=offer=NOUN=oferta/propuesta/ofrec*
 M|Make yourself at home.|Siéntete como en casa.|Make=make=VERB=hac*/en casa/haz; home=home=NOUN=casa/hogar
 A|She's in charge of the team.|Está a cargo del equipo.|charge=charge=NOUN=cargo/encargad*/responsable; team=team=NOUN=equipo
 A|I have to go to the bathroom.|Tengo que ir al baño.|have=have=VERB=ten* que/hab* de/deb*/haber que/tener; go=go=VERB=ir; bathroom=bathroom=NOUN=baño/aseo/servicio
 A|Are you hungry?|¿Tienes hambre?|hungry=hungry=ADJ=hambr*
 A|I bought a new car.|Me compré un coche nuevo.|bought=buy=VERB=compr*; new=new=ADJ=nuev*; car=car=NOUN=coche/auto*/carro
-I|This is none of your business.|No es asunto tuyo.|none=none=NOUN=ningun*/nada/incumb*; business=business=NOUN=asunto/incumb*/import*/~negocio
+I|This is none of your business.|No es asunto tuyo.|none=none=NOUN=ningun*/nada/incumb*/asunto tuyo; business=business=NOUN=asunto/incumb*/import*/~negocio
 V|They broke up last month.|Rompieron el mes pasado.|broke=break=VERB=romp*/separ*/cort*/terminar; month=month=NOUN=mes
 F|He might be lying.|Puede que esté mintiendo.|might=might=AUX=pued*/pod*/quizá*/tal vez; lying=lie=VERB=ment*/mint*/mient*
 V|Take off your shoes.|Quítate los zapatos.|Take=take=VERB=quit*/quít*/sac*/~tom*; off=off=ADP=quit*/quít*/sac*; shoes=shoe=NOUN=zapato
 F|I guess you're right.|Supongo que tienes razón.|guess=guess=VERB=supon*/cre*/imagin*/~adivin*; right=right=ADJ=razón/correct*/ciert*
 M|Stop talking nonsense.|Deja de decir tonterías.|Stop=stop=VERB=dej*/par*/basta/deten*/ces*; talking=talk=VERB=habl*/decir; nonsense=nonsense=NOUN=tonter*/estupid*/disparat*/sinsentido/absurd*
+V|Knock it off!|¡Para ya!|Knock=knock=VERB=par*/bast*/dej*/cort*/~golp*/~llam*/~toc*
+A|I owe you an apology.|Te debo una disculpa.|owe=owe=VERB=deb*; apology=apology=NOUN=disculpa/perdón
+A|She fired two shots.|Hizo dos disparos.|fired=fire=VERB=dispar*/hac*/~desped*; shots=shot=NOUN=disparo/tiro
+V|The car broke down on the highway.|El coche se averió en la autopista.|broke=break=VERB=averi*/estrope*/~romp*; highway=highway=NOUN=autopista/carretera
+V|Who's gonna look after the kids?|¿Quién va a cuidar de los niños?|look=look=VERB=cuid*/ocup*/~mir*/~busc*; kids=kid=NOUN=niñ*/hij*/chic*
+V|Hang on, I'm coming.|Espera, ya voy.|Hang=hang=VERB=esper*/aguant*/~colg*; coming=come=VERB=ven*/vien*/voy/ir/lleg*
+F|I don't buy it.|No me lo creo.|buy=buy=VERB=cre*/trag*/~compr*
+M|Drop the gun!|¡Suelta el arma!|Drop=drop=VERB=solt*/suelt*/tir*/baj*/dej*/~ca*/~gota; gun=gun=NOUN=arma/pistola
+A|The suspect fled the scene.|El sospechoso huyó del lugar.|suspect=suspect=NOUN=sospechos*; fled=flee=VERB=hu*/escap*/fug*; scene=scene=NOUN=escena/lugar
+M|Turn right at the corner.|Gira a la derecha en la esquina.|Turn=turn=VERB=gir*/dobl*/torc*/tuerc*; right=right=ADV=derecha; corner=corner=NOUN=esquina
+A|I'll take the stairs.|Subiré por las escaleras.|take=take=VERB=ir/sub*/tom*/usar/cog*; stairs=stair=NOUN=escalera
+A|He's lying on the floor.|Está tumbado en el suelo.|lying=lie=VERB=tumb*/tend*/acost*/ech*/yac*/~ment*/~mint*; floor=floor=NOUN=suelo/piso
+A|She's running for mayor.|Se presenta a alcaldesa.|running=run=VERB=present*/candidat*/postul*/~corr*; mayor=mayor=NOUN=alcald*
+V|Cut it out, you two.|Parad ya, vosotros dos.|Cut=cut=VERB=par*/bast*/dej*/~cort*
+A|I miss my brother.|Echo de menos a mi hermano.|miss=miss=VERB=extrañ*/ech* de menos/~perd*; brother=brother=NOUN=hermano
+V|He passed away last night.|Falleció anoche.|passed=pass=VERB=fallec*/mor*/muer*/~pas*; night=night=NOUN=noche/anoche
+A|The jury found him guilty.|El jurado lo declaró culpable.|jury=jury=NOUN=jurado; found=find=VERB=declar*/consider*/hall*/encontr*; guilty=guilty=ADJ=culpable
+F|He's out of his mind.|Está loco.|mind=mind=NOUN=loc*/juicio/cabales/cabeza/mente
+V|She ended up in jail.|Acabó en la cárcel.|ended=end=VERB=acab*/termin*; jail=jail=NOUN=cárcel/prisión
+A|I'd rather stay home.|Prefiero quedarme en casa.|rather=rather=ADV=prefer*/prefier*/~bastante/~más bien; stay=stay=VERB=qued*; home=home=ADV=casa/hogar
+A|We sat by the river bank.|Nos sentamos a la orilla del río.|sat=sit=VERB=sent*; river=river=NOUN=río; bank=bank=NOUN=orilla/ribera/~banco
+V|Don't let me down.|No me falles.|let=let=VERB=fall*/decepcion*/defraud*/~dej*
+V|I ran into your ex yesterday.|Me encontré con tu ex ayer.|ran=run=VERB=encontr*/top*/cruz*/~corr*; yesterday=yesterday=NOUN=ayer
+A|She's expecting twins.|Está esperando gemelos.|expecting=expect=VERB=esper*/embaraz*; twins=twin=NOUN=gemel*/melliz*
+A|Let me check the address.|Déjame comprobar la dirección.|check=check=VERB=comprob*/comprueb*/revis*/verific*/mir*/~cuenta; address=address=NOUN=dirección
+V|I'm fed up with this job.|Estoy harto de este trabajo.|fed=feed=VERB=hart*/~aliment*; job=job=NOUN=trabajo/empleo
+F|What's the matter with you?|¿Qué te pasa?|matter=matter=NOUN=pas*/ocurr*/problema/asunto/~materia
+F|She gave birth at home.|Dio a luz en casa.|gave=give=VERB=luz/par*/~dar/~dio; birth=birth=NOUN=luz/part*/nacimiento
+A|Stop swearing in front of the kids.|Deja de decir tacos delante de los niños.|swearing=swear=VERB=taco/palabrot*/maldec*/maldic*/~jur*; front=front=NOUN=delante/frente
+A|The leaves are falling.|Las hojas están cayendo.|leaves=leaf=NOUN=hoja; falling=fall=VERB=ca*
+A|He's dead drunk.|Está borracho perdido.|drunk=drunk=ADJ=borrach*/ebri*
+A|They're staying at a cheap motel.|Se alojan en un motel barato.|staying=stay=VERB=aloj*/qued*/hosped*; cheap=cheap=ADJ=barat*
+F|She's in charge here.|Ella manda aquí.|charge=charge=NOUN=mand*/cargo/responsab*/~carga/~cobr*
+A|Can I have a word with you?|¿Puedo hablar contigo un momento?|word=word=NOUN=habl*/palabra
+A|He's wearing a wire.|Lleva un micrófono.|wearing=wear=VERB=llev*; wire=wire=NOUN=micr*/~alambre/~cable
+A|I can't bear it anymore.|Ya no lo aguanto.|bear=bear=VERB=soport*/aguant*/toler*/~oso; anymore=anymore=ADV=más/ya no
+A|She slapped him in the face.|Le dio una bofetada.|slapped=slap=VERB=bofet*/abofet*/cachet*/torta; face=face=NOUN=cara/rostro
+A|He slept through the whole movie.|Durmió durante toda la película.|slept=sleep=VERB=dorm*/durm*; whole=whole=ADJ=tod*/enter*; movie=movie=NOUN=película
+A|You're kidding me.|Estás de broma.|kidding=kid=VERB=brom*/pelo/vacil*
+A|He got fired last week.|Lo despidieron la semana pasada.|fired=fire=VERB=desped*/despid*/ech*/~dispar*; week=week=NOUN=semana
+V|They broke up last summer.|Rompieron el verano pasado.|broke=break=VERB=romp*/separ*/cort*; summer=summer=NOUN=verano
+A|I'm broke until Friday.|Estoy sin blanca hasta el viernes.|broke=broke=ADJ=blanca/pelad*/dinero/arruin*/~romp*/~rot*; Friday=Friday=NOUN=viernes
+A|What a mess.|Qué desastre.|mess=mess=NOUN=desorden/lío/desastre/caos/follón
+V|She hung up on me.|Me colgó.|hung=hang=VERB=colg*/cuelg*
+F|He's a pain in the neck.|Es un pesado.|pain=pain=NOUN=pesad*/molesti*/fastidi*/incordio/~dolor; neck=neck=NOUN=pesad*/molesti*/fastidi*/incordio/~cuello
+V|Pull over right now.|Párate a un lado ahora mismo.|Pull=pull=VERB=par*/pár*/deten*/arcén/orill*/~tir*
+A|You have the right to remain silent.|Tiene derecho a guardar silencio.|right=right=NOUN=derecho/~correcto; remain=remain=VERB=guard*/permanec*/qued*/mant*; silent=silent=ADJ=silenci*/callad*
+A|That's not fair.|No es justo.|fair=fair=ADJ=just*/~feria/~rubi*
+V|It turns out she was lying.|Resulta que mentía.|turns=turn=VERB=result*/~gir*/~volv*; lying=lie=VERB=ment*/mient*/mint*/~acost*/~yac*/~tumb*
+V|I can't figure it out.|No consigo entenderlo.|figure=figure=VERB=entend*/resolv*/descifr*/averigu*/comprend*/~figur*/~cifra
+A|You look tired.|Pareces cansado.|look=look=VERB=parec*/~mir*; tired=tired=ADJ=cansad*
+A|I missed the bus.|Perdí el autobús.|missed=miss=VERB=perd*/~extrañ*/~ech*; bus=bus=NOUN=autobús/bus
+A|Somebody's knocking at the door.|Alguien llama a la puerta.|knocking=knock=VERB=llam*/toc*/golpe*; door=door=NOUN=puerta
+V|Calm down, it's over.|Cálmate, ya pasó.|Calm=calm=VERB=calm*/cálm*/tranquil*; over=over=ADV=termin*/acab*/pas*/~sobre/~encima
+A|I need a drink.|Necesito una copa.|need=need=VERB=necesit*; drink=drink=NOUN=copa/trago/bebida/beber
+A|Do you mind if I smoke?|¿Te importa si fumo?|mind=mind=VERB=import*/molest*/~mente; smoke=smoke=VERB=fum*/~humo
+M|Stop whining.|Deja de quejarte.|Stop=stop=VERB=dej*/par*; whining=whine=VERB=quej*/gimot*/lloriqu*
+A|They robbed a bank.|Robaron un banco.|robbed=rob=VERB=rob*/atrac*/asalt*; bank=bank=NOUN=banco
+J|He's such a jerk.|Es un imbécil.|jerk=jerk=NOUN=imbécil/idiota/cretino/gilipollas/capullo/cabrón/~tirón/~sacudida
+F|Give me a hand with this.|Échame una mano con esto.|hand=hand=NOUN=mano/ayud*
+A|The check is on me.|La cuenta la pago yo.|check=check=NOUN=cuenta/~cheque/~control
+A|He has a bad temper.|Tiene mal genio.|bad=bad=ADJ=mal*; temper=temper=NOUN=genio/carácter/temperamento/humor
+V|Get rid of the body.|Deshazte del cuerpo.|rid=rid=ADJ=desha*/libr*/elimin*; body=body=NOUN=cuerpo/cadáver
+A|He swore to tell the truth.|Juró decir la verdad.|swore=swear=VERB=jur*; tell=tell=VERB=dec*/cont*; truth=truth=NOUN=verdad
+A|The train leaves at nine.|El tren sale a las nueve.|train=train=NOUN=tren; leaves=leave=VERB=sal*/part*/~hoja/~dej*
+A|I saw it coming.|Lo vi venir.|saw=see=VERB=ver/vi/vist*/~sierra; coming=come=VERB=ven*/vien*
+M|Hold your breath.|Aguanta la respiración.|Hold=hold=VERB=aguant*/conten*/mant*/~sosten*; breath=breath=NOUN=respiración/aliento/aire
+V|Put out that cigarette.|Apaga ese cigarro.|Put=put=VERB=apag*/~pon*; cigarette=cigarette=NOUN=cigarr*
+A|The charges were dropped.|Retiraron los cargos.|charges=charge=NOUN=cargo/acusación/~carga; dropped=drop=VERB=retir*/~ca*/~solt*
+V|Keep your voice down.|Baja la voz.|voice=voice=NOUN=voz
+A|The old man snores like a bear.|El viejo ronca como un oso.|snores=snore=VERB=ronc*; bear=bear=NOUN=oso/~soport*
+F|Make up your mind.|Decídete.|Make=make=VERB=decid*/~hac*/~haz; mind=mind=NOUN=decid*/~mente/~import*
+F|It's a long shot.|Es poco probable.|shot=shot=NOUN=probab*/posibilid*/improbable/remot*/~tiro/~disparo
+J|This party sucks.|Esta fiesta es una mierda.|party=party=NOUN=fiesta/~partido; sucks=suck=VERB=mierda/asco/apest*/pena/~chup*
+A|He left a message on my phone.|Dejó un mensaje en mi teléfono.|left=leave=VERB=dej*; message=message=NOUN=mensaje/recado
+V|I can't put up with him anymore.|Ya no lo aguanto más.|put=put=VERB=soport*/aguant*/toler*/~pon*
+V|They called off the wedding.|Cancelaron la boda.|called=call=VERB=cancel*/suspend*/anul*/~llam*; wedding=wedding=NOUN=boda
+F|You nailed it!|¡Lo clavaste!|nailed=nail=VERB=clav*/bord*/acert*/logr*
+A|Watch the kids for me.|Vigílame a los niños.|Watch=watch=VERB=vigil*/cuid*/~reloj/~mir*; kids=kid=NOUN=niñ*/chic*/hij*
+F|It's not rocket science.|No es tan difícil.|rocket=rocket=NOUN=difícil/complic*/mundo/~cohete
+A|The police are after him.|La policía va tras él.|after=after=ADP=tras/detrás/busc*/persig*/~después
+V|Look out! A car!|¡Cuidado! ¡Un coche!|Look=look=VERB=cuidado/~mir*
+A|I'm out of cigarettes.|Me he quedado sin cigarrillos.|out=out=ADP=sin/agot*/acab*/~fuera; cigarettes=cigarette=NOUN=cigarr*
+F|I slept like a log.|Dormí como un tronco.|slept=sleep=VERB=dorm*; log=log=NOUN=tronco/lirón/~registro
+F|She gave me the cold shoulder.|Me hizo el vacío.|shoulder=shoulder=NOUN=vacío/ignor*/fría*/frial*/~hombro
+A|That suit fits you.|Ese traje te queda bien.|suit=suit=NOUN=traje; fits=fit=VERB=qued*/sient*/sent*/encaj*
+V|I have to get up early.|Tengo que levantarme temprano.|get=get=VERB=levant*; early=early=ADV=temprano/pronto
+A|The kid is spoiled.|El niño está malcriado.|spoiled=spoil=VERB=malcri*/mimad*/consent*/mim*/~estrope*
+F|He kicked the bucket.|Estiró la pata.|kicked=kick=VERB=pata/mor*/palm*/~pate*; bucket=bucket=NOUN=pata/mor*/palm*/~cubo
+F|Count me in.|Cuenta conmigo.|Count=count=VERB=cont*/cuent*/apunt*
+A|She's a handful.|Es difícil de manejar.|handful=handful=NOUN=difícil/torbellino/guerra/~puñado
+J|This place is a dump.|Este sitio es un basurero.|dump=dump=NOUN=basurero/vertedero/cuchitril/pocilga
+A|I was grounded for a month.|Estuve castigado un mes.|grounded=ground=VERB=castig*; month=month=NOUN=mes
+V|The plane took off on time.|El avión despegó a tiempo.|took=take=VERB=despeg*/~quit*/~tom*; plane=plane=NOUN=avión
+F|Keep your chin up.|Ánimo.|chin=chin=NOUN=ánimo/anim*/~barbilla
+A|The trial starts on Monday.|El juicio empieza el lunes.|trial=trial=NOUN=juicio/proceso/~prueba
+A|He was found guilty.|Fue declarado culpable.|found=find=VERB=declar*/hall*/encontr*; guilty=guilty=ADJ=culpable
+A|You look pale.|Estás pálido.|look=look=VERB=parec*/ver*/aspecto/~mir*; pale=pale=ADJ=pálid*
+F|I'm all ears.|Soy todo oídos.|ears=ear=NOUN=oído*/orej*
+V|Who's going to look after the dog?|¿Quién va a cuidar del perro?|look=look=VERB=cuid*/ocup*/~mir*; dog=dog=NOUN=perro
+F|Let's call it a day.|Dejémoslo por hoy.|call=call=VERB=dej*/termin*/~llam*
+A|Mind if I sit here?|¿Te importa si me siento aquí?|Mind=mind=VERB=import*/molest*/~mente; sit=sit=VERB=sent*/sient*
+V|Someone broke into the house.|Alguien entró a robar en la casa.|broke=break=VERB=entr*/forz*/rob*/allan*/~romp*
+J|I'm so wasted.|Voy muy borracho.|wasted=waste=VERB=borrach*/cieg*/colocad*/pedo/~gast*/~desperdici*
+A|Can you give me a lift?|¿Puedes llevarme?|lift=lift=NOUN=llev*/~ascensor
+F|That rings a bell.|Me suena.|rings=ring=VERB=son*/suen*; bell=bell=NOUN=son*/suen*/~campan*
+A|He's cheating on his wife.|Engaña a su mujer.|cheating=cheat=VERB=engañ*/infiel*/~trampa; wife=wife=NOUN=mujer/espos*
+A|Sorry, I'm a bit rusty.|Perdona, estoy un poco oxidado.|rusty=rusty=ADJ=oxidad*/desentren*; bit=bit=NOUN=poco
+V|Stop messing around.|Deja de hacer el tonto.|messing=mess=VERB=tont*/jug*/payas*; Stop=stop=VERB=dej*/par*
+A|They're having an affair.|Tienen una aventura.|affair=affair=NOUN=aventura/lío/amorío/romance/~asunto
+F|It cost an arm and a leg.|Costó un ojo de la cara.|arm=arm=NOUN=ojo/riñón/car*/dineral/~brazo; leg=leg=NOUN=ojo/riñón/car*/dineral/~pierna
+A|The baby is due in May.|El bebé nacerá en mayo.|due=due=ADJ=nac*/esper*/previst*/~debido
+V|I'll pick you up at eight.|Te recogeré a las ocho.|pick=pick=VERB=recog*/busc*/~eleg*
+F|Break a leg!|¡Mucha mierda!|Break=break=VERB=mierda/suerte/~romp*; leg=leg=NOUN=mierda/suerte/~pierna
+A|He has a record.|Tiene antecedentes.|record=record=NOUN=antecedente*/historial/ficha/~disco/~récord

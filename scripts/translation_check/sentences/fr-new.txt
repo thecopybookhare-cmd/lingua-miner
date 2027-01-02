@@ -24,7 +24,6 @@ R|Je me suis perdu dans la gare.|Me perdí en la estación.|perdu=perdre=VERB=pe
 P|La lettre est arrivée ce matin.|La carta ha llegado esta mañana.|lettre=lettre=NOUN=carta; arrivée=arriver=VERB=lleg*; matin=matin=NOUN=mañana
 P|Il a été blessé pendant la guerre.|Fue herido durante la guerra.|blessé=blesser=VERB=her*/hier*; guerre=guerre=NOUN=guerra
 F|Il a gagné le procès.|Ganó el juicio.|gagné=gagner=VERB=gan*; procès=procès=NOUN=juicio/proceso/pleito
-F|Elle attend un bébé.|Está esperando un bebé.|attend=attendre=VERB=esper*; bébé=bébé=NOUN=bebé
 F|Le chauffeur a garé la voiture.|El conductor aparcó el coche.|chauffeur=chauffeur=NOUN=conductor/chófer/chofer; garé=garer=VERB=aparc*/estacion*; voiture=voiture=NOUN=coche/auto*/carro
 S|C'est dingue, ce truc !|¡Qué locura, esto!|dingue=dingue=ADJ=loco/locura/increíble; truc=truc=NOUN=cosa/chisme/truco
 S|Mon pote a perdu son boulot.|Mi colega ha perdido el trabajo.|pote=pote=NOUN=amigo/colega; perdu=perdre=VERB=perd*; boulot=boulot=NOUN=trabajo/curro

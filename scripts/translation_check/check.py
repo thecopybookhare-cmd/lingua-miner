@@ -194,7 +194,9 @@ def main() -> None:
     from app import config, db
     config.write_settings({"language": a.lang, "base_language": "es", "ui_lang": "es"})
     db.connect(config.DB_PATH).close()        # before: three processes creating it at once deadlock
-    env = {**os.environ, "OMP_NUM_THREADS": "3", "HF_HUB_OFFLINE": "1"}
+    # A folder with no dictionaries would have the app download them: no way out
+    shut = dict.fromkeys(("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"), "http://127.0.0.1:9")
+    env = {**os.environ, **shut, "OMP_NUM_THREADS": "3", "HF_HUB_OFFLINE": "1"}
     cmd = [sys.executable, __file__, a.lang, *(["--new"] if a.new else []), "--part"]
     jobs = [subprocess.Popen([*cmd, f"{i}/3"], stdout=subprocess.PIPE, env=env) for i in range(3)]
     rows = [r for j in jobs for r in json.loads(j.communicate()[0].splitlines()[-1])]
