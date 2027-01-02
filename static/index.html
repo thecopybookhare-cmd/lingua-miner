@@ -66,6 +66,10 @@
 <div id="app" data-page="biblioteca" data-view="list">
 <nav id="sidebar" aria-label="Secciones" data-i18n-aria="nav.aria">
   <div id="side-brand"><img src="/icons/icon-192.png" alt="" width="22" height="22"><span>LinguaMiner</span></div>
+  <div id="lang-box" hidden>
+    <button id="lang-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"></button>
+    <div id="lang-menu" role="menu" aria-label="Idioma de estudio" data-i18n-aria="set.study_lang" hidden></div>
+  </div>
   <a href="#biblioteca" data-page="biblioteca" aria-current="page"><svg class="ic"><use href="#i-library"/></svg><span data-i18n="nav.library">Biblioteca</span></a>
   <a href="#netflix" data-page="netflix"><svg class="ic"><use href="#i-tv"/></svg><span data-i18n="nav.netflix">Streaming</span></a>
   <a href="#lector" data-page="lector"><svg class="ic"><use href="#i-book"/></svg><span data-i18n="nav.reader">Lector</span></a>
@@ -1157,6 +1161,7 @@
 <script src="/other-language.js?v=2.2.0"></script>
 <script src="/explain.js?v=2.2.0"></script>
 <script src="/keys.js?v=2.2.0"></script>
+<script src="/lang-menu.js?v=2.2.0"></script>
 <script src="/cards.js?v=2.2.0"></script>
 <script src="/best.js?v=2.2.0"></script>
 <script src="/old-cards.js?v=2.2.0"></script>

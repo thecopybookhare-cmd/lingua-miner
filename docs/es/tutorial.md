@@ -298,8 +298,9 @@ LingQ? **Desde otra app → Importar…** acepta el vocabulario que exportan.
 
 **Idioma de la interfaz** es el de tu sistema, si no lo cambias. Está en español, catalán e inglés.
 
-**Idioma de estudio** es el que aprendes. Cada uno descarga su traductor, su diccionario y su voz
-la primera vez que lo eliges. Si falta el tuyo, mira
+**Idioma de estudio** es el que aprendes. Se cambia aquí o arriba en la barra lateral, junto a su
+bandera: los vídeos, las palabras y las tarjetas de cada idioma van por separado. Cada uno descarga su
+traductor, su diccionario y su voz la primera vez que lo eliges. Si falta el tuyo, mira
 [cómo se añade un idioma](../adding-a-language.md) (en inglés).
 
 **Traducir a** es el idioma del reverso de tus tarjetas: español o inglés, según lo que permita el

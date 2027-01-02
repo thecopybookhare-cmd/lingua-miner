@@ -230,6 +230,13 @@ def _present(spec: dict) -> bool:
     return d.exists() and any(d.glob("**/model.bin"))
 
 
+def there(code: str) -> bool:
+    """Has this language been downloaded, into the one of the person?"""
+    from . import languages
+    with languages.held(code):
+        return _present(languages.translate_spec())
+
+
 def english_ready() -> bool:
     return _present(_english_spec())
 

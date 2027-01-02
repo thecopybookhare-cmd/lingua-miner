@@ -196,6 +196,10 @@ that out on its own and the Spanish option stops being offered.
 Finally, add the display name to `static/i18n.js` under `lang.<code>` in all
 three UI languages. `tests/test_i18n.py` fails if you forget one.
 
+Draw its flag in `FLAGS`, in `static/lang-menu.js`: an SVG of 24 × 16. It is what the sidebar
+shows. Where several countries speak it, use the one of its voice. `tests/test_lang_menu.py`
+fails if there is none.
+
 `app/other_language.py` notices when a video is in another language than the one studied.
 `tests/test_other_language.py` asks for a few sentences in the new one, and if it isn't written
 with Latin letters, add its letters to `_SCRIPTS` and `_SCRIPT_OF`.

@@ -462,6 +462,7 @@ async function refreshOnboarding() {
   if (!s) { syncLibraryPrimary(); return; }
   if (s.job && s.job !== GUIDE.job) followSetup(s.job);   // the page was reloaded mid-download
   const guided = await syncGuide(s);      // the first time, one step per screen
+  paintLangMenu();                        // what is downloaded counts as chosen
   // Someone who already uses the app is only told what's missing for it to work:
   // the language or ffmpeg. That Anki is closed is already shown in the sidebar.
   const needsDl = !langReady(s);
@@ -2735,6 +2736,7 @@ function applySettings() {
   $("set-lang-section").hidden = langs.length <= 1;
   $("set-language").innerHTML = langs.map((l) =>
     `<option value="${l.code}"${l.code === SETTINGS.language ? " selected" : ""}>${l.name}</option>`).join("");
+  paintLangMenu();
   // base language (translate into): only if the study language offers alternatives
   const bases = SETTINGS.bases || [{ code: "es", name: "Español" }];
   const activeBase = SETTINGS.base_language_effective || "es";
@@ -3139,19 +3141,7 @@ $("set-design-own").onclick = async () => {
 $("set-card-sentences").onchange = () => saveSettings({ card_sentences: parseInt($("set-card-sentences").value, 10) });
 $("set-card-examples").onchange = () => saveSettings({ card_examples: parseInt($("set-card-examples").value, 10) });
 $("set-audio-trim").onchange = () => saveSettings({ audio_trim: $("set-audio-trim").checked });
-$("set-language").onchange = async () => {
-  await saveSettings({ language: $("set-language").value });
-  await languageChanged(t("set.lang_changed"));
-};
-// From here, or because a video was in another one (other-language.js).
-async function languageChanged(done) {
-  oldRefresh();                                  // its cards are others (old-cards.js)
-  loadSessions();
-  await refreshOnboarding();
-  // the translator comes by itself the first time; what splits the sentences, with its button
-  if (GUIDE.st && !langReady() && !GUIDE.busy) openGuide("lang");
-  else toast(done);
-}
+$("set-language").onchange = () => pickLanguage($("set-language").value);          // lang-menu.js
 $("set-base").onchange = async () => {
   await saveSettings({ base_language: $("set-base").value });
   oldRefresh();
@@ -3785,7 +3775,7 @@ function setView(view) {
 // Each history entry stores the page and the open session (with its view and
 // where it came from); Back and Forward compare them with now (LMNav.reconcile).
 const entryState = (page) =>
-  ({ page, session: SESSION?.id ?? null, view: VIEW, from: ORIGIN });
+  ({ page, session: SESSION?.id ?? null, view: VIEW, from: ORIGIN, lang: SETTINGS?.language });
 
 function pushEntry(page, section = null) {
   if (EMBED) return;
@@ -3845,7 +3835,9 @@ function initNav() {
   replaceEntry(page, section);
   addEventListener("popstate", (e) => {
     const here = LMNav.parseHash(location.hash);
-    const r = LMNav.reconcile(e.state ?? { page: here.page, session: null },
+    // a video of the language studied before doesn't come back with the one of now
+    const gone = e.state?.session && e.state.lang !== SETTINGS?.language;
+    const r = LMNav.reconcile(gone ? { ...e.state, session: null } : e.state ?? { page: here.page, session: null },
       { page: PAGE, session: SESSION?.id ?? null });
     showPage(r.page, { section: here.section });
     if (r.open) openSession(r.open, { fromHistory: true, from: e.state?.from });
@@ -4177,6 +4169,7 @@ initOpensubs();
 initOtherLanguage();
 initExplain();
 initKeys();
+initLangMenu();
 initCards();
 initBest();
 initOldCards();

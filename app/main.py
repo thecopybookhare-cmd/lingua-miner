@@ -6031,7 +6031,8 @@ def update_apply():
 def _settings_payload() -> dict:
     s = _settings()
     s["languages"] = [{"code": c, "name": p["name"],
-                       "available": languages.available(c)}
+                       "available": languages.available(c),
+                       "ready": languages.available(c) and translate.there(c)}
                       for c, p in languages.PROFILES.items()]
     # Whisper models of the active language, so the UI selector doesn't offer
     # options of another language (e.g. the Catalan AINA model in German)

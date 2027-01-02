@@ -309,9 +309,10 @@ through lists of the most used words until you stop knowing them (the player's
 **Interface language** follows your system by default. English, Spanish and
 Catalan are available.
 
-**Study language** is what you're learning. Each one downloads its own
-translator, dictionary and voice the first time you pick it. If yours is
-missing, see [adding a language](adding-a-language.md).
+**Study language** is what you're learning. Change it here or at the top of the
+sidebar, next to its flag: your videos, words and cards of each language are kept
+apart. Each one downloads its own translator, dictionary and voice the first time
+you pick it. If yours is missing, see [adding a language](adding-a-language.md).
 
 **Translate to** is the language on the back of your cards. English or Spanish,
 depending on what the study language supports. Russian is English-only, because

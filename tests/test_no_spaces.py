@@ -176,10 +176,13 @@ def test_the_end_of_the_download_says_what_is_missing(tmp_path):
 @needs_node
 @pytest.mark.parametrize("ready, opened", [(False, ["lang"]), (True, [])])
 def test_changing_to_a_language_that_is_not_downloaded_offers_it(tmp_path, ready, opened):
-    """Changing it in Settings only said «Language changed»."""
+    """Changing it in Settings only said «Language changed». In the sidebar it is the same
+    (test_lang_menu.py)."""
+    settings = {"language": "ja", "language_chosen": True, "languages": [], "ui_lang": "es"}
     checks = dict.fromkeys(("ffmpeg", "espeak", "translator", "forms", "dictionary", "tts", "anki"), True) | {"spacy": ready}
     out = run_page(tmp_path, [{"eval": """
         window.steps = []; openGuide = async (s) => steps.push(s); loadSessions = () => {};
         $("set-language").value = "ja"; await $("set-language").onchange(); return steps;"""}],
-        responses={"/api/setup-status": {"checks": checks, "ready": ready, "has_sessions": True, "has_cards": True, "job": None}})
+        responses={"/api/setup-status": {"checks": checks, "ready": ready, "has_sessions": True, "has_cards": True, "job": None},
+                   "/api/settings": {**settings, "language": "fr"}, "POST /api/settings": settings})
     assert out["results"][0] == opened
