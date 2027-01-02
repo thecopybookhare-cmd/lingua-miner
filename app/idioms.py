@@ -13742,6 +13742,7 @@ your call = tú decides
 your turn = te toca
 yours truly = un servidor, atentamente
 the jig is up = se acabó el juego, nos han pillado
+jig is up = se acabó el juego, nos han pillado
 """,
     },
 }

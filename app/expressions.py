@@ -271,6 +271,8 @@ def _match(x: dict, forms: list, toks: list, code: str, light: set, between: set
         t = _norm(toks[i]["t"])
         if x["sure"] and not x["verb"]:
             # «vous en faites» is not «en fait», nor «dans les temps» «dans le temps», nor «fas» «fa»
+            if code == "en" and toks[i].get("lemma") == "be" and (t, w) in (("'s", "is"), ("'re", "are")):
+                return True                  # «the jig's up»
             return t == w or t == w + "s" and w not in light and toks[i].get("pos") not in ("VERB", "AUX")
         return w == t or (w in forms[i] and (x["verb"] or w not in light))
 

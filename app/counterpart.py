@@ -17,6 +17,7 @@ _LANGUAGES = {"ca", "de", "en", "fr"}
 _CLITICS = {"me", "te", "se", "nos", "os"}
 # On their own they don't say what happens: «se ha venido abajo», «darle vueltas»
 _LIGHT = ("dar", "echar", "hacer", "poner", "tener", "venir", "volver", "quedar", "llevar", "tomar", "ir")
+_GOING = ("ir", "tener")                # «va a», «tenemos que». Not «volví a»: that is what «recommencer» says
 _AUXILIARY = ("ser", "estar", "haber")
 _PARTICIPLE = re.compile(r"(?:[ai]d|[^aeiou]t|ch|[^aeiou]s)[oa]s?$")
 _NOUN, _ADJ, _VERB = 1, 2, 4
@@ -106,7 +107,7 @@ def sense(said: Said, kind: str, book) -> str:
         noun = noun or (adj if before[-1] in _ARTICLES else "")
         return {"noun": noun, "name": noun, "adj": adj}.get(kind, "")
     # «va a atacarnos», «tenemos que cerrar»: what it says is the second verb
-    first = at if _verb(word, _LIGHT) else next((i for i in range(max(0, at - 2), at) if _verb(words[i], _LIGHT)), None)
+    first = at if _verb(word, _GOING) else next((i for i in range(max(0, at - 2), at) if _verb(words[i], _GOING)), None)
     if first is not None and words[first + 1:first + 2] and words[first + 1] in ("a", "que") and len(words) > first + 2:
         if (then := _infinitive(Said([(w, 0.0) for w in words], first + 2), known)) and re.search(r"[aeií]r(?:[mts]e|[nl]?[oe]s?|l[aoe]s?)?$", words[first + 2]):
             return then.removesuffix("se")

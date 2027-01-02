@@ -456,9 +456,30 @@ def _by_itself(word: str, sentence: str) -> bool:
     return bool(re.search(rf"(?:^|[.!?…,;:—–«»“”\"(]|(?:^|\s)-)\s*{re.escape(word)}\s*(?:$|[.!?…,;:—–«»“”\")])", sentence, re.I))
 
 
+# «Hem de conviure», «I have to go»: what it means isn't «tener» or «haber»
+_MUST = {
+    "ca": (re.compile(r"h(?:e|as|a|em|eu|an|avi(?:a|es|en)|avíe[mu]|aur(?:é|às|à|em|eu|an|i(?:a|es|en)|íe[mu])|ag(?:i|is|in)"
+                      r"|[aà]gi[mu]|agué(?:s|ssi[mu])|aguessi[ns]|aver|avent)"), r"\s+d(?:e\s+|')(?:no\s+)?\w+re?(?:['-]\w+)*(?![\w'])"),
+    "en": (re.compile("have|has|had|having"), r"\s+to\s+\w"),
+}
+_GOT = r"(?:\b(?:have|has|had)|'(?:ve|s|d))\s+got\s+"
+
+
+def _must(code: str, word: str, sentence: str) -> list[str]:
+    said = sentence.replace("’", "'")
+    if code == "en" and word == "got" and (have := re.search(_GOT + r"(to|an?|the|some|any|no|my|your|his|her|our|their|two|three)\b", said, re.I)):
+        return ["tener que", "deber"] if have[1].lower() == "to" else ["tener"]
+    forms, after = _MUST.get(code, (None, ""))
+    if forms and forms.fullmatch(word) and re.search(rf"\b{word}{after}", said, re.I):
+        return ["tener que", "haber de" if code == "ca" else "deber"]
+    return []
+
+
 def senses(code: str, form: str, pos: str, sentence: str = "") -> list[str]:
     """What the word means in that form, the most usual first; [] if it isn't one of these."""
     word = form.strip().lower().replace("’", "'")
+    if found := _must(code, word, sentence):
+        return found
     if (found := _LISTS.get((code, "alone"), {}).get(word)) and sentence and _by_itself(form.strip(), sentence):
         return found
     if code == "fr" and pos == "NOUN" and word in ("ton", "son") and not re.search(rf"\b(?:l|d'un|un|du|de|ce|au|quel|m[êe]me|bon|le)\s+{word}\b", sentence, re.I):

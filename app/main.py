@@ -463,8 +463,12 @@ def _everyday(selection: str, senses: list, info: dict) -> list:
     first = [(es, kind) for es in small] or next((b for t in terms if (b := basics.senses(code, t, kind))), [])
     info["small"], info["everyday"] = bool(small), len(first)
     info["doubted"] = set().union(*(basics.doubted(code, t, kind) for t in terms))
-    have = {_bare(es) for es, _ in first}
-    return first + [x for x in senses if _bare(x[0]) not in have]
+    if not first:
+        return senses
+    once: dict = {}                      # «haber» comes twice, as an auxiliary and as a verb
+    for es, pos in [*first, *senses]:
+        once.setdefault(_bare(es), (es, pos))
+    return list(once.values())
 
 
 def _book_senses(selection: str, info: dict,
@@ -596,6 +600,8 @@ def _word_senses(selection: str, info: dict,
         if name := _a_name(selection, info, senses, sentence_es):
             senses = [name, *(x for x in senses if x[0] != name[0])]
             word_es, info["at"] = name[0], 0
+        elif not senses and word_es.lower() == selection.strip().lower():
+            word_es = selection.strip()              # left as it was: «Laurenz», and not «laurenz»
         elif not senses and info["pos"] == "PROPN" and re.search(rf"\b{re.escape(selection.strip())}\b", sentence_es):
             word_es = selection.strip()              # «Calvin», and not «Calvino»
     if info["pos"] == "PROPN" and selection.islower() and senses:
@@ -844,6 +850,8 @@ def _as_entry(es: str, info: dict) -> str:
     word = word[:1].lower() + word[1:]
     if " " in word:
         return word
+    if info["pos"] == "NOUN":                                          # «la mamada» isn't «mamado»
+        return spanish.one(word)
     return spanish.entry(word, info["pos"] in ("VERB", "AUX"))
 
 

@@ -224,6 +224,7 @@ def test_on_vit_is_to_live_and_not_to_see(form):
 
 @pytest.mark.parametrize("line, at, want", [
     ("va a atacarnos", 0, "atacar"), ("va a atacarnos", 2, "atacar"), ("tenemos que cerrar", 0, "cerrar"), ("tenemos que cerrar", 2, "cerrar"),
+    ("volví a cerrar", 0, "volver a cerrar"),            # «recommencer»
 ])
 def test_going_to_attack_us_is_to_attack(line, at, want):
     """«foncer» was «ir a atacarnos», and «barrer», «tener que cerrar»."""
@@ -256,3 +257,78 @@ def test_slang_does_not_hide_a_word_of_the_list(look, monkeypatch):  # noqa: F81
 
 def test_a_doubt_counts_for_the_german_adverbs_too():
     assert basics.doubted("de", "innerlich", "adv") == {"interno"}
+
+
+# ---------- seen when looking the old cards up again ----------
+
+@pytest.mark.parametrize("code, word, sentence, want", [
+    ("ca", "hem", "Hem de conviure tots junts.", "tener que"),
+    ("ca", "haurem", "Ens haurem d’espavilar sense ella.", "tener que"),
+    ("ca", "has", "Has de no fer-ne cas.", "tener que"),
+    ("ca", "hem", "Ja hem sopat.", ""), ("ca", "hem", "Ja n'hem fet de grosses.", ""),
+    ("en", "have", "I have to go now.", "tener que"), ("en", "had", "It had to do with you.", "tener que"),
+    ("en", "have", "I have two dogs.", ""),
+    ("en", "got", "I've got to go.", "tener que"), ("en", "got", "He’s got a car.", "tener"),
+    ("en", "got", "She got a letter.", ""), ("en", "got", "I've got used to it.", ""),
+])
+def test_to_have_to_is_not_to_have(code, word, sentence, want):
+    """«Hem de conviure» came out as «tener»."""
+    assert (little_words.senses(code, word, "AUX", sentence) or [""])[0] == want
+
+
+@pytest.mark.parametrize("code, word, lemma, pos, line, senses, want", [
+    ("ca", "assembleu", "assemblar", "VERB", "Os parecéis mucho.", ["asemejar"], "parecerse"),
+    ("fr", "braquage", "braquage", "NOUN", "Hubo un atraco.", ["robo", "deflexión"], "atraco"),
+    ("fr", "braqueurs", "braqueur", "NOUN", "Los atracadores se han ido.", ["alunicero"], "atracador"),
+    ("fr", "râle", "râler", "VERB", "Se queja mucho.", ["quejar"], "quejarse"),
+])
+def test_words_that_were_better_before(look, code, word, lemma, pos, line, senses, want):  # noqa: F811
+    assert look(word, pos, line, "xyz", *senses, lemma=lemma, code=code)[0] == want
+
+
+def test_it_is_necessary_is_one_of_the_senses_of_cal():
+    assert ("ser necesario", "verb") in basics.senses("ca", "caldre", "verb")
+
+
+# ---------- and when looking the random words up again ----------
+
+@pytest.mark.parametrize("word, verb, want", [
+    ("dispuestas", True, "dispuesto"), ("abiertos", True, "abierto"), ("cuesta", True, "costar"), ("sometidas", True, "sometido"),
+])
+def test_a_participle_without_ado(word, verb, want):
+    assert spanish.entry(word, verb) == want
+
+
+def test_a_noun_keeps_its_gender(look):  # noqa: F811
+    """«la mamada» came out as «mamado»."""
+    assert look("Zzz", "NOUN", "Le dio una llamada.", "llamadas", "timbre", code="de")[0] == "llamada"
+
+
+@pytest.mark.parametrize("word", ["Laurenz", "Perfect"])
+def test_what_was_left_untranslated_keeps_its_capital(look, word):  # noqa: F811
+    info = {"lemma": word.lower(), "gloss_key": word.lower(), "pos": "NOUN", "word_es": word, "sentence": f"Mit {word}."}
+    look("x", "NOUN", "", "", "gato")             # without dictionaries
+    config.write_settings({"language": "de", "base_language": "es"})
+    assert main._word_senses(word, info, "Brenda y Laurenz.")[1] == word
+
+
+def test_to_do_it_again_is_not_what_is_done(look):  # noqa: F811
+    """«J'ai recommencé à…», «volví a tener…»: it took «tener»."""
+    assert look("recommencé", "VERB", "Volví a tener fe.", "volver", lemma="recommencer", code="fr")[0].startswith("volver a")
+
+
+@pytest.mark.parametrize("code, word, lemma, pos, line, want", [
+    ("de", "klarzukommen", "klarkommen", "VERB", "Para estar sola.", "arreglárselas"),
+    ("en", "Boo", "boo", "INTJ", "¡Bu! Aquí estoy.", "bu"),
+])
+def test_more_words_of_the_list(look, code, word, lemma, pos, line, want):  # noqa: F811
+    assert look(word, pos, line, "xyz", "disparate", lemma=lemma, code=code)[0] == want
+
+
+def test_the_jig_is_up_without_the(monkeypatch):
+    assert "jig is up" in _said(monkeypatch, "en", "Jig 's up", jig=("jig", "PROPN"), s=("be", "AUX"))
+
+
+def test_hem_de_does_not_say_haber_twice(look):  # noqa: F811
+    both = [("haber", "vbhaver"), ("haber", "vblex"), "caber"]
+    assert look("hem", "AUX", "Tenemos que ir.", "haber", *both, lemma="haver", code="ca", sentence="Hem d'anar-hi.")[2] == ["tener que", "haber de", "haber", "caber"]

@@ -124,7 +124,7 @@ def one(word: str) -> str:
 
 _ORDERS = {"vete": "irse", "vámonos": "irse", "váyase": "irse", "dime": "decir", "dile": "decir", "dinos": "decir", "dígame": "decir"}
 _JOINED = re.compile(r"[aeiouáéíóú](?:te|se)$")
-_PAST = re.compile(r"[^\W\d_]{2,}[ai]d[oa]s?$")
+_PAST = re.compile(r"(?:[^\W\d_]{2,}[ai]d|[^\W\d_]*(?:puest|[cb]iert|muert|[vd]uelt|scrit))[oa]s?$")
 
 
 def entry(word: str, verb: bool) -> str:

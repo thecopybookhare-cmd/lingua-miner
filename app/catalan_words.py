@@ -66,6 +66,7 @@ adonar = darse cuenta
 afanyar = darse prisa
 amorrar = amorrar, beber a morro
 apretar = apretar
+assemblar = parecerse, parecer
 atabalar = agobiar, marear
 avorrir = aburrir
 cardar = follar
