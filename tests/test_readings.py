@@ -10,11 +10,13 @@ from app import languages, main, nlp, readings
 SAID = {
     "昨日、友達と映画を見た。": "昨日=キノウ 、=、 友達=トモダチ と=ト 映画=エイガ を=ヲ 見=ミ た=タ 。=。",
     "学校へ行った。": "学校=ガッコウ へ=ヘ 行っ=イッ た=タ 。=。",
-    "門が開いた。": "門=モン が=ガ 開い=アイ た=タ 。=。",
+    "門が開いた。": "門=モン が=ガ 開い=ヒライ た=タ 。=。",
     "また来なかった。": "また=マタ 来=コ なかっ=ナカッ た=タ 。=。",
-    "辛いカレー、辛い別れ": "辛い=カライ カレー=カレー 、=、 辛い=ツライ 別れ=ワカレ",
+    "このカレーは辛かった。": "この=コノ カレー=カレー は=ハ 辛かっ=ツラカッ た=タ 。=。",
+    "何を見た？": "何=ナン を=ヲ 見=ミ た=タ ？=?", "何ですか": "何=ナン です=デス か=カ",
+    "私は九時に来た。": "私=ワタクシ は=ハ 九=キュウ 時=ジ に=ニ 来=キ た=タ 。=。",
     "東京タワーへ": "東京=トウキョウ タワー=タワー へ=ヘ",
-    "謎鱻だ": "謎=ナゾ 鱻= だ=ダ",
+    "謎鱻だ": "謎=ナゾ 鱻=鱻 だ=ダ",
     "開く": "開く=ヒラク", "食べる": "食べる=タベル", "一緒に": "一緒=イッショ に=ニ", "出来た": "出来=デキ た=タ",
 }
 
@@ -37,7 +39,9 @@ def japanese(monkeypatch):
 @pytest.mark.parametrize("word, line, kana", [
     ("昨日", "昨日、友達と映画を見た。", "きのう"),
     ("行っ", "学校へ行った。", "いっ"),
-    ("辛い", "辛いカレー、辛い別れ", "からい"),
+    ("何", "何を見た？", "なに"), ("何", "何ですか", "なん"),   # the tokenizer always says «なん»
+    ("私", "私は九時に来た。", "わたし"),                      # and «わたくし», which is for speeches
+    ("九時", "私は九時に来た。", "くじ"),                      # and piece by piece, «きゅうじ»
     ("東京タワー", "東京タワーへ", "とうきょうたわー"),      # several pieces at once
     ("食べる", "", "たべる"),
     ("食べる", "学校へ行った。", "たべる"),                     # it isn't in that line
@@ -45,14 +49,16 @@ def japanese(monkeypatch):
     ("鱻", "謎鱻だ", ""), ("謎鱻", "謎鱻だ", ""),                # the dictionary doesn't know
 ])
 def test_how_it_is_read_there(word, line, kana):
-    SAID.setdefault("鱻", "鱻="), SAID.setdefault("謎鱻", "謎=ナゾ 鱻=")
+    SAID.setdefault("鱻", "鱻=鱻"), SAID.setdefault("謎鱻", "謎=ナゾ 鱻=鱻")
     assert readings.kana(word, line) == kana
 
 
 @pytest.mark.parametrize("word, lemma, line, kana", [
     ("行っ", "行く", "学校へ行った。", "いく"),
     ("見", "見る", "昨日、友達と映画を見た。", "みる"),
-    ("開い", "開く", "門が開いた。", "あく"),         # on its own it is «ひらく»: another verb
+    ("開い", "開く", "門が開いた。", "あく, ひらく"),  # two verbs: the tokenizer can't tell them apart
+    ("辛かっ", "辛い", "このカレーは辛かった。", "からい, つらい"),
+    ("何", "何", "何を見た？", "なに"),
     ("来", "来る", "また来なかった。", "くる"),       # こ, き, く: the only one that does this
     ("出来", "出来る", "出来た", "できる"),
     ("昨日", "昨日", "昨日、友達と映画を見た。", "きのう"),
@@ -93,14 +99,33 @@ def test_without_the_model_there_is_none(monkeypatch):
 def test_its_sounds_are_those_of_the_reading():
     """espeak reads a kanji as «Chinese letter»."""
     with patch.object(main.ipa, "ipa", lambda t: f"/{t}/"):
-        assert main._ipa("昨日", "昨日、友達と映画を見た。") == "/きのう/"
-        assert main._ipa("へ", "学校へ行った。") == "/へ/"
+        assert main._ipa("昨日", "昨日、友達と映画を見た。", "昨日") == "/きのう/"
+        assert main._ipa("へ", "学校へ行った。", "へ") == "/へ/"
+        assert main._ipa("開い", "門が開いた。", "開く") == "", "nobody knows which of the two"
 
 
-def test_with_the_real_tokenizer():
+@pytest.fixture
+def real():
     """Only where Sudachi is installed: it comes with the Japanese model."""
     pytest.importorskip("sudachipy"), pytest.importorskip("sudachidict_core")
     import spacy
-    with patch.object(nlp, "_spacy", lambda real=spacy.blank("ja"): real):
-        assert readings.headword("行っ", "行く", "VERB", "学校へ行った。") == "行く (いく)"
-        assert readings.kana("昨日", "昨日、友達と映画を見た。") in ("きのう", "さくじつ")
+    return spacy.blank("ja")
+
+
+def test_the_real_tokenizer_says_that(real):
+    for line, said in SAID.items():
+        pieces = [(t.text, next(iter(t.morph.get("Reading")), "")) for t in real.tokenizer(line)]
+        assert pieces == [tuple(x.split("=")) for x in said.split()], line
+
+
+@pytest.mark.parametrize("line, word, kana", [
+    ("今日は一人で学校へ行った。", "一人", "ひとり"), ("まだ誰も来ない。", "来", "くる"),
+    ("何も知らない。", "何", "なに"), ("何と言った？", "何", "なん"), ("何時に起きる？", "何時", "なんじ"),
+    ("日本の冬は寒い。", "日本", "にほん"), ("明日、電車で来ます。", "明日", "あした"),
+    ("二十歳になりました。", "二十歳", "はたち"), ("お母さんは上手に話す。", "上手", "じょうず"),
+    ("早く帰ろう。", "帰ろう", "かえる"), ("二人で行こう。", "二人", "ふたり"),
+])
+def test_everyday_sentences_with_the_real_tokenizer(real, monkeypatch, line, word, kana):
+    monkeypatch.setattr(nlp, "_spacy", lambda: real)
+    lemma = next(t.lemma_ for t in real.tokenizer(line) if t.text == word)
+    assert readings.headword(word, lemma, "", line) == f"{lemma} ({kana})"

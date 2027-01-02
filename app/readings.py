@@ -1,14 +1,24 @@
 """How a Japanese word is read, in hiragana: «行く» is «いく».
 
-The tokenizer of spaCy's Japanese model (Sudachi) knows how each piece is read in its line:
-«辛い» is «からい» for a curry and «つらい» for a goodbye. It is asked there, and the
-dictionary form, the one to learn, takes its beginning from it: «開い» read «あい» is
-«開く (あく)», not «ひらく».
+The tokenizer of spaCy's Japanese model (Sudachi) knows how each piece is read in its
+line. It is asked there, and the dictionary form, the one to learn, takes its beginning
+from it: «行っ» read «いっ» is «行く (いく)».
+
+It always gives one reading, even where there are two: «辛い» is «つらい» for it, also in a
+curry. What it is known to get wrong is written down here, and where the line doesn't say
+which one it is, both are shown.
 """
 import re
 
 from . import nlp
 
+# What people say, where it gives another one
+_USUAL = {"私": "わたし", "明日": "あした", "一昨日": "おととい", "日本": "にほん", "何時": "なんじ",
+          "四月": "しがつ", "七月": "しちがつ", "九月": "くがつ",        # piece by piece, «よんがつ»
+          "四時": "よじ", "七時": "しちじ", "九時": "くじ", "四人": "よにん"}
+# Two words written the same
+_SEVERAL = {"開く": "あく, ひらく", "辛い": "からい, つらい", "止める": "とめる, やめる",
+            "空く": "あく, すく", "金": "かね, きん"}
 _KANJI = re.compile("[々〆ヶ㐀-䶿一-鿿豈-\ufaff]")
 
 
@@ -41,11 +51,25 @@ def _span(pieces: list[tuple[str, str]], word: str) -> str | None:
     return None
 
 
+def ambiguous(lemma: str) -> bool:
+    return lemma in _SEVERAL
+
+
+def _what(sentence: str) -> str:
+    """«何» is «なん» before some sounds («何ですか», «何の») and «なに» anywhere else."""
+    after = sentence.partition("何")[2][:1]
+    return "なん" if after and after in "でとのだな" else "なに"
+
+
 def kana(word: str, sentence: str = "") -> str:
     """How that word is read in its line. "" if it has no kanji, or it isn't known."""
     word = word.strip()
     if not _KANJI.search(word):
         return ""
+    if word == "何":
+        return _what(sentence)
+    if word in _USUAL:
+        return _USUAL[word]
     said = _span(_pieces(sentence), word)
     if said is None:
         said = _span(_pieces(word), word) or ""
@@ -53,6 +77,8 @@ def kana(word: str, sentence: str = "") -> str:
 
 
 def _dictionary_form(word: str, lemma: str, sentence: str) -> str:
+    if lemma in _SEVERAL:
+        return _SEVERAL[lemma]
     if lemma == word:
         return kana(word, sentence)
     if lemma == "来る":                   # こない, きた, くる: the only one whose beginning changes

@@ -3053,10 +3053,13 @@ def _back(selection: str, info: dict, frase_es: str) -> dict:
             "definicio": "" if info["own_form"] else _definition_text(selection, info["gloss_key"], info["pos"])}
 
 
-def _ipa(selection: str, sentence: str) -> str:
+def _ipa(selection: str, sentence: str, lemma: str) -> str:
+    if not languages.profile().get("readings"):
+        return ipa.ipa(selection)
+    if readings.ambiguous(lemma):
+        return ""
     # espeak reads a kanji as «Chinese letter»: it is given its kana
-    kana = _guarded(readings.kana, selection, sentence) if languages.profile().get("readings") else ""
-    return ipa.ipa(kana or selection)
+    return ipa.ipa(_guarded(readings.kana, selection, sentence) or selection)
 
 
 @app.post("/api/lookup")
@@ -3097,7 +3100,7 @@ def lookup(req: LookupReq, request: Request):
         "userdefs": [{"text": d, "source": s} for d, s in userdefs[:4]],
         "word_es": word_es,
         "sentence_es": sentence_es, "sentence_by": by,
-        "ipa": _ipa(req.selection, req.sentence),
+        "ipa": _ipa(req.selection, req.sentence, lemma),
         "tts": piper_tts.available(),
         # verlan spelled like a form of another word
         "own_form": info["own_form"],
