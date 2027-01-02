@@ -4,7 +4,7 @@ The lines here are made up; each one has the same problem as a real one."""
 import pytest
 
 import app.main as main
-from app import config, counterpart, french_bases, little_words, nlp, spanish, verbforms
+from app import basics, config, counterpart, french_bases, little_words, nlp, spanish, verbforms
 from tests.test_idioms import _said
 from tests.test_right_sense import look  # noqa: F401
 
@@ -131,6 +131,7 @@ def test_a_sense_that_is_a_form_of_another_is_not_shown(senses, kept):
     ("Ai", "INTJ", "Ai, qué pena.", "AI", ["ay", "AI"], "ay"),
     ("truita", "NOUN", "Quiero trucha de patatas.", "trucha", ["tortilla", "trucha"], "tortilla"),
     ("esmorzar", "VERB", "¿Vamos a almorzar?", "almorzar", ["almorzar"], "desayunar"),
+    ("Quasi", "ADV", "Cuasi no es.", "cuasi", ["cuasi"], "casi"),
     ("quasi", "ADV", "Cuasi no llego.", "cuasi", ["cuasi"], "casi"),
 ])
 def test_the_usual_slips_of_the_translator_are_not_believed(look, word, pos, line, mt, senses, want):  # noqa: F811
@@ -251,3 +252,7 @@ def test_slang_does_not_hide_a_word_of_the_list(look, monkeypatch):  # noqa: F81
     config.write_settings({"language": "fr", "base_language": "es"})
     monkeypatch.setattr(main, "_all_senses", lambda sel, info, line: (info.update(slang_first=True, book_first=False), ([("rayarse", "verb")], "rayarse", False))[1])
     assert look("flippant", "VERB", "Este lugar es raro.", "xyz", "rayarse", lemma="flipper")[0] == "espeluznante"
+
+
+def test_a_doubt_counts_for_the_german_adverbs_too():
+    assert basics.doubted("de", "innerlich", "adv") == {"interno"}

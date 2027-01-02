@@ -528,12 +528,15 @@ for _kind, _text in catalan_words.WORDS.items():
 
 def senses(code: str, word: str, kind: str) -> list[tuple[str, str]]:
     """[(Spanish, part of speech)] for the word, or [] if dictionary order is fine."""
+    return [(es, kind) for es in _row(code, word, kind) if es[0] != "-"]
+
+
+def _row(code: str, word: str, kind: str) -> list[str]:
     book, word = _WORDS.get(code, {}), word.lower().replace("’", "'")
     kinds = [kind, ""]
     if code == "de" and kind in ("adj", "adv"):       # «er ist stinksauer»: the analyser says adverb
         kinds = [kind, "adj", "adv", ""]
-    row = next((r for k in kinds if (r := book.get(k, {}).get(word))), [])
-    return [(es, kind) for es in row if es[0] != "-"]
+    return next((r for k in kinds if (r := book.get(k, {}).get(word))), [])
 
 
 def of_any_kind(code: str, word: str) -> bool:
@@ -544,5 +547,4 @@ def of_any_kind(code: str, word: str) -> bool:
 
 def doubted(code: str, word: str, kind: str) -> set[str]:
     """What the translator always says for this word, and is not it: after a "-" in the list."""
-    book, word = _WORDS.get(code, {}), word.lower().replace("’", "'")
-    return {es[1:] for k in (kind, "") for es in book.get(k, {}).get(word, []) if es[0] == "-"}
+    return {es[1:] for es in _row(code, word, kind) if es[0] == "-"}

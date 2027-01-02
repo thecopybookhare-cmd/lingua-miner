@@ -301,6 +301,7 @@ down = abajo, hacia abajo
 """,
     ("en", "any"): """
 'm = ser, estar
+'ve = haber
 gonna = ir a
 wanna = querer
 gotta = tener que
@@ -327,6 +328,8 @@ come = ven, vamos
 please = por favor
 """,
     ("fr", "pron"): """
+il = él
+ils = ellos
 le = lo, el
 la = la
 les = los, las
@@ -358,7 +361,7 @@ y = ahí, allí
 ce = este, ese
 cet = este, ese
 cette = esta, esa
-ces = estos, esos
+ces = estos, estas, esos
 celui = el, aquel
 celle = la, aquella
 ceux = los, aquellos
