@@ -27,7 +27,7 @@ def cuts(monkeypatch):
     """What is asked of ffmpeg: (what, from, until)."""
     done = []
     monkeypatch.setattr(media, "cut_audio", lambda src, a, b, out, **k: done.append(("audio", a, b)))
-    monkeypatch.setattr(media, "snapshot", lambda src, t, out: done.append(("image", t, t)))
+    monkeypatch.setattr(media, "snapshot", lambda src, t, out, **k: done.append(("image", t, t)))
     monkeypatch.setattr(media, "animated_clip", lambda src, a, b, out, **k: done.append(("clip", a, b)))
     return done
 

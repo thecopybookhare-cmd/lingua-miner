@@ -13,6 +13,7 @@ function paintCards() {
     b.setAttribute("aria-pressed", String(b.dataset.kind === kind));
   $("set-card-kind").value = kind;
   $("set-card-back").value = SETTINGS.card_back || "both";
+  $("set-card-picture").value = SETTINGS.card_picture || "light";
   const back = $("set-back-note");
   back.hidden = SETTINGS.card_back !== "definition";
   back.dataset.i18n = SETTINGS.language === "en" ? "set.back_note_en" : "set.back_note";
@@ -108,6 +109,7 @@ function initCards() {
     await setCardKind($("set-card-kind").value);
     refreshNoteTypes(); refreshCardDesign();          // each kind has its own
   };
+  $("set-card-picture").onchange = () => saveSettings({ card_picture: $("set-card-picture").value });
   $("set-card-back").onchange = () => saveSettings({ card_back: $("set-card-back").value });
   $("set-note-type").onchange = pickNoteType;
 }

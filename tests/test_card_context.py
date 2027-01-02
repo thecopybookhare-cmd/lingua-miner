@@ -101,8 +101,8 @@ def test_video_card_text_and_audio_follow_the_context(tmp_path, monkeypatch):
                                  transcript_json=json.dumps(ZDF))
     cut, shot = {}, {}
     monkeypatch.setattr(main.media, "cut_audio", lambda src, a, b, dest, trim=False: cut.update(a=a, b=b))
-    monkeypatch.setattr(main.media, "snapshot", lambda src, ts, dest: shot.update(ts=ts))
-    monkeypatch.setattr(main.media, "animated_clip", lambda src, a, b, dest, timeout=0: shot.update(a=a, b=b))
+    monkeypatch.setattr(main.media, "snapshot", lambda src, ts, dest, **k: shot.update(ts=ts))
+    monkeypatch.setattr(main.media, "animated_clip", lambda src, a, b, dest, **k: shot.update(a=a, b=b))
     monkeypatch.setattr(main.translate, "sentence", lambda t: "ES")
     monkeypatch.setattr(main, "_word_info", lambda sel, txt: {
         "lemma": "kunst", "pos": "NOUN", "headword": "", "gloss_key": "kunst", "word_es": "arte"})

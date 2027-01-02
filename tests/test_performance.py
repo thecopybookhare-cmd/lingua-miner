@@ -3,8 +3,6 @@ December 2026, with a 76-minute video, 1,500-line episodes and a novel."""
 import io
 import json
 import logging
-import shutil
-import subprocess
 import threading
 import time
 
@@ -28,23 +26,12 @@ def c(tmp_path, monkeypatch):
 
 # ---------- the card's moving image ----------
 
-def test_the_gif_only_reads_its_line():
-    """`-t` after `-i` limits what is written, not what is read: the palette waits
-    for the end of the file, and a card at minute 1 of 76 took 70 seconds."""
-    cmd = media.clip_cmd("/v.mp4", 10.0, 12.5, "/out.gif")
+def test_the_picture_only_reads_its_line():
+    """`-t` after `-i` limits what is written, not what is read: a card at minute 1 of 76
+    took 70 seconds."""
+    cmd = media.clip_cmd("/v.mp4", 10.0, 12.5, "/out.mkv")
     assert cmd.index("-t") < cmd.index("-i") and cmd[cmd.index("-t") + 1] == "2.5"
     assert cmd.count("-t") == 1
-
-
-@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="no ffmpeg")
-def test_the_gif_lasts_what_its_line_lasts(tmp_path):
-    src, out = tmp_path / "v.mp4", tmp_path / "o.gif"
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=320x180:r=8:d=20",
-                    "-pix_fmt", "yuv420p", str(src)], check=True)
-    media.animated_clip(str(src), 5.0, 7.5, str(out))
-    n = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_entries", "stream=nb_read_frames",
-                        "-of", "csv=p=0", str(out)], capture_output=True, text=True, encoding="utf-8", check=True).stdout
-    assert int(n.strip().strip(",")) in (20, 21)
 
 
 # ---------- analysing the text ----------

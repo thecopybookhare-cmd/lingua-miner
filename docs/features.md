@@ -49,6 +49,8 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   **Settings → Anki** and LinguaMiner works out which field takes the word, the
   sentence, the audio, the picture… You can change any of them. It only adds cards:
   the note type stays as you made it.
+- 🎞️ **The picture as you want it**: light, sharp or HD, in **Settings → Anki**. The
+  lighter it is, the less your collection weighs.
 - 🖌️ **Your own card design**: change the front, the back or the styling of the
   *LinguaMiner* note type in Anki and it stays that way. **Settings → Anki** puts
   LinguaMiner's if you want it, and keeps yours so you can go back.

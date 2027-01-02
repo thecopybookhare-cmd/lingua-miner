@@ -9,10 +9,10 @@ them exist since asbplayer 1.23.0, the version that brought animated images.
 """
 
 
-def settings(port: int, note_type: str) -> dict:
-    """The asbplayer keys for this install (its port and its note type). 420 px
-    is the width of the app's GIFs (media.clip_cmd): with no limit, asbplayer
-    records the whole window and doesn't reach 25 fps."""
+def settings(port: int, note_type: str, picture: int = 420) -> dict:
+    """The asbplayer keys for this install (its port, its note type and the width of
+    its cards' pictures). Never more than 720: asbplayer records the whole window, and
+    with a big one it doesn't reach 25 fps."""
     return {
         "webSocketClientEnabled": True,
         "webSocketServerUrl": f"ws://127.0.0.1:{port}/ws",
@@ -30,6 +30,6 @@ def settings(port: int, note_type: str) -> dict:
         "streamingTakeScreenshot": True,
         "streamingMediaFragmentFormat": "webp",    # Animated WebP
         "streamingAnimatedImageFps": 25,
-        "maxImageWidth": 420,
+        "maxImageWidth": min(picture, 720),
         "maxImageHeight": 0,                   # 0: no limit; the width rules
     }

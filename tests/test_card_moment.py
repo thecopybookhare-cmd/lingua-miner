@@ -2,6 +2,7 @@
 real ffmpeg, and a film whose picture says the second it is at."""
 import shutil
 import subprocess
+from unittest.mock import patch
 
 import pytest
 
@@ -43,10 +44,11 @@ def _seconds(path) -> list[float]:
 def test_the_picture_is_the_one_of_the_line(bars, bars_server, tmp_path, name, start):
     """It began at the start of the piece, up to ten seconds before (27 Dec 2026)."""
     src = media.Remote(bars_server[0], {}) if name == "film.m3u8" else str(bars / name)
-    win, still, clip = (str(tmp_path / x) for x in ("w.mp4", "p.jpg", "c.gif"))
+    win, still, clip = (str(tmp_path / x) for x in ("w.mp4", "p.jpg", "c.mkv"))
     media.download_window(src, start, 3.0, win)
     media.snapshot(win, 1.2, still)
-    media.animated_clip(win, 0.0, 2.5, clip)
+    with patch.object(media, "_animated_webp", shutil.copy):      # not every ffmpeg reads an animated WebP
+        media.animated_clip(win, 0.0, 2.5, clip)
     assert _seconds(still) == pytest.approx([start + 1.2], abs=0.11)
     seen = _seconds(clip)
     assert (seen[0], seen[-1]) == pytest.approx((start, start + 2.4), abs=0.21)

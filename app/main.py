@@ -80,7 +80,7 @@ from . import (
 
 
 def _gc_media():
-    """Every preview leaves cm-*.mp3/.jpg/.gif even if the card is cancelled, and
+    """Every preview leaves cm-*.mp3/.jpg/.webp even if the card is cancelled, and
     every pronunciation a wav; without this MEDIA_DIR grows for ever. Deletes
     the cm-* older than 1 day that no card references and the voice wavs older
     than 30 days (cached by hash: they regenerate by themselves)."""
@@ -1236,6 +1236,8 @@ DEFAULT_SETTINGS = {
     "card_kind": "word",
     # on its back: "both" (translation and definition) or only the "definition"
     "card_back": "both",
+    # how big its picture is, and so what it weighs: media.PICTURES
+    "card_picture": "light",
     # making a card also asks the AI model for its explanation (explain.py). Off: until it
     # is turned on, nothing is sent without pressing «Explain it»
     "explain_cards": False,
@@ -3387,12 +3389,16 @@ class PreviewReq(BaseModel):
     seg_start: float | None = None
 
 
+def _picture_width() -> int:
+    return media.PICTURES.get(_settings()["card_picture"], media.PICTURES["light"])
+
+
 def _cut_media(s: dict, segs: list, segment_index: int, desde: int, hasta: int,
                offset: float = 0.0, rate: float = 1.0) -> tuple[str, str, str]:
-    """The audio, the screenshot and the GIF of a card, cut from the video: the
+    """The audio, the screenshot and the clip of a card, cut from the video: the
     name of each file, or "" for whatever didn't come out."""
     seg = segs[segment_index]
-    # the audio covers the whole context; the image and GIF, the word's line: if
+    # the audio covers the whole context; the image and the clip, the word's line: if
     # not, with the previous sentence in front the screenshot showed another
     # scene
     start = _on_film(segs[desde]["start"], offset, rate)
@@ -3405,16 +3411,17 @@ def _cut_media(s: dict, segs: list, segment_index: int, desde: int, hasta: int,
 
     base = uuid.uuid4().hex[:10]
     audio_name, image_name = f"cm-{base}.mp3", f"cm-{base}.jpg"
-    clip_name = f"cm-{base}.gif"
-    MAX_GIF = 6.0
+    clip_name = f"cm-{base}.webp"
+    width = _picture_width()
+    MAX_CLIP = 6.0
 
-    # Streams: download ONE local window and take screenshot + GIF from it.
-    # Without this the GIF decoded several seconds of HD from the stream
+    # Streams: download ONE local window and take screenshot + clip from it.
+    # Without this the clip decoded several seconds of HD from the stream
     # (minutes) and used up the timeout → the card fell back to image only "at
     # some moments".
     win_path = None
     if s.get("source_type") == "stream":
-        win_dur = min(max(0.1, vend - vstart), MAX_GIF) + 0.5
+        win_dur = min(max(0.1, vend - vstart), MAX_CLIP) + 0.5
         wp = config.MEDIA_DIR / f"cm-{base}-win.mp4"
         try:
             media.download_window(src, vstart, win_dur, str(wp))
@@ -3424,9 +3431,9 @@ def _cut_media(s: dict, segs: list, segment_index: int, desde: int, hasta: int,
 
     video_src = win_path or src
     # inside the window times are relative (starts at 0); direct uses the originals
-    win_content = min(max(0.1, vend - vstart), MAX_GIF)
+    win_content = min(max(0.1, vend - vstart), MAX_CLIP)
     snap_ts = min(max(0.0, mid - vstart), win_content - 0.1) if win_path else mid
-    gif_start, gif_end = (0.0, win_content) if win_path else (vstart, vstart + win_content)
+    clip_start, clip_end = (0.0, win_content) if win_path else (vstart, vstart + win_content)
 
     audio_ok = image_ok = clip_ok = True
     try:
@@ -3437,20 +3444,21 @@ def _cut_media(s: dict, segs: list, segment_index: int, desde: int, hasta: int,
         _log.warning("audio de tarjeta falló: %s", e)
         audio_ok = False
     try:
-        media.snapshot(video_src, snap_ts, str(config.MEDIA_DIR / image_name))
+        media.snapshot(video_src, snap_ts, str(config.MEDIA_DIR / image_name),
+                       width=max(width, media.STILL))
     except Exception as e:
         _log.warning("captura de tarjeta falló: %s", e)
         image_ok = False
     try:
         # animated clip only makes sense for video sources
         if image_ok:
-            media.animated_clip(video_src, gif_start, gif_end,
+            media.animated_clip(video_src, clip_start, clip_end,
                                 str(config.MEDIA_DIR / clip_name),
-                                timeout=(60 if win_path else 90))
+                                timeout=(60 if win_path else 90), width=width)
         else:
             clip_ok = False
     except Exception as e:
-        _log.warning("GIF de tarjeta falló: %s", e)
+        _log.warning("clip de tarjeta falló: %s", e)
         clip_ok = False
     finally:
         if win_path:
@@ -4802,7 +4810,7 @@ def asb_settings_file(request: Request):
     """Gives "Settings for asbplayer": a file to import into asbplayer
     (Ajustes → Otros → «Importar Ajustes») with everything it needs."""
     from . import asbsettings
-    body = asbsettings.settings(request.url.port or 8977, _asb_note_type())
+    body = asbsettings.settings(request.url.port or 8977, _asb_note_type(), _picture_width())
     return JSONResponse(body, headers={
         "Content-Disposition": "attachment; filename=linguaminer-asbplayer.json"})
 
@@ -5713,6 +5721,7 @@ def _settings_payload() -> dict:
     # the "try with an example" button only where there are validated sentences
     s["has_sample"] = sample.available(languages.active_code())
     s["opensubs"] = opensubs.enabled(languages.active_code())
+    s["picture_width"] = _picture_width()        # for the extension, which records it
     return s
 
 
@@ -5798,11 +5807,12 @@ _SETTING_TYPES = {
     "card_examples": int,
     "base_language": str, "rec_min_zipf": (int, float),
     "reader_mark_known": bool, "card_layout": str, "deck_by_lang": dict,
-    "card_kind": str, "card_back": str, "explain_cards": bool,
+    "card_kind": str, "card_back": str, "card_picture": str, "explain_cards": bool,
     "language_chosen": bool, "update_notice": bool, "ext_notice": bool, "ext_seen": bool, "guide": str, "guide_where": str,
 }
 _SETTING_VALUES = {"guide": ("", "on", "done"), "guide_where": ("", "own", "netflix"),
-                   "card_kind": anki.CARD_KINDS, "card_back": ("both", "definition")}
+                   "card_kind": anki.CARD_KINDS, "card_back": ("both", "definition"),
+                   "card_picture": tuple(media.PICTURES)}
 _SETTING_RANGES = {"sub_scale": (0.3, 3.0), "speed_default": (0.25, 3.0),
                    "anki_port": (1, 65535), "rec_min_zipf": (0, 7),
                    "card_sentences": (1, 3), "card_examples": (0, 3)}

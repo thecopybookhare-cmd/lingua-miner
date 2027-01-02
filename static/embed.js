@@ -219,7 +219,8 @@ function nfOwn(seg, wait) {
     // past that, it isn't coming
     const late = setTimeout(() => done({ error: "slow" }), 95000 + (seg.end - seg.start) * 1000);
     NF_RECORDING = { id, done: (r) => { clearTimeout(late); done(r); } };
-    embedPost({ type: "cmd", op: "record", id, wait, start: filmAt(seg.start), end: filmAt(seg.end) });
+    embedPost({ type: "cmd", op: "record", id, wait, start: filmAt(seg.start), end: filmAt(seg.end),
+      width: SETTINGS?.picture_width });
   }).finally(() => { NF_RECORDING = null; });
 }
 

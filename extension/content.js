@@ -426,7 +426,7 @@
       pause: () => SITE.pause(v),
       seek: (t) => SITE.seek(v, t),
       rate(r) { const before = v.playbackRate; v.playbackRate = r; return before; },
-      crop: picture,
+      crop: async () => { const at = await picture(); return at && { ...at, width: Number(d.width) || 0 }; },
       alone: (on) => alone(v, on),
       ask(state) {
         if (sign) sign.remove();

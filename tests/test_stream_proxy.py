@@ -321,7 +321,7 @@ def test_listen_cmd_cuts_a_window_around_the_input():
 @pytest.mark.parametrize("build", [
     lambda src: media.audio_cmd(src, 1.0, 2.0, "o.mp3"),
     lambda src: media.frame_cmd(src, 1.0, "o.jpg"),
-    lambda src: media.clip_cmd(src, 1.0, 2.0, "o.gif"),
+    lambda src: media.clip_cmd(src, 1.0, 2.0, "o.mkv"),
     lambda src: media.listen_cmd(src, "o.wav"),
     lambda src: media.listen_cmd(src, "o.wav", start=1800, length=315),
 ])

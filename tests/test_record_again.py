@@ -312,7 +312,7 @@ def test_a_local_video_is_cut_again(env, their, cuts):
     assert _again(env, cid).json() == {"ok": True}
     assert cuts["audio"] == [("/films/a.mp4", 4.0, 6.0)]
     assert their.notes[1]["Audio"] == f"[sound:{_row(cid)['audio_file']}]"
-    assert their.notes[1]["Imatge"].endswith('.gif">')
+    assert their.notes[1]["Imatge"].endswith('.webp">')
 
 
 def test_a_film_put_on_time_is_cut_where_the_line_is_said(env, cuts):
