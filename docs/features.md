@@ -145,6 +145,9 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   *faire semblant: fingir, simular*; **Q** makes the card for the whole expression. It works
   offline with the expressions each language's dictionary has: about 24,000 for English and
   23,000 for French to Spanish, a few thousand for Catalan and German.
+  The everyday ones, such as *make up your mind* or *avoir beau*, come from a list written by
+  hand with the Spanish somebody would say: about 1,570 for English, 4,100 for French, 160 for
+  German and 130 for Catalan.
 - 🍎 **Your Mac's own translator**: on macOS 26 or later, sentences are translated by macOS,
   free and offline, once you download the languages in System Settings → General →
   Language & Region → Translation Languages. Otherwise the app's own model does it

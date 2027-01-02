@@ -24,6 +24,7 @@ _SPLIT = re.compile(r"\bone['’]s\b|[^\W_]+?(?=n['’]t\b)|n['’]t\b|[^\W_]+(?
                     r"|[^\W_]+['’]|[^\W_]+", re.UNICODE)
 _HYPHENS = "-‐‑"
 _MAX_WORDS = 7
+_MAX_WORDS_SURE = 16        # «vendre la peau de l'ours avant de l'avoir tué»
 _MAX_GAP = 3
 _VERB_LAST = {"de", "nl"}      # «Angst haben», and in the sentence «ich habe Angst»
 # The Spanish Wiktionary tags «give up» and «recht haben» as «frase»
@@ -136,7 +137,7 @@ def _entry(word: str, pos: str, code: str, light: set[str], sure: bool = False) 
     is two words found in any sentence, but it only counts if they are also
     joined in the sentence."""
     words, joints = split(word), _joints(word)
-    if not 2 <= len(words) <= _MAX_WORDS or pos in ("name", "np", "contraction"):
+    if not 2 <= len(words) <= (_MAX_WORDS_SURE if sure else _MAX_WORDS) or pos in ("name", "np", "contraction"):
         return None
     if word[0] in _HYPHENS or word[-1] in _HYPHENS:
         return None                  # «-in-law» is a piece, not a word
@@ -149,7 +150,7 @@ def _entry(word: str, pos: str, code: str, light: set[str], sure: bool = False) 
     if not keys:
         return None
     head = next((w for w in words if w not in _CLITICS), "")
-    verb = pos in ("verb", "vblex") or (pos in ("", "phrase") and not hyphen and (
+    verb = pos in ("verb", "vblex") or (not sure and pos in ("", "phrase") and not hyphen and (
         code == "fr" and head.endswith(("er", "ir", "re"))
         or code == "de" and words[-1] in _DE_VERBS
         or code == "en" and len(words) == 2 and words[1] in _EN_PARTICLES))
@@ -160,7 +161,7 @@ def _entry(word: str, pos: str, code: str, light: set[str], sure: bool = False) 
         rest = [w for i, w in enumerate(words) if i != at and w not in light]
         doubtful = not rest or (words[at] == "être" and len(rest) == 1)
     else:
-        if len(words) == 2 and words[0] in ("j'", "c'", "t'") and pos != "intj":
+        if len(words) == 2 and words[0] in ("j'", "c'", "t'") and pos != "intj" and not sure:
             return None              # «j'aime» is the verb; «t'inquiète» is not
         doubtful = (words[0] in _SUBJECTS or words[0] in _DETERMINERS
                     or len(words) == 2 and words[1] in light)      # «histoire de»
@@ -246,7 +247,8 @@ def _match(x: dict, forms: list, toks: list, code: str, light: set, between: set
     def ok(i: int, w: str) -> bool:
         t = _norm(toks[i]["t"])
         if x["sure"] and not x["verb"]:
-            return t in (w, w + "s")            # «vous en faites» is not «en fait»
+            # «vous en faites» is not «en fait», nor «dans les temps» «dans le temps»
+            return t == w or t == w + "s" and w not in light
         return w == t or (w in forms[i] and (x["verb"] or w not in light))
 
     def fits(t: dict) -> bool:
@@ -304,7 +306,7 @@ def _split_tokens(toks: list) -> list:
 
 
 _OWN = {"me": "je", "m'": "je", "te": "tu", "t'": "tu", "nous": "nous", "vous": "vous"}
-_SAYS = {"je", "j'", "tu", "il", "elle", "on", "nous", "vous", "ils", "elles", "ça", "qui"}
+_SAYS = {"je", "j'", "tu", "il", "elle", "on", "nous", "vous", "ils", "elles", "ça", "cela", "qui"}
 
 
 def _oneself(at: int, toks: list) -> bool:
@@ -313,6 +315,8 @@ def _oneself(at: int, toks: list) -> bool:
     own = _OWN.get(_norm(toks[at]["t"]))
     if not own or toks[at]["hy"]:            # «dépêche-toi»
         return True
+    if own in ("je", "tu") and at and toks[at - 1].get("pos") in ("NOUN", "PROPN"):
+        return False                         # «ma mère me fait chier»
     for i in range(at - 1, max(-1, at - 8), -1):
         word = _norm(toks[i]["t"])
         if not toks[i]["is_word"] or _norm(toks[i + 1]["t"]) in ("faut", "fallait", "faudra", "faudrait", "vaut"):
@@ -320,12 +324,13 @@ def _oneself(at: int, toks: list) -> bool:
         if word in _SAYS:
             return word[0] == own[0] and word != "nous" or word == own or word == "qui" and i > 0 and (
                 _norm(toks[i - 1]["t"]) in ("moi", "toi", "nous", "vous"))
+    near = toks[at + 1:at + 5]
+    infinitive = any(t.get("lemma") == _norm(t["t"]) and t.get("pos") == "VERB" for t in near)
     if own not in ("nous", "vous"):
-        return True
+        return own == "tu" or infinitive     # «te prends pas pour…» is an order; «me prends pas pour…», to somebody else
     # «vous en voulez»: alone, it is the subject, unless it is an order not to («vous en
     # faites pas») or an infinitive follows
-    near = toks[at + 1:at + 5]
-    return any(_norm(t["t"]) in (own, "pas") or t.get("lemma") == _norm(t["t"]) and t.get("pos") == "VERB" for t in near)
+    return infinitive or any(_norm(t["t"]) in (own, "pas") for t in near)
 
 
 def _unit(x: dict, each: list[int], toks: list) -> bool | None:
@@ -390,8 +395,11 @@ def in_sentence(sentence: str, book=None) -> list[dict]:
                 spelled = _spelled(x["entry"], each, toks, code)
                 if joined and not x["verb"]:         # the dictionary has «top notch», and the sentence says «top-notch»
                     spelled = spelled.replace(" ", "-")
-                out.append({**x, "spelled": spelled, "joined": joined, "doubtful": x["doubtful"] and not joined, "found": tuple(_norm(toks[i]["t"]) for i in idx),
+                out.append({**x, "spelled": spelled, "joined": joined, "doubtful": x["doubtful"] and not joined, "at": set(idx), "found": tuple(_norm(toks[i]["t"]) for i in idx),
                             "span": tuple(_norm(t["t"]) for t in toks[idx[0]:idx[-1] + 1])})
+
+    # «tout de suite» is not «de suite» too
+    out = [x for x in out if not x["sure"] or x["verb"] or not any(y["sure"] and x["at"] < y["at"] for y in out)]
 
     def order(x):
         # all else equal, the idiom written as is: «tinc ganes» is «tenir ganes», not «tenir gana»

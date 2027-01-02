@@ -189,3 +189,30 @@ def test_me_and_te_are_oneself_only_with_their_own_subject(monkeypatch, line, re
     got = _said(monkeypatch, "fr", line, **FAIT, pas=("pas", "ADV"))
     assert got[0] == ("se faire chier" if reflexive else "faire chier")
     assert ("se faire chier" in got) == reflexive
+
+
+NOUN = {w: (w, "NOUN") for w in ("mère", "peau", "ours")}
+
+
+@pytest.mark.parametrize("line, found", [
+    ("J' arrive !", "j'arrive"), ("J' arrive pas à dormir .", ""),           # two pieces, and «no consigo»
+    ("Une petite fille joue .", ""), ("Ma petite-fille arrive .", "petite-fille"),
+    ("Dans le temps , on chantait .", "dans le temps"), ("Ils finissent dans les temps .", ""),
+    ("L' un d' entre nous ment .", ""), ("Ça reste entre nous .", "entre nous"),
+    ("Ça va pas être simple .", ""),                                         # «aller simple» is a ticket
+    ("Il faut vendre la peau de l' ours avant de l' avoir tué .", "vendre la peau de l'ours avant de l'avoir tué"),
+])
+def test_french_idioms_are_read_as_written(monkeypatch, line, found):
+    assert (_said(monkeypatch, "fr", line, **NOUN, va=("aller", "VERB")) or [""])[0] == found
+
+
+def test_an_idiom_inside_a_longer_one_is_not_listed(monkeypatch):
+    assert _said(monkeypatch, "fr", "Viens tout de suite .") == ["tout de suite"]
+
+
+@pytest.mark.parametrize("line, reflexive", [
+    ("Ma mère me fait chier", False), ("Te fais pas chier", True), ("Me fais pas chier", False),
+])
+def test_with_no_pronoun_who_does_it_is_the_noun_or_the_order(monkeypatch, line, reflexive):
+    got = _said(monkeypatch, "fr", line, **FAIT, **NOUN, pas=("pas", "ADV"))
+    assert ("se faire chier" in got) is reflexive
