@@ -1594,7 +1594,7 @@ def session_detail(sid: str):
                 # Sessions opened before the fix: «… gegrillt!" sub9» and «(Handy)».
                 # No segment is deleted (cards point to its index): if nothing
                 # is left, it stays as it was.
-                clean = subs.strip_annotations(re.sub(r"\s+sub\d+$", "", seg["text"]))
+                clean = subs.strip_annotations(subs.BAR.sub(" ", re.sub(r"\s+sub\d+$", "", seg["text"])))
                 seg["text"] = clean or seg["text"]
             seg["tokens"] = nlp.tokenize(seg["text"])
             if seg.get("text_es") and _respell_text(seg["text"]) != seg["text"]:

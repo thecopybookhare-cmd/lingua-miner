@@ -18,7 +18,10 @@ from . import idioms, nlp, slang, spanish, wikdict
 
 _INDEX: dict = {}          # (language, base) -> (sources, {word: [Entry]})
 _LOCK = threading.Lock()
-_SPLIT = re.compile(r"[^\W_]+['’]|[^\W_]+", re.UNICODE)
+# «one's» stands for «my», «your»…, and the rest is cut as spaCy cuts the sentence: «God» and
+# «'s», «you» and «'re», «do» and «n't»
+_SPLIT = re.compile(r"\bone['’]s\b|[^\W_]+?(?=n['’]t\b)|n['’]t\b|[^\W_]+(?=['’](?:s|re|ve|ll|m|d)\b)|['’](?:s|re|ve|ll|m|d)\b"
+                    r"|[^\W_]+['’]|[^\W_]+", re.UNICODE)
 _HYPHENS = "-‐‑"
 _MAX_WORDS = 7
 _MAX_GAP = 3
@@ -73,6 +76,7 @@ _BETWEEN = {
 # What joins the verb with a hyphen: «fais-tu», «laisse-moi»
 _AFTER_VERB = {"fr": "je tu il elle on nous vous ils elles ce moi toi le la les lui leur y en t"}
 _GAP_POS = {"ADV", "PRON", "AUX", "PART"}
+_WHOSE = {"my", "your", "his", "its", "our", "their"}
 # Wiktionary also lists forms of other entries: they are not translations
 _NOT_A_SENSE = re.compile(r"^(?:contracción|variante|grafía|forma|plural|participio|abreviatura|"
                           r"elipsis|contraction|alternative|obsolete|inflection|misspelling|singular|formerly|"
@@ -136,6 +140,8 @@ def _entry(word: str, pos: str, code: str, light: set[str], sure: bool = False) 
         return None
     if word[0] in _HYPHENS or word[-1] in _HYPHENS:
         return None                  # «-in-law» is a piece, not a word
+    if len(words) == 2 and (words[1][0] == "'" or words[1] == "n't"):
+        return None                  # «let's», «what's», «don't»
     hyphen = any(joints)
     keys = [w for w in words if w not in light] or list(words if hyphen else ())
     if sure:                         # «s'en faire»: all are words found in any sentence
@@ -244,6 +250,8 @@ def _match(x: dict, forms: list, toks: list, code: str, light: set, between: set
         return w == t or (w in forms[i] and (x["verb"] or w not in light))
 
     def fits(t: dict) -> bool:
+        if code == "en" and _norm(t["t"]) in _WHOSE:
+            return False                 # «take his place» is not «take place»
         return t.get("pos") in _GAP_POS or _norm(t["t"]) in between
 
     if x["verb"] and code in _VERB_LAST:
@@ -269,7 +277,13 @@ def _split_tokens(toks: list) -> list:
     «allez-y», in one, two («allez», «-y») or three. Here, always one word per
     piece, without the hyphen: hy says it is joined to the one before. A
     stutter joins nothing: «I-I'm fine», «m-maybe»."""
-    out, joined = [], False
+    whole = []                      # Catalan «als» and «dels» come in two: «a» and «ls»
+    for t in toks:
+        if whole and not whole[-1]["ws"] and whole[-1]["t"].lower() in ("a", "de", "pe") and t["t"].lower() in ("l", "ls"):
+            whole[-1] = {**whole[-1], "t": whole[-1]["t"] + t["t"], "ws": t["ws"]}
+        else:
+            whole.append(t)
+    toks, out, joined = whole, [], False
     for n, t in enumerate(toks):
         glued = bool(out) and out[-1]["t"][-1:].isalnum() and not toks[n - 1]["ws"]      # and «18-year-old»
         if t["t"] in _HYPHENS and glued and not t["ws"] and n + 1 < len(toks) and toks[n + 1]["is_word"]:
@@ -287,6 +301,31 @@ def _split_tokens(toks: list) -> list:
             out.append({**t, "hy": False})
         joined = False
     return out
+
+
+_OWN = {"me": "je", "m'": "je", "te": "tu", "t'": "tu", "nous": "nous", "vous": "vous"}
+_SAYS = {"je", "j'", "tu", "il", "elle", "on", "nous", "vous", "ils", "elles", "ça", "qui"}
+
+
+def _oneself(at: int, toks: list) -> bool:
+    """French: does this «me», «te», «nous» or «vous» stand for the subject? In «je me
+    fais chier» it does; in «elle me fait chier» somebody else does it to me."""
+    own = _OWN.get(_norm(toks[at]["t"]))
+    if not own or toks[at]["hy"]:            # «dépêche-toi»
+        return True
+    for i in range(at - 1, max(-1, at - 8), -1):
+        word = _norm(toks[i]["t"])
+        if not toks[i]["is_word"] or _norm(toks[i + 1]["t"]) in ("faut", "fallait", "faudra", "faudrait", "vaut"):
+            break
+        if word in _SAYS:
+            return word[0] == own[0] and word != "nous" or word == own or word == "qui" and i > 0 and (
+                _norm(toks[i - 1]["t"]) in ("moi", "toi", "nous", "vous"))
+    if own not in ("nous", "vous"):
+        return True
+    # «vous en voulez»: alone, it is the subject, unless it is an order not to («vous en
+    # faites pas») or an infinitive follows
+    near = toks[at + 1:at + 5]
+    return any(_norm(t["t"]) in (own, "pas") or t.get("lemma") == _norm(t["t"]) and t.get("pos") == "VERB" for t in near)
 
 
 def _unit(x: dict, each: list[int], toks: list) -> bool | None:
@@ -343,7 +382,10 @@ def in_sentence(sentence: str, book=None) -> list[dict]:
             if joined is not None:
                 idx = sorted(each)
                 after = toks[idx[-1] + 1]["t"] if idx[-1] + 1 < len(toks) else ""
-                if x["sure"] and idioms.spoiled(code, x["raw"], _norm(after)):
+                before = toks[idx[0] - 1] if idx[0] else {"is_word": False}
+                if x["sure"] and idioms.spoiled(code, x["raw"], _norm(after), _norm(before["t"]) if before["is_word"] else ""):
+                    continue
+                if code == "fr" and x["verb"] and x["words"][0] in ("se", "s'") and not _oneself(each[0], toks):
                     continue
                 spelled = _spelled(x["entry"], each, toks, code)
                 if joined and not x["verb"]:         # the dictionary has «top notch», and the sentence says «top-notch»

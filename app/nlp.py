@@ -34,7 +34,8 @@ _FR_TABLES: dict = {}   # {the French model: what its lemmatizer knows}
 # v7: in French, no made-up lemmas («couronn», «vien»): see french_bases.py, which
 #     also renames the words already stored.
 # v8: in French and Catalan, the first word of a sentence isn't a name because of its
-#     capital («Viens !» → «venir»): see sentence_starts.py.
+#     capital («Viens !» → «venir»): see sentence_starts.py. In all, the dash of a
+#     dialogue isn't part of the word («-Oui»).
 TOK_VERSION = 8
 
 _POS_EQ = {("VERB", "AUX"), ("AUX", "VERB")}
@@ -307,10 +308,33 @@ def _separable_lemmas(doc) -> dict:
     return out
 
 
+# «-Oui.»: the dash of a dialogue, glued to the word. Together they were no word
+_DIALOGUE = re.compile(r"(?:^|(?<=\s))[-–—](?=[^\W\d_])")
+# «Vas-y.», «Tinc set.», «So am I.»: with the full stop, spaCy takes them for abbreviations
+_NO_ABBREVIATION = {"fr": re.compile(r"(?<![^\W_])(?:y|a|sept)(?=\.(?:\s|$))", re.I),
+                    "ca": re.compile(r"(?<![^\W_])set(?=\.(?:\s|$))", re.I),
+                    "en": re.compile(r"(?<![^\W_])I(?=\.$)")}
+
+
+def loosen(text: str) -> tuple[str, set[int]]:
+    """(the text with a space between what the analyser would take as one piece, where
+    those spaces are)."""
+    from . import languages
+    cuts = [m.end() for m in _DIALOGUE.finditer(text)]
+    if rule := _NO_ABBREVIATION.get(languages.active_code()):
+        cuts += [m.end() for m in rule.finditer(text)]
+    added = set()
+    for n, at in enumerate(sorted(cuts)):
+        text = text[:at + n] + " " + text[at + n:]
+        added.add(at + n)
+    return text, added
+
+
 def tokenize(text: str) -> list[dict]:
     nlp_model = _spacy()
     if nlp_model is None:
         return naive_tokenize(text)
+    text, added = loosen(text)
     toks = []
     doc = nlp_model(text)
     sep = _separable_lemmas(doc)
@@ -342,7 +366,7 @@ def tokenize(text: str) -> list[dict]:
                 lemma = _checked_infinitive(tok.text, lemma, prof["wordfreq"])
         d = {"t": tok.text, "lemma": lemma, "pos": pos, "is_word": is_word,
              "zipf": _zipf_of(tok.text, lemma) if is_word else 0.0,
-             "ws": tok.whitespace_}
+             "ws": "" if tok.idx + len(tok.text) in added else tok.whitespace_}
         if is_word and tok.i in sep:
             d["sep"] = sep[tok.i][1]           # the particle: the «an» of «anfangen»
         toks.append(d)
@@ -419,7 +443,7 @@ def grammar(word: str, context: str = "") -> dict:
     model = _spacy()
     if not model or not word.strip() or " " in word.strip():
         return {}
-    doc = model(context if context else word)
+    doc = model(loosen(context)[0] if context else word)
     tok = next((t for t in doc if t.text.lower() == word.strip().lower()), None)
     if tok is None:
         return {}

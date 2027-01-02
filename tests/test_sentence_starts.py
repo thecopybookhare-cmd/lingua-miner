@@ -114,3 +114,35 @@ def test_the_orders_of_the_list_are_verbs_of_the_first_group():
 
 def test_saved_lines_are_analysed_again():
     assert nlp.TOK_VERSION == 8
+
+
+# ---------- what is glued to a word ----------
+
+def _pieces(text):
+    return [(t["t"], t["is_word"], bool(t["ws"])) for t in nlp.tokenize(text)]
+
+
+def test_the_dash_of_a_dialogue_is_not_part_of_the_word(lang):
+    """«-Viens !» was one piece, and not a word: it couldn't be tapped."""
+    lang("fr")
+    assert _pieces("-Viens !")[:2] == [("-", False, False), ("Viens", True, True)]
+    assert _said("Oui. -Viens !", 1) == ("venir", "VERB")
+    assert "".join(t["t"] + (" " if t["ws"] else "") for t in nlp.tokenize("Oui. -Viens !")).strip() == "Oui . -Viens !"
+
+
+def test_nor_is_the_full_stop_of_a_short_word(lang):
+    """spaCy takes «y.» and «set.» for abbreviations: «Vas-y.» had no «y»."""
+    lang("fr")
+    assert nlp.loosen("Vas-y.") == ("Vas-y .", {5})
+    assert nlp.loosen("J'en ai sept.") == ("J'en ai sept .", {12})
+    lang("ca")
+    assert nlp.loosen("Tinc set.") == ("Tinc set .", {8})
+    lang("en")
+    assert nlp.loosen("So am I.") == ("So am I .", {7})
+    assert nlp.loosen("Mary I. was queen.") == ("Mary I. was queen.", set())
+
+
+@pytest.mark.parametrize("text", ["Viens-tu ?", "M. Dupont", "Il est -5 dehors.", "peut-être", "- Oui.", "à 7 h.", "Vas-y !"])
+def test_the_rest_is_left_alone(lang, text):
+    lang("fr")
+    assert nlp.loosen(text) == (text, set())

@@ -4,10 +4,12 @@
 vuelto loco»; and «casser les pieds», «romper», because the translator also said
 it literally.
 """
+import json
+
 import pytest
 
 import app.main as main
-from app import expressions, idioms, languages
+from app import config, expressions, idioms, languages
 from tests.test_expressions import LEMMAS, _look, fr  # noqa: F401
 
 LEMMAS_HERE = {"pété": ("péter", "VERB"), "casser": ("casser", "VERB"), "marre": ("marre", "NOUN"), "ai": ("avoir", "AUX"),
@@ -97,3 +99,93 @@ def test_a_word_in_small_letters_is_no_proper_noun(fr, word, sentence, pos):  # 
     fr.setattr(main, "_dict", lambda: main.dictionary.Dictionary(
         {"relou": [("pesado", "adj")], "paris": [("París", "np")], "Paris": [("París", "np")]}))
     assert _look(fr, word, sentence, "Vivo en París.")["pos"] == pos
+
+
+# ---------- what never matched ----------
+
+def _in(monkeypatch, code, toks):
+    config.SETTINGS_PATH.write_text(json.dumps({"language": code, "base_language": "es"}), encoding="utf-8")
+    monkeypatch.setattr(expressions, "_INDEX", {})
+    monkeypatch.setattr(expressions.wikdict, "_cons", lambda: [])
+    monkeypatch.setattr(expressions.slang, "_con", lambda: None)
+    monkeypatch.setattr(expressions.slang, "infinitives", lambda w: [])
+    rows = [{"t": t, "lemma": {"changed": "change"}.get(t, t.lower()), "pos": "VERB", "is_word": True, "zipf": 4.0, "ws": ws}
+            for t, ws in toks]
+    monkeypatch.setattr(expressions.nlp, "tokenize", lambda text: rows)
+    return [x["entry"] for x in expressions.in_sentence("…")][:1]
+
+
+@pytest.mark.parametrize("line, entry", [
+    ("I changed my mind", "change one's mind"), ("Make up your mind", "make up one's mind"),
+    ("For God 's sake", "for God's sake"), ("I do n't care", "I don't care"), ("You 're welcome", "you're welcome"),
+    ("You 've got to be kidding", "you've got to be kidding"),
+])
+def test_the_ones_with_my_and_your_are_found(monkeypatch, line, entry):
+    """«one's» was cut in two pieces, and no sentence has them."""
+    assert _in(monkeypatch, "en", [(w, " ") for w in line.split()]) == [entry]
+
+
+def test_catalan_als_is_one_word(monkeypatch):
+    """spaCy makes two of it: «a» and «ls»."""
+    toks = [("Estar", " "), ("fins", " "), ("a", ""), ("ls", " "), ("ous", "")]
+    assert _in(monkeypatch, "ca", toks) == ["estar fins als ous"]
+
+
+# ---------- what is not the idiom ----------
+
+def _said(monkeypatch, code, line, **lemmas):
+    """The idioms in a line with its words already apart; lemmas: {word: (lemma, pos)}."""
+    config.SETTINGS_PATH.write_text(json.dumps({"language": code, "base_language": "es"}), encoding="utf-8")
+    monkeypatch.setattr(expressions, "_INDEX", {})
+    monkeypatch.setattr(expressions.wikdict, "_cons", lambda: [])
+    monkeypatch.setattr(expressions.slang, "_con", lambda: None)
+    monkeypatch.setattr(expressions.slang, "infinitives", lambda w: [])
+    rows = []
+    for w in line.split():
+        lemma, pos = lemmas.get(w.lower().strip("'"), (w.lower(), "PRON"))
+        rows.append({"t": w, "lemma": lemma, "pos": pos, "is_word": w[0].isalpha() or w[0] == "'", "zipf": 4.0,
+                     "ws": "" if w.endswith("'") else " "})
+    monkeypatch.setattr(expressions.nlp, "tokenize", lambda text: rows)
+    return [x["entry"] for x in expressions.in_sentence(line)]
+
+
+FAIT = {"fait": ("faire", "VERB"), "fais": ("faire", "VERB"), "ai": ("avoir", "AUX"), "avez": ("avoir", "VERB")}
+TAKE = {"took": ("take", "VERB"), "slept": ("sleep", "VERB"), "got": ("get", "VERB"), "stopped": ("stop", "VERB")}
+
+
+@pytest.mark.parametrize("code, line, entry, lemmas", [
+    ("en", "It took place here", "take place", TAKE), ("en", "He took his place", "take one's place", TAKE),
+    ("en", "We slept in today", "sleep in", TAKE), ("en", "I slept in an armchair", None, TAKE),
+    ("en", "She got better", "get better", TAKE), ("en", "I got something better to do", None, TAKE),
+    ("en", "He stopped by yesterday", "stop by", TAKE), ("en", "He was stopped by lightning", None, TAKE),
+    ("en", "Not at all", "not at all", {}), ("en", "Guns manned at all times", "at all times", {}),
+    ("fr", "De rien .", "de rien", {}), ("fr", "Il a envie de rien", None, {}), ("fr", "Merci , de rien", "de rien", {}),
+    ("fr", "Tant que tu veux", "tant que", {}), ("fr", "En tant que votre reine", "en tant que", {}),
+    ("fr", "Vous l' avez mal pris", None, FAIT),
+    ("ca", "Merlí , a veure", "a veure", {}), ("ca", "La vas a veure demà", None, {}),
+    ("ca", "Però sort que vens", "sort que", {}), ("ca", "La sort que tens", None, {}),
+    ("ca", "Calla d' una vegada", "d'una vegada", {}), ("ca", "Més d' una vegada", "més d'una vegada", {}),
+])
+def test_the_words_around_say_if_it_is_the_idiom(monkeypatch, code, line, entry, lemmas):
+    """Lines like these came up in real films."""
+    assert next(iter(_said(monkeypatch, code, line, **lemmas)), None) == entry
+
+
+@pytest.mark.parametrize("line, found", [
+    ("Vous en voulez encore", False), ("Vous vous en voulez", True), ("Tu t' en veux", True), ("Pas de quoi vous en vouloir", True),
+])
+def test_vous_alone_is_who_does_it(monkeypatch, line, found):
+    want = {w: ("vouloir", "VERB") for w in ("voulez", "veux", "vouloir")}
+    assert ("s'en vouloir" in _said(monkeypatch, "fr", line, **want)) == found
+
+
+@pytest.mark.parametrize("line, reflexive", [
+    ("Je me fais chier", True), ("Tu me fais chier", False), ("Elle me fait chier", False),
+    ("On se fait chier", True), ("Je ne me fais pas chier", True), ("Va te faire chier", True),
+    ("Vous allez arrêter de me faire chier", False), ("Je vais te faire chier", False),
+])
+def test_me_and_te_are_oneself_only_with_their_own_subject(monkeypatch, line, reflexive):
+    """«Elle me fait chier» is «fastidiar», and it was explained as «aburrirse»."""
+    got = _said(monkeypatch, "fr", line, **FAIT, pas=("pas", "ADV"))
+    assert got[0] == ("se faire chier" if reflexive else "faire chier")
+    assert ("se faire chier" in got) == reflexive
