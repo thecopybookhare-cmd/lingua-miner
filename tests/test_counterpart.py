@@ -173,7 +173,7 @@ def test_an_everyday_word_keeps_its_everyday_meaning(look):
 
 def test_in_catalan_the_dictionary_rules(look):
     assert look("noi", "NOUN", "Quin noi!", "¡Vaya sorpresa!", "sorpresa", code="ca", noi=[("chico", "n")])[0] == "chico"
-    assert look("noiet", "NOUN", "Quin noiet!", "¡Vaya chico!", "chico", code="ca", mt="noyeto")[0] == "chico"
+    assert look("galifard", "NOUN", "Quin galifard!", "¡Vaya chico!", "chico", code="ca", mt="galifardo")[0] == "chico"
 
 
 def test_a_form_of_two_words_is_the_one_the_line_says(look, monkeypatch):

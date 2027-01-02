@@ -30,6 +30,7 @@ from . import (
     apple_translate,
     asbws,
     basics,
+    catalan_made,
     colloquial,
     config,
     counterpart,
@@ -476,6 +477,8 @@ def _book_senses(selection: str, info: dict,
     kind = _kind(info["pos"])
     tr = next((t for term in dict.fromkeys((key, lemma, selection))
                if (t := wikdict.translations(term, kind))), [])
+    if not senses and not tr and languages.active_code() == "ca" and languages.spanish_sources_active():
+        senses = catalan_made.senses(key, kind, _catalan_entry) or catalan_made.senses(selection, kind, _catalan_entry)
     if senses:
         return _both_books(senses, tr, info, words, sentence_es)
     if not tr:
@@ -502,6 +505,10 @@ def _book_senses(selection: str, info: dict,
     if info.get("mt"):
         word_es = tr[max(_active_sense(tr[:8], sentence_es, ""), 0)][0]
     return tr, word_es, True
+
+
+def _catalan_entry(word: str) -> list[tuple[str, str]]:
+    return [x for kind in ("verb", "noun", "adj", "adv") for x in basics.senses("ca", word, kind)] + _dict().lookup(word)
 
 
 def _both_books(senses: list, tr: list, info: dict, words: set[str],

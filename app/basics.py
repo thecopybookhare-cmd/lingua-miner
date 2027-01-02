@@ -12,6 +12,8 @@ One per line, "word = Spanish, Spanish". Section "" applies to any part of
 speech: these are words the analyser is unsure about.
 """
 
+from . import catalan_words
+
 _BOOK = {
     "fr": {
         "": """
@@ -463,6 +465,8 @@ def _read(text: str) -> dict[str, list[str]]:
 
 
 _WORDS = {code: {kind: _read(text) for kind, text in kinds.items()} for code, kinds in _BOOK.items()}
+for _kind, _text in catalan_words.WORDS.items():
+    _WORDS["ca"][_kind] = _WORDS["ca"].get(_kind, {}) | _read(_text)
 
 
 def senses(code: str, word: str, kind: str) -> list[tuple[str, str]]:
