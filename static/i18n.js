@@ -351,6 +351,7 @@ const I18N = {
     "os.by": "Los sube la gente. Lo que busques llega a su web.",
     // the lines are in another language than the one studied (other-language.js)
     "ol.says": "Estos subtítulos parecen estar en {0}, y estás estudiando {1}.",
+    "ol.own": "Estos subtítulos están en {0}, y estás estudiando {1}. Elige otros subtítulos, o transcribe el vídeo.",
     "ol.move": "Pasar el vídeo a {0}",
     "ol.leave": "Dejarlo así",
     "ol.moving": "Pasando el vídeo a {0}…",
@@ -1438,6 +1439,7 @@ const I18N = {
     "os.by": "Els puja la gent. El que busquis arriba al seu web.",
     // the lines are in another language than the one studied (other-language.js)
     "ol.says": "Aquests subtítols semblen estar en {0}, i estàs estudiant {1}.",
+    "ol.own": "Aquests subtítols estan en {0}, i estàs estudiant {1}. Tria uns altres subtítols, o transcriu el vídeo.",
     "ol.move": "Passar el vídeo a {0}",
     "ol.leave": "Deixar-ho així",
     "ol.moving": "Passant el vídeo a {0}…",
@@ -2525,6 +2527,7 @@ const I18N = {
     "os.by": "Other people upload them. What you search for goes to their site.",
     // the lines are in another language than the one studied (other-language.js)
     "ol.says": "These subtitles seem to be in {0}, and you are studying {1}.",
+    "ol.own": "These subtitles are in {0}, and you are studying {1}. Choose other subtitles, or transcribe the video.",
     "ol.move": "Switch the video to {0}",
     "ol.leave": "Leave it as it is",
     "ol.moving": "Switching the video to {0}…",

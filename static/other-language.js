@@ -16,7 +16,9 @@ function otherLanguage() {
   if (box.hidden) return;
   const over = $(FLOAT_READER ? "reader-page" : "video-wrap");
   if (box.nextElementSibling !== over) over.before(box);
-  olSay(t("ol.says", langName(code), langName(SESSION.language)));
+  // in the person's own language they are only the wrong subtitles
+  const own = $("ol-move").hidden = code === (SETTINGS?.base_language_effective || "es");
+  olSay(t(own ? "ol.own" : "ol.says", langName(code), langName(SESSION.language)));
   $("ol-move").textContent = t("ol.move", langName(code));
 }
 

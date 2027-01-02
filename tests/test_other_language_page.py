@@ -218,3 +218,11 @@ def test_over_a_page_it_waits_for_its_turn():
     rule = next(x for x in css.splitlines() if x.endswith("#other-lang { display: none; }") and x.startswith("body.embed:has"))
     for other in ("embed-note", "embed-ask", "embed-left", "sync-box", "best-note"):
         assert f"#{other}" in rule
+
+
+def test_subtitles_in_your_own_language_are_not_what_you_study(tmp_path):
+    """Spanish subtitles, for somebody who speaks Spanish: nobody wants to switch to them."""
+    r = page(tmp_path, "await show(); const a = [notice(), $('ol-move').hidden]; now.seems = 'fr'; SESSION.seems = 'fr'; otherLanguage(); "
+                       "return [...a, notice(), $('ol-move').hidden];", film={"seems": "es"})
+    assert r == ["Estos subtítulos están en español, y estás estudiando inglés. Elige otros subtítulos, o transcribe el vídeo.", True,
+                 "Estos subtítulos parecen estar en francés, y estás estudiando inglés.", False]
