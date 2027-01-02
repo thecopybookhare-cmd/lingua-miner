@@ -56,6 +56,7 @@ from . import (
     nlp,
     notetypes,
     nouns,
+    old_cards,
     opensubs,
     other_language,
     piper_tts,
@@ -220,6 +221,8 @@ async def no_stale_ui(request, call_next):
 # starting downloads or stopping sharing is reserved for the host machine.
 _ADMIN_POSTS = {
     "/api/userdict/import", "/api/userdict/upload", "/api/userdict/remove",
+    # his cards, in his Anki
+    "/api/old-cards/look", "/api/old-cards/change", "/api/old-cards/undo", "/api/old-cards/stop",
     "/api/share/start", "/api/share/stop",
     "/api/deepl", "/api/deepl/remove",
     # it is the host's key that pays
@@ -3906,6 +3909,175 @@ def _batch_card(req: BatchReq, w: BatchWord) -> tuple[str, dict]:
         return "missed", {"why": "dup"}
     return "made", {"voice": r["voice"], "queued": not (r["sent_now"] or r["voiced"]),
                     "lema": r["lema"], "status": r["word_status"]}
+
+
+# ---------- the cards made by earlier versions ----------
+# They are looked up again as they would be made today (old_cards.py); the person sees what
+# changes and chooses. Only one of these jobs at a time: they read and write the same cards.
+
+_OLD_CARDS = ("look", "change", "undo")
+_OLD_CARDS_LOCK = threading.Lock()
+
+
+def _old_cards_job() -> tuple[str | None, str]:
+    """(the job that is running, what it does)."""
+    return next(((jid, what) for what in _OLD_CARDS if (jid := jobs.running_with_label(f"old-cards:{what}"))),
+                (None, ""))
+
+
+def _old_cards_start(what: str, work, *args) -> dict:
+    with _OLD_CARDS_LOCK:
+        running, doing = _old_cards_job()
+        if running:
+            return {"job_id": running, "doing": doing, "already_running": True}
+        return {"job_id": jobs.start(work, *args, label=f"old-cards:{what}"), "doing": what}
+
+
+def _card_now(card: dict) -> dict:
+    """What a card already made would say today, by the same way as a new one; but neither
+    DeepL nor an AI is asked: there may be thousands of them. For old_cards.compare*()."""
+    word, text = card["paraula"], card["frase"]
+    info = _word_info(word, text)
+    info["sentence"] = text
+    line = card["frase_es"] or _sentence_es(text)
+    senses, info["word_es"], _ = _word_senses(word, info, line)
+    if old_cards.is_definition(card):
+        return {"definition": _only_definition(word, info), "key": info["gloss_key"], "pos": info["pos"]}
+    at = _active(senses, info, line, info["word_es"])
+    shown = senses[at][0] if at >= 0 else ""
+    alone = info["word_es"] or shown
+    x = _expression(word, text, senses, line, info.get("by_line", ""), shown=shown) or {}
+    first = bool(x.get("first") and x["es"])
+    key = info["gloss_key"]
+    return {"says": f"{x['entry']} — {x['es']}" if first else _card_word({**info, "word_es": alone}) if alone else "",
+            "word": alone, "expression": first, "line": line,
+            # the other parts of speech too: «tort» can be «error» as well
+            "senses": [es for es, _ in [*senses, *_dict().lookup(key), *wikdict.translations(key)]]}
+
+
+def _old_card(card: dict, known: dict) -> dict | None:
+    today = _card_now(card)
+    found = old_cards.compare_definition(card, today) if "definition" in today else old_cards.compare(card, today, known)
+    return found and {"id": card["id"], "word": card["paraula"], "sentence": card["frase"], "was": found["old"], **found}
+
+
+def _look_at_old_cards(jid: str) -> dict:
+    """One card after another. What is found is always in the job: it can be stopped."""
+    lang = _lang()
+    wikdict.prepare()
+    lacking = next((k for k in failures.keys() if k and k[0] in ("deg.dict_some", "deg.dict_none")), None)
+    if lacking:                            # with fewer senses, what was right would look wrong
+        raise jobs.JobError(lacking[0], "Falta un diccionario de tu idioma.", lacking[1:])
+    cards = [c for c in db.cards_in_anki(CON, lang) if old_cards.in_spanish(c)]
+    known = counterpart._vocabulary(_dict())
+    out: dict = {"total": len(cards), "seen": 0, "missed": 0, "stopped": False, "cards": []}
+    for n, card in enumerate(cards):
+        if jobs.stopping(jid) or _lang() != lang or not languages.spanish_sources_active():
+            return {**out, "stopped": True}
+        jobs.set_progress(jid, n / len(cards), f"Revisando tarjetas: {n + 1} de {len(cards)}",
+                          key="job.old_cards", args=[n + 1, len(cards)])
+        out = {**out, "seen": n + 1}
+        try:
+            with languages.held(lang):
+                found = _old_card(card, known)
+        except Exception as e:                          # noqa: BLE001
+            _log.warning("looking up an old card again: %s", e)
+            out["missed"] += 1
+            continue
+        if found:
+            out["cards"] = [*out["cards"], found]
+        jobs.so_far(jid, out)
+    return out
+
+
+def _write_old_cards(jid: str, todo: list, write) -> dict:
+    """write(one of todo) → (the card's id, what happened). If Anki is closed halfway, the
+    rest is left as it was."""
+    out: dict = {"total": len(todo), "changed": [], "edited": [], "gone": [], "shared": [], "failed": [],
+                 "closed": False, "stopped": False}
+    for n, one in enumerate(todo):
+        if jobs.stopping(jid):
+            out["stopped"] = True
+            break
+        jobs.set_progress(jid, n / len(todo), f"Cambiando tarjetas: {n + 1} de {len(todo)}",
+                          key="job.old_cards_write", args=[n + 1, len(todo)])
+        try:
+            with _FLUSH_LOCK:              # nobody else writes in that note meanwhile
+                card_id, how = write(one)
+        except (OSError, ValueError) as e:
+            _log.warning("Anki stopped answering while changing old cards: %s", e)
+            out["closed"] = True
+            break
+        out[how].append(card_id)
+    _flush()                               # the ones made in the meantime found the lock taken
+    return out
+
+
+def _change_old_cards(jid: str, cards: list) -> dict:
+    theirs, batch = _settings()["note_types"], uuid.uuid4().hex[:12]
+    return _write_old_cards(jid, cards, lambda c: (c.id, old_cards.change(
+        CON, c.id, c.what, c.old, _html_lines(c.new) if c.what == "definicio" else c.new.strip(), batch, theirs)))
+
+
+def _undo_old_cards(jid: str, changes: list[dict]) -> dict:
+    theirs = _settings()["note_types"]
+    return _write_old_cards(jid, changes, lambda c: (c["card_id"], old_cards.undo(CON, c, theirs)))
+
+
+class OldCard(BaseModel):
+    """What the page was told of a card. It is only changed if it still says `old`."""
+    id: str
+    what: Literal["paraula_es", "definicio"]
+    old: str
+    new: str = Field(pattern=r"\S")
+
+
+class OldCardsReq(BaseModel):
+    cards: list[OldCard] = Field(min_length=1, max_length=20_000)
+
+
+@app.get("/api/old-cards")
+def old_cards_now(request: Request):
+    """Whether there is anything to look at, the job that is running and how many changes
+    can be taken back."""
+    if not _is_local_client(request) or not languages.spanish_sources_active():
+        return {"available": False, "cards": 0, "undo": 0, "job_id": None, "doing": ""}
+    jid, doing = _old_cards_job()
+    return {"available": True, "cards": len(db.cards_in_anki(CON, _lang())),
+            "undo": len(db.last_card_changes(CON, _lang())), "job_id": jid, "doing": doing}
+
+
+@app.post("/api/old-cards/look")
+def old_cards_look():
+    """The cards in Anki whose word has another meaning today, in the background."""
+    # telling a meaning from a change of form needs Spanish (spanish.py)
+    checks = _setup_checks()
+    if not (languages.spanish_sources_active() and all(checks[k] for k in ("spacy", "translator", "forms", "dictionary"))):
+        return _err("onb.lang_missing", "Falta descargar el traductor y los diccionarios de tu idioma.", 409)
+    return _old_cards_start("look", _look_at_old_cards)
+
+
+@app.post("/api/old-cards/change")
+def old_cards_change(req: OldCardsReq):
+    if not anki.is_up(_settings().get("anki_port")):
+        return _err("err.anki_closed", "Anki no está abierto", 409)
+    return _old_cards_start("change", _change_old_cards, req.cards)
+
+
+@app.post("/api/old-cards/undo")
+def old_cards_undo():
+    """Puts back the last ones that were changed in one go."""
+    if not anki.is_up(_settings().get("anki_port")):
+        return _err("err.anki_closed", "Anki no está abierto", 409)
+    return _old_cards_start("undo", _undo_old_cards, db.last_card_changes(CON, _lang()))
+
+
+@app.post("/api/old-cards/stop")
+def old_cards_stop():
+    jid, _ = _old_cards_job()
+    if jid:
+        jobs.stop(jid)
+    return {"ok": True}
 
 
 class CardReq(BaseModel):

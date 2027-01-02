@@ -814,6 +814,13 @@
       </div>
       <p class="dim" id="set-layout-note" data-i18n="set.card_layout_note">Cambia también las tarjetas que ya están en Anki, de todos los idiomas. Se puede volver atrás cuando quieras.</p>
       </div>
+      <!-- the cards already made, looked up again (old-cards.js) -->
+      <div class="set-row" id="set-old" hidden><span data-i18n="old.set_title">Mis tarjetas antiguas</span>
+        <span class="set-two">
+          <button id="set-old-undo" class="small" type="button" data-i18n="old.undo" hidden>Deshacer los últimos cambios</button>
+          <button id="set-old-go" class="small" type="button" aria-describedby="set-old-note" data-i18n="old.look">Revisar</button>
+        </span></div>
+      <p class="dim" id="set-old-note" data-i18n="old.set_note" hidden>Busca otra vez sus palabras y te enseña las que hoy significarían otra cosa. No cambia nada sin preguntarte.</p>
       <div class="set-row"><label data-i18n="set.port">Puerto AnkiConnect</label>
         <input id="set-port" type="number" min="1" max="65535" placeholder="automático" data-i18n-ph="set.port_ph"></div>
       <div class="set-row"><label data-i18n="set.apkg_pending">Exportar solo las que aún no están en Anki</label>
@@ -1080,6 +1087,31 @@
   </form>
 </dialog>
 
+<dialog id="old-dlg" aria-labelledby="old-title">
+  <form method="dialog">
+    <h3 id="old-title" data-i18n="old.title">Revisar mis tarjetas antiguas</h3>
+    <p class="dim" data-i18n="old.note">LinguaMiner entiende ahora mejor algunas palabras que cuando hiciste tus tarjetas. Aquí salen las que hoy dirían otra cosa. Nada cambia hasta que pulses el botón, y solo cambia el significado: tus repasos, el audio y la imagen se quedan igual.</p>
+    <div id="old-head" hidden>
+      <span id="old-found"></span>
+      <button id="old-all" type="button" class="wp-link" data-i18n="best.all">Marcar todas</button>
+      <button id="old-none" type="button" class="wp-link" data-i18n="best.none">Ninguna</button>
+    </div>
+    <div id="old-list" hidden></div>
+    <div id="old-job" hidden>
+      <span id="old-now"></span>
+      <button id="old-stop" type="button" class="small" data-i18n="best.stop">Parar</button>
+      <progress id="old-bar" max="1" value="0"></progress>
+    </div>
+    <p id="old-says" role="status"></p>
+    <div class="actions">
+      <button id="old-undo" type="button" data-i18n="old.undo" hidden>Deshacer los últimos cambios</button>
+      <button id="old-close" type="button" data-i18n="tip.close">Cerrar</button>
+      <button id="old-look" type="button" data-i18n="old.look">Revisar</button>
+      <button id="old-change" type="button" class="primary" hidden></button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="port-dlg">
   <form method="dialog">
     <h3 data-i18n="port.title">Puerto de AnkiConnect</h3>
@@ -1114,6 +1146,7 @@
 <script src="/explain.js?v=2.1.0"></script>
 <script src="/cards.js?v=2.1.0"></script>
 <script src="/best.js?v=2.1.0"></script>
+<script src="/old-cards.js?v=2.1.0"></script>
 <script src="/compare.js?v=2.1.0"></script>
 <script src="/dictation.js?v=2.1.0"></script>
 <script src="/charts.js?v=2.1.0"></script>

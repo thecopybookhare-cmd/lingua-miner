@@ -52,6 +52,11 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   **Settings → Anki** and LinguaMiner works out which field takes the word, the
   sentence, the audio, the picture… You can change any of them. It only adds cards:
   the note type stays as you made it.
+- ♻️ **Your old cards, looked up again**: LinguaMiner understands some words better than it
+  used to. **Settings → Anki → My old cards** shows the ones that would mean something
+  else today, and changes in Anki the ones you tick. Only the meaning changes: your
+  reviews stay, what you edited yourself isn't touched, and it can be undone. Only when
+  translating into Spanish.
 - 🎞️ **The picture as you want it**: light, sharp or HD, in **Settings → Anki**. The
   lighter it is, the less your collection weighs.
 - 🖌️ **Your own card design**: change the front, the back or the styling of the

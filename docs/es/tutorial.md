@@ -156,6 +156,11 @@ así hasta que lo cambies.
 **Tu propio tipo de nota.** Si ya tienes uno, elígelo en **Ajustes → Anki** y comprueba que
 cada cosa va en su campo.
 
+**Revisar tus tarjetas antiguas.** LinguaMiner entiende ahora mejor algunas palabras que
+antes. En **Ajustes → Anki → Mis tarjetas antiguas**, **Revisar** te enseña las que hoy dirían
+otra cosa; marca las que quieras y cámbialas en Anki. Tus repasos siguen igual y se puede
+deshacer.
+
 ## 5. Leer libros y artículos
 
 ![Leer un libro, con los mismos colores que en los subtítulos](../screenshots/reader.webp)

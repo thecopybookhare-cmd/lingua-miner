@@ -159,6 +159,11 @@ way for the next ones until you change it.
 **Your own note type.** If you already have one, choose it in **Settings → Anki**, and check
 that each thing goes in the right field.
 
+**Your old cards, checked again.** LinguaMiner now understands some words better than it used
+to. If you translate into Spanish, **Settings → Anki → My old cards → Check** shows the ones
+that would say something else today; tick the ones you want and change them in Anki. Your
+reviews stay as they are, and it can be undone.
+
 ## 5. Reading books and articles
 
 ![Reading a book, with the same word colours as the subtitles](screenshots/reader.webp)

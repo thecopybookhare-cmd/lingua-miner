@@ -55,6 +55,7 @@ is long. Searching for the path of the route is the quickest way in.
 | How a line is split into words, and their dictionary form | `nlp.py`, `verbforms.py`, `spanish_verbs.py`, `forms.py`, `nouns.py`, `readings.py` (how a Japanese word is read) |
 | The meanings of a word | `wikdict.py`, `dictionary.py`, `slang.py`, `slang_es.py`, `userdict.py`, and three lists written by hand that go before them: `basics.py` and `catalan_words.py` (the most used words) and `little_words.py` (pronouns, articles and particles, by their form) |
 | Which meaning the sentence has | `counterpart.py`, `spanish.py`, and `_word_senses` in `main.py` |
+| Whether a card already made says something else today, and changing it in Anki | `old_cards.py` |
 | Expressions of several words | `expressions.py`, `idioms.py` |
 | The translation of the line | `translate.py`, `colloquial.py`, `apple_translate.py`, `deepl.py` |
 | Why a word is said that way in its line, by an AI model | `explain.py` |
@@ -113,6 +114,7 @@ scope:
 | `explain.js` | "Explain it": its button in the word popup and its box in Settings |
 | `cards.js` | Cards of a word or of a sentence, and the note type they go to: its buttons and its rows in Settings |
 | `best.js` | The best words of a video: which ones and in what order, their list, and all their cards in one go. Over a page it plays the lines again one by one to record them; the rest are a job in the server (`/api/cards/batch`) |
+| `old-cards.js` | "My old cards": the cards already in Anki that would say something else today, to change them there and take it back (`/api/old-cards`) |
 | `dictation.js` | The dictation: a line is heard, with its text hidden, and written |
 | `pages.js` | The order of the library and its "Keep watching", and the Reader, Words and Statistics pages |
 | `sync.js` | Putting the subtitles on time: by listening, or by hand |

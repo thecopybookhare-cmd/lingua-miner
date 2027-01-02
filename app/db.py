@@ -44,6 +44,14 @@ CREATE TABLE IF NOT EXISTS word_by_hand (
 -- what an AI model explained, so as not to pay for it twice (app/explain.py)
 CREATE TABLE IF NOT EXISTS explanations (
   key TEXT PRIMARY KEY, session_id TEXT NOT NULL, text TEXT NOT NULL);
+-- what the cards already in Anki said before the app changed it (app/old_cards.py), to put
+-- it back. Nothing is deleted from here, not even with the card's session.
+-- state: made | undone | left (edited in Anki since) | failed
+CREATE TABLE IF NOT EXISTS card_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, batch TEXT NOT NULL, language TEXT NOT NULL,
+  card_id TEXT NOT NULL, note_id INTEGER NOT NULL, what TEXT NOT NULL, field TEXT NOT NULL,
+  old TEXT NOT NULL, new TEXT NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'made', at TEXT NOT NULL);
 """
 
 # Indexes created after the migrations (word_status may be recreated). They
@@ -424,6 +432,50 @@ def set_card_notes(con, cid, notes: str):
     with LOCK:
         con.execute("UPDATE cards SET notes=? WHERE id=?", (notes, cid))
         con.commit()
+
+
+def cards_in_anki(con, lang: str) -> list[dict]:
+    """The ones of a word that the app sent, those of the same sentence together."""
+    return [dict(r) for r in con.execute(
+        _CARDS + "c.language=? AND c.status='sent' AND c.anki_note_id IS NOT NULL AND c.lema!='' "
+        "ORDER BY c.frase, c.created_at", (lang,)).fetchall()]
+
+
+_MEANINGS = ("paraula_es", "definicio")
+
+
+def set_card_meaning(con, cid, what: str, text: str, instead: str) -> bool:
+    """Only if it still says `instead`."""
+    if what not in _MEANINGS:
+        raise ValueError(what)
+    with LOCK:
+        done = con.execute(f"UPDATE cards SET {what}=? WHERE id=? AND COALESCE({what},'')=?", (text, cid, instead))
+        con.commit()
+    return done.rowcount > 0
+
+
+def add_card_change(con, **change) -> int:
+    """What a card is about to stop saying. Before writing in Anki: if it is cut short
+    there, the old value is already here."""
+    names = ("batch", "language", "card_id", "note_id", "what", "field", "old", "new", "before", "after")
+    with LOCK:
+        done = con.execute(f"INSERT INTO card_changes ({', '.join(names)}, at) VALUES ({'?,' * len(names)}?)",
+                           (*(change[n] for n in names), _now()))
+        con.commit()
+    return done.lastrowid
+
+
+def set_card_change(con, change_id: int, state: str):
+    with LOCK:
+        con.execute("UPDATE card_changes SET state=? WHERE id=?", (state, change_id))
+        con.commit()
+
+
+def last_card_changes(con, lang: str) -> list[dict]:
+    """The ones made in one go the last time, and not undone. The last one goes first."""
+    return [dict(r) for r in con.execute(
+        "SELECT * FROM card_changes WHERE language=? AND state='made' AND batch=(SELECT batch FROM card_changes "
+        "WHERE language=? AND state='made' ORDER BY id DESC LIMIT 1) ORDER BY id DESC", (lang, lang)).fetchall()]
 
 
 def delete_card(con, cid):

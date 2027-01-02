@@ -2971,7 +2971,7 @@ $("set-userdict-file").onchange = async () => {
 async function openSettings() {
   refreshShare();
   refreshUserdicts();
-  refreshDeepl(); refreshExplain(); refreshMacTranslator(); refreshCardDesign(); refreshNoteTypes();
+  refreshDeepl(); refreshExplain(); refreshMacTranslator(); refreshCardDesign(); refreshNoteTypes(); oldRefresh();
   const st = await api("/api/anki/status");
   // the active language's deck may not exist in Anki yet (it's created with the
   // first card): if it isn't added, the dropdown showed another one
@@ -3147,6 +3147,7 @@ $("set-language").onchange = async () => {
 };
 // From here, or because a video was in another one (other-language.js).
 async function languageChanged(done) {
+  oldRefresh();                                  // its cards are others (old-cards.js)
   loadSessions();
   await refreshOnboarding();
   // the translator comes by itself the first time; what splits the sentences, with its button
@@ -3155,6 +3156,7 @@ async function languageChanged(done) {
 }
 $("set-base").onchange = async () => {
   await saveSettings({ base_language: $("set-base").value });
+  oldRefresh();
   toast(t("set.base_changed"));
   // re-translate what's visible into the new base language
   if (SESSION) openSession(SESSION.id, { reload: true });
@@ -4180,6 +4182,7 @@ initOtherLanguage();
 initExplain();
 initCards();
 initBest();
+initOldCards();
 initDictation();
 initLibSort();
 initPaste();
