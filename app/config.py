@@ -124,6 +124,10 @@ NOTE_FIELDS = ["Paraula", "ParaulaES", "Frase", "FraseES",
                "Exemples", "Notes"]
 # the same ones, with what the card is about first: it is what Anki shows in its lists
 NOTE_FIELDS_SENTENCE = ["Frase", "FraseES", "Paraula", "ParaulaES", *NOTE_FIELDS[4:]]
+# and, only for Japanese, the word and the sentence with their readings, as Anki writes them:
+# «行[い]く» (readings.py). Who studies another language doesn't get them: after a new field
+# Anki has to send the whole collection to AnkiWeb.
+NOTE_FIELDS_READING = ["Lectura", "FraseLectura"]
 
 
 # ---------- settings ----------

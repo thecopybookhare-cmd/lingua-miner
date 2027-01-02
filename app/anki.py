@@ -16,7 +16,7 @@ from pathlib import Path
 
 import requests
 
-from . import anki_designs, config, failures, notetypes
+from . import anki_designs, config, failures, notetypes, readings
 
 
 class AnkiError(Exception):
@@ -143,7 +143,10 @@ text-align: center; color: #222; background: #fdfdfd; }
 .ex { color: #555; font-size: 16px; margin-top: 10px; }
 .notes { font-size: 16px; margin-top: 10px; padding-top: 8px;
   border-top: 1px dashed #bbb; }
-img { max-width: 90%; border-radius: 8px; margin-top: 10px; }"""
+img { max-width: 90%; border-radius: 8px; margin-top: 10px; }
+ruby rt { font-size: 0.5em; font-weight: 400; visibility: hidden; user-select: none; -webkit-user-select: none; }
+ruby:hover rt, ruby:active rt { visibility: visible; }
+@media (hover: none) { .card:has(#answer) ruby rt { visibility: visible; } }"""
 
 # Migaku-style: full context (sentence + image + audio) on the FRONT
 FRONT = """<div class="front">{{Paraula}}</div>
@@ -157,6 +160,9 @@ NOTES = """{{#Notes}}<div class="notes">{{Notes}}</div>{{/Notes}}"""
 # Fields that a note type from an earlier version may not have yet
 OPTIONAL = {"Definicio": DEF, "Exemples": EX, "Notes": NOTES}
 EXTRA = DEF + "\n" + EX + "\n" + NOTES + "\n"
+# The ones of Japanese (readings.py): with the reading over the kanji, hidden until the mouse
+# is over it. In a phone, where there is none, on the back. {field: the one it goes instead of}
+READINGS = {"Lectura": "Paraula", "FraseLectura": "Frase"}
 BACK = """{{FrontSide}}<hr id=answer>
 <div class="es">{{ParaulaES}}</div>
 <div class="es">{{FraseES}}</div>
@@ -198,7 +204,7 @@ CARD = "Card 1"             # the name of the note type's only card
 def templates(layout: str = "reading", fields=None, kind: str = "word") -> tuple[str, str]:
     """(front, back) of the template according to the card_layout setting.
 
-    `fields` are the fields the note type has (None: all of them). Optional
+    `fields` are the fields the note type has (None: all but the readings). Optional
     ones that are missing are removed from the template: one that names a field
     the note type lacks shows an error on every card
     ("{{Definicio}}: field not found")."""
@@ -210,6 +216,10 @@ def templates(layout: str = "reading", fields=None, kind: str = "word") -> tuple
     for name, block in OPTIONAL.items():
         if fields is not None and name not in fields:
             back = back.replace(block + "\n", "")
+    for name, plain in READINGS.items():
+        if name in (fields or ()):
+            shown = "{{#X}}{{furigana:X}}{{/X}}{{^X}}{{Y}}{{/X}}".replace("X", name).replace("Y", plain)
+            front, back = (side.replace("{{" + plain + "}}", shown) for side in (front, back))
     return front, back
 
 
@@ -380,16 +390,21 @@ def use_own_design(kind: str = "word") -> None:
         _swap_design(model, name, now, {part: tuple(saved[part]) for part in now if part in saved})
 
 
-def ensure_note_type(layout: str = "reading", kind: str = "word") -> str:
+def note_fields(kind: str = "word", japanese: bool = False) -> list[str]:
+    return [*(config.NOTE_FIELDS_SENTENCE if kind == "sentence" else config.NOTE_FIELDS),
+            *(config.NOTE_FIELDS_READING if japanese else ())]
+
+
+def ensure_note_type(layout: str = "reading", kind: str = "word", japanese: bool = False) -> str:
     """Create our note type, or sync its templates/styling if it exists
     (so template improvements reach decks created by older versions).
     What the person changed in Anki stays as they left it.
     Returns the model name in use."""
     model = model_in_use(kind)
+    fields = note_fields(kind, japanese)
     if model not in (invoke("modelNames") or []):
-        front, back = templates(layout, kind=kind)
-        invoke("createModel", modelName=model,
-               inOrderFields=config.NOTE_FIELDS_SENTENCE if kind == "sentence" else config.NOTE_FIELDS,
+        front, back = templates(layout, fields, kind)
+        invoke("createModel", modelName=model, inOrderFields=fields,
                css=styling(kind),
                cardTemplates=[{"Name": CARD, "Front": front, "Back": back}])
         _remember(model, cards=anki_designs.fingerprint(front, back),
@@ -401,7 +416,7 @@ def ensure_note_type(layout: str = "reading", kind: str = "word") -> str:
     # field:
     # it would be worse if no card reached Anki at all.
     have = list(invoke("modelFieldNames", modelName=model) or [])
-    for field in config.NOTE_FIELDS:
+    for field in fields:
         if field not in have:
             try:
                 invoke("modelFieldAdd", modelName=model, fieldName=field,
@@ -530,6 +545,7 @@ def build_note(card: dict, deck: str, model: str | None = None) -> dict:
     if kind == "sentence":
         fields["Frase"] = notetypes.mark(card["frase"] or "", card["paraula"] or "") or fields["Paraula"]
         fields = {f: fields[f] for f in config.NOTE_FIELDS_SENTENCE}
+    fields |= readings.on_card(card)
     return {
         "deckName": deck,
         "modelName": model or (config.NOTE_TYPE_SENTENCE if kind == "sentence" else config.NOTE_TYPE),
@@ -635,6 +651,8 @@ def _their_note(card: dict, deck: str, name: str, theirs: dict) -> dict:
         if field and field not in fields:
             raise FieldGone(field)
     note = build_note(card, deck, name)
+    if any(note["fields"].get(f) and places.get(w) for w, f in (("word_reading", "Lectura"), ("sentence_reading", "FraseLectura"))):
+        note["fields"] = notetypes.readings_for(note["fields"], places, invoke("modelTemplates", modelName=name) or {})
     filled = notetypes.fill(note["fields"], places, fields, _kind(card))
     # in the order they have there: the first one is the one Anki looks at
     note["fields"] = {f: filled[f] for f in fields if f in filled}
@@ -652,7 +670,8 @@ def send_card(card: dict, deck: str, layout: str = "reading", theirs: dict | Non
         alone = [f for f in places.values() if list(places.values()).count(f) == 1]
         word, sentence = (f if (f := places.get(what)) in alone else "" for what in ("word", "sentence"))
     else:
-        note = build_note(card, deck, ensure_note_type(layout, kind))
+        note = build_note(card, deck, model_in_use(kind))
+        ensure_note_type(layout, kind, "Lectura" in note["fields"])
         word, sentence = "Paraula", "Frase"
     _check_duplicate(note, kind, word, sentence)
     ensure_deck(deck)

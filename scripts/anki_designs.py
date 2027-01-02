@@ -43,14 +43,17 @@ def designs(source: str) -> tuple[dict[str, str], list[str]]:
             fields = env["OPTIONAL"]
             every = [env["templates"](layout, some) for n in range(len(fields) + 1)
                      for some in itertools.combinations(fields, n)]
+            if "READINGS" in env:                              # the one of Japanese has two more
+                every.append(env["templates"](layout, [*fields, *env["READINGS"]]))
         else:
             every = [env["templates"](layout) if "templates" in env
                      else (env["FRONT"], env["BACK"])]
         cards |= {fingerprint(*c): layout for c in every}
         for kind in env.get("CARD_KINDS", ("word",))[1:]:          # and the cards of a sentence
             cards |= {fingerprint(*env["templates"](layout, some, kind)): f"{kind} {layout}"
-                      for n in range(len(env["OPTIONAL"]) + 1)
-                      for some in itertools.combinations(env["OPTIONAL"], n)}
+                      for some in [*(some for n in range(len(env["OPTIONAL"]) + 1)
+                                     for some in itertools.combinations(env["OPTIONAL"], n)),
+                                   *([[*env["OPTIONAL"], *env["READINGS"]]] if "READINGS" in env else [])]}
     return cards, [fingerprint(env[css]) for css in ("CARD_CSS", "SENTENCE_CSS") if css in env]
 
 

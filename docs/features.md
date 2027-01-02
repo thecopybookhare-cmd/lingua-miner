@@ -74,7 +74,9 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   plural (*Handschuhe* → *der Handschuh (pl. Handschuhe)*), verbs in the
   infinitive (*weiß* → *wissen*), and separable verbs are joined back
   (*fängt … an* → *anfangen*). Japanese words come with their reading
-  (*行った* → *行く (いく)*). Each language downloads its own translator, spaCy model, Wiktionary
+  (*行った* → *行く (いく)*), and on the Anki card the reading of each kanji shows up when the
+  mouse is over it (in a phone, on the back). That takes two fields more in
+  the note type: after the first one, Anki asks once to upload the whole collection to AnkiWeb. Each language downloads its own translator, spaCy model, Wiktionary
   glosses and Piper voice on first use.
   [Requesting a language?](adding-a-language.md) — that page lists what
   has to exist and where each candidate currently stands.

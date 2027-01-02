@@ -25,7 +25,7 @@ def _tokens(text):
     out = []
     for piece in SAID[text].split():
         t, kana = piece.split("=")
-        out.append(SimpleNamespace(text=t, whitespace_="", morph=SimpleNamespace(get=lambda k, kana=kana: [kana] if kana and k == "Reading" else [])))
+        out.append(SimpleNamespace(text=t, whitespace_="", lemma_=t, morph=SimpleNamespace(get=lambda k, kana=kana: [kana] if kana and k == "Reading" else [])))
     return out
 
 
