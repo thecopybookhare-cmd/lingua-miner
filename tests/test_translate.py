@@ -88,3 +88,30 @@ def test_a_lowercase_letter_of_any_alphabet_does_not_start_a_sentence(monkeypatc
     assert translate.sentence("Но... Я не знаю.") == "<Но...> <Я не знаю.>"
     # with no capitals in the language, each mark still ends its sentence
     assert translate.sentence("真的! 我不知道.") == "<真的!> <我不知道.>"
+
+
+def test_a_translator_that_gets_stuck(monkeypatch):
+    """Alone, «quién» gave back «quién» 255 times, in the popup and after a second."""
+    from app import translate
+    assert translate.unstuck(" ".join(["quién"] * 255), "quién") == "quién"
+    assert translate.unstuck("No sé, sé, sé, sé, sé, sé quién es.", "No ho sé qui és.") == "No sé quién es."
+    assert translate.unstuck("Ya ya ya ya ya.", "Ja ja ja ja ja.") == "Ya ya ya ya ya."
+    assert translate.unstuck("No, no, no.", "No, no, no, no.") == "No, no, no."
+
+
+def test_it_writes_no_more_than_needed():
+    from app import translate
+
+    class Spm:
+        def encode(self, text, out_type):
+            return ["▁" + w for w in text.split()]
+
+    class Model:
+        def translate_batch(self, batch, **how):
+            self.how = how
+            return [type("R", (), {"hypotheses": [["▁quién"] * 255]})]
+
+    eng = translate._Engine.__new__(translate._Engine)
+    eng.sp, eng.tr, eng.nllb, eng.target_token, eng.eos = Spm(), Model(), None, "", False
+    assert eng.translate("quién") == "quién"
+    assert eng.tr.how["max_decoding_length"] < 30
