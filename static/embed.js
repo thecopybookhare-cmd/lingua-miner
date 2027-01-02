@@ -195,6 +195,7 @@ let EMBED_OLD = null, EMBED_OLD_UNTIL = 0;   // previous episode's session
 let EMBED_CAN = new Set();             // what the extension does on its own: "subs", "record", "hear"
 let EMBED_SUBS = null, EMBED_SUBS_UNTIL = 0;  // the subtitles it read, and until when to wait for them
 let EMBED_LAST_LANG = "";
+let EMBED_ALIAS = null;                       // {ep, lang, said}: what the page calls its lines, if it is wrong
 let NF_RECORDING = null;               // {id, done}: the line it is recording
 let NF_FAIL = null;                    // why the last recording didn't come out
 
@@ -302,6 +303,20 @@ async function nfAgain(card) {
   refreshAnki();
 }
 
+// A page can have its lines down as a language that isn't the one they are in. Once the
+// video has changed to theirs (other-language.js), they go on being asked for by the name
+// the page gives them: by the other one it has none, or has others.
+function embedAlias() {
+  const a = EMBED_ALIAS;
+  return a && a.ep === EMBED_EP && a.lang === SETTINGS?.language ? a : null;
+}
+const embedSaid = () => embedAlias()?.said || SETTINGS?.language || "";
+const embedIsIn = (said) => (embedAlias()?.said === said ? embedAlias().lang : said);
+
+function embedRenamed(sid, lang) {
+  if (SESSION?.id === sid && SESSION.srt_source === EMBED_ID) EMBED_ALIAS = { ep: EMBED_EP, lang, said: embedSaid() };
+}
+
 // The subtitles the extension read, turned into this episode's session.
 // undefined: it didn't bring them, and asbplayer is asked.
 async function embedOwnSubs() {
@@ -309,7 +324,7 @@ async function embedOwnSubs() {
   const r = await api("/api/streaming/open", {
     method: "POST",
     body: JSON.stringify({ site: EMBED_ID, episode: EMBED_EP, title: EMBED_TITLE,
-      lang: d.lang, format: d.format, text: d.text }),
+      lang: embedIsIn(d.lang), format: d.format, text: d.text }),
   });
   if (r.error_key === "err.subs_lang") {      // the language changed in another window
     SETTINGS = await api("/api/settings");
@@ -334,6 +349,7 @@ function embedTitle(d) {
 
 function embedSubs(d) {
   if (String(d.id || "") !== EMBED_EP) return;         // the previous episode's
+  if (embedAlias() && d.lang !== embedSaid()) return;  // asked for before knowing what it calls them
   EMBED_SUBS = d;
   embedOpen();
 }
@@ -500,6 +516,7 @@ function embedEpisode(d) {
     stopDict();
     closeCard();
     closePopup();
+    $("other-lang").hidden = true;
     SEG_GEN++;                    // a translation on its way is from the old list
     SEGS = [];
     CUR = -1;
@@ -511,7 +528,7 @@ function embedEpisode(d) {
 
 const EMBED_ZONES = ["overlay-ca", "overlay-es", "word-pop", "card-panel", "side-panel",
   "help-view", "conj-view", "toast", "embed-note", "embed-ask", "embed-left", "nf-bar", "sync-box", "best-note", "best-tape",
-  "dict-box"];
+  "dict-box", "other-lang"];
 
 // ---------- the comprehension bar: comes down when the mouse goes to the top ----------
 // content.js reports ("top") when the pointer enters or leaves the strip at the
@@ -608,7 +625,7 @@ function embedReport() {
   const ks = JSON.stringify(k);
   if (ks !== EMBED_LAST_KEYS) { EMBED_LAST_KEYS = ks; embedPost({ type: "keys", ...k }); }
   // the extension looks for the subtitles in the language being studied
-  const lang = SETTINGS?.language || "";
+  const lang = embedSaid();
   if (EMBED_CAN.has("subs") && lang && lang !== EMBED_LAST_LANG) {
     EMBED_LAST_LANG = lang;
     embedPost({ type: "want", lang });

@@ -57,6 +57,7 @@ from . import (
     notetypes,
     nouns,
     opensubs,
+    other_language,
     piper_tts,
     progress,
     progressive,
@@ -331,7 +332,9 @@ async def guest_gate(request, call_next):
                        # his film's subtitles, on their time for everyone
                        or p.endswith(("/sync", "/autosync", "/autosync/heard"))
                        # replaces the transcript, and there is no way back
-                       or p.endswith(("/subtitles", "/track"))))
+                       or p.endswith(("/subtitles", "/track"))
+                       # changes the language studied, for everyone
+                       or p.endswith("/language")))
                  or request.method == "DELETE")
         if gated:
             return _err("err.host_only",
@@ -1265,7 +1268,7 @@ def _segment_es_at(sid: str, idx: int, start: float | None = None,
         return idx, have, ""
     with db.LOCK:
         s2 = db.get_session(CON, sid)
-        if not s2:
+        if not s2 or s2["language"] != s["language"]:     # made as if it were in the other one
             return idx, es, by
         segs2 = json.loads(s2["transcript_json"])
         idx = _seg_index(segs2, idx, start)
@@ -1674,7 +1677,7 @@ def sessions():
 
 
 @app.get("/api/sessions/{sid}")
-def session_detail(sid: str):
+def session_detail(sid: str, request: Request):
     s = db.get_session(CON, sid)
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -1701,6 +1704,8 @@ def session_detail(sid: str):
     for seg in s["transcript"]:
         if _es_old(seg):
             seg.pop("text_es")             # the page asks for it again on arrival
+    # the language its lines are in, if it isn't this one. Only to whom can change it
+    s["seems"] = other_language.of_session(s, s["transcript"]) if _is_local_client(request) else ""
     s["word_statuses"] = db.word_statuses(CON, _lang())
     # don't follow a job that was already told to stop (own .srt)
     s["live_job"] = (None if sid in _TR_STOP
@@ -1713,6 +1718,32 @@ def session_detail(sid: str):
     else:
         s["media_url"] = "/media-file/" + sid
     return s
+
+
+class LanguageReq(BaseModel):
+    language: str
+
+
+@app.post("/api/sessions/{sid}/language")
+def session_language(sid: str, req: LanguageReq):
+    """The language a video is in, said by the person. The one it has: it is right, and is
+    not asked again. Another: the video changes to it, and so does the app, as with the
+    language menu; without that, its words would still be looked up in the other one."""
+    s = db.get_session(CON, sid)
+    if not s:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    if req.language == s["language"]:
+        db.leave_language(CON, sid)
+        return {"ok": True}
+    # first the app: if the video is opened meanwhile, its words are split in the new one
+    saved = post_settings({"language": req.language})
+    if isinstance(saved, JSONResponse):
+        return saved
+    with db.LOCK:                          # a transcription under way sees it before saving
+        if jobs.running_with_label(f"transcribe:{sid}"):
+            _TR_STOP.add(sid)              # it is listening in the wrong language
+        db.change_language(CON, sid, req.language)
+    return {"ok": True}
 
 
 _SUBS_OF = re.compile(r"(\.[A-Za-z][\w-]*)?\.(srt|vtt)", re.I)      # «.srt», «.ca.vtt»
@@ -5379,11 +5410,13 @@ def _own_lines(s) -> bool:
 def streaming_session(site: _SITE, episode: str = Query(pattern=_EPISODE)):
     """The session an episode already has. own: its lines didn't come from the page
     (a file of the person's, or transcribed), so they are not to be found there.
-    unfinished: the model it was being transcribed with, if it was left halfway."""
+    unfinished: the model it was being transcribed with, if it was left halfway.
+    label: the language the page says its lines are in, if it is wrong."""
     s = db.find_session_by_media(CON, f"{site}:{episode}", "asbplayer", _lang())
+    label = s["lang_label"] if s and not _own_lines(s) else ""
     return {"session_id": s["id"] if s else None,
             "own": bool(s and _own_lines(s)),
-            "unfinished": _unfinished(s) if s else ""}
+            "unfinished": _unfinished(s) if s else "", **({"label": label} if label else {})}
 
 
 @app.post("/api/extension/hello")

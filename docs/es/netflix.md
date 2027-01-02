@@ -200,6 +200,7 @@ La copia de la Chrome Web Store no hace nada de esto: solo funciona en Netflix.
 | **«Netflix no tiene subtítulos en…»** | No todos los títulos los tienen en todos los idiomas. Prueba con otro, o mira en **Ajustes** qué idioma estudias. |
 | **Netflix solo los tiene como imágenes** | No se pueden leer. Prueba con otro título. |
 | **No se pudieron leer los subtítulos** | Enciéndelos en el menú del reproductor, en el idioma que estudias, y recarga la página. Si sigue igual, puede que [asbplayer](#con-asbplayer) los consiga. |
+| **«Estos subtítulos parecen estar en…»** | No están en el idioma que estudias, y los significados saldrían mal. Pasa el vídeo a su idioma, que también cambia el que estudias en LinguaMiner, o déjalo así y no te lo vuelve a preguntar. |
 | **Una tarjeta sin voz ni imagen** | Faltó pulsar el icono: el aviso espera unos 25 segundos. Púlsalo cuando te lo pida la siguiente tarjeta. |
 | **«Otra extensión está usando el sonido de esta pestaña»** | Chrome solo deja que una extensión grabe cada pestaña, y las que suben el volumen la graban todo el rato. Apágala en esa pestaña y vuelve a grabar la línea. |
 | **En otra página, el icono no hace nada** | Las páginas del propio Chrome y la Chrome Web Store no dejan entrar a las extensiones. Con la copia de la tienda, solo funciona Netflix. |

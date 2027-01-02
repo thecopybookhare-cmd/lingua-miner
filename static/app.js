@@ -804,7 +804,7 @@ async function refreshTranscript() {
   if (HOVER) { const h = map(HOVER.segIndex); HOVER = h < 0 ? null : { ...HOVER, segIndex: h }; }
   // other lines come without the offset of the ones before; a change on its way stays
   if (!SYNC_SAVE) setSync(s.sub_offset ?? OFFSET, s.sub_rate ?? RATE);
-  for (const f of ["transcript", "srt_source", "model_size", "whisper_done", "live_job", "kept"])
+  for (const f of ["transcript", "srt_source", "model_size", "whisper_done", "live_job", "kept", "language", "seems"])
     SESSION[f] = s[f];
   SEGS = s.transcript; CUR = DICT ? dictLines(cur) : cur; SEG_GEN++;
   for (const k in ES_CACHE) delete ES_CACHE[k];
@@ -814,6 +814,7 @@ async function refreshTranscript() {
     if (seg.text_es && (seg.es_b || "es") === base) ES_CACHE[i] = seg.text_es;
   });
   renderSegs(); renderSeekMarks(); updateComp(); renderOverlay();
+  otherLanguage();                 // there may be enough of them now to know (other-language.js)
   scrollBrowserTo(CUR);
   // among other lines the one of before isn't there; and in pause no time goes by to look
   if (CUR < 0 && V.paused) V.dispatchEvent(new Event("timeupdate"));
@@ -860,6 +861,7 @@ async function openSession(sid, opts = {}) {
   // Unless embedded over Netflix: there the player drives that video.
   const lector = !EMBED && (s.source_type === "text" || s.source_type === "asbplayer");
   placeFloaters(lector);
+  otherLanguage();
   if (lector) {
     stopPlayback();                     // we came from a video: turn it off
     // each page shows its own: Reader, the book; Library, its list
@@ -1227,6 +1229,7 @@ $("kept-btn").onclick = async () => {
 async function openNew(sid) {
   await openSession(sid);
   if (SESSION?.id !== sid || !SEGS.length || SESSION.srt_source === "whisper") return;
+  if (!$("other-lang").hidden) return;       // that they are in another language comes first
   const instead = () => { if (SESSION?.id === sid) $("retranscribe-btn").onclick(); };
   const label = t("pl.transcribe");
   toast(t("tr.has_subs"), "ok", { label, fn: instead }, 15000);
@@ -3140,12 +3143,16 @@ $("set-card-examples").onchange = () => saveSettings({ card_examples: parseInt($
 $("set-audio-trim").onchange = () => saveSettings({ audio_trim: $("set-audio-trim").checked });
 $("set-language").onchange = async () => {
   await saveSettings({ language: $("set-language").value });
+  await languageChanged(t("set.lang_changed"));
+};
+// From here, or because a video was in another one (other-language.js).
+async function languageChanged(done) {
   loadSessions();
   await refreshOnboarding();
   // the translator comes by itself the first time; what splits the sentences, with its button
   if (GUIDE.st && !langReady() && !GUIDE.busy) openGuide("lang");
-  else toast(t("set.lang_changed"));
-};
+  else toast(done);
+}
 $("set-base").onchange = async () => {
   await saveSettings({ base_language: $("set-base").value });
   toast(t("set.base_changed"));
@@ -4169,6 +4176,7 @@ if (!EMBED) {                           // embedded, overlay already follows the
 
 initSync();
 initOpensubs();
+initOtherLanguage();
 initExplain();
 initCards();
 initBest();

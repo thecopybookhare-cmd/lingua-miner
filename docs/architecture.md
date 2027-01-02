@@ -62,6 +62,7 @@ is long. Searching for the path of the route is the quickest way in.
 | Listening to the video of any other page | `webaudio.py`, and `door.py`: what a page brings only goes out to the internet, never to this computer or its network |
 | Listening to a video and writing its subtitles | `transcribe.py`, `hub.py` (its models, from Hugging Face), `progressive.py`, `feed.py` (the sound, as it comes), `webaudio.py` (the film of a web page) |
 | Looking for subtitles on OpenSubtitles | `opensubs.py`. It needs the app's key (`OPENSUBTITLES_KEY` in `config.py`): without it, it isn't offered. Never ask people for a key of their own: OpenSubtitles wants one per app, and blocks those that do. Their credit, in the box, goes as it is: their terms ask for it |
+| Noticing that a video's lines are in another language than the one studied | `other_language.py` |
 | Cards and Anki | `anki.py`, `anki_designs.py`, `notetypes.py`, `apkg.py` |
 | Netflix and Disney+ | `asbws.py`, `ankiproxy.py`, `asbsettings.py` |
 | Pronunciation | `piper_tts.py`, `tts.py`, `ipa.py` |
@@ -116,6 +117,7 @@ scope:
 | `pages.js` | The order of the library and its "Keep watching", and the Reader, Words and Statistics pages |
 | `sync.js` | Putting the subtitles on time: by listening, or by hand |
 | `opensubs.js` | The box that looks for subtitles on OpenSubtitles, in the app's player and over a page |
+| `other-language.js` | The notice that the lines are in another language than the one studied, and changing the video to it |
 | `guide.js` | The setup guide |
 | `app.js` | The rest: the library, the player, the word popup, the card editor, the settings |
 

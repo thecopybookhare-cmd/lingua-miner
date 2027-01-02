@@ -205,6 +205,7 @@ The Chrome Web Store's copy doesn't do any of this: it only works on Netflix.
 | **"Netflix has no … subtitles for this title"** | Not every title has them in every language. Try another, or check in **Settings** which language you're studying. |
 | **"Netflix only has its … subtitles as pictures"** | They can't be read. Try another title. |
 | **"Couldn't read the subtitles"** | Turn them on in the player's own menu, in the language you study, and reload the page. If that doesn't help, [asbplayer](#with-asbplayer) may get them. |
+| **"These subtitles seem to be in …"** | They aren't in the language you are studying, so the meanings would come out wrong. Change the video to their language, which also changes the one you study in LinguaMiner, or leave it as it is and it won't ask again. |
 | **A card without voice or picture** | The click on the icon was missing: the notice waits about 25 seconds. Click it when the next card asks. |
 | **"Another extension is using this tab's sound"** | Chrome lets only one extension record a tab, and the ones that raise the volume do it all the time. Turn that one off on this tab and record the line again. |
 | **Nothing happens on another page when you click the icon** | Pages of Chrome's own and the Chrome Web Store don't let extensions in. With the store's copy, only Netflix works. |

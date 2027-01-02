@@ -17,6 +17,9 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
 - 🔎 **Subtitles from OpenSubtitles**: if a film has none in the language you study, look for the
   ones other people uploaded, in the app or over the page. LinguaMiner listens to a bit of the
   film and puts them on time.
+- 🔀 **Opened with the wrong language?** If a video's subtitles are in another language than the
+  one you are studying, LinguaMiner says so, and one click changes the video to theirs. The
+  cards you had made stay as they are.
 - 🖱️ **One-click mining**: click any subtitle word (or drag to select an
   expression) → editable Anki card with segment audio (ffmpeg-trimmed), video
   frame, sentence + translation, and the word's Wiktionary definition on the

@@ -134,6 +134,12 @@ async function webOpen() {
     if (!r) { embedNote("embed.lm_offline"); again(3000); return; }
     WEB_OWN = !!r.own;
     WEB_NEW = !r.session_id;
+    if (r.label && r.label !== embedSaid()) {       // what it answered until now was by the other name
+      EMBED_ALIAS = { ep, lang: SETTINGS?.language, said: r.label };
+      EMBED_SUBS = null;
+      EMBED_SUBS_UNTIL = Date.now() + EMBED_SITE.subsMs;
+      embedReport();
+    }
     if (WEB_OWN) {
       await embedShow(r.session_id);
       if (r.unfinished && EMBED_EP === ep) webTranscribe(r.unfinished);
@@ -148,8 +154,9 @@ async function webOpen() {
     return;
   }
   if (EMBED_SUBS.state !== "ok") { if (!SEGS.length) webAsk(); return; }
-  // more lines of the same video, with a word or a card open: when it is closed
-  if (SEGS.length && (popupsOpen() || NF_CAPTURING)) { again(1000); return; }
+  // more lines of the same video, with a word or a card open: when it is closed. And while
+  // it changes to another language, when it has changed
+  if (SEGS.length && (popupsOpen() || NF_CAPTURING || OL_BUSY)) { again(1000); return; }
   await webLines(EMBED_SUBS, false);
 }
 
@@ -172,7 +179,7 @@ async function webPage() {
 async function webLines(d, own, chosen = false) {
   const ep = EMBED_EP;
   const r = await webPost("/api/streaming/open", { site: "web", episode: ep, title: EMBED_TITLE, page: WEB.page,
-    lang: d.lang, format: d.format, text: d.text, own, chosen, partial: !!d.partial, duration: WEB.duration });
+    lang: embedIsIn(d.lang), format: d.format, text: d.text, own, chosen, partial: !!d.partial, duration: WEB.duration });
   if (EMBED_EP !== ep) return false;
   if (!r && chosen) return false;
   if (!r) { embedNote("embed.lm_offline"); if (!own) EMBED_RETRY = setTimeout(webOpen, 3000); return false; }

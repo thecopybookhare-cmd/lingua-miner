@@ -364,6 +364,7 @@ FLOATING = [
     "dialog", ".modal-box", "#word-pop", "#app-gone", "#toast", "#line-toast", "#progress-pill",
     "#more-menu", "#reader > #card-panel", "#video-col > #card-panel",
     "#embed-note", "#embed-ask", "#embed-left", "#sync-box", "#best-note", "#best-tape", "#nf-bar", ".tip",
+    "body.embed #other-lang",            # over a page; in the app it is a strip
 ]
 
 

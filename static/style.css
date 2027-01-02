@@ -424,10 +424,14 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 
 /* control bar: below the video. In fullscreen it floats on top (further down)
    and hides with .hide-ctl, which is still on #video-wrap. */
-#sample-tip { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+#sample-tip, #other-lang { display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin: 0 0 10px; padding: 9px 14px; background: var(--sel); color: var(--ink); border-radius: 10px;
   font-size: 14px; line-height: 1.45; }
-#sample-tip[hidden] { display: none; }
+#sample-tip[hidden], #other-lang[hidden] { display: none; }
+/* its lines are in another language (other-language.js): its two buttons, together at the end */
+#other-lang { flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+#ol-text { flex: 1 1 260px; }
+:is(#video-col:fullscreen, #video-col.fake-fs) > #other-lang { display: none; }     /* on leaving it */
 #controls {
   display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
   padding: 8px 0 0; color: var(--ink); color-scheme: light dark;
@@ -953,7 +957,7 @@ button.small { font-size: 12px; padding: 6px 10px; }
 #best-note .ic { flex: none; }
 #best-tape { padding: 6px 6px 6px 14px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* and nothing else of LinguaMiner's: what is opened there would stop the film */
-html.best-tape :is(#overlay-sub, #side-panel, #nf-bar, #embed-left, #embed-ask) { visibility: hidden; }
+html.best-tape :is(#overlay-sub, #side-panel, #nf-bar, #embed-left, #embed-ask, #other-lang) { visibility: hidden; }
 
 /* ---------- global progress (visible in home and player) ---------- */
 #progress-pill {
@@ -1816,7 +1820,17 @@ body.embed #nf-bar[hidden] { display: none; }
 #embed-left[hidden] { display: none; }
 #embed-left button { flex: none; }
 #el-close { margin-left: -6px; }
-body.embed:has(#progress-pill:not([hidden])) #embed-left { top: 76px; }
+body.embed:has(#progress-pill:not([hidden])) :is(#embed-left, #other-lang) { top: 76px; }
+/* the lines are in another language: in the same corner, and after what is there already */
+body.embed #other-lang {
+  position: fixed; top: 16px; left: 16px; z-index: 23; margin: 0;
+  max-width: min(460px, calc(100vw - 32px));
+  background: var(--pop); border: 1px solid var(--pop-line); color: var(--ink); color-scheme: dark;
+  font-weight: 600; font-size: 13px; line-height: 1.4;
+  padding: 10px 12px 10px 14px; box-shadow: var(--shadow-pop);
+}
+body.embed #ol-text { flex-basis: 100%; }
+body.embed:has(:is(#embed-note, #embed-ask, #embed-left, #sync-box, #best-note):not([hidden])) #other-lang { display: none; }
 
 /* any other page, without subtitles: what can be done (embed-web.js). Same look as the notice */
 #embed-ask {

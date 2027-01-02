@@ -113,6 +113,12 @@ def connect(path: Path) -> "sqlshare.Locked":
     # what Whisper wrote, while the film is watched with other lines (keep_whisper)
     if "whisper_kept" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN whisper_kept TEXT NOT NULL DEFAULT ''")
+    # its lines seemed to be in another language, and the person said to leave it
+    if "lang_fine" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN lang_fine INTEGER NOT NULL DEFAULT 0")
+    # what the page calls the language of its subtitles, when it isn't the one they are in
+    if "lang_label" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN lang_label TEXT NOT NULL DEFAULT ''")
     card_cols = {r["name"] for r in con.execute("PRAGMA table_info(cards)")}
     if "language" not in card_cols:
         con.execute("ALTER TABLE cards ADD COLUMN language TEXT NOT NULL "
@@ -183,6 +189,36 @@ def split_again(con, lang: str) -> None:
     spaCy model has just arrived, and they were split without it."""
     with LOCK:
         con.execute("UPDATE sessions SET tok_version=0 WHERE language=?", (lang,))
+        con.commit()
+
+
+_TRANSLATED = ("text_es", "es_b", "es_v", "es_by")
+
+
+def leave_language(con, sid) -> None:
+    with LOCK:
+        con.execute("UPDATE sessions SET lang_fine=1 WHERE id=?", (sid,))
+        con.commit()
+
+
+def change_language(con, sid, lang: str) -> None:
+    """The video is in another language than the one it was opened with: its lines are split
+    into words again when it is opened, and their translations, made as if they were in
+    the other one, are forgotten. Its cards stay as they are."""
+    def forget(lines):
+        return [{k: v for k, v in x.items() if k not in _TRANSLATED} for x in lines]
+    with LOCK:
+        s = get_session(con, sid)
+        kept = json.loads(s["whisper_kept"] or "null")
+        if kept:
+            kept = {**kept, "lines": forget(kept["lines"]), "tok": 0}
+        # «web:k3v9x», with the lines of that page
+        theirs = s["source_type"] == "asbplayer" and s["srt_source"] == s["media_path"].partition(":")[0]
+        label = (s["lang_label"] or s["language"]) if theirs else ""
+        con.execute("UPDATE sessions SET language=?, transcript_json=?, tok_version=0, whisper_kept=?, "
+                    "lang_fine=0, lang_label=?, updated_at=? WHERE id=?",
+                    (lang, json.dumps(forget(json.loads(s["transcript_json"]))), json.dumps(kept) if kept else "",
+                     "" if label == lang else label, _now(), sid))
         con.commit()
 
 
