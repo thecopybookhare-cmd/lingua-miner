@@ -332,3 +332,9 @@ def test_the_jig_is_up_without_the(monkeypatch):
 def test_hem_de_does_not_say_haber_twice(look):  # noqa: F811
     both = [("haber", "vbhaver"), ("haber", "vblex"), "caber"]
     assert look("hem", "AUX", "Tenemos que ir.", "haber", *both, lemma="haver", code="ca", sentence="Hem d'anar-hi.")[2] == ["tener que", "haber de", "haber", "caber"]
+
+
+def test_percatar_does_not_exist_without_se(look):  # noqa: F811
+    assert [es for es, _ in main._entries([("percatar", "vblex"), ("quejar", "vblex"), ("lavar", "vblex"), ("percatarse", "vblex")])] == [
+        "percatarse", "quejarse", "lavar"]
+    assert look("zzz", "VERB", "No te percatas.", "percatas", "notar", code="fr")[0] == "percatarse"

@@ -91,7 +91,7 @@ def _infinitive(said: Said, known: dict[str, int]) -> str:
     before = said.words[said.at - 1] if said.at else ""
     itself = (before == "se" or (before, said.word[-1]) in (("me", "o"), ("te", "s"))
               or before == "nos" and said.word.endswith("mos") or re.search(r"[aeiour][ts]e$", said.word))
-    return verb + "se" if verb + "se" in known and (itself or verb not in known) else verb
+    return verb + "se" if verb + "se" in known and (itself or verb not in known) else spanish.with_se(verb)
 
 
 def sense(said: Said, kind: str, book) -> str:

@@ -127,6 +127,15 @@ _JOINED = re.compile(r"[aeiouáéíóú](?:te|se)$")
 _PAST = re.compile(r"(?:[^\W\d_]{2,}[ai]d|[^\W\d_]*(?:puest|[cb]iert|muert|[vd]uelt|scrit))[oa]s?$")
 
 
+_ONLY_ITSELF = set("abstener adueñar antojar apoderar arrepentir atrever contonear desvivir dignar escabullir esforzar "
+                   "fugar inmutar jactar obstinar percatar quejar suicidar".split())
+
+
+def with_se(verb: str) -> str:
+    """«percatar» and «quejar» aren't said without it."""
+    return verb + "se" if verb in _ONLY_ITSELF else verb
+
+
 def entry(word: str, verb: bool) -> str:
     """A word of a sentence, as a dictionary has it: «apesta» → apestar (if it is a verb),
     «sometidas» → sometido, «hermosos» → hermoso."""
@@ -143,10 +152,10 @@ def entry(word: str, verb: bool) -> str:
         of_ar = (order[0][0] in "aá") == word.endswith("te")
         could = [v for v in could if v.endswith("ar") == of_ar] or could
     found = max(could, key=_zipf, default="")
-    if _zipf(found) < 2:
+    if _zipf(found) < 2 and found not in _ONLY_ITSELF:
         return plain
     itself = _JOINED.search(word) and says(found, {fold(word)[:-2]})      # «quédate» is quedarse; «mate», matar
-    return found + "se" if itself else found
+    return found + "se" if itself else with_se(found)
 
 
 def infinitives(form: str) -> list[str]:

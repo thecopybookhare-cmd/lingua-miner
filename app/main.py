@@ -452,6 +452,7 @@ def _entries(senses: list) -> list:
         return any(other != es and _kind(p) == _kind(pos) and " " not in es and (
             spanish.one(es) == other or _kind(pos) in ("verb", "") and not spanish.is_infinitive(es) and spanish.is_infinitive(other) and spanish.says(other, {es}))
             for other, p in senses)
+    senses = list(dict.fromkeys((spanish.with_se(es), pos) for es, pos in senses))
     return [(es, pos) for es, pos in senses if _es_words(es) and (len(es) > 1 or es.lower() in "aeouy") and not another(es, pos)]
 
 

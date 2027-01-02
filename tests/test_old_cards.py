@@ -172,3 +172,8 @@ def test_a_definition_of_several_lines():
     assert _put("Recipient.<br>Conducte d'aigua.", old, new, what="definicio") == new      # Anki's editor writes it like that
     assert _put(f"vas<br>{old}<br>nota", old, new, ["vas"], what="definicio") == f"vas<br>{new}<br>nota"
     assert _put("vas<br>Recipient.<br>nota", old, new, ["vas"], what="definicio") is None
+
+
+@pytest.mark.parametrize("a, b", [("cada uno", "cada cual"), ("todavía", "aún"), ("comenzar", "empezar")])
+def test_two_ways_of_saying_it_are_not_a_change(a, b):
+    assert old_cards.same(a, b, {}) and old_cards.same(b, a, {})

@@ -22,6 +22,8 @@ _SMALL = set("a al de del el la los las lo un una unos unas me te se le les nos 
 # They say nothing alone: «dar» is not «dar cuenta»
 _EMPTY = ("dar", "echar", "hacer", "poner", "tener", "venir", "volver", "quedar", "llevar", "tomar", "ir", "ser",
           "estar", "haber")
+# The same, said another way
+_ALIKE = {"cada cual": "cada uno", "aún": "todavía", "comenzar": "empezar"}
 _SHORTENED = {"buen": "bueno", "gran": "grande", "algún": "alguno", "ningún": "ninguno", "primer": "primero",
               "tercer": "tercero", "cualquier": "cualquiera", "quizás": "quizá",
               **{w: "mío" for w in "mi mis mía míos mías".split()},
@@ -51,7 +53,7 @@ def _synonyms(text: str) -> list[list[str]]:
     """«el vaso, la copa (de vino)» → [[vaso], [copa]]."""
     out = []
     for part in re.split(r"[,;/]", re.sub(r"\([^)]*\)", " ", meaning(text).lower())):
-        words = _WORDS.findall(part)
+        words = _WORDS.findall(_ALIKE.get(part.strip(), part))
         words = [w for w in words if w not in _SMALL] or words
         if words:
             out.append([_SHORTENED.get(w, w) for w in words])
