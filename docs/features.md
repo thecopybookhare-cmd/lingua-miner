@@ -63,7 +63,8 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   for Spanish, it would be translating Spanish into itself). German gets extra help: nouns come with article and
   plural (*Handschuhe* → *der Handschuh (pl. Handschuhe)*), verbs in the
   infinitive (*weiß* → *wissen*), and separable verbs are joined back
-  (*fängt … an* → *anfangen*). Each language downloads its own translator, spaCy model, Wiktionary
+  (*fängt … an* → *anfangen*). Japanese words come with their reading
+  (*行った* → *行く (いく)*). Each language downloads its own translator, spaCy model, Wiktionary
   glosses and Piper voice on first use.
   [Requesting a language?](adding-a-language.md) — that page lists what
   has to exist and where each candidate currently stands.

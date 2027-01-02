@@ -58,6 +58,7 @@ from . import (
     piper_tts,
     progress,
     progressive,
+    readings,
     sample,
     share,
     slang,
@@ -894,6 +895,8 @@ def _word_info(selection: str, sentence: str) -> dict:
                 headword, key, pos = alt[0], alt[0], alt[1]
     mt = not word_es
     word_es = word_es or _word_es(selection, key if headword == key else lemma)
+    if prof.get("readings"):
+        headword = _guarded(readings.headword, selection, lemma, pos, sentence) or headword
     return {"lemma": lemma, "pos": pos, "headword": headword,
             "gloss_key": key, "word_es": word_es, "mt": mt,
             "reflexive": reflexive, "as_verb": bool(itself), "other": other, "sentence": sentence}
@@ -3050,6 +3053,12 @@ def _back(selection: str, info: dict, frase_es: str) -> dict:
             "definicio": "" if info["own_form"] else _definition_text(selection, info["gloss_key"], info["pos"])}
 
 
+def _ipa(selection: str, sentence: str) -> str:
+    # espeak reads a kanji as «Chinese letter»: it is given its kana
+    kana = _guarded(readings.kana, selection, sentence) if languages.profile().get("readings") else ""
+    return ipa.ipa(kana or selection)
+
+
 @app.post("/api/lookup")
 def lookup(req: LookupReq, request: Request):
     """Instant word info for the Migaku-style popup (no media generated)."""
@@ -3088,7 +3097,7 @@ def lookup(req: LookupReq, request: Request):
         "userdefs": [{"text": d, "source": s} for d, s in userdefs[:4]],
         "word_es": word_es,
         "sentence_es": sentence_es, "sentence_by": by,
-        "ipa": ipa.ipa(req.selection),
+        "ipa": _ipa(req.selection, req.sentence),
         "tts": piper_tts.available(),
         # verlan spelled like a form of another word
         "own_form": info["own_form"],

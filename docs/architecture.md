@@ -52,7 +52,7 @@ is long. Searching for the path of the route is the quickest way in.
 | To change | Look in |
 |---|---|
 | What a language needs: models, voice, dictionaries | `languages.py` |
-| How a line is split into words, and their dictionary form | `nlp.py`, `verbforms.py`, `spanish_verbs.py`, `forms.py`, `nouns.py` |
+| How a line is split into words, and their dictionary form | `nlp.py`, `verbforms.py`, `spanish_verbs.py`, `forms.py`, `nouns.py`, `readings.py` (how a Japanese word is read) |
 | The meanings of a word | `wikdict.py`, `dictionary.py`, `basics.py`, `slang.py`, `slang_es.py`, `userdict.py` |
 | Which meaning the sentence has | `counterpart.py`, `spanish.py`, and `_word_senses` in `main.py` |
 | Expressions of several words | `expressions.py`, `idioms.py` |

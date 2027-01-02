@@ -607,6 +607,7 @@ PROFILES = {
         # mandatory: Japanese doesn't separate words with spaces either
         "spacy": "ja_core_news_sm",
         "spacy_required": True,
+        "readings": True,                 # «行く» is «いく»: readings.py
         "whisper_models": {"small": "small", "large-v3": "large-v3"},
         "default_whisper": "small",
         "translate_repo": None,           # there is no ja→es in CT2
