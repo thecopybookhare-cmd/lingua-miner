@@ -361,6 +361,22 @@ def _oneself(at: int, toks: list) -> bool:
     return infinitive or any(_norm(t["t"]) in (own, "pas") for t in near)
 
 
+# Whose the verb is, by its ending: «em deixo», «et deixes», «ens deixem», «us deixeu»
+_MINE_CA = {"em": r"o$|ré$", "m'": r"o$|ré$", "et": r"s$", "t'": r"s$", "ens": r"m$", "us": r"u$", "vos": r"u$"}
+
+
+def _oneself_in_catalan(at: int, toks: list) -> bool:
+    """«Es deixa veure», «em deixo portar», «deixa't veure»; not «et deixo veure la casa»."""
+    verb, after = _norm(toks[at]["t"]), _norm(toks[at + 1]["t"]) if at + 1 < len(toks) else ""
+    if after.strip("-'") in ("se", "s", "t", "te", "vos", "us"):
+        return True
+    for t in toks[max(0, at - 2):at]:
+        word = _norm(t["t"])
+        if word in ("es", "s'", "se") or word in _MINE_CA and re.search(_MINE_CA[word], verb):
+            return True
+    return False
+
+
 def _unit(x: dict, each: list[int], toks: list) -> bool | None:
     """Is it joined with hyphens in the sentence, as a single word? None if the
     hyphens rule it out: they are missing («peut être» is not «peut-être») or
@@ -419,6 +435,8 @@ def in_sentence(sentence: str, book=None) -> list[dict]:
                 if x["sure"] and idioms.spoiled(code, x["raw"], _norm(after), _norm(before["t"]) if before["is_word"] else ""):
                     continue
                 if code == "fr" and x["verb"] and x["words"][0] in ("se", "s'") and not _oneself(each[0], toks):
+                    continue
+                if x["sure"] and x["raw"] in idioms.ONESELF.get(code, ()) and not _oneself_in_catalan(each[0], toks):
                     continue
                 spelled = _spelled(x["entry"], each, toks, code)
                 if joined and not x["verb"]:         # the dictionary has «top notch», and the sentence says «top-notch»

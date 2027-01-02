@@ -50,6 +50,7 @@ from . import (
     ipa,
     jobs,
     languages,
+    little_words,
     media,
     net,
     nlp,
@@ -438,12 +439,24 @@ def _best_first(senses: list, pos: str) -> list:
     return sorted(senses, key=lambda x: 0 if _kind(x[1]) == kind else 2 if _kind(x[1]) == "name" else 1)
 
 
+def _entries(senses: list) -> list:
+    """Without the ones that are another one of the list, conjugated or in the plural («pida»
+    next to «pedir»), nor what isn't a word («•»)."""
+    def another(es: str, pos: str) -> bool:
+        return any(other != es and _kind(p) == _kind(pos) and " " not in es and (
+            spanish.one(es) == other or _kind(pos) in ("verb", "") and not spanish.is_infinitive(es) and spanish.is_infinitive(other) and spanish.says(other, {es}))
+            for other, p in senses)
+    return [(es, pos) for es, pos in senses if _es_words(es) and (len(es) > 1 or es.lower() in "aeouy") and not another(es, pos)]
+
+
 def _everyday(selection: str, senses: list, info: dict) -> list:
-    """The most used words, with their usual meaning first (basics.py)."""
-    kind = _kind(info["pos"])
-    first = next((b for t in dict.fromkeys((info["gloss_key"], info["lemma"], selection))
-                  if (b := basics.senses(languages.active_code(), t, kind))), [])
-    info["everyday"] = len(first)
+    """The most used words, with their usual meaning first (basics.py); and before, the small
+    ones, by their form (little_words.py)."""
+    kind, code, terms = _kind(info["pos"]), languages.active_code(), dict.fromkeys((info["gloss_key"], info["lemma"], selection))
+    small = little_words.senses(code, selection, info["pos"], info.get("sentence", ""))
+    first = [(es, kind) for es in small] or next((b for t in terms if (b := basics.senses(code, t, kind))), [])
+    info["small"], info["everyday"] = bool(small), len(first)
+    info["doubted"] = set().union(*(basics.doubted(code, t, kind) for t in terms))
     have = {_bare(es) for es, _ in first}
     return first + [x for x in senses if _bare(x[0]) not in have]
 
@@ -472,8 +485,8 @@ def _book_senses(selection: str, info: dict,
         selection = lemma = key          # «je me barre»: barrer, not la barra
     senses = []
     if languages.spanish_sources_active():
-        senses = _best_first(_senses(selection, lemma) or (
-            _senses(selection, key) if key != lemma else []), info["pos"])
+        senses = _best_first(_entries(_senses(selection, lemma) or (
+            _senses(selection, key) if key != lemma else [])), info["pos"])
     kind = _kind(info["pos"])
     tr = next((t for term in dict.fromkeys((key, lemma, selection))
                if (t := wikdict.translations(term, kind))), [])
@@ -499,7 +512,8 @@ def _book_senses(selection: str, info: dict,
     elif said or (pos == "AUX" and info.get("mt")):
         # the sentence says it; or it is an auxiliary, where it is right more often
         # than the list («can»: cerrar, despedir, echar… and poder at the end)
-        first = (mt, tr[0][1])
+        first = (_as_entry(mt, info), tr[0][1])
+        low = first[0].lower()
     if first:
         tr = [first] + [x for x in tr if x[0].lower() != low]
     if info.get("mt"):
@@ -565,15 +579,36 @@ def _word_senses(selection: str, info: dict,
     sentence's one chosen (_settle)."""
     senses, word_es, from_wd = _all_senses(selection, info, sentence_es)
     if languages.spanish_sources_active():
+        if little_words.senses(languages.active_code(), selection, info["pos"], info.get("sentence", "")):
+            info["slang_first"] = info["book_first"] = False
         if not info["slang_first"] and not info["book_first"]:
             senses = _everyday(selection, senses, info)
         senses, word_es, from_wd = _by_the_line(selection, info, senses, word_es, from_wd, sentence_es)
         senses, word_es = _settle(senses, word_es, info, sentence_es)
+        if name := _a_name(selection, info, senses, sentence_es):
+            senses = [name, *(x for x in senses if x[0] != name[0])]
+            word_es, info["at"] = name[0], 0
     if info["pos"] == "PROPN" and selection.islower() and senses:
         # «relou»: the analyser doesn't know it, but in lowercase it is not a proper name
         kind = _kind(senses[info.get("at", 0)][1])
         info["pos"] = {"noun": "NOUN", "verb": "VERB", "adj": "ADJ", "adv": "ADV", "intj": "INTJ"}.get(kind, "PROPN")
     return senses, word_es, from_wd
+
+
+def _a_name(selection: str, info: dict, senses: list, sentence_es: str) -> tuple[str, str] | None:
+    """Somebody's name, which isn't translated: «Carter» came out as «carretero», «Gomes» as
+    «goma» and «Marc» as «marco»."""
+    word, pos = selection.strip(), info["pos"]
+    if not word[:1].isupper() or word[1:] != word[1:].lower() or info.get("everyday") or info.get("slang_first"):
+        return None
+    if pos == "PROPN" and (known := next((x for x in senses if x[0] == word and _kind(x[1]) == "name"), None)):
+        return known
+    before = re.search(rf"([^\W\d_]['’]?|[,;])\s*\b{re.escape(word)}\b", info.get("sentence", ""))     # not the first word
+    if pos != "PROPN" and (pos != "NOUN" or languages.active_code() == "de" or not before):
+        return None
+    if not re.search(rf"\b{re.escape(word)}\b", sentence_es) or any(_bare(es) == word.lower() for es, _ in senses):
+        return None
+    return (word, "np") if senses else None
 
 
 def _by_the_line(selection: str, info: dict, senses: list, word_es: str, from_wd: bool,
@@ -587,13 +622,13 @@ def _by_the_line(selection: str, info: dict, senses: list, word_es: str, from_wd
     pos, sentence = info["pos"], info.get("sentence", "")
     same = (senses, word_es, from_wd)
     info["by_line"] = ""
-    if pos in _GRAMMAR or pos in ("NUM", "INTJ", "EXPR") or not sentence or len(expressions.split(selection)) > 1:
+    if pos in _GRAMMAR or pos in ("NUM", "INTJ", "EXPR") or info.get("small") or not sentence or len(expressions.split(selection)) > 1:
         return same
     words, everyday = _es_words(sentence_es), info.get("everyday", 0)
     if _said_sense([*senses, (word_es, "")], words, len(senses) if pos == "AUX" else max(1, everyday)) is not None:
         return same
     said = counterpart.find(selection, sentence, sentence_es)
-    if not said:
+    if not said or counterpart.turned_round(sentence, sentence_es, said.word):
         return same
     for key, kind in counterpart.readings(selection, sentence, info["gloss_key"].lower(), pos):
         if any(_kind(p) in (_kind(kind), "") and " " not in es and spanish.inflected(es, {said.word})
@@ -611,6 +646,9 @@ def _by_the_line(selection: str, info: dict, senses: list, word_es: str, from_wd
     if pos not in ("NOUN", "VERB", "ADJ", "PROPN") or (senses and (everyday or languages.active_code() == "ca")):
         return same
     near = next((x for x in senses[:8] if spanish.related(x[0], said.word)), None)
+    of_the_verb = _kind(pos) == "verb" and near and not spanish.is_infinitive(near[0])
+    if of_the_verb and (verb := counterpart.sense(said, "verb", _dict())):
+        near = (verb, "verb")                # «disminuyen» is «disminuir», and not «disminución»
     if near:
         info["slang_first"], info["book_first"] = False, True
         return [near, *(x for x in senses if x is not near)], near[0], from_wd
@@ -732,7 +770,9 @@ def _settle(senses: list, word_es: str, info: dict, sentence_es: str) -> tuple[l
     not «embarazar»). And if nothing supports it, the dictionary's first: the
     translator, with the word alone, makes things up («Klappe» → «la bola»)."""
     info["at"] = 0
-    if not senses or info.get("slang_first") or info.get("book_first"):
+    if not senses:
+        return senses, _as_entry(word_es, info)
+    if info.get("slang_first") or info.get("book_first"):
         return senses, word_es
     if info["pos"] == "EXPR":            # «faire semblant»: several go on the card
         info["at"] = _active_sense(senses[:_SHOWN], sentence_es, word_es)
@@ -742,23 +782,26 @@ def _settle(senses: list, word_es: str, info: dict, sentence_es: str) -> tuple[l
             _bare(es) == guess and _kind(p) != "name" for es, p in senses):
         guess = ""                       # it gave the word back: it doesn't know it
     pos, theirs = info["pos"], _es_words(guess)
-    everyday = info.get("everyday", 0)
-    at = _said_sense(senses, words, len(senses) if pos == "AUX" else max(1, everyday))
+    everyday, doubted = info.get("everyday", 0), info.get("doubted", set())
+    copied = {info["gloss_key"].lower(), info["lemma"].lower()} if everyday else set()
+    # what the line repeats as it was («quina pudor» → «qué pudor») proves nothing
+    heard = [(es if i < everyday or _bare(es) not in doubted | copied else "", p) for i, (es, p) in enumerate(senses)]
+    at = _said_sense(heard, words, len(senses) if pos == "AUX" else max(1, everyday))
     if _PARTICIPLE.search(guess) and guess in words and not words & _HAVE:
         # «Estoy embarazada»: that is the word, and not «embarazar»
         at = next((i for i, (es, _) in enumerate(senses) if _bare(es) == guess), None)
         if at is None:
-            senses, at = [(guess, ""), *senses], 0
+            senses, at = [(_as_entry(guess, info), ""), *senses], 0
     if at is None and everyday:
         at = 0                           # for these, the translator gets it wrong without the sentence
     if at is None and guess:
         at = next((i for i, (es, _) in enumerate(senses) if _bare(es) == guess), None)
         if at is None:
             at = _said_sense(senses, theirs)
-    if at is None and pos in _GRAMMAR:
-        return senses, word_es or senses[0][0]
+    if at is None and pos in _GRAMMAR and theirs and theirs <= words:
+        senses, at = [(guess, ""), *senses], 0          # «ellos», and the dictionary has «él»
     if at is None and any(len(w) >= 4 for w in theirs) and expressions.echoes(guess, words):
-        senses, at = [(guess, ""), *senses], 0
+        senses, at = [(_as_entry(guess, info), ""), *senses], 0
     at = at or 0
     es, p = senses[at]
     if pos == "NOUN" and es.lower() in _PEOPLE and es.lower() not in words:
@@ -775,6 +818,17 @@ def _settle(senses: list, word_es: str, info: dict, sentence_es: str) -> tuple[l
 _LIGHT_ES = set("""a al de del en con sin por para que qué el la lo los las un una unos unas me te se le les nos os mi mis tu tus su sus
  tener tengo tienes tiene tenemos haber hay hacer hace haces estar estoy estás está están ser soy eres es son ir voy vas va dar da
  poner quedar muy más todo toda todos todas algo alguien cada este esta ese esa""".split())
+
+
+def _as_entry(es: str, info: dict) -> str:
+    """What the translator says, as a dictionary would: «Apesta» → apestar, «deudas» → deuda."""
+    word = es.strip(" .")
+    if not languages.spanish_sources_active() or info["pos"] == "PROPN" or word[1:] != word[1:].lower():     # «ADN», «Nueva York»
+        return es
+    word = word[:1].lower() + word[1:]
+    if " " in word:
+        return word
+    return spanish.entry(word, info["pos"] in ("VERB", "AUX"))
 
 
 def _adds_nothing(es: str, shown: str) -> bool:

@@ -56,9 +56,14 @@ _DE = {"wissen": "weißt wisst wusste wusstest", "können": "kann kannst könnt 
        "nehmen": "nimm nimmst nimmt nahm", "lassen": "lass lasst lässt ließ", "haben": "hast hatte hattest",
        "essen": "iss isst", "helfen": "hilf hilfst hilft", "sprechen": "sprich sprichst spricht", "lesen": "lies liest",
        "tun": "tust tut", "vergessen": "vergiss vergisst", "treffen": "triff triffst trifft", "werfen": "wirf wirfst wirft",
-       "sein": "bist wart seid", "werden": "wirst wird wurde", "halten": "hältst hält", "schlafen": "schläfst schläft",
-       "fahren": "fährst fährt", "laufen": "läufst läuft", "gefallen": "gefällst gefällt"}
+       "sein": "bist wart seid warst", "werden": "wirst wird wurde wurdest wurdet würdest würdet", "halten": "hältst hält", "schlafen": "schläfst schläft",
+       "fahren": "fährst fährt", "laufen": "läufst läuft", "gefallen": "gefällst gefällt", "scheißen": "geschissen"}
 _DE_WORDS = {f: inf for inf, row in _DE.items() for f in row.split()}
+# Said on their own («Komm.», «Warte!») they are taken for nouns
+_DE_ORDERS = {"komm": "kommen", "geh": "gehen", "bleib": "bleiben", "hör": "hören", "warte": "warten", "schau": "schauen",
+              "guck": "gucken", "sag": "sagen", "mach": "machen", "zeig": "zeigen", "trink": "trinken", "steh": "stehen",
+              "setz": "setzen", "lauf": "laufen", "schlaf": "schlafen", "hol": "holen", "pass": "passen", "glaub": "glauben"}
+_DE_WITH_ZU = re.compile(r"(?!hinzu|dazu|herzu)([^\W\d_]{2,}?)zu([^\W\d_]{2,}en)")
 _DE_PARTS = set("auf aus an ab zu mit ein weg los vor nach um her hin zurück zusammen fest bei durch weiter hoch runter raus "
                 "rein rauf rüber vorbei heim".split())
 _DE_AFTER = set("dir dich mir mich uns euch ihn ihm ihr es sie das die den dem dein deine deinen mein meine meinen ein eine einen "
@@ -111,6 +116,12 @@ def _german(word: str, sentence: str, lemma: str, pos: str) -> list[str]:
     if at < 0:
         return []
     known, verb = _DE_WORDS.get(word), pos in ("VERB", "AUX")
+    if not verb and at == 0:
+        known = known or _DE_ORDERS.get(word)
+    if (joined := _DE_WITH_ZU.fullmatch(word)) and lemma == word:       # «klarzukommen» is «klarkommen»
+        import wordfreq
+        whole = "".join(joined.groups())
+        return [whole] if wordfreq.zipf_frequency(whole, "de") > max(1.5, wordfreq.zipf_frequency(word, "de") - .5) else []
     if word in _DE_PARTS and at:
         # «Steh endlich auf!»: tapping «auf» is also getting up
         if not (at == len(words) - 1 or words[at + 1] == "zu"):

@@ -38,7 +38,8 @@ _FR_TABLES: dict = {}   # {the French model: what its lemmatizer knows}
 #     dialogue isn't part of the word («-Oui»).
 # v9: in Catalan, the right base among the several of the dictionary («penses» → «pensar»,
 #     and not «pensa»; «cas», a case and not a dog): see catalan_bases.py.
-TOK_VERSION = 9
+# v10: two lines joined without a space are two sentences («bé?Sí» was one word).
+TOK_VERSION = 10
 
 # Which entries of the Russian dictionary (OpenCorpora) are valid for each
 # spaCy category, in order
@@ -305,7 +306,9 @@ def _separable_lemmas(doc) -> dict:
 
 
 # «-Oui.»: the dash of a dialogue, glued to the word. Together they were no word
-_DIALOGUE = re.compile(r"(?:^|(?<=\s))[-–—](?=[^\W\d_])")
+_DIALOGUE = re.compile(r"(?:^|(?<=[\s?!]))[-–—](?=[^\W\d_])")
+# «Tot bé?Sí.»: two lines of subtitles that were joined without a space. «bé?Sí» was one word
+_GLUED = re.compile(r"(?<=[^\W\d_])[?!]+(?=[-–—]?[^\W\d_])")
 # «Vas-y.», «Tinc set.», «So am I.»: with the full stop, spaCy takes them for abbreviations
 _NO_ABBREVIATION = {"fr": re.compile(r"(?<![^\W_])(?:y|a|sept)(?=\.(?:\s|$))", re.I),
                     "ca": re.compile(r"(?<![^\W_])set(?=\.(?:\s|$))", re.I),
@@ -316,7 +319,7 @@ def loosen(text: str) -> tuple[str, set[int]]:
     """(the text with a space between what the analyser would take as one piece, where
     those spaces are)."""
     from . import languages
-    cuts = [m.end() for m in _DIALOGUE.finditer(text)]
+    cuts = [m.end() for rule in (_DIALOGUE, _GLUED) for m in rule.finditer(text)]
     if rule := _NO_ABBREVIATION.get(languages.active_code()):
         cuts += [m.end() for m in rule.finditer(text)]
     added = set()

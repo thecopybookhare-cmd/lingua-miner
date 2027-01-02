@@ -113,7 +113,7 @@ def test_the_orders_of_the_list_are_verbs_of_the_first_group():
 
 
 def test_saved_lines_are_analysed_again():
-    assert nlp.TOK_VERSION == 9
+    assert nlp.TOK_VERSION == 10
 
 
 # ---------- what is glued to a word ----------

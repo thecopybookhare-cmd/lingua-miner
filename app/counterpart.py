@@ -41,6 +41,27 @@ def find(selection: str, sentence: str, line: str) -> Said | None:
     return Said(words, at)
 
 
+# In the languages where it was measured. French needs «ne» or «pas»; «rien» and «jamais» come with «ne»
+_NO = {"fr": "ne n' n pas non rien jamais personne aucun aucune sans ni plus", "ca": "no mai res cap ningú sense ni tampoc gens",
+       "en": "not n't no never nothing nobody none without nor neither cannot don't can't won't",
+       "de": "nicht kein keine keinen keinem keiner nie niemals nichts niemand ohne weder noch nein"}
+_BETWEEN = _CLITICS | {"lo", "la", "le", "los", "las", "les", "he", "ha", "has", "han", "hay", "está", "estás", "esté", "estés", "es", "eres", "seas",
+                       "sea", "muy", "tan", "más"}
+
+
+def turned_round(sentence: str, line: str, said: str) -> bool:
+    """Is it what the line denies, when the original denies nothing? «Rassurez-vous» → «No te
+    preocupes»: taken from there, the word would mean its opposite."""
+    never = set(_NO.get(languages.active_code(), "").split())
+    if not never or never & set(re.findall(r"[^\W\d_]+(?:['’]t\b)?|n['’]t\b", sentence.lower().replace("’", "'"))) or "n't" in sentence.replace("’", "'"):
+        return False
+    words = re.findall(r"[^\W\d_]+|[.,;:!?¡¿…]", line.lower())
+    at = words.index(said.lower()) if said.lower() in words else -1
+    while at > 0 and words[at - 1] in _BETWEEN:
+        at -= 1
+    return at > 0 and words[at - 1] in ("no", "ni", "nunca", "sin")
+
+
 def _verb(word: str, verbs) -> str:
     return next((v for v in verbs if spanish.says(v, {word})), "")
 

@@ -22,14 +22,14 @@ def look(monkeypatch):
     monkeypatch.setattr(main, "_dict", lambda: main.dictionary.Dictionary(book))
     monkeypatch.setattr(wikdict, "translations", lambda *a: [])
 
-    def go(word, pos, line, mt, *senses, lemma="", wd=(), code="fr"):
+    def go(word, pos, line, mt, *senses, lemma="", wd=(), code="fr", sentence=""):
         config.write_settings({"language": code, "base_language": "es"})
         lemma = lemma or word
         book.clear()
         book[lemma.lower()] = [s if isinstance(s, tuple) else (s, {"NOUN": "n", "VERB": "vblex", "AUX": "vbhaver",
                        "ADJ": "adj", "ADV": "adv"}.get(pos, "")) for s in senses]
         monkeypatch.setattr(wikdict, "translations", lambda t, *a: list(wd) if t == lemma else [])
-        info = {"lemma": lemma, "gloss_key": lemma, "headword": "", "pos": pos, "word_es": mt, "mt": True}
+        info = {"lemma": lemma, "gloss_key": lemma, "headword": "", "pos": pos, "word_es": mt, "mt": True, "sentence": sentence}
         rows, card, _ = main._word_senses(word, info, line)
         at = main._active(rows, info, line, card)
         return card, rows[at][0], [es for es, _ in rows]

@@ -7876,7 +7876,11 @@ creuar els cables = cruzarse los cables
 creuar els dits = cruzar los dedos
 creure a ulls clucs = creer a ciegas
 cridar com un boig = gritar como un loco
+cridar fort = gritar fuerte
 cridar l'atenció = llamar la atención
+cridar massa = gritar demasiado
+cridar molt = gritar mucho
+cridar tant = gritar tanto
 deixar a l'estacada = dejar en la estacada
 deixar a la taula = dejar sobre la mesa
 deixar a mitges = dejar a medias
@@ -9655,7 +9659,6 @@ tenir un bon dia = tener un buen día
 tenir un cor d'or = tener un corazón de oro
 tenir un detall = tener un detalle
 tenir un embolic = tener un lío
-tenir un forat = tener un hueco
 tenir un mal dia = tener un mal día
 tenir un mal pressentiment = tener un mal presentimiento
 tenir un nus a la gola = tener un nudo en la garganta
@@ -13784,6 +13787,10 @@ _ENDS = {
 }
 _OPENERS = {"en": "yeah yes no oh well", "fr": "et mais non oui ouais alors bon ben bah ah oh allez merci ok",
             "ca": "i però doncs bé va no sí ah oh ei home tia tio vale bueno gràcies"}
+
+
+# Only if it is done to oneself: «no em deixava veure la casa» is not «dejarse ver»
+ONESELF = {"ca": {"deixar veure", "deixar portar", "deixar endur"}}
 
 
 def spoiled(code: str, name: str, after: str, before: str = "") -> bool:

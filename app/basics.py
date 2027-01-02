@@ -8,7 +8,9 @@ out wrong are listed. The rest of the dictionary still follows, and if the
 translated sentence says a different sense, that one is highlighted. All into
 Spanish.
 
-One per line, "word = Spanish, Spanish". Section "" applies to any part of
+One per line, "word = Spanish, Spanish". With a "-", a meaning that the line is not believed
+about: the translator always says «trucha» for «truita», and here it is nearly always an
+omelette. It is still shown, after the others. Section "" applies to any part of
 speech: these are words the analyser is unsure about.
 """
 
@@ -25,6 +27,8 @@ euh = eh
 chuis = estoy, soy
 pourri = podrido, malo
 rebeu = árabe, magrebí
+flippant = espeluznante, que da miedo
+mytho = mentiroso, trolero
 """,
         "verb": """
 être = ser, estar
@@ -72,9 +76,18 @@ tenir = tener, sujetar
 tirer = tirar, disparar
 tromper = engañar
 virer = echar, despedir, girar
+brusquer = presionar, meter prisa
+dégoûter = dar asco
+flipper = flipar, acojonarse
+installer = instalar, sentarse
+rassurer = tranquilizar, tranquilizarse
+rétracter = retractarse, retirar
 """,
         "noun": """
 affaire = asunto, caso
+amour = amor
+compte = cuenta
+suite = continuación, resto
 bordel = desastre, lío
 boîte = caja, empresa, discoteca
 bout = final, trozo
@@ -98,6 +111,9 @@ taf = trabajo, curro
 truc = cosa, truco
 voiture = coche
 œil = ojo
+autre = otro
+faux-semblant = apariencia, engaño
+fiche = ficha
 """,
         "adj": """
 beau = guapo, bonito
@@ -121,6 +137,7 @@ prêt = listo
 propre = limpio, propio
 sale = sucio
 sympa = simpático, majo
+bienveillant = amable, benévolo
 """,
         "adv": """
 ailleurs = en otra parte
@@ -238,6 +255,12 @@ verlassen = dejar, abandonar
 versuchen = intentar, probar
 werfen = tirar, lanzar
 ziehen = tirar, mudarse
+einlassen = meterse en, implicarse
+entschuldigen = perdonar, disculparse
+finden = encontrar, parecer
+freuen = alegrarse
+scheißen = cagar
+stören = molestar
 """,
         "noun": """
 art = manera, tipo
@@ -259,6 +282,10 @@ quatsch = tontería
 schluss = final
 stelle = lugar, puesto
 uhr = hora, reloj
+crush = estar colado por, amor platónico
+entschuldigung = perdón, disculpa
+leute = gente
+typ = tipo, tío
 """,
         "adj": """
 fest = firme, fijo
@@ -272,6 +299,12 @@ stinksauer = furioso
 toll = genial
 voll = lleno, borracho
 weit = lejos, lejano
+ehrlich = sincero
+ganze = todo, entero
+innerlich = por dentro
+krass = fuerte, flipante
+richtig = correcto, de verdad
+schlimm = grave, malo
 """,
         "adv": """
 also = así que, entonces
@@ -297,6 +330,14 @@ weg = fuera
 wirklich = de verdad
 wohl = probablemente, bien
 ziemlich = bastante
+echt = de verdad
+ehrlich = sinceramente
+gern = con gusto
+mal = una vez, un momento
+nur = solo
+schon = ya
+sonst = si no
+weiter = más, adelante
 """,
     },
     "en": {
@@ -376,6 +417,9 @@ wear = llevar puesto
 wonder = preguntarse
 work = trabajar, funcionar
 worry = preocuparse
+groan = gemir, quejarse
+suck = apestar, chupar
+yell = gritar
 """,
         "noun": """
 back = espalda
@@ -412,6 +456,10 @@ time = tiempo, vez, hora
 trouble = problemas, lío
 way = manera, camino
 woman = mujer
+groan = gemido, quejido
+jig = giga
+kind = tipo, clase
+prisoner = prisionero, preso
 """,
         "adj": """
 back = trasero
@@ -432,6 +480,8 @@ sick = enfermo
 sorry = lo siento
 well = bien
 wrong = equivocado
+close = cercano, cerca
+worth = que vale la pena, que vale
 """,
         "adv": """
 anyway = de todos modos
@@ -454,6 +504,8 @@ still = todavía, aún
 then = entonces, luego
 too = también, demasiado
 well = bien
+close = cerca
+kind = algo, más o menos
 """,
     },
 }
@@ -476,4 +528,10 @@ def senses(code: str, word: str, kind: str) -> list[tuple[str, str]]:
     if code == "de" and kind in ("adj", "adv"):       # «er ist stinksauer»: the analyser says adverb
         kinds = [kind, "adj", "adv", ""]
     row = next((r for k in kinds if (r := book.get(k, {}).get(word))), [])
-    return [(es, kind) for es in row]
+    return [(es, kind) for es in row if es[0] != "-"]
+
+
+def doubted(code: str, word: str, kind: str) -> set[str]:
+    """What the translator always says for this word, and is not it: after a "-" in the list."""
+    book, word = _WORDS.get(code, {}), word.lower().replace("’", "'")
+    return {es[1:] for k in (kind, "") for es in book.get(k, {}).get(word, []) if es[0] == "-"}
