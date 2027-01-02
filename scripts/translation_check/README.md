@@ -1,6 +1,6 @@
 # ¿Aciertan las traducciones?
 
-Una vara de medir, no una prueba: mira unas 1.400 palabras dentro de su frase y
+Una vara de medir, no una prueba: mira unas 1.500 palabras dentro de su frase y
 dice cuántas salen bien. Se pasa antes y después de tocar los diccionarios, el
 orden de las acepciones o la palabra que va a la tarjeta.
 

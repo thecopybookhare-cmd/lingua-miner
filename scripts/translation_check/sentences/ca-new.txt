@@ -13,3 +13,34 @@ A|Vam arribar tard al cinema.|Llegamos tarde al cine.|arribar=arribar=VERB=lleg*
 F|Hem comprat un llit nou.|Hemos comprado una cama nueva.|comprat=comprar=VERB=compr*; llit=llit=NOUN=cama; nou=nou=ADJ=nuevo
 F|Em fa mal el cap.|Me duele la cabeza.|mal=mal=NOUN=daño/dolor/dol*; cap=cap=NOUN=cabeza
 A|Quant costa aquesta camisa?|¿Cuánto cuesta esta camisa?|costa=costar=VERB=cost*/cuest*; camisa=camisa=NOUN=camisa
+F|Això fa olor de socarrim.|Esto huele a chamusquina.|socarrim=socarrim=NOUN=chamusquina/quemad*/mal
+F|No diguis bajanades.|No digas tonterías.|bajanades=bajanada=NOUN=tonter*/chorrad*/bobad*/sande*
+F|Ja n'hi ha prou!|¡Ya basta!|prou=prou=ADV=bast*/suficiente
+F|Em fa l'ullet.|Me guiña el ojo.|ullet=ullet=NOUN=guiñ*/ojo
+F|S'ha quedat de pedra.|Se ha quedado de piedra.|quedat=quedar=VERB=qued*; pedra=pedra=NOUN=piedra
+F|Ens vam fer un fart de riure.|Nos hartamos de reír.|fart=fart=NOUN=hart*/partir*/tronch*; riure=riure=VERB=reír*/risa
+F|Deixa-ho córrer.|Déjalo estar.|Deixa=deixar=VERB=dej*/olvid*; córrer=córrer=VERB=dej*/olvid*/~corr*
+F|Això és un merder.|Esto es un follón.|merder=merder=NOUN=follón/lío/cacao/desastre
+F|Té la mà trencada en això.|Tiene mucha maña en esto.|mà=mà=NOUN=maña/diestr*/expert*/~mano; trencada=trencar=VERB=maña/expert*/diestr*/~rot*/~romp*
+F|He dormit com un tronc.|He dormido como un tronco.|dormit=dormir=VERB=dorm*; tronc=tronc=NOUN=tronco
+F|Ho ha engegat tot a rodar.|Lo ha mandado todo a paseo.|engegat=engegar=VERB=mand*/ech* a/~encend*/~arranc*; rodar=rodar=VERB=mand*/paseo/perder/~rodar
+F|Ja t'ho faràs.|Allá tú.|faràs=fer=VERB=allá/~hac*
+F|Ara hi caic!|¡Ahora caigo!|caic=caure=VERB=caer/caigo/entend*/cuenta
+F|No en tinc ni idea.|No tengo ni idea.|idea=idea=NOUN=idea
+F|Parla pels descosits.|Habla por los codos.|Parla=parlar=VERB=habl*; descosits=descosit=NOUN=codos/~descos*
+F|Sempre fica el nas a tot arreu.|Siempre mete las narices en todo.|fica=ficar=VERB=met*; nas=nas=NOUN=naric*/nariz
+F|Fes-te enllà.|Apártate.|Fes=fer=VERB=apart*/~hac*/~haz; enllà=enllà=ADV=apart*/allá
+J|Quina passada de moto!|¡Qué pasada de moto!|passada=passada=NOUN=pasada/guay; moto=moto=NOUN=moto
+J|Ets un cagat.|Eres un cagado.|cagat=cagat=NOUN=cagad*/cobard*/gallina
+J|Vés a cagar!|¡Vete a la mierda!|cagar=cagar=VERB=mierda/cag*
+J|Estàs com una cabra.|Estás como una cabra.|cabra=cabra=NOUN=cabra/loc*
+J|Quin conyàs de classe!|¡Qué coñazo de clase!|conyàs=conyàs=NOUN=coñazo/rollo/lata; classe=classe=NOUN=clase
+A|M'he tallat el dit amb el ganivet.|Me he cortado el dedo con el cuchillo.|tallat=tallar=VERB=cort*; dit=dit=NOUN=dedo; ganivet=ganivet=NOUN=cuchillo
+A|La policia busca l'assassí.|La policía busca al asesino.|busca=buscar=VERB=busc*; assassí=assassí=NOUN=asesino
+A|Engega la tele.|Enciende la tele.|Engega=engegar=VERB=enc*/pon*/~arranc*
+A|Plega la roba, si us plau.|Dobla la ropa, por favor.|Plega=plegar=VERB=dobl*/pleg*/recog*; roba=roba=NOUN=ropa/~robo
+A|Demana el compte.|Pide la cuenta.|Demana=demanar=VERB=ped*/pid*; compte=compte=NOUN=cuenta
+A|Surt de casa meva!|¡Sal de mi casa!|Surt=sortir=VERB=sal*
+A|Fa dies que no el veig.|Hace días que no lo veo.|Fa=fer=VERB=hac*; dies=dia=NOUN=día; veig=veure=VERB=ver/veo
+A|Han tancat la botiga.|Han cerrado la tienda.|tancat=tancar=VERB=cerr*/cierr*; botiga=botiga=NOUN=tienda
+A|Porta'm un got d'aigua.|Tráeme un vaso de agua.|Porta=portar=VERB=tra*/~llev*/~puerta; got=got=NOUN=vaso
