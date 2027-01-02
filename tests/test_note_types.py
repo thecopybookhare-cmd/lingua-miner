@@ -63,7 +63,9 @@ def test_the_question_of_a_sentence_card_is_the_sentence():
 
 
 def test_with_a_single_field_everything_goes_in_it():
-    assert set(notetypes.guess(["Todo"]).values()) == {"Todo"}
+    places = notetypes.guess(["Todo"])
+    assert {f for what, f in places.items() if what not in notetypes.READINGS} == {"Todo"}
+    assert {places[what] for what in notetypes.READINGS} == {""}, "«行[い]く» is only for a field that is for it"
 
 
 def test_every_guess_is_a_field_that_exists():
