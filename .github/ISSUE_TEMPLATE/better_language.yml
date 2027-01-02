@@ -1,0 +1,63 @@
+name: Make a language better
+description: One LinguaMiner already has, that doesn't work as well as it should
+labels: [language]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Catalan, French, German and English have had the most work. The others work, but
+        nobody has gone through them sentence by sentence. Asking here helps us choose which
+        one comes next. You don't need to know any code.
+
+  - type: dropdown
+    id: language
+    attributes:
+      label: Which language
+      options:
+        - Cantonese
+        - Catalan
+        - Dutch
+        - English
+        - French
+        - German
+        - Italian
+        - Japanese
+        - Korean
+        - Mandarin
+        - Portuguese
+        - Russian
+        - Spanish
+    validations:
+      required: true
+
+  - type: dropdown
+    id: base
+    attributes:
+      label: Translated into
+      options:
+        - English
+        - Spanish
+    validations:
+      required: true
+
+  - type: dropdown
+    id: what
+    attributes:
+      label: What goes wrong most
+      multiple: true
+      options:
+        - The meanings of words
+        - Whole expressions and slang
+        - Where one word ends and the next begins
+        - The dictionary form of a word
+        - The translation of the sentence
+        - The voice, or how it is pronounced
+        - Something it should show and doesn't
+
+  - type: textarea
+    id: examples
+    attributes:
+      label: Two or three sentences where it happens
+      description: With what LinguaMiner said and what it should say, if you know it.
+    validations:
+      required: true

@@ -19,7 +19,8 @@ one person's free time, and the order changes when somebody turns up to help.
 against lists of sentences. Nobody has done that for Spanish, Portuguese, Italian,
 Dutch, Russian, Mandarin, Cantonese, Japanese or Korean, so that is where the most
 mistakes are waiting. [Sending one wrong word](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new?template=wrong_meaning.yml)
-helps. Twenty sentences with the right answer would let us measure a whole language.
+helps, and so does [saying which language you want improved](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new?template=better_language.yml).
+Twenty sentences with the right answer would let us measure a whole language.
 
 **Idioms and everyday words.** Dictionaries are bad at both, so the app has its own
 lists. They only exist for Catalan, French, German and English, translated into Spanish.

@@ -72,7 +72,9 @@ back, what it means, the sentence translated, and the video and minute it comes 
 
 - **Thirteen languages:** Catalan, Spanish, French, English, German, Portuguese,
   Italian, Dutch, Russian, Mandarin, Cantonese, Japanese and Korean, translated
-  into Spanish or English.
+  into Spanish or English. Catalan, French, German and English are the most polished,
+  above all into Spanish; the others work, with more mistakes. Want yours to get
+  better? [Ask for it](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new?template=better_language.yml).
 - **Colours that follow you:** new, learning and known words look different, and
   the ones worth learning next stand out.
 - **Dictionaries, slang and whole expressions:** *faire semblant* is one thing,
@@ -128,7 +130,9 @@ optional, and you set them up yourself.
 ## Want to help?
 
 Nobody can check thirteen languages alone. If you speak one of them, the most
-useful thing you can do is [tell us when a meaning is wrong](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new?template=wrong_meaning.yml).
+useful thing you can do is [tell us when a meaning is wrong](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new?template=wrong_meaning.yml),
+or [ask for the language you study to be improved](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new?template=better_language.yml):
+it helps us choose what comes next.
 Trying the app on Windows or Linux and saying what went badly helps nearly as
 much. Neither needs any code.
 
