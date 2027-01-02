@@ -266,7 +266,7 @@ const SRC_LABEL = () => ({ whisper: "Whisper", srt: "SRT", youtube_subs: t("src.
 
 // source badge (top left of the thumbnail)
 function sourceBadge(s) {
-  const p = (s.page_url || "").toLowerCase();
+  const p = (s.film_page || s.page_url || "").toLowerCase();
   if (s.source_type === "stream" && p.includes("youtube")) return { t: "YouTube", c: "yt" };
   if (s.source_type === "stream" && (p.includes("3cat") || p.includes("ccma"))) return { t: "3cat", c: "tv" };
   if (s.source_type === "stream") return { t: t("lib.stream"), c: "st" };
@@ -293,6 +293,7 @@ function renderSessionCards(box, list) {
       <div class="thumb" style="${s.thumb ? `background-image:url('${s.thumb}')` : ""}">
         ${s.thumb ? "" : `<svg class="ic thumb-ph"><use href="#i-${s.source_type === "asbplayer" ? "tv" : "folder"}"/></svg>`}
         <span class="src-badge src-${sourceBadge(s).c}">${esc(sourceBadge(s).t)}</span>
+        ${onSite(s) && s.srt_source !== "none" ? `<button class="scard-read" title="${esc(t("lib.lines"))}" aria-label="${esc(t("lib.lines"))}"><svg class="ic"><use href="#i-captions"/></svg></button>` : ""}
         <button class="scard-del" title="${esc(t("lib.delete"))}" aria-label="${esc(t("lib.delete"))}"><svg class="ic"><use href="#i-trash"/></svg></button>
         ${s.duration_secs ? `<span class="dur">${s.source_type === "text"
             ? t("lib.sentences", Math.round(s.duration_secs))
@@ -309,8 +310,9 @@ function renderSessionCards(box, list) {
       </div>
     </article>`).join("");
   for (const card of box.children) {
-    card.onclick = () => openSession(card.dataset.id);
-    const del = card.querySelector(".scard-del");
+    card.onclick = () => keepGo(card.dataset.id);
+    const read = card.querySelector(".scard-read"), del = card.querySelector(".scard-del");
+    if (read) read.onclick = (e) => { e.stopPropagation(); openSession(card.dataset.id); };
     del.onclick = (e) => {
       e.stopPropagation();                 // don't open the session on delete
       deleteSession(card.dataset.id, card.querySelector(".scard-title").textContent);
@@ -460,6 +462,7 @@ async function refreshOnboarding() {
   if (!s) { syncLibraryPrimary(); return; }
   if (s.job && s.job !== GUIDE.job) followSetup(s.job);   // the page was reloaded mid-download
   const guided = await syncGuide(s);      // the first time, one step per screen
+  paintLangMenu();                        // what is downloaded counts as chosen
   // Someone who already uses the app is only told what's missing for it to work:
   // the language or ffmpeg. That Anki is closed is already shown in the sidebar.
   const needsDl = !langReady(s);
@@ -500,7 +503,7 @@ async function followSetup(jid) {
   if (!$("guide").hidden) renderGuide();
   let res = null;
   try { res = await pollJob(jid, t("job.downloading")); } finally { GUIDE.busy = false; }
-  if (res) toast(t("ts.dl_done"), "ok");
+  if (res) toast(t(res.spacy === false ? "ts.dl_no_model" : "ts.dl_done"), res.spacy === false ? "err" : "ok");
   refreshAnki();                          // the failure strip, without what's already there
   refreshOnboarding();
 }
@@ -802,7 +805,7 @@ async function refreshTranscript() {
   if (HOVER) { const h = map(HOVER.segIndex); HOVER = h < 0 ? null : { ...HOVER, segIndex: h }; }
   // other lines come without the offset of the ones before; a change on its way stays
   if (!SYNC_SAVE) setSync(s.sub_offset ?? OFFSET, s.sub_rate ?? RATE);
-  for (const f of ["transcript", "srt_source", "model_size", "whisper_done", "live_job", "kept"])
+  for (const f of ["transcript", "srt_source", "model_size", "whisper_done", "live_job", "kept", "language", "seems"])
     SESSION[f] = s[f];
   SEGS = s.transcript; CUR = DICT ? dictLines(cur) : cur; SEG_GEN++;
   for (const k in ES_CACHE) delete ES_CACHE[k];
@@ -812,6 +815,7 @@ async function refreshTranscript() {
     if (seg.text_es && (seg.es_b || "es") === base) ES_CACHE[i] = seg.text_es;
   });
   renderSegs(); renderSeekMarks(); updateComp(); renderOverlay();
+  otherLanguage();                 // there may be enough of them now to know (other-language.js)
   scrollBrowserTo(CUR);
   // among other lines the one of before isn't there; and in pause no time goes by to look
   if (CUR < 0 && V.paused) V.dispatchEvent(new Event("timeupdate"));
@@ -826,7 +830,7 @@ async function openSession(sid, opts = {}) {
   // Back can lead to an already deleted session
   if (!s || s.error) { toast(errMsg(s), "err"); return; }
   stopDict();
-  if (s.id !== SESSION?.id) { resetSync(); TRACKS = null; watchEnd(null); }
+  if (s.id !== SESSION?.id) { resetSync(); if (!EMBED) osClose(); TRACKS = null; watchEnd(null); }
   resetBest();
   if (s.id !== SESSION?.id) closeCard();   // another session: its card no longer applies (the same one, reloaded, keeps it)
   SESSION = s; SEGS = s.transcript; STATUS = s.word_statuses || {};
@@ -858,6 +862,7 @@ async function openSession(sid, opts = {}) {
   // Unless embedded over Netflix: there the player drives that video.
   const lector = !EMBED && (s.source_type === "text" || s.source_type === "asbplayer");
   placeFloaters(lector);
+  otherLanguage();
   if (lector) {
     stopPlayback();                     // we came from a video: turn it off
     // each page shows its own: Reader, the book; Library, its list
@@ -868,7 +873,8 @@ async function openSession(sid, opts = {}) {
     $("reader-say").hidden = true;
     $("reader-auto").hidden = false;
     $("reader-auto-cb").checked = !!SETTINGS?.reader_mark_known;
-    $("reader-nf").hidden = !isNF();
+    $("reader-watch").hidden = !byExt();
+    $("reader-nf").hidden = !isNF() || byExt();
     READ_PAGE = Math.floor((s.resume_pos || 0) / READ_PER_PAGE);
     if (opts.seg != null) READ_PAGE = Math.floor(opts.seg / READ_PER_PAGE);
     renderReader();
@@ -893,7 +899,8 @@ async function openSession(sid, opts = {}) {
   const under = SETTINGS?.dual_default ?? DUAL;
   setDual(blurOn() || under);             // blurred, it's there to be asked for
   if (blurOn() && !under) ES_BROUGHT = { dual: false, hide: false };
-  setAutopause(SETTINGS?.autopause_default ?? AUTOPAUSE);
+  // over a page, the next episode goes on as the one before
+  if (!EMBED || !EMBED_FILM) setAutopause(SETTINGS?.autopause_default ?? AUTOPAUSE);
   if (!EMBED) {                         // Netflix's speed is left alone
     const sp = SETTINGS?.speed_default ?? 1;
     $("video").playbackRate = sp;
@@ -1223,6 +1230,7 @@ $("kept-btn").onclick = async () => {
 async function openNew(sid) {
   await openSession(sid);
   if (SESSION?.id !== sid || !SEGS.length || SESSION.srt_source === "whisper") return;
+  if (!$("other-lang").hidden) return;       // that they are in another language comes first
   const instead = () => { if (SESSION?.id === sid) $("retranscribe-btn").onclick(); };
   const label = t("pl.transcribe");
   toast(t("tr.has_subs"), "ok", { label, fn: instead }, 15000);
@@ -1245,7 +1253,7 @@ function linesReplaced(sid, n) {
   toast(t("ts.subs_loaded", n), "ok");
   if (SESSION?.id === sid) {
     LIVE = null; hideProgress();        // the running transcription stops: your subtitles win
-    openSession(SESSION.id, { reload: true });
+    return openSession(SESSION.id, { reload: true });
   }
 }
 
@@ -1466,6 +1474,7 @@ $("blur-btn").onclick = () => setBlur(!blurOn(), true);
 // or Enter would press it again; reached with the keyboard, it keeps it
 $("nf-blur").onclick = (e) => { setBlur(!blurOn(), true); if (e.detail) e.currentTarget.blur(); };
 $("autopause-btn").onclick = () => setAutopause(!AUTOPAUSE);
+$("nf-pause").onclick = (e) => { setAutopause(!AUTOPAUSE, true); if (e.detail) e.currentTarget.blur(); };
 $("condensed-btn").onclick = () => setCondensed(!CONDENSED);
 $("offset-minus").onclick = () => bumpOffset(-0.1);
 $("offset-plus").onclick = () => bumpOffset(0.1);
@@ -1560,10 +1569,16 @@ $("overlay-es").onpointerleave = () => {
   if (waiting) wakeControls();           // the controls that were waiting can hide now
 };
 $("overlay-es").onclick = revealEs;
-function setAutopause(v) {
+// say: tell it, and with which keys to go on
+function setAutopause(v, say = false) {
   AUTOPAUSE = v;
+  STOPPED = null;
   $("autopause-btn").classList.toggle("on", v);
   $("autopause-btn").setAttribute("aria-checked", v);
+  $("nf-pause").setAttribute("aria-pressed", v);
+  if (!say) return;
+  const key = (act) => ((SETTINGS?.keymap || DEFAULT_KEYMAP)[act] || "").toUpperCase();
+  lineToast(v ? t("ts.autopause_on", key("next"), key("replay")) : t("ts.autopause_off"));
 }
 function setCondensed(v) {
   CONDENSED = v;
@@ -1755,6 +1770,7 @@ function renderEmpty() {
   $("empty-hint").textContent = t(own ? "pl.tracks_hint" : TRACKS?.pictures ? "pl.tracks_pictures" : "pl.empty_hint");
   $("redo-title").textContent = t(own ? "pl.redo_tracks" : "pl.redo_title");
   $("kept-btn").hidden = EMBED || live || !SESSION?.kept || SESSION.srt_source === "whisper";
+  $("os-btn").hidden = EMBED || live || !osOn();
   renderTracks();
 }
 
@@ -1921,7 +1937,7 @@ function saveResume(force) {
   const now = Date.now();
   if (!force && now - LAST_SAVE < (EMBED ? 10000 : 5000)) return;
   LAST_SAVE = now;
-  const body = JSON.stringify({ pos: V.currentTime, film: EMBED });
+  const body = JSON.stringify({ pos: V.currentTime, film: EMBED, page: EMBED && EMBED_ID === "web" ? WEB.tab : undefined });
   const url = "/api/sessions/" + SESSION.id + "/position";
   if (force && navigator.sendBeacon)
     navigator.sendBeacon(url, new Blob([body], { type: "application/json" }));
@@ -1954,9 +1970,8 @@ function gotoSeg(i) {
   const j = Math.min(SEGS.length - 1, Math.max(0, i));
   if (DICT) { const k = dictFind(j); if (k < 0 || k === DICT.i) dictPlay(); else dictGo(k); return; }
   V.currentTime = filmAt(SEGS[j].start) + 0.01;
-  // update CUR now: otherwise the timeupdate with auto-pause thinks we "escaped"
-  // the old segment and bounces back to the end of it.
-  setCur(j);
+  STOPPED = null;
+  setCur(j);                     // now: until the next timeupdate the old one would still be on view
   V.play();
 }
 // In gaps between subtitles CUR = -1: navigate by time, never to segment 0.
@@ -1981,6 +1996,7 @@ function replaySeg() {
   if (CUR < 0) return;
   if (DICT) { dictPlay(); return; }
   V.currentTime = filmAt(SEGS[CUR].start) + 0.01;
+  STOPPED = null;
   V.play();
 }
 
@@ -1989,34 +2005,63 @@ $("seek").oninput = () => { seeking = true; };
 $("seek").onchange = () => {
   V.currentTime = ($("seek").value / 1000) * (V.duration || 0);
   seeking = false;
-  // update CUR now: otherwise auto-pause thinks we "escaped" the old segment
-  // and returns playback to the starting point.
+  // update CUR now: otherwise auto-pause would stop at the end of the old line
   setCur(SegMap.at(SEGS, lineAt(V.currentTime), -1));
 };
 
-// Bounce-free auto-pause: on resuming while parked at the end of the segment
-// (where auto-pause leaves us), release CUR so the guard doesn't pause again
-// and playback goes on to the end of the NEXT sentence.
-V.addEventListener("play", () => {
-  if (DICT) { dictOnPlay(); return; }
-  if (CUR >= 0 && SEGS[CUR] && lineAt(V.currentTime) >= SEGS[CUR].end - 0.05)
-    setCur(-1);
-});
+// ---------- stopping at the end of each line ----------
+const LINE_TAIL = 0.2;           // s: the last sound goes on a little after the line
+let STOPPED = null;              // the line (its start) where it stopped: going on from there, not again
+let STOP_TIMER = 0;
 
-V.addEventListener("timeupdate", () => {
+// the second of the film where line i is over, without going into the next one
+function lineOver(i) {
+  const { end } = SEGS[i], next = SEGS[i + 1];
+  const to = next ? Math.min(end + LINE_TAIL, Math.max(end, next.start - 0.05)) : end + LINE_TAIL;
+  // not the very end of the film: from there, play starts it over
+  return Math.min(filmAt(to), (V.duration || Infinity) - 0.05);
+}
+
+// The film says where it is four times a second. For the end of a line that isn't
+// enough, and the next one began to be heard: close to it, a timer takes over.
+// true: it has just stopped.
+function stopAtEnd() {
+  clearTimeout(STOP_TIMER);
+  const seg = SEGS[CUR];
+  // while a line is recorded (by playing it) or the tab is heard, the film is theirs
+  if (!AUTOPAUSE || DICT || NF_CAPTURING || SYNC_EAR || V.paused || !seg) return false;
+  const t = V.currentTime;
+  if (STOPPED === seg.start && t >= filmAt(seg.end) - 0.1) return false;
+  STOPPED = null;
+  const left = (lineOver(CUR) - t) / (V.playbackRate || 1);
+  if (left > 0.02) {
+    if (left < 0.5) STOP_TIMER = setTimeout(stopAtEnd, left * 1000);
+    return false;
+  }
+  if (left < -1.5) return false;         // it was moved by the page's own bar
+  V.pause();
+  STOPPED = seg.start;
+  // back inside the line, so that it stays on view
+  const at = Math.max(filmAt(seg.end) - 0.02, filmAt(seg.start));
+  if (V.rest) V.rest(at); else V.currentTime = at;
+  return true;
+}
+
+function filmPlays() {
+  if (DICT) dictOnPlay();
+}
+
+function filmMoves() {
   const t = V.currentTime;
   if (!seeking && V.duration) $("seek").value = Math.round((t / V.duration) * 1000);
   $("time-cur").textContent = fmtTime(t);
   if (DICT) { dictTick(); return; }
   const te = lineAt(t);                  // time on the subtitle clock
   let i = SegMap.at(SEGS, te, CUR);
-  // while a line is recorded (by playing it) or the tab is heard, no auto-pause
   const busy = NF_CAPTURING || SYNC_EAR;
-  if (AUTOPAUSE && !busy && !V.paused && CUR >= 0 && i !== CUR) {
-    V.pause();
-    V.currentTime = Math.max(filmAt(SEGS[CUR].end) - 0.02, filmAt(SEGS[CUR].start));
-    return;
-  }
+  if (stopAtEnd()) return;
+  // the line is over, but not its last sound
+  if (AUTOPAUSE && !busy && !V.paused && i < 0 && CUR >= 0 && t >= filmAt(SEGS[CUR].end) && t < lineOver(CUR)) i = CUR;
   // condensed: in a gap with no dialogue, jump to the start of the next segment
   // (with transcription running, what isn't transcribed yet isn't silence)
   if (CONDENSED && SEGS.length && !(LIVE && LIVE.sid === SESSION?.id) &&
@@ -2030,8 +2075,12 @@ V.addEventListener("timeupdate", () => {
   // pause travels by messages): if the line ended in that time, the popup was
   // left on its own (real test on Netflix, Dec-2026).
   if (V.paused && POP?.hold && !$("word-pop").hidden) i = POP.segIndex;
+  const before = CUR;
   setCur(i);
-});
+  if (i !== before) stopAtEnd();         // a very short one may not be seen again
+}
+V.addEventListener("play", filmPlays);
+V.addEventListener("timeupdate", filmMoves);
 
 // ---------- word popup ----------
 function markStatusButtons(st) {
@@ -2064,7 +2113,7 @@ async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
   $("wp-word").textContent = selection;
   $("wp-ipa").textContent = "";
   $("wp-meta").textContent = "…";
-  $("wp-say").hidden = true;
+  $("wp-say").hidden = $("wp-conj-btn").hidden = true;
   $("wp-senses").innerHTML = "";
   $("wp-userdefs").hidden = true;
   $("wp-more").hidden = true;
@@ -2182,48 +2231,50 @@ function renderPopupLookup(r) {
   $("wp-gloss").innerHTML = gl.map((g) => `<div class="wp-gl">${esc(g.es)}</div>`).join("")
     + orig.map((s) => `<div class="wp-gl">${esc(s.en)} <small class="dim">${esc(slangLabel(s))}</small></div>`).join("");
   $("wp-dict").hidden = !(SETTINGS?.online_enabled);
-  // conjugation: verbs only and only with a forms dictionary (Catalan)
-  $("wp-conj-btn").hidden = !(r.pos === "VERB" && (SETTINGS?.language ?? "ca") === "ca");
+  $("wp-conj-btn").hidden = !r.verb;           // Catalan, French and Spanish have a table
   syncWpMore();
   renderExamples(r);
 }
 
 // "More about this word" only appears if there is something inside
 function syncWpMore() {
-  $("wp-more").hidden = ["wp-gloss", "wp-dict", "wp-conj-btn"].every((i) => $(i).hidden)
+  $("wp-more").hidden = ["wp-gloss", "wp-dict"].every((i) => $(i).hidden)
     && !$("wp-examples").innerHTML;
 }
 // on unfolding it the window grows: towards the side away from the word
 $("wp-more").addEventListener("toggle", () => { if (POP?.anchor) positionPopup(POP.anchor); });
 
-async function openConj(lemma) {
-  if (!lemma) return;
+async function openConj(verb, clicked) {
+  if (!verb) return;
   // studying the conjugation: the video stays still and the popup doesn't
   // auto-close behind (otherwise, moving the mouse out resumed the video).
   V.pause(); RESUME = false;
   PINNED = true; clearTimeout(CLOSE_TIMER);
-  $("conj-title").textContent = t("conj.btn") + " — " + lemma;
+  $("conj-title").textContent = t("conj.btn") + " — " + verb;
   $("conj-body").innerHTML = '<p class="dim">…</p>';
   $("conj-view").hidden = false;
-  const table = await api("/api/conjugation?lemma=" + encodeURIComponent(lemma));
-  $("conj-body").innerHTML = renderConjTable(table);
+  const table = await api("/api/conjugation?lemma=" + encodeURIComponent(verb));
+  $("conj-body").innerHTML = renderConjTable(table, clicked);
 }
 
-function renderConjTable(t) {
-  if (!t || !t.moods || !t.moods.length)
-    return '<p class="dim">— sense conjugació disponible —</p>';
-  const nf = t.nonfinite || {};
-  const nfHtml = ["Infinitiu", "Gerundi", "Participi"].filter((k) => nf[k])
-    .map((k) => `${k}: <b>${nf[k]}</b>`).join(" · ");
-  const head = `<tr><th></th>${t.pronouns.map((p) => `<th>${p}</th>`).join("")}</tr>`;
-  const body = t.moods.map((m) =>
-    `<tr class="conj-mrow"><td colspan="7">${m.mood}</td></tr>` +
-    m.tenses.map((te) => `<tr><td class="conj-t">${te.tense}</td>${te.forms.map((f) => `<td>${f || "—"}</td>`).join("")}</tr>`).join("")
-  ).join("");
-  return (nfHtml ? `<p class="conj-nf">${nfHtml}</p>` : "") +
-    `<div class="conj-scroll"><table class="conj-tbl">${head}${body}</table></div>`;
+// A block for each tense, with who beside each form. What the tense means, with a verb
+// everybody knows («hablaba»); and the word that was clicked, marked wherever it is.
+function renderConjTable(table, clicked = "") {
+  if (!table?.moods?.length) return `<p class="dim">${esc(t("conj.none"))}</p>`;
+  const word = clicked.toLowerCase().replace(/’/g, "'");
+  const here = (form) => !!word && form.toLowerCase().split(", ").some((f) => f === word || f.startsWith(word + "-"));
+  // «allées» is the participle of aller, and «cansada» that of cansar
+  const agrees = (form) => [word.replace(/e?s?$/, ""), word.replace(/[oa]s?$/, "o")].includes(form.toLowerCase());
+  const mark = (form, yes = here(form)) => (yes ? `<mark>${esc(form)}</mark>` : esc(form));
+  const said = (key) => (UILANG === SETTINGS?.language ? "" : t("conj.h." + key));       // in one's own language there's nothing to explain
+  const tense = (te) => `<section class="cj-t"><h4>${esc(te.tense)}</h4><p class="cj-h">${esc(said(te.key))}</p>${te.rows.map(([who, form]) =>
+    `<div><span>${esc(who)}${who && !who.endsWith("'") ? " " : ""}</span>${mark(form)}</div>`).join("")}</section>`;
+  return `<p class="conj-nf">${table.nonfinite.map((n, i) => `<span>${esc(n.name)} <b>${mark(n.form, here(n.form) || i === 2 && agrees(n.form))}</b></span>`).join("")}</p>`
+    + (table.with_object ? `<p class="conj-nf">${esc(t("conj.with_object", table.with_object))}</p>` : "")
+    + `<div class="cj-all">${table.moods.map((m) => `<section${m.tenses.length > 1 ? "" : ' class="one"'}><h3>${esc(m.mood)}</h3><div class="cj-g">${
+      m.tenses.map(tense).join("")}</div></section>`).join("")}</div>`;
 }
-$("wp-conj-btn").onclick = () => openConj(POP?.lemma);
+$("wp-conj-btn").onclick = () => openConj(POP?.lookup?.verb, POP?.selection);
 function closeConj() { $("conj-view").hidden = true; closePopup(); }
 $("conj-close").onclick = closeConj;
 $("conj-view").onclick = (e) => { if (e.target === $("conj-view")) closeConj(); };
@@ -2556,7 +2607,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") {
     // pages aren't closed with Esc: only what sits on top
-    closePopup(); closeCard(); closeSync(); if (WEB_CHOOSING) webClose();
+    closePopup(); closeCard(); closeSync(); closeKeys(); if (WEB_CHOOSING) webClose();
     $("help-view").hidden = true; $("conj-view").hidden = true;
     if ($("video-col").classList.contains("fake-fs")) setFakeFs(false);
     sbStep("escape");                   // and the sidebar, if on top
@@ -2568,7 +2619,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.key === " " || e.key === "Enter") && e.target.closest?.("#more-menu, #best-view")) return;
   // player and reader keys, only with it in view
   const target = LMNav.keysTarget({ page: PAGE, view: VIEW,
-    blocked: CAPTURING || !!document.querySelector("dialog[open]") || !$("conj-view").hidden });
+    blocked: CAPTURING || !!document.querySelector("dialog[open]") || !$("conj-view").hidden || !$("keys-view").hidden });
   if (target === "reader") { readerKey(e); return; }
   if (target !== "player") return;
   const k = e.key.toLowerCase();
@@ -2613,7 +2664,7 @@ document.addEventListener("keydown", (e) => {
   }
   else if (act === "dual") setDual(!DUAL);
   else if (act === "reveal") { if (e.shiftKey) setBlur(!blurOn(), true); else revealEs(); }
-  else if (act === "autopause") setAutopause(!AUTOPAUSE);
+  else if (act === "autopause") setAutopause(!AUTOPAUSE, true);
   else if (act === "dictation") { e.preventDefault(); toggleDict(true); }   // or the letter goes into the box
   else if (act === "fullscreen") toggleFullscreen();
   else if (act === "recommended") nextRec();
@@ -2685,6 +2736,7 @@ function applySettings() {
   $("set-lang-section").hidden = langs.length <= 1;
   $("set-language").innerHTML = langs.map((l) =>
     `<option value="${l.code}"${l.code === SETTINGS.language ? " selected" : ""}>${l.name}</option>`).join("");
+  paintLangMenu();
   // base language (translate into): only if the study language offers alternatives
   const bases = SETTINGS.bases || [{ code: "es", name: "Español" }];
   const activeBase = SETTINGS.base_language_effective || "es";
@@ -2806,7 +2858,7 @@ async function loadTutorials() {
   renderHelp($("tut-keys"));
   $("tut-first").hidden = !SETTINGS?.has_sample;
   $("tut-first-p").textContent = t("tut.first_p", activeLangName());
-  await refreshNeeds();
+  await Promise.all([refreshNeeds(), refreshKeys()]);
 }
 function toggleHelp() {
   const v = $("help-view");
@@ -2848,7 +2900,9 @@ async function refreshMacTranslator() {
   if (mac) $("set-mac-status").textContent = t(mac === "installed" ? "set.mac_on" : "set.mac_get");
 }
 // ---------- DeepL with each person's own key ----------
+let DEEPL = { set: false };              // what is saved, without the key: GET /api/deepl
 function renderDeepl(r) {
+  DEEPL = r;
   $("set-deepl-new").hidden = r.set;
   $("set-deepl-on").hidden = !r.set;
   if (!r.set) return;
@@ -2860,30 +2914,24 @@ function renderDeepl(r) {
 async function refreshDeepl() {
   try { renderDeepl(await api("/api/deepl")); } catch { /* noop */ }
 }
+// "", or what went wrong. The key is put in in the window of the three steps (keys.js)
 async function changeDeepl(path, body) {
-  $("set-deepl-save").disabled = $("set-deepl-remove").disabled = true;
+  $("set-deepl-remove").disabled = true;
   try {
     const r = await api(path, { method: "POST", body: JSON.stringify(body) });
-    if (r.error) { toast(errMsg(r), "err", null, 6000); return false; }
-    $("set-deepl-key").value = "";
+    if (r.error) return errMsg(r);
     // what was already looked up was translated with the other translator
     for (const k in LOOKUP_CACHE) delete LOOKUP_CACHE[k];
     renderDeepl(r);
-    return true;
+    return "";
   } catch {
-    toast(t("err.deepl_net"), "err");
-    return false;
-  } finally { $("set-deepl-save").disabled = $("set-deepl-remove").disabled = false; }
+    return t("err.deepl_net");
+  } finally { $("set-deepl-remove").disabled = false; }
 }
-$("set-deepl-save").onclick = () => {
-  const key = $("set-deepl-key").value.trim();
-  if (!key) { $("set-deepl-key").focus(); return; }
-  toast(t("set.deepl_checking"));
-  changeDeepl("/api/deepl", { key }).then((ok) => { if (ok) toast($("set-deepl-status").textContent); });
+$("set-deepl-remove").onclick = async () => {
+  const bad = await changeDeepl("/api/deepl/remove", {});
+  toast(bad || t("set.deepl_removed"), bad ? "err" : "ok", null, bad ? 6000 : null);
 };
-$("set-deepl-key").onkeydown = (e) => { if (e.key === "Enter") $("set-deepl-save").click(); };
-$("set-deepl-remove").onclick = () =>
-  changeDeepl("/api/deepl/remove", {}).then((ok) => { if (ok) toast(t("set.deepl_removed")); });
 
 async function refreshUserdicts() {
   try { renderUserdicts((await api("/api/userdict/list")).dicts || []); } catch { /* noop */ }
@@ -2923,7 +2971,7 @@ $("set-userdict-file").onchange = async () => {
 async function openSettings() {
   refreshShare();
   refreshUserdicts();
-  refreshDeepl(); refreshExplain(); refreshMacTranslator(); refreshCardDesign(); refreshNoteTypes();
+  refreshDeepl(); refreshExplain(); refreshMacTranslator(); refreshCardDesign(); refreshNoteTypes(); oldRefresh();
   const st = await api("/api/anki/status");
   // the active language's deck may not exist in Anki yet (it's created with the
   // first card): if it isn't added, the dropdown showed another one
@@ -2990,32 +3038,61 @@ $("update-check").onclick = async () => {
     }
   } catch { $("update-status").textContent = t("set.upd_err"); }
 };
-$("update-apply").onclick = async () => {
-  $("update-apply").disabled = true;
-  $("update-status").textContent = t("set.upd_updating");
+// From Settings and from the window of a new version. True if it is in.
+async function applyUpdate(says) {
+  says.textContent = t("set.upd_updating");
   try {
     const r = await api("/api/update/apply", { method: "POST" });
-    if (r.error) { $("update-status").textContent = `${t("set.upd_err")}: ${errMsg(r)}`; return; }
-    $("update-apply").hidden = true;
-    // the one installed with the .exe closes, and its installer opens it again
-    if (r.closing) { $("update-status").textContent = t("set.upd_closing"); return; }
-    // dependencies installed by the app itself (Mac/Linux): a restart is enough
-    $("update-status").textContent = r.deps_changed && !r.deps_installed
-      ? t("set.upd_done_deps", r.installer) : t("set.upd_done");
-  } catch { $("update-status").textContent = t("set.upd_err"); }
-  finally { $("update-apply").disabled = false; }
+    if (r.error) { says.textContent = `${t("set.upd_err")}: ${errMsg(r)}`; return false; }
+    // the one installed with the .exe closes, and its installer opens it again.
+    // Dependencies installed by the app itself (Mac/Linux): a restart is enough
+    says.textContent = r.closing ? t("set.upd_closing")
+      : r.deps_changed && !r.deps_installed ? t("set.upd_done_deps", r.installer) : t("set.upd_done");
+    return true;
+  } catch { says.textContent = t("set.upd_err"); return false; }
+}
+$("update-apply").onclick = async () => {
+  $("update-apply").disabled = true;
+  if (await applyUpdate($("update-status"))) $("update-apply").hidden = true;
+  $("update-apply").disabled = false;
 };
 
-// The weekly notice, at the foot of the sidebar
+// A new version: a window when the app opens, and a line at the foot of the sidebar
 let NEW_VERSION = "";
 function renderUpdateNotice() {
   $("update-notice").hidden = !NEW_VERSION;
   $("update-notice").lastElementChild.textContent = NEW_VERSION && t("nav.update", NEW_VERSION);
 }
-async function refreshUpdateNotice() {
-  try { NEW_VERSION = (await api("/api/update/notice")).latest || ""; } catch {}
+async function refreshUpdateNotice({ opening = false } = {}) {
+  let r = {};
+  try { r = await api("/api/update/notice"); NEW_VERSION = r.latest || ""; } catch {}
   renderUpdateNotice();
+  // not over a video already on: it will come the next time
+  if (opening && NEW_VERSION && !r.later && !inSession() && !document.querySelector("dialog[open]")) openNewVersion();
 }
+function openNewVersion() {
+  $("new-title").textContent = t("new.title", NEW_VERSION);
+  $("new-says").textContent = "";
+  $("new-go").hidden = false;
+  $("new-later").textContent = t("new.later");
+  $("new-dlg").showModal();
+}
+$("new-go").onclick = async () => {
+  $("new-go").disabled = $("new-later").disabled = true;
+  const done = await applyUpdate($("new-says"));
+  $("new-go").disabled = $("new-later").disabled = false;
+  if (!done) return;
+  $("new-go").hidden = true;
+  $("new-later").textContent = t("tip.close");
+  NEW_VERSION = "";
+  renderUpdateNotice();
+};
+$("new-later").onclick = () => $("new-dlg").close();
+$("new-dlg").oncancel = (e) => { if ($("new-go").disabled) e.preventDefault(); };      // half way
+// closed without updating, with the button or with Escape: not again for a week
+$("new-dlg").onclose = () => {
+  if (NEW_VERSION) api("/api/update/later", { method: "POST" }).catch(() => {});
+};
 $("update-notice").onclick = () => {
   showPage("ajustes", { push: true });
   $("update-section").scrollIntoView({ block: "start" });
@@ -3093,14 +3170,10 @@ $("set-design-own").onclick = async () => {
 $("set-card-sentences").onchange = () => saveSettings({ card_sentences: parseInt($("set-card-sentences").value, 10) });
 $("set-card-examples").onchange = () => saveSettings({ card_examples: parseInt($("set-card-examples").value, 10) });
 $("set-audio-trim").onchange = () => saveSettings({ audio_trim: $("set-audio-trim").checked });
-$("set-language").onchange = async () => {
-  await saveSettings({ language: $("set-language").value });
-  toast(t("set.lang_changed"));
-  loadSessions();
-  refreshOnboarding();
-};
+$("set-language").onchange = () => pickLanguage($("set-language").value);          // lang-menu.js
 $("set-base").onchange = async () => {
   await saveSettings({ base_language: $("set-base").value });
+  oldRefresh();
   toast(t("set.base_changed"));
   // re-translate what's visible into the new base language
   if (SESSION) openSession(SESSION.id, { reload: true });
@@ -3153,7 +3226,7 @@ function setPanelMode(mode) {
     return;
   }
   PANEL_MODE = mode;
-  if (mode !== "empty") REDO = false;      // the "Transcribe again" offer ends when you leave
+  if (mode !== "empty") { REDO = false; osClose(); }      // the "Transcribe again" offer ends when you leave
   if (["subs", "words", "best"].includes(mode)) PANEL_TAB = mode;
   for (const tab of ["subs", "words", "best"]) $("tab-" + tab).classList.toggle("on", mode === tab);
   $("subs").hidden = mode !== "subs";
@@ -3469,11 +3542,11 @@ function setReaderMode(frase) {
 async function saySentence() {
   const i = readerOne() ? READ_ONE : -1;
   if (i < 0 || !SEGS[i]) return;
-  if (isNF()) { nfSeek(i); return; }   // the voice is the show's, on Netflix
-  const btn = $("reader-say");
+  if (isNF() && !byExt()) { nfSeek(i); return; }   // the voice is the show's, on Netflix
+  const btn = $("reader-say"), own = byExt() && SEGS[i].audio_file;     // recorded for a card
   btn.disabled = true;
   try {
-    const r = await api("/api/tts?text=" + encodeURIComponent(SEGS[i].text));
+    const r = own ? { file: own } : await api("/api/tts?text=" + encodeURIComponent(SEGS[i].text));
     if (!r.file) { toast(t("rd.novoice"), "err"); return; }
     if (RD_AUDIO) RD_AUDIO.pause();
     RD_AUDIO = new Audio("/media/" + r.file);
@@ -3716,8 +3789,6 @@ function showPage(page, { push = false, section = null } = {}) {
   // the window is what scrolls: a new page starts at the top, or at its section.
   // Back and Forward (no push) let the browser restore the position.
   const target = section && document.getElementById(`sec-${page}-${section}`);
-  const closed = target?.querySelector(":scope > details");      // a section that is a closed box
-  if (closed) closed.open = true;
   if (target) target.scrollIntoView({ block: "start" });
   else if (push && old !== page) window.scrollTo(0, 0);
   // the same address isn't stacked twice (the green Anki status, again)
@@ -3733,7 +3804,7 @@ function setView(view) {
 // Each history entry stores the page and the open session (with its view and
 // where it came from); Back and Forward compare them with now (LMNav.reconcile).
 const entryState = (page) =>
-  ({ page, session: SESSION?.id ?? null, view: VIEW, from: ORIGIN });
+  ({ page, session: SESSION?.id ?? null, view: VIEW, from: ORIGIN, lang: SETTINGS?.language });
 
 function pushEntry(page, section = null) {
   if (EMBED) return;
@@ -3793,7 +3864,9 @@ function initNav() {
   replaceEntry(page, section);
   addEventListener("popstate", (e) => {
     const here = LMNav.parseHash(location.hash);
-    const r = LMNav.reconcile(e.state ?? { page: here.page, session: null },
+    // a video of the language studied before doesn't come back with the one of now
+    const gone = e.state?.session && e.state.lang !== SETTINGS?.language;
+    const r = LMNav.reconcile(gone ? { ...e.state, session: null } : e.state ?? { page: here.page, session: null },
       { page: PAGE, session: SESSION?.id ?? null });
     showPage(r.page, { section: here.section });
     if (r.open) openSession(r.open, { fromHistory: true, from: e.state?.from });
@@ -3823,7 +3896,7 @@ function initNav() {
 // they arrived came out in Spanish, with the app in English.
 loadSettings().catch(() => {}).then(() => {
   if (!EMBED) loadSessions();           // embedded, there's no library to paint
-  if (!EMBED) refreshUpdateNotice();
+  if (!EMBED) refreshUpdateNotice({ opening: true });
   refreshAnki();
 });
 
@@ -3834,22 +3907,31 @@ loadSettings().catch(() => {}).then(() => {
 // Netflix: the server captures it (audio and image) and here we jump to it to
 // pick the word.
 const isNF = () => SESSION?.source_type === "asbplayer";
+// Read by the extension, and then its page is known. Of those of asbplayer, only the name
+// of the file: it is asbplayer that has to be asked.
+const byExt = () => isNF() && /^(netflix|disney|web):/.test(SESSION.media_path || "");
 let NF_AFTER = -1, NF_CONNECTED = false;
 
 function nfStamp(seg, i) {
   const cap = seg.audio_file ? " cap" : "";
-  return `<button class="rd-ts${cap}" data-i="${i}" title="${esc(t("rd.nf_seek"))}">`
-    + `${seg.audio_file ? `<svg class="ic ic-xs"><use href="#i-wave"/></svg> ` : ""}${fmtTime(seg.start)}</button>`;
+  const at = `${seg.audio_file ? `<svg class="ic ic-xs"><use href="#i-wave"/></svg> ` : ""}${fmtTime(seg.start)}`;
+  // only Netflix has an address for a second of the film
+  if (byExt() && !SESSION.media_path.startsWith("netflix:")) return `<span class="rd-ts${cap}">${at}</span>`;
+  return `<button class="rd-ts${cap}" data-i="${i}" title="${esc(t("rd.nf_seek"))}">${at}</button>`;
 }
 
 function bindNfStamps() {
-  for (const b of $("reader-page").querySelectorAll(".rd-ts"))
+  for (const b of $("reader-page").querySelectorAll("button.rd-ts"))
     b.onclick = (ev) => { ev.stopPropagation(); nfSeek(Number(b.dataset.i)); };
 }
 
+// The film of a session, in its page, in Chrome. line: at that one, where it can be.
+const openFilm = (session, line) =>
+  api("/api/netflix/open", { method: "POST", body: JSON.stringify({ session, line }) }).catch(() => null);
+
 async function nfSeek(i) {
-  const r = await api("/api/asbplayer/seek", { method: "POST",
-    body: JSON.stringify({ session_id: SESSION.id, segment_index: i }) }).catch(() => null);
+  const r = await (byExt() ? openFilm(SESSION.id, i) : api("/api/asbplayer/seek", { method: "POST",
+    body: JSON.stringify({ session_id: SESSION.id, segment_index: i }) }).catch(() => null));
   if (r?.error) toast(errMsg(r), "err");
 }
 
@@ -4053,6 +4135,10 @@ function closeNfGuide() {
   NFG_TIMER = null;
 }
 
+$("reader-watch").onclick = async () => {
+  const r = await openFilm(SESSION.id);
+  if (!r || r.error) toast(errMsg(r, t("err.net")), "err");
+};
 $("reader-nf").onclick = () => {
   const mp = SESSION?.media_path || "";
   openNetflix(mp.includes(":") ? mp.slice(mp.indexOf(":") + 1) : null);
@@ -4108,9 +4194,14 @@ if (!EMBED) {                           // embedded, overlay already follows the
 }
 
 initSync();
+initOpensubs();
+initOtherLanguage();
 initExplain();
+initKeys();
+initLangMenu();
 initCards();
 initBest();
+initOldCards();
 initDictation();
 initLibSort();
 initPaste();

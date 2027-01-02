@@ -8,9 +8,13 @@ out wrong are listed. The rest of the dictionary still follows, and if the
 translated sentence says a different sense, that one is highlighted. All into
 Spanish.
 
-One per line, "word = Spanish, Spanish". Section "" applies to any part of
+One per line, "word = Spanish, Spanish". With a "-", a meaning that the line is not believed
+about: the translator always says «trucha» for «truita», and here it is nearly always an
+omelette. It is still shown, after the others. Section "" applies to any part of
 speech: these are words the analyser is unsure about.
 """
+
+from . import catalan_words, spanish_words
 
 _BOOK = {
     "fr": {
@@ -23,6 +27,8 @@ euh = eh
 chuis = estoy, soy
 pourri = podrido, malo
 rebeu = árabe, magrebí
+flippant = espeluznante, que da miedo
+mytho = mentiroso, trolero
 """,
         "verb": """
 être = ser, estar
@@ -47,6 +53,7 @@ foutre = hacer, meter, joder
 garer = aparcar, estacionar
 gêner = molestar
 jeter = tirar, lanzar
+louper = perder, fallar
 manquer = faltar, echar de menos
 marcher = andar, funcionar
 partir = irse, marcharse
@@ -54,8 +61,10 @@ penser = pensar
 plaire = gustar
 poser = poner, dejar
 quitter = dejar, irse de
+râler = quejarse, protestar
 ramener = traer, llevar de vuelta
 rater = perder, fallar
+recommencer = volver a empezar, volver a
 régler = arreglar, pagar
 rejoindre = reunirse con, alcanzar
 remettre = volver a poner, entregar
@@ -70,13 +79,24 @@ tenir = tener, sujetar
 tirer = tirar, disparar
 tromper = engañar
 virer = echar, despedir, girar
+brusquer = presionar, meter prisa
+dégoûter = dar asco
+flipper = flipar, acojonarse
+installer = instalar, sentarse
+rassurer = tranquilizar, tranquilizarse
+rétracter = retractarse, retirar
 """,
         "noun": """
 affaire = asunto, caso
+amour = amor
+compte = cuenta
+suite = continuación, resto
 bordel = desastre, lío
 boîte = caja, empresa, discoteca
 bout = final, trozo
 bourre = prisa, borra
+braquage = atraco, robo
+braqueur = atracador
 bureau = oficina, despacho, escritorio
 copain = amigo, novio
 copine = amiga, novia
@@ -96,6 +116,8 @@ taf = trabajo, curro
 truc = cosa, truco
 voiture = coche
 œil = ojo
+autre = otro
+fiche = ficha
 """,
         "adj": """
 beau = guapo, bonito
@@ -119,6 +141,7 @@ prêt = listo
 propre = limpio, propio
 sale = sucio
 sympa = simpático, majo
+bienveillant = amable, benévolo
 """,
         "adv": """
 ailleurs = en otra parte
@@ -142,7 +165,7 @@ haver = haber
 tenir = tener
 agafar = coger, tomar
 anar = ir
-caldre = hacer falta
+caldre = hacer falta, ser necesario
 cridar = gritar, llamar
 establir = establecer
 estimar = querer, amar
@@ -205,6 +228,7 @@ gewinnen = ganar
 halten = sujetar, parar
 heißen = llamarse
 holen = ir a buscar, traer
+klarkommen = arreglárselas, apañárselas
 kommen = venir
 kriegen = recibir, conseguir
 laden = cargar
@@ -236,6 +260,12 @@ verlassen = dejar, abandonar
 versuchen = intentar, probar
 werfen = tirar, lanzar
 ziehen = tirar, mudarse
+einlassen = meterse en, implicarse
+entschuldigen = perdonar, disculparse
+finden = encontrar, parecer
+freuen = alegrarse
+scheißen = cagar
+stören = molestar
 """,
         "noun": """
 art = manera, tipo
@@ -257,6 +287,10 @@ quatsch = tontería
 schluss = final
 stelle = lugar, puesto
 uhr = hora, reloj
+crush = estar colado por, amor platónico
+entschuldigung = perdón, disculpa
+leute = gente
+typ = tipo, tío
 """,
         "adj": """
 fest = firme, fijo
@@ -270,6 +304,16 @@ stinksauer = furioso
 toll = genial
 voll = lleno, borracho
 weit = lejos, lejano
+ehrlich = sincero
+ganz = todo, entero
+ganze = todo, entero
+ganzen = todo, entero
+ganzer = todo, entero
+ganzes = todo, entero
+innerlich = por dentro, -interno
+krass = fuerte, flipante
+richtig = correcto, de verdad
+schlimm = grave, malo
 """,
         "adv": """
 also = así que, entonces
@@ -295,11 +339,21 @@ weg = fuera
 wirklich = de verdad
 wohl = probablemente, bien
 ziemlich = bastante
+echt = de verdad
+selbst = mismo, incluso
+ehrlich = sinceramente
+gern = con gusto
+mal = una vez, un momento
+nur = solo
+schon = ya
+sonst = si no
+weiter = más, adelante
 """,
     },
     "en": {
         "": """
 gonna = ir a
+boo = bu
 please = por favor
 okay = vale, de acuerdo
 """,
@@ -374,6 +428,9 @@ wear = llevar puesto
 wonder = preguntarse
 work = trabajar, funcionar
 worry = preocuparse
+groan = gemir, quejarse
+suck = apestar, chupar
+yell = gritar
 """,
         "noun": """
 back = espalda
@@ -398,7 +455,7 @@ mind = mente
 office = oficina, despacho
 part = parte, papel
 party = fiesta, partido
-people = gente
+people = gente, personas
 place = lugar, sitio
 play = obra de teatro, juego
 point = punto
@@ -410,6 +467,10 @@ time = tiempo, vez, hora
 trouble = problemas, lío
 way = manera, camino
 woman = mujer
+groan = gemido, quejido
+jig = giga
+kind = tipo, clase
+prisoner = prisionero, preso
 """,
         "adj": """
 back = trasero
@@ -430,6 +491,8 @@ sick = enfermo
 sorry = lo siento
 well = bien
 wrong = equivocado
+close = cercano, cerca
+worth = valer la pena, valer
 """,
         "adv": """
 anyway = de todos modos
@@ -452,6 +515,9 @@ still = todavía, aún
 then = entonces, luego
 too = también, demasiado
 well = bien
+close = cerca
+kind = algo, más o menos
+notoriously = notoriamente, como es sabido
 """,
     },
 }
@@ -463,13 +529,36 @@ def _read(text: str) -> dict[str, list[str]]:
 
 
 _WORDS = {code: {kind: _read(text) for kind, text in kinds.items()} for code, kinds in _BOOK.items()}
+_WORDS["es"] = {kind: _read(text) for kind, text in spanish_words.WORDS.items()}          # into English
+for _kind, _text in catalan_words.WORDS.items():
+    _WORDS["ca"][_kind] = _WORDS["ca"].get(_kind, {}) | _read(_text)
 
 
 def senses(code: str, word: str, kind: str) -> list[tuple[str, str]]:
     """[(Spanish, part of speech)] for the word, or [] if dictionary order is fine."""
+    return [(es, kind) for es in _row(code, word, kind) if es[0] != "-"]
+
+
+def _row(code: str, word: str, kind: str) -> list[str]:
     book, word = _WORDS.get(code, {}), word.lower().replace("’", "'")
     kinds = [kind, ""]
     if code == "de" and kind in ("adj", "adv"):       # «er ist stinksauer»: the analyser says adverb
         kinds = [kind, "adj", "adv", ""]
-    row = next((r for k in kinds if (r := book.get(k, {}).get(word))), [])
-    return [(es, kind) for es in row]
+    return next((r for k in kinds if (r := book.get(k, {}).get(word))), [])
+
+
+def whatever_it_is(code: str, word: str) -> list[tuple[str, str]]:
+    """The word's row when the analyser took it for another part of speech: «prisa», an adjective."""
+    found = next(((kind, row) for kind, book in _WORDS.get(code, {}).items() if kind != "verb" and (row := book.get(word.lower()))), ("", []))
+    return [(es, found[0]) for es in found[1] if es[0] != "-"]
+
+
+def of_any_kind(code: str, word: str) -> bool:
+    """Is it one of the "" section? There it is that word whatever the analyser, the slang or
+    the line says: «flippant» is scary, and not «rayarse»."""
+    return word.lower().replace("’", "'") in _WORDS.get(code, {}).get("", {})
+
+
+def doubted(code: str, word: str, kind: str) -> set[str]:
+    """What the translator always says for this word, and is not it: after a "-" in the list."""
+    return {es[1:] for es in _row(code, word, kind) if es[0] == "-"}

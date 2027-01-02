@@ -65,6 +65,8 @@ apagado en estas webs. Mientras esté conectado y no hayas pulsado el icono, gra
 - **Pulsa una palabra** para dejar la ventana fija, y ahí crea la tarjeta o ábrela en el
   editor.
 - **Lleva el ratón arriba** para ver cuánto entiendes del episodio y si es de tu nivel.
+- **Pausar en cada frase**, también en esa barra (o **P**), para la película al acabar cada
+  línea. Con **S** la oyes otra vez y vuelve a parar; con **D**, o el espacio, sigue hasta la siguiente.
 - **Difuminar**, en esa misma barra, pone la traducción debajo de la línea, difuminada: pasa
   el ratón por encima o pulsa la **V** para verla. Púlsalo otra vez para quitarlo; la
   traducción se va también, salvo que ya la tuvieras puesta.
@@ -128,7 +130,9 @@ mismo clic las tarjetas ya pueden llevar voz e imagen.
 
 - **Puede que Chrome te pregunte por otra web.** Muchas páginas enseñan un reproductor que
   es de otra. Chrome dice cuál y pregunta si LinguaMiner puede leerla: hace falta para
-  ponerse sobre el vídeo. Lo pregunta una vez por cada web.
+  ponerse sobre el vídeo. Lo pregunta una vez por cada web. Algunos reproductores pasan a otra
+  web más al cargar, y Chrome no dice a cuál: entonces LinguaMiner pide permiso para todas, una
+  sola vez. Sigue mirando solo la página donde pulsas su icono.
 - **«Dale al play»** quiere decir que todavía no hay vídeo. LinguaMiner espera y sale cuando
   empieza.
 - **Te pregunta qué subtítulos quieres.** La primera vez que abres una película que trae
@@ -148,7 +152,7 @@ mismo clic las tarjetas ya pueden llevar voz e imagen.
 
 ### Si la página no trae subtítulos
 
-Un aviso sobre el vídeo te ofrece tres cosas:
+Un aviso sobre el vídeo te ofrece cuatro cosas:
 
 - **Transcribirlo aquí.** LinguaMiner escucha el vídeo y escribe sus frases encima. Las
   primeras salen en 10 a 20 segundos en un ordenador reciente, desde donde vas, y puedes
@@ -157,12 +161,18 @@ Un aviso sobre el vídeo te ofrece tres cosas:
   La barra dice qué está haciendo, cuánto lleva y cuánto falta. Algunas webs dan el sonido
   despacio, y entonces tarda más bien un minuto: si el vídeo ya ha pasado de las primeras
   frases cuando llegan, la barra dice hasta dónde hay. Pausa un rato, o vuelve con la **A**.
+- **Buscarlos en OpenSubtitles.** Los ha subido otra gente. LinguaMiner pone en la caja el
+  nombre de la película, y puedes corregirlo: también la temporada y el capítulo, si es una
+  serie. No se envía nada hasta que pulsas **Buscar**. Elige unos de la lista, y LinguaMiner
+  escucha un trozo de la película y los pone a tiempo. Cada día se pueden bajar unos pocos:
+  cuántos lo decide OpenSubtitles, y LinguaMiner te dice los que te quedan.
 - **Abrirlo en LinguaMiner.** Lleva el enlace a la app, que intenta abrir ahí el vídeo.
 - **Usar un archivo de subtítulos.** Elige un .srt o un .vtt, o suéltalo sobre el vídeo.
   LinguaMiner lo recuerda para ese vídeo.
 
-Las dos primeras no salen si el vídeo está cifrado. Algunas webs solo dan su vídeo a su
-propio reproductor: entonces LinguaMiner dice que no ha podido escucharlo, y queda el archivo.
+Transcribirlo y abrirlo no salen si el vídeo está cifrado. LinguaMiner tampoco puede escucharlo,
+así que los de OpenSubtitles los pones a tiempo a mano. Algunas webs solo dan su vídeo a su
+propio reproductor: entonces LinguaMiner dice que no ha podido escucharlo, y quedan las otras dos.
 
 Si te pide **recargar la página**, hazlo antes de darlo por perdido: puede que los subtítulos
 estén entre lo que Chrome ha olvidado, y LinguaMiner vuelve solo.
@@ -190,7 +200,9 @@ La copia de la Chrome Web Store no hace nada de esto: solo funciona en Netflix.
 | **«Netflix no tiene subtítulos en…»** | No todos los títulos los tienen en todos los idiomas. Prueba con otro, o mira en **Ajustes** qué idioma estudias. |
 | **Netflix solo los tiene como imágenes** | No se pueden leer. Prueba con otro título. |
 | **No se pudieron leer los subtítulos** | Enciéndelos en el menú del reproductor, en el idioma que estudias, y recarga la página. Si sigue igual, puede que [asbplayer](#con-asbplayer) los consiga. |
+| **«Estos subtítulos parecen estar en…»** | No están en el idioma que estudias, y los significados saldrían mal. Pasa el vídeo a su idioma, que también cambia el que estudias en LinguaMiner, o déjalo así y no te lo vuelve a preguntar. |
 | **Una tarjeta sin voz ni imagen** | Faltó pulsar el icono: el aviso espera unos 25 segundos. Púlsalo cuando te lo pida la siguiente tarjeta. |
+| **«Otra extensión está usando el sonido de esta pestaña»** | Chrome solo deja que una extensión grabe cada pestaña, y las que suben el volumen la graban todo el rato. Apágala en esa pestaña y vuelve a grabar la línea. |
 | **En otra página, el icono no hace nada** | Las páginas del propio Chrome y la Chrome Web Store no dejan entrar a las extensiones. Con la copia de la tienda, solo funciona Netflix. |
 | **«Recarga la extensión de LinguaMiner»** o **«Conecta asbplayer»** | La app se actualizó y la extensión de la carpeta no. Pulsa la flecha circular de su tarjeta en `chrome://extensions` y recarga la página. La de la tienda la actualiza Chrome. |
 

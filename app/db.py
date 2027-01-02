@@ -44,6 +44,14 @@ CREATE TABLE IF NOT EXISTS word_by_hand (
 -- what an AI model explained, so as not to pay for it twice (app/explain.py)
 CREATE TABLE IF NOT EXISTS explanations (
   key TEXT PRIMARY KEY, session_id TEXT NOT NULL, text TEXT NOT NULL);
+-- what the cards already in Anki said before the app changed it (app/old_cards.py), to put
+-- it back. Nothing is deleted from here, not even with the card's session.
+-- state: made | undone | left (edited in Anki since) | failed
+CREATE TABLE IF NOT EXISTS card_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, batch TEXT NOT NULL, language TEXT NOT NULL,
+  card_id TEXT NOT NULL, note_id INTEGER NOT NULL, what TEXT NOT NULL, field TEXT NOT NULL,
+  old TEXT NOT NULL, new TEXT NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'made', at TEXT NOT NULL);
 """
 
 # Indexes created after the migrations (word_status may be recreated). They
@@ -97,6 +105,10 @@ def connect(path: Path) -> "sqlshare.Locked":
         con.execute("ALTER TABLE sessions ADD COLUMN film_pos REAL NOT NULL DEFAULT 0")
     if "film_at" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN film_at TEXT")
+    # the page it was being watched on. page_url is the address of the video itself: with
+    # a player of another site, the player's
+    if "film_page" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN film_page TEXT NOT NULL DEFAULT ''")
     # windowed Whisper migration: spans [[from, to], …] already transcribed
     if "whisper_done" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN whisper_done TEXT NOT NULL "
@@ -109,6 +121,12 @@ def connect(path: Path) -> "sqlshare.Locked":
     # what Whisper wrote, while the film is watched with other lines (keep_whisper)
     if "whisper_kept" not in cols:
         con.execute("ALTER TABLE sessions ADD COLUMN whisper_kept TEXT NOT NULL DEFAULT ''")
+    # its lines seemed to be in another language, and the person said to leave it
+    if "lang_fine" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN lang_fine INTEGER NOT NULL DEFAULT 0")
+    # what the page calls the language of its subtitles, when it isn't the one they are in
+    if "lang_label" not in cols:
+        con.execute("ALTER TABLE sessions ADD COLUMN lang_label TEXT NOT NULL DEFAULT ''")
     card_cols = {r["name"] for r in con.execute("PRAGMA table_info(cards)")}
     if "language" not in card_cols:
         con.execute("ALTER TABLE cards ADD COLUMN language TEXT NOT NULL "
@@ -171,6 +189,44 @@ def update_transcript(con, sid, transcript_json, model_size, srt_source,
             "UPDATE sessions SET transcript_json=?, model_size=?, srt_source=?, "
             "tok_version=?, updated_at=? WHERE id=?",
             (transcript_json, model_size, srt_source, tok_version, _now(), sid))
+        con.commit()
+
+
+def split_again(con, lang: str) -> None:
+    """The lines of that language are split into words again when they are opened: its
+    spaCy model has just arrived, and they were split without it."""
+    with LOCK:
+        con.execute("UPDATE sessions SET tok_version=0 WHERE language=?", (lang,))
+        con.commit()
+
+
+_TRANSLATED = ("text_es", "es_b", "es_v", "es_by")
+
+
+def leave_language(con, sid) -> None:
+    with LOCK:
+        con.execute("UPDATE sessions SET lang_fine=1 WHERE id=?", (sid,))
+        con.commit()
+
+
+def change_language(con, sid, lang: str) -> None:
+    """The video is in another language than the one it was opened with: its lines are split
+    into words again when it is opened, and their translations, made as if they were in
+    the other one, are forgotten. Its cards stay as they are."""
+    def forget(lines):
+        return [{k: v for k, v in x.items() if k not in _TRANSLATED} for x in lines]
+    with LOCK:
+        s = get_session(con, sid)
+        kept = json.loads(s["whisper_kept"] or "null")
+        if kept:
+            kept = {**kept, "lines": forget(kept["lines"]), "tok": 0}
+        # «web:k3v9x», with the lines of that page
+        theirs = s["source_type"] == "asbplayer" and s["srt_source"] == s["media_path"].partition(":")[0]
+        label = (s["lang_label"] or s["language"]) if theirs else ""
+        con.execute("UPDATE sessions SET language=?, transcript_json=?, tok_version=0, whisper_kept=?, "
+                    "lang_fine=0, lang_label=?, updated_at=? WHERE id=?",
+                    (lang, json.dumps(forget(json.loads(s["transcript_json"]))), json.dumps(kept) if kept else "",
+                     "" if label == lang else label, _now(), sid))
         con.commit()
 
 
@@ -272,11 +328,12 @@ def set_resume_pos(con, sid, pos: float):
         con.commit()
 
 
-def set_film_pos(con, sid, pos: float):
+def set_film_pos(con, sid, pos: float, page: str = ""):
     # leaves updated_at alone, like the position
     with LOCK:
-        con.execute("UPDATE sessions SET film_pos=?, film_at=? WHERE id=?",
-                    (max(0.0, float(pos)), _now(), sid))
+        con.execute("UPDATE sessions SET film_pos=?, film_at=?, "
+                    "film_page=COALESCE(NULLIF(?, ''), film_page) WHERE id=?",
+                    (max(0.0, float(pos)), _now(), page, sid))
         con.commit()
 
 
@@ -290,7 +347,7 @@ def set_sync(con, sid, offset: float, rate: float = 1.0):
 
 def list_sessions(con, lang: str | None = None):
     q = ("SELECT id,title,source_type,srt_source,model_size,duration_secs,"
-         "created_at,updated_at,page_url,language,resume_pos,resumed_at,film_pos,film_at "
+         "created_at,updated_at,page_url,language,resume_pos,resumed_at,film_pos,film_at,film_page "
          "FROM sessions")
     args: tuple = ()
     if lang:
@@ -375,6 +432,50 @@ def set_card_notes(con, cid, notes: str):
     with LOCK:
         con.execute("UPDATE cards SET notes=? WHERE id=?", (notes, cid))
         con.commit()
+
+
+def cards_in_anki(con, lang: str) -> list[dict]:
+    """The ones of a word that the app sent, those of the same sentence together."""
+    return [dict(r) for r in con.execute(
+        _CARDS + "c.language=? AND c.status='sent' AND c.anki_note_id IS NOT NULL AND c.lema!='' "
+        "ORDER BY c.frase, c.created_at", (lang,)).fetchall()]
+
+
+_MEANINGS = ("paraula_es", "definicio")
+
+
+def set_card_meaning(con, cid, what: str, text: str, instead: str) -> bool:
+    """Only if it still says `instead`."""
+    if what not in _MEANINGS:
+        raise ValueError(what)
+    with LOCK:
+        done = con.execute(f"UPDATE cards SET {what}=? WHERE id=? AND COALESCE({what},'')=?", (text, cid, instead))
+        con.commit()
+    return done.rowcount > 0
+
+
+def add_card_change(con, **change) -> int:
+    """What a card is about to stop saying. Before writing in Anki: if it is cut short
+    there, the old value is already here."""
+    names = ("batch", "language", "card_id", "note_id", "what", "field", "old", "new", "before", "after")
+    with LOCK:
+        done = con.execute(f"INSERT INTO card_changes ({', '.join(names)}, at) VALUES ({'?,' * len(names)}?)",
+                           (*(change[n] for n in names), _now()))
+        con.commit()
+    return done.lastrowid
+
+
+def set_card_change(con, change_id: int, state: str):
+    with LOCK:
+        con.execute("UPDATE card_changes SET state=? WHERE id=?", (state, change_id))
+        con.commit()
+
+
+def last_card_changes(con, lang: str) -> list[dict]:
+    """The ones made in one go the last time, and not undone. The last one goes first."""
+    return [dict(r) for r in con.execute(
+        "SELECT * FROM card_changes WHERE language=? AND state='made' AND batch=(SELECT batch FROM card_changes "
+        "WHERE language=? AND state='made' ORDER BY id DESC LIMIT 1) ORDER BY id DESC", (lang, lang)).fetchall()]
 
 
 def delete_card(con, cid):

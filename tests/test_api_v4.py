@@ -435,7 +435,7 @@ def test_setup_download_runs_job(_spacy, _isdl, _dl, _d, _f, _w, tmp_path):
     r = c.post("/api/setup/download").json()
     j = _wait_job(r["job_id"])
     assert j["status"] == "done", j.get("message")
-    assert j["result"] == {"ok": True}
+    assert j["result"] == {"ok": True, "spacy": True}
     _dl.assert_called_once()                # downloaded the translator (it wasn't there)
 
 

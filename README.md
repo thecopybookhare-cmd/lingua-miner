@@ -72,7 +72,9 @@ back, what it means, the sentence translated, and the video and minute it comes 
 
 - **Thirteen languages:** Catalan, Spanish, French, English, German, Portuguese,
   Italian, Dutch, Russian, Mandarin, Cantonese, Japanese and Korean, translated
-  into Spanish or English.
+  into Spanish or English. The most polished are Catalan, French, German and English
+  for Spanish speakers, and Spanish for English speakers; the others work, with more
+  mistakes. Want yours to get better? [Ask for it](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new?template=better_language.yml).
 - **Colours that follow you:** new, learning and known words look different, and
   the ones worth learning next stand out.
 - **Dictionaries, slang and whole expressions:** *faire semblant* is one thing,
@@ -92,6 +94,25 @@ way. You can start free: [take it to the next level](docs/next-level.md)
 [Everything it does](docs/features.md) · [Guide with clips](docs/tutorial.md) ·
 [3-minute video](https://youtu.be/_Iu7WcnNXAo)
 
+### How is it different from asbplayer?
+
+[asbplayer](https://github.com/asbplayer/asbplayer) is a very good free extension for the same
+thing, with years of work in it. If your videos already have good subtitles, and you have it
+set up with [Yomitan](https://yomitan.wiki) and Anki the way you like, you may not need
+anything else. For Japanese it also does more: it can show the readings over each word, and
+the pitch accent.
+
+LinguaMiner is for when you would like some of this done for you:
+
+- **There are no subtitles.** It listens to the video and writes them, on your computer.
+- **They are out of time.** It listens to a bit and puts them in their place.
+- **You don't want to set anything up.** The dictionaries, the translation and the card
+  design come with it, in thirteen languages. Change the language, and your library, your
+  words and the Anki deck change with it.
+
+In exchange, it is a program to install and not just an extension. You don't have to choose:
+[they can work together](docs/netflix.md#with-asbplayer).
+
 ## Privacy
 
 What you watch and the words you look up stay on your computer. Nothing is sent
@@ -109,7 +130,9 @@ optional, and you set them up yourself.
 ## Want to help?
 
 Nobody can check thirteen languages alone. If you speak one of them, the most
-useful thing you can do is [tell us when a meaning is wrong](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new?template=wrong_meaning.yml).
+useful thing you can do is [tell us when a meaning is wrong](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new?template=wrong_meaning.yml),
+or [ask for the language you study to be improved](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new?template=better_language.yml):
+it helps us choose what comes next.
 Trying the app on Windows or Linux and saying what went badly helps nearly as
 much. Neither needs any code.
 

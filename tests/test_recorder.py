@@ -60,8 +60,10 @@ const bg = { runtime: runtime("background"),
                closeDocument: async () => { recorder = streaming = false; log.push("closed"); } } };
 Object.defineProperty(bg, "tabCapture", { get: () => (api ? {
   getMediaStreamId(_o, cb) {
-    const ok = granted && !streaming;
-    bg.runtime.lastError = ok ? null : { message: "Extension has not been invoked" };
+    const taken = streaming || plan.taken === true || now() - t0 < plan.taken;      // by another extension, or ms
+    const ok = granted && !taken;
+    bg.runtime.lastError = ok ? null : { message: granted ? "Cannot capture a tab with an active stream."
+      : "Extension has not been invoked for the current page (see activeTab permission). Chrome pages cannot be captured." };
     cb(ok ? "stream-1" : undefined);
     bg.runtime.lastError = null;
   } } : undefined) });
@@ -429,6 +431,32 @@ def test_to_hear_it_needs_the_same_click(tmp_path):
     assert "error" not in r["heard"][0] and "sign click paused" in r["log"] and not r["film"]["paused"]
     r = record(tmp_path, hears=[[20, True]])
     assert r["heard"] == [{"error": "not-allowed"}] and not r["film"]["paused"]
+
+
+# ---------- another extension records the tab already (the ones that raise the volume) ----------
+
+@needs_node
+def test_a_tab_another_extension_records_says_so(tmp_path):
+    """Chrome lets only one: it asked for a click, and another, that changed nothing."""
+    r = record(tmp_path, granted=True, taken=True, rate=1.25, lines=[[10, 12, True], [10, 12]], hears=[[20, True]])
+    assert r["out"] == [{"error": "taken"}] * 2 and r["heard"] == [{"error": "taken"}]
+    assert not [x for x in r["log"] if x.startswith(("sign", "seek", "badge", "alone"))]
+    assert not r["film"]["paused"] and r["film"]["rate"] == 1.25
+
+
+@needs_node
+def test_it_is_only_known_after_the_click(tmp_path):
+    """Without it, Chrome says first that it isn't allowed."""
+    r = record(tmp_path, taken=True, lines=[[10, 12, True]], clicks=[3000])
+    assert r["out"] == [{"error": "taken"}] and not r["film"]["paused"]
+    assert [x for x in r["log"] if x.startswith("sign")] == ["sign click paused", "sign "], "and not once more"
+    assert r["took"][0] < 6, "nor does it wait for another click"
+
+
+@needs_node
+def test_our_own_recording_just_over_is_not_another_s(tmp_path):
+    r = record(tmp_path, granted=True, taken=500, lines=[[10, 12, True]])
+    assert "error" not in r["out"][0], r
 
 
 @needs_node

@@ -39,7 +39,8 @@ def _first_symbol(el) -> str:
 
 
 def parse_bidix(xml_text: str, src: str = "r") -> dict[str, list[tuple[str, str]]]:
-    """Return {source_lemma_lower: [(spanish, pos), ...]} preserving order.
+    """Return {source_lemma_lower: [(spanish, pos), ...]} in the order of the file, but with
+    what is only for translating the other way at the end.
 
     ``src`` says which side of the pair holds the source language (the one
     being looked up): "r" for apertium-spa-cat (<l>=spa, <r>=cat → cat→spa)
@@ -53,6 +54,7 @@ def read_bidix(file, src: str = "r") -> dict[str, list[tuple[str, str]]]:
     """The same, from an open file and entry by entry: the whole tree of a
     dictionary took 127 MB more than what is kept of it."""
     index: dict[str, list[tuple[str, str]]] = {}
+    last: list[tuple[str, tuple[str, str]]] = []
     around: list = []                  # the elements still open, outermost first
     for event, e in ET.iterparse(file, events=("start", "end")):
         if event == "start":
@@ -62,12 +64,17 @@ def read_bidix(file, src: str = "r") -> dict[str, list[tuple[str, str]]]:
         if e.tag != "e":
             continue
         entry = _entry(e, src)
-        if entry:
+        if entry and e.get("r") == ("RL" if src == "l" else "LR"):
+            last.append(entry)         # «henchido» → «ple», and not «ple» → «henchido»
+        elif entry:
             bucket = index.setdefault(entry[0], [])
             if entry[1] not in bucket:
                 bucket.append(entry[1])
         if around:
             around[-1].clear()         # already read: off its parent and out
+    for key, sense in last:
+        if sense not in (bucket := index.setdefault(key, [])):
+            bucket.append(sense)
     return index
 
 
@@ -79,7 +86,8 @@ def _entry(e, src: str) -> tuple[str, tuple[str, str]] | None:
     if left is None or right is None:
         return None
     key_el, val_el = (left, right) if src == "l" else (right, left)
-    key, es = _side_text(key_el), _side_text(val_el)
+    # «vela_cirio»: which «vela» it is, for the translator of Apertium
+    key, es = (_side_text(side).partition("_")[0] for side in (key_el, val_el))
     return (key.lower(), (es, _first_symbol(val_el))) if key and es else None
 
 

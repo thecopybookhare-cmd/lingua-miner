@@ -1,5 +1,7 @@
 """"Reader" and "Library": books go in theirs and videos in the other,
 even though the server sends them in a single list."""
+import pytest
+
 import app.main as main
 from tests.fakebrowser import needs_node, run_page, server
 
@@ -140,3 +142,61 @@ def test_the_list_says_which_ones_are_read(tmp_path):
     rows, now = out["results"][0]
     assert rows == ["Sin empezar", "50 %", "Leído"]
     assert "half" in now                     # what goes on being read isn't what is finished
+
+
+# ---------- the lines of a film ----------
+
+def _lines(tmp_path, media, *steps, kind="asbplayer", **line):
+    """The lines of a film, in the reader. POSTS: what was asked for; SAID: what sounded."""
+    film = {"id": "A", "title": "Uno", "source_type": kind, "srt_source": "web", "media_path": media, "word_statuses": {},
+            "duration_secs": 2700, "resume_pos": 0,
+            "transcript": [{"start": 70 * i, "end": 70 * i + 2, "text": "mot", "tokens": [], "para": i, **line} for i in range(4)]}
+    out = run_page(tmp_path, responses={"/api/sessions/A": film, "/api/tts": {"file": "voice.mp3"},
+                                        **{f"POST /api/{x}": {"ok": True} for x in ("sessions/A/position", "netflix/open", "asbplayer/seek", "asbplayer/open")}},
+                   steps=[{"eval": """setUILang("es"); globalThis.scrollTo = () => {}; globalThis.POSTS = []; globalThis.SAID = []; const net = fetch;
+      globalThis.fetch = (u, o) => { if (o?.method === "POST" && !/position$/.test(u)) POSTS.push([u, JSON.parse(o.body)]); return net(u, o); };
+      globalThis.Audio = class { constructor(f) { SAID.push(f); } async play() {} pause() {} };
+      const stamp = (i) => { const b = element(); b.dataset.i = String(i); return b; }, element = () => document.createElement("button");
+      globalThis.STAMPS = [stamp(0), stamp(2)]; $("reader-page").querySelectorAll = (s) => (s === "button.rd-ts" ? STAMPS : []);
+      await openSession("A");"""}, *({"eval": s} for s in steps)])
+    assert out["errors"] == [], out["errors"]
+    return out["results"][1:]
+
+
+@needs_node
+@pytest.mark.parametrize("media, kind, shown", [
+    ("netflix:81", "asbplayer", "watch"), ("disney:ab-1", "asbplayer", "watch"), ("web:h1", "asbplayer", "watch"),
+    ("Serie S01E01.srt", "asbplayer", "nf"), ("", "text", "")])
+def test_from_the_lines_back_to_the_video(tmp_path, media, kind, shown):
+    """The button that was there asked asbplayer, which most people don't have any more."""
+    seen, asked = _lines(tmp_path, media, 'return ["watch", "nf"].filter((b) => !$("reader-" + b).hidden).join(" ");',
+                         '$("reader-watch").onclick(); for (let i = 0; i < 20; i++) await null; return POSTS;', kind=kind)
+    assert seen == shown
+    if shown == "watch":
+        assert asked == [["/api/netflix/open", {"session": "A"}]]
+
+
+@needs_node
+@pytest.mark.parametrize("media, goes", [
+    ("netflix:81", ["/api/netflix/open", {"session": "A", "line": 2}]),
+    ("Serie S01E01.srt", ["/api/asbplayer/seek", {"session_id": "A", "segment_index": 2}]),
+    # no address says the second: there it is only the time
+    ("disney:ab-1", None), ("web:h1", None)])
+def test_the_time_of_a_line_goes_to_it_where_it_can(tmp_path, media, goes):
+    html, one, asked = _lines(tmp_path, media, 'return $("reader-page").innerHTML;',
+                              'READ_ONE = 1; renderSentence(); return $("reader-page").innerHTML;',
+                              "STAMPS[1].onclick({ stopPropagation() {} }); return POSTS;")
+    assert "1:10" in html and "1:10" in one
+    assert ('<button class="rd-ts' in html, '<button class="rd-ts' in one) == (bool(goes),) * 2
+    if goes:
+        assert asked == [goes]
+
+
+@needs_node
+@pytest.mark.parametrize("media, line, says, asks", [
+    ("web:h1", {}, ["/media/voice.mp3"], []),
+    ("netflix:81", {"audio_file": "its-own.mp3"}, ["/media/its-own.mp3"], []),          # recorded for a card
+    ("Serie S01E01.srt", {}, [], [["/api/asbplayer/seek", {"session_id": "A", "segment_index": 1}]])])
+def test_the_sentence_is_heard_without_asbplayer(tmp_path, media, line, says, asks):
+    got = _lines(tmp_path, media, "READ_ONE = 1; renderSentence(); await saySentence(); return [SAID, POSTS];", **line)
+    assert got == [[says, asks]]

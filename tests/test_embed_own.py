@@ -98,6 +98,15 @@ def test_it_only_asks_for_the_click_when_asbplayer_is_not_there(tmp_path):
         [False], "asb.mp3"]
 
 
+def test_a_tab_another_extension_records_says_which_kind(tmp_path):
+    """Whoever has one that raises the volume was told, again and again, to click the icon."""
+    got = page(tmp_path, OPEN + """
+      const p = nfCapture(0); await wait(); recorded({ error: 'taken' }); await wait(); await wait();
+      const asked = sent.filter((m) => m.op === 'record').length; if (NF_RECORDING) recorded({ error: 'taken' });
+      return [asked, await p, $('toast').textContent, t('err.rec_taken')];""")
+    assert got[:2] == [1, None] and got[2] == got[3] and "volumen" in got[3]
+
+
 @pytest.mark.parametrize("key", ["err.asb_no_media", "err.asb_slow", "err.asb_capture_timeout"])
 def test_when_asbplayer_fails_the_extension_records(tmp_path, key):
     """asbplayer was open without this episode, and nobody asked for the click: the

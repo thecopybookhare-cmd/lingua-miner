@@ -4,7 +4,7 @@ title: Privacy policy
 
 # Privacy policy
 
-Last updated: 2026-12-27. *En español, más abajo.*
+Last updated: 2027-01-02. *En español, más abajo.*
 
 This covers the browser extension **LinguaMiner: Interactive Subtitles** and the
 free, open source desktop app it belongs to, **LinguaMiner**.
@@ -46,7 +46,9 @@ tab, it reads:
 - which videos there are, their time, length, speed and frames per second, and whether they are
   playing;
 - the address and the title of the page. If the player belongs to another site, also that
-  site's name, and its address once Chrome asks you and you say yes;
+  site's name, and its address once Chrome asks you and you say yes. Some players go on to
+  one more site as they load, and Chrome doesn't tell LinguaMiner which. Only then does it
+  ask for all sites, and with that yes it still reads nothing until you click its icon;
 - the text of the subtitles the page has for its video. To find them it looks at the list of
   files the page has loaded, and downloads the subtitle ones again from where the page got
   them. If that isn't possible, it reads the lines as the page shows them;
@@ -67,8 +69,8 @@ stretch at a time, saying it comes from that page and with your browser's name, 
 your cookies. It turns it into text on your computer and deletes each stretch as soon as it
 is done. If you left it halfway, it goes on when you open that video again with LinguaMiner.
 
-The permission you give for a player's site stays in Chrome until you take it away, in the
-extension's details in `chrome://extensions`.
+The permission you give for a player's site, or for all of them, stays in Chrome until you
+take it away, in the extension's details in `chrome://extensions`.
 
 ### Where it goes
 
@@ -108,12 +110,18 @@ and your cards on your computer. It talks to Anki and to asbplayer on the same
 computer. It uses the internet only to:
 
 - download language models and dictionaries, and download updates when you ask for them;
-- look on GitHub once a week for a new version. GitHub sees your IP address, as any
+- look on GitHub once a day for a new version. GitHub sees your IP address, as any
   website does, and nothing about you or your use of the app. You can turn it off in
   Settings, under Updates;
 - open a web video when you paste its link, from the site that hosts it;
 - look a word up in the Catalan Wiktionary when you press that button. This is off
   unless you turn it on in Settings, and it sends only that word;
+- look for subtitles on OpenSubtitles.com, only when you press **Search** in that box. It sends
+  the name in the box, the season and the episode, and the language you study. If the page's
+  address or title has the film's IMDb number, it sends that too, and for a film on your computer,
+  a number worked out from its file that tells one copy from another. When you choose some
+  subtitles, it asks for those. OpenSubtitles sees your IP address and that it is LinguaMiner
+  asking, and has its own [privacy policy](https://www.opensubtitles.com/en/privacy);
 - translate with DeepL if you add your own DeepL key in Settings. It then sends DeepL the
   line of each word you open and the sentence of each card, with the lines next to them.
   Without a key it sends nothing. The key is stored only on your computer, and you can
@@ -188,7 +196,9 @@ pestaña, lee:
 
 - qué vídeos hay, su tiempo, su duración, su velocidad y si se están reproduciendo;
 - la dirección y el título de la página. Si el reproductor es de otra web, también el nombre
-  de esa web, y su dirección cuando Chrome te pregunta y dices que sí;
+  de esa web, y su dirección cuando Chrome te pregunta y dices que sí. Algunos reproductores
+  pasan a otra web más al cargar, y Chrome no le dice a LinguaMiner a cuál. Solo entonces pide
+  permiso para todas, y con ese sí tampoco lee nada hasta que pulsas su icono;
 - el texto de los subtítulos que la página tiene para su vídeo. Para encontrarlos mira la lista
   de archivos que la página ha cargado, y descarga otra vez los de subtítulos de donde los sacó
   la página. Si no se puede, lee las líneas según las enseña la página;
@@ -203,8 +213,8 @@ sesiones. Si eliges **Abrirlo en LinguaMiner**, la app se conecta a esa web para
 vídeo, igual que cuando pegas un enlace. Si eliges **Transcribirlo aquí**, la app pide el
 sonido de la película a las webs de esas direcciones, y escribe el texto en tu ordenador.
 
-El permiso que das para la web de un reproductor se queda en Chrome hasta que lo quites, en
-los detalles de la extensión, en `chrome://extensions`.
+El permiso que das para la web de un reproductor, o para todas, se queda en Chrome hasta que
+lo quites, en los detalles de la extensión, en `chrome://extensions`.
 
 ### Adónde va
 
@@ -241,12 +251,18 @@ episodios que viste) y tus tarjetas. Habla con Anki y con asbplayer en el mismo
 ordenador. Usa internet solo para:
 
 - descargar modelos de idioma y diccionarios, y las actualizaciones cuando tú lo pides;
-- mirar en GitHub una vez por semana si hay una versión nueva. GitHub ve tu dirección IP,
+- mirar en GitHub una vez al día si hay una versión nueva. GitHub ve tu dirección IP,
   como cualquier página, y nada sobre ti ni sobre cómo usas la app. Puedes apagarlo en
   Ajustes, en Actualizaciones;
 - abrir un vídeo de la web cuando pegas su enlace, desde la página que lo aloja;
 - buscar una palabra en el Wikcionario catalán cuando pulsas ese botón. Está apagado si
   no lo enciendes en Ajustes, y envía solo esa palabra;
+- buscar subtítulos en OpenSubtitles.com, solo cuando pulsas **Buscar** en esa caja. Envía el
+  nombre que hay en la caja, la temporada y el capítulo, y el idioma que estudias. Si la dirección
+  o el título de la página llevan el número de IMDb de la película, lo envía también, y de una
+  película de tu ordenador, un número calculado con su archivo que distingue una copia de otra.
+  Cuando eliges unos subtítulos, pide esos. OpenSubtitles ve tu dirección IP y que pregunta
+  LinguaMiner, y tiene su propia [política de privacidad](https://www.opensubtitles.com/en/privacy);
 - traducir con DeepL, si pones tu propia clave de DeepL en Ajustes. Entonces envía a DeepL
   la línea de cada palabra que abres y la frase de cada tarjeta, con las líneas de al lado.
   Sin clave no envía nada. La clave se guarda solo en tu ordenador y puedes quitarla en

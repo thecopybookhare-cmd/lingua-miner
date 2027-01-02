@@ -9,7 +9,7 @@ A|Le train est parti sans nous.|El tren se fue sin nosotros.|train=train=NOUN=tr
 A|Attends, je cherche mon téléphone.|Espera, busco mi teléfono.|Attends=attendre=VERB=esper*; cherche=chercher=VERB=busc*; téléphone=téléphone=NOUN=teléfono/móvil
 A|Elle travaille dans un hôpital.|Trabaja en un hospital.|travaille=travailler=VERB=trabaj*; hôpital=hôpital=NOUN=hospital
 A|Vous avez déjà mangé ?|¿Ya habéis comido?|avez=avoir=AUX=hab*/ha/han; déjà=déjà=ADV=ya; mangé=manger=VERB=com*
-A|Je suis crevé, je vais me coucher.|Estoy muerto, me voy a acostar.|suis=être=AUX=ser/estar/estoy/soy; crevé=crever=VERB=cansad*/agotad*/reventa*/molid*/muerto/hecho polvo; vais=aller=VERB=ir/voy/va/irse; coucher=coucher=VERB=acost*/dorm*
+A|Je suis crevé, je vais me coucher.|Estoy muerto, me voy a acostar.|suis=être=AUX=ser/estar/estoy/soy; crevé=crever=VERB=cansad*/agotad*/reventa*/molid*/muerto/hecho polvo; vais=aller=VERB=ir/voy/va/irse; coucher=coucher=VERB=acost*/dorm*/a la cama
 A|Ferme la porte, il y a du vent.|Cierra la puerta, hace viento.|Ferme=fermer=VERB=cerr*/cierr*; porte=porte=NOUN=puerta; vent=vent=NOUN=viento
 A|C'est à cause de lui que je suis en retard.|Es por su culpa que llego tarde.|cause=cause=NOUN=por/a causa/por culpa/causa/debido; retard=retard=NOUN=tarde/retras*/atras*
 A|Tu as raison, c'est trop cher.|Tienes razón, es demasiado caro.|raison=raison=NOUN=razón; trop=trop=ADV=demasiado/muy; cher=cher=ADJ=caro
@@ -32,7 +32,7 @@ A|Tu me manques.|Te echo de menos.|manques=manquer=VERB=ech* de menos/extrañ*/~
 A|Ils se sont rencontrés à Paris.|Se conocieron en París.|rencontrés=rencontrer=VERB=encontr*/conoc*/encuentr*
 A|Elle est plus grande que son frère.|Es más alta que su hermano.|plus=plus=ADV=más; grande=grand=ADJ=alto/grande; frère=frère=NOUN=hermano
 A|Vous prenez la première rue à gauche.|Tome la primera calle a la izquierda.|prenez=prendre=VERB=tom*/cog*; première=premier=ADJ=primer*; rue=rue=NOUN=calle; gauche=gauche=NOUN=izquierd*
-A|C'est pas grave, ça arrive.|No pasa nada, son cosas que pasan.|grave=grave=ADJ=grave/serio; arrive=arriver=VERB=pas*/suced*/ocurr*
+A|C'est pas grave, ça arrive.|No pasa nada, son cosas que pasan.|grave=grave=ADJ=grave/serio/no pasa nada; arrive=arriver=VERB=pas*/suced*/ocurr*
 A|Je crois qu'il ment.|Creo que miente.|crois=croire=VERB=cre*; ment=mentir=VERB=ment*/mient*
 A|Le patron est de mauvaise humeur aujourd'hui.|El jefe está de mal humor hoy.|patron=patron=NOUN=jefe/patrón; mauvaise=mauvais=ADJ=mal*; humeur=humeur=NOUN=humor; aujourd'hui=aujourd'hui=ADV=hoy
 A|Elle a mal à la tête.|Le duele la cabeza.|mal=mal=NOUN=dol*/duel*/~mal; tête=tête=NOUN=cabeza
@@ -105,7 +105,7 @@ I|Tout à coup, il s'est mis à crier.|De repente se puso a gritar.|coup=coup=NO
 I|Je m'en fiche complètement.|Me da completamente igual.|fiche=ficher=VERB=bledo/igual/import*/pas* de/burl*; complètement=complètement=ADV=completamente/totalmente/del todo/por completo
 I|Il n'est pas dans son assiette.|No se encuentra bien.|assiette=assiette=NOUN=encontr*/sentirse/estar bien/en forma/católico/~plato
 I|Il a cassé sa pipe l'an dernier.|Estiró la pata el año pasado.|cassé=casser=VERB=pata/mor*/palm*/~romp*; pipe=pipe=NOUN=pata/mor*/palm*/~pipa; an=an=NOUN=año; dernier=dernier=ADJ=pasado/último
-I|T'en fais pas, ça va aller.|No te preocupes, todo irá bien.|fais=faire=VERB=preocup*/~hac*; aller=aller=VERB=ir
+I|T'en fais pas, ça va aller.|No te preocupes, todo irá bien.|fais=faire=VERB=preocup*/~hac*; aller=aller=VERB=ir/irá bien
 I|Cet exercice, c'est du gâteau.|Este ejercicio está chupado.|exercice=exercice=NOUN=ejercicio; gâteau=gâteau=NOUN=pan comido/chupad*/fácil/coser y cantar/~pastel/~tarta
 I|Revenons à nos moutons.|Volvamos al tema.|Revenons=revenir=VERB=volv*/vuelv*/regres*; moutons=mouton=NOUN=al tema/al grano/lo que íbamos/~oveja/~cordero/~carnero
 P|La vitre est brisée.|El cristal está roto.|vitre=vitre=NOUN=cristal/vidrio/ventan*/luna; brisée=briser=VERB=romp*/roto/quebr*
@@ -129,7 +129,7 @@ F|C'est un drôle de type.|Es un tipo raro.|drôle=drôle=ADJ=raro/extraño/curi
 F|Mon cousin est constipé.|Mi primo está estreñido.|cousin=cousin=NOUN=primo; constipé=constiper=VERB=estreñ*
 F|Il gare la voiture devant la maison.|Aparca el coche delante de casa.|gare=garer=VERB=aparc*/estacionar*/parque*; maison=maison=NOUN=casa; devant=devant=ADP=delante/frente/ante
 F|Je dois débarrasser la table.|Tengo que recoger la mesa.|dois=devoir=VERB=deb*/ten* que; débarrasser=débarrasser=VERB=recog*/quitar/retir*/despej*/limpi*/levantar; table=table=NOUN=mesa
-F|Elle a pris une douche.|Se dio una ducha.|pris=prendre=VERB=tom*/duch*/darse; douche=douche=NOUN=ducha
+F|Elle a pris une douche.|Se dio una ducha.|pris=prendre=VERB=tom*/duch*/darse; douche=douche=NOUN=ducha/duch*
 M|Viens ici tout de suite !|¡Ven aquí ahora mismo!|Viens=venir=VERB=ven*/vien*; ici=ici=ADV=aquí/acá; suite=suite=NOUN=enseguida/en seguida/ahora mismo/inmediatamente/de inmediato
 M|Donne-moi ta main.|Dame la mano.|Donne=donner=VERB=dar/da/dame/dé; main=main=NOUN=mano
 M|Sois prudent sur la route.|Ten cuidado en la carretera.|Sois=être=AUX=ser/sé/estar/sea; prudent=prudent=ADJ=prudente/cuidado*/cauto; route=route=NOUN=carretera/camino/ruta
@@ -147,3 +147,119 @@ C|Chuis pas d'humeur.|No estoy de humor.|Chuis=être=AUX=estoy/soy/ser/estar; hu
 C|T'aurais pas dû venir.|No deberías haber venido.|aurais=avoir=AUX=hab*; dû=devoir=VERB=deb*; venir=venir=VERB=ven*
 C|Faut pas déconner.|No hay que pasarse.|Faut=falloir=VERB=hay que/haber que/tener que/deber/ser necesario/ser preciso/hacer falta/es necesario; déconner=déconner=VERB=tonter*/tonto/tontear/brome*/coña/jod*/pasarse/hacer el*/gilipoll*
 C|J'te l'avais dit.|Te lo había dicho.|avais=avoir=AUX=hab*; dit=dire=VERB=dec*/dich*
+F|Laisse tomber, c'est pas grave.|Déjalo, no pasa nada.|Laisse=laisser=VERB=dej*/olvid*; tomber=tomber=VERB=dej*/olvid*/~caer*; grave=grave=ADJ=grave/pasa nada/import*
+A|Il a pris une balle dans le bras.|Le dieron un balazo en el brazo.|balle=balle=NOUN=bala/balazo/~pelota; bras=bras=NOUN=brazo
+A|On m'a volé mon sac.|Me han robado el bolso.|volé=voler=VERB=rob*/hurt*/~vol*; sac=sac=NOUN=bolso/bolsa/mochila/~saco
+A|Ferme la porte à clé en partant.|Cierra la puerta con llave al salir.|Ferme=fermer=VERB=cerr*/cierr*; porte=porte=NOUN=puerta; partant=partir=VERB=sal*/ir/irse/yéndo*/march*/part*
+A|Ça sent le brûlé.|Huele a quemado.|sent=sentir=VERB=ol*/huel*/~sent*/~sient*; brûlé=brûlé=NOUN=quemad*
+A|Il s'est cassé la jambe au ski.|Se rompió la pierna esquiando.|cassé=casser=VERB=romp*/rot*/quebr*/fractur*; jambe=jambe=NOUN=pierna
+J|Tu bosses demain ?|¿Curras mañana?|bosses=bosser=VERB=trabaj*/curr*; demain=demain=ADV=mañana
+A|Mon fils a eu son bac.|Mi hijo aprobó el bachillerato.|fils=fils=NOUN=hijo; bac=bac=NOUN=bachill*/selectividad/~cubo/~bandeja/~transbordador
+A|Tu as de la fièvre, reste au lit.|Tienes fiebre, quédate en la cama.|fièvre=fièvre=NOUN=fiebre; reste=rester=VERB=qued*/permane*; lit=lit=NOUN=cama/lecho
+F|Il fait semblant de dormir.|Finge dormir.|semblant=semblant=NOUN=fing*/simul*/hac* como; dormir=dormir=VERB=dorm*
+M|Sers-toi, il y a du vin.|Sírvete, hay vino.|Sers=servir=VERB=serv*/sírv*; vin=vin=NOUN=vino
+A|Elle a accouché hier soir.|Dio a luz anoche.|accouché=accoucher=VERB=luz/par*; hier=hier=ADV=ayer/anoche
+A|Le suspect nie les faits.|El sospechoso niega los hechos.|suspect=suspect=NOUN=sospechoso; nie=nier=VERB=neg*/nieg*; faits=fait=NOUN=hecho
+J|On se tire d'ici !|¡Nos largamos de aquí!|tire=tirer=VERB=larg*/ir/irse/pir*/march*/~tir*/~dispar*
+F|Tu me fais marcher ?|¿Me tomas el pelo?|marcher=marcher=VERB=pelo/brom*/vacil*/engañ*/~march*/~camin*/~and*
+A|J'ai raté mon permis deux fois.|Suspendí el carné dos veces.|raté=rater=VERB=suspend*/fall*/~perd*; permis=permis=NOUN=carné/carnet/permiso/licencia
+M|Range ta chambre.|Ordena tu cuarto.|Range=ranger=VERB=orden*/recog*/arregl*/guard*; chambre=chambre=NOUN=habitación/cuarto/dormitorio/pieza/~cámara
+A|Vous avez été viré ?|¿Lo han despedido?|viré=virer=VERB=desped*/ech*/despid*/~vir*/~gir*
+A|Elle porte un manteau rouge.|Lleva un abrigo rojo.|porte=porter=VERB=llev*/vest*/~puerta; manteau=manteau=NOUN=abrigo; rouge=rouge=ADJ=rojo
+A|Il est tombé amoureux d'elle.|Se enamoró de ella.|tombé=tomber=VERB=enamor*/~ca*; amoureux=amoureux=ADJ=enamorad*
+J|Le proc veut des preuves.|El fiscal quiere pruebas.|proc=proc=NOUN=fiscal; preuves=preuve=NOUN=prueba
+A|Les témoins ont été interrogés.|Los testigos fueron interrogados.|témoins=témoin=NOUN=testigo; interrogés=interroger=VERB=interrog*/pregunt*
+J|Il a du culot, celui-là.|Tiene morro, ese.|culot=culot=NOUN=morro/cara/descaro/jeta/caradura/audacia/desfachatez
+M|Pousse-toi, je vois rien.|Apártate, no veo nada.|Pousse=pousser=VERB=apart*/apárt*/quit*/muév*/córr*/~empuj*/~crec*; vois=voir=VERB=ver/veo
+F|Je suis à la bourre.|Voy tarde.|bourre=bourre=NOUN=tard*/retras*/prisa/atras*/~borra/~relleno
+J|Ce mec est louche.|Ese tío es sospechoso.|mec=mec=NOUN=tío/tipo/hombre/chico/chaval/colega; louche=louche=ADJ=sospechoso/turbio/raro/dudoso/~cucharón/~bizco
+M|Passe-moi le sel.|Pásame la sal.|Passe=passer=VERB=pas*/pás*/dame; sel=sel=NOUN=sal
+A|Le chien aboie toute la journée.|El perro ladra todo el día.|chien=chien=NOUN=perro; aboie=aboyer=VERB=ladr*; journée=journée=NOUN=día/jornada
+F|Tu t'es fait mal ?|¿Te has hecho daño?|mal=mal=NOUN=daño/~mal*
+A|Le juge l'a condamné à dix ans.|El juez lo condenó a diez años.|juge=juge=NOUN=juez/jueza; condamné=condamner=VERB=conden*; ans=an=NOUN=año
+F|Ça vaut pas la peine.|No vale la pena.|vaut=valoir=VERB=val*/merec*; peine=peine=NOUN=pena
+A|On a retrouvé le corps dans le fleuve.|Encontraron el cuerpo en el río.|retrouvé=retrouver=VERB=encontr*/hall*/recuper*; corps=corps=NOUN=cuerpo/cadáver; fleuve=fleuve=NOUN=río
+M|Mets la table, on mange.|Pon la mesa, vamos a comer.|Mets=mettre=VERB=pon*; table=table=NOUN=mesa; mange=manger=VERB=com*
+A|Il est sorti fumer.|Ha salido a fumar.|sorti=sortir=VERB=sal*; fumer=fumer=VERB=fum*
+F|C'est dans la poche !|¡Está en el bote!|poche=poche=NOUN=bote/chupado/hecho/~bolsillo
+A|Je descends à la prochaine.|Me bajo en la próxima.|descends=descendre=VERB=baj*/descend*; prochaine=prochain=NOUN=próxim*/siguiente/parada
+A|Il est accusé de vol à main armée.|Está acusado de robo a mano armada.|accusé=accuser=VERB=acus*; vol=vol=NOUN=robo/atraco/~vuelo; main=main=NOUN=mano
+J|Ma mère est à l'hosto.|Mi madre está en el hospital.|mère=mère=NOUN=madre; hosto=hosto=NOUN=hospital
+F|Donne-lui un coup de main.|Échale una mano.|coup=coup=NOUN=mano/ayud*/~golpe; main=main=NOUN=mano/ayud*
+J|Il a planqué l'argent dans la cave.|Escondió el dinero en el sótano.|planqué=planquer=VERB=escond*/ocult*; argent=argent=NOUN=dinero/~plata; cave=cave=NOUN=sótano/bodega/trastero
+A|On t'a rien demandé.|Nadie te ha preguntado nada.|demandé=demander=VERB=pregunt*/ped*/pid*
+A|Il s'est fait renverser par une voiture.|Lo atropelló un coche.|renverser=renverser=VERB=atropell*/~derram*/~volc*/~derrib*; voiture=voiture=NOUN=coche/carro/auto*
+F|Il fait un froid de canard.|Hace un frío que pela.|froid=froid=NOUN=frío; canard=canard=NOUN=pel*/perros/~pato
+A|Son avocat demande un délai.|Su abogado pide un plazo.|avocat=avocat=NOUN=abogad*/~aguacate/~palta; demande=demander=VERB=ped*/pid*/solicit*; délai=délai=NOUN=plazo/prórroga/~demora
+F|L'ascenseur est en panne.|El ascensor está averiado.|ascenseur=ascenseur=NOUN=ascensor; panne=panne=NOUN=aver*/estropead*/rot*/servicio
+A|Il a avoué son crime.|Confesó su crimen.|avoué=avouer=VERB=confes*/reconoc*/admit*; crime=crime=NOUN=crimen/delito/asesinato
+A|J'ai pas dormi de la nuit.|No he dormido en toda la noche.|dormi=dormir=VERB=dorm*; nuit=nuit=NOUN=noche
+A|Arrête de me mentir.|Deja de mentirme.|Arrête=arrêter=VERB=dej*/par*; mentir=mentir=VERB=ment*/mient*
+A|La police fouille l'appartement.|La policía registra el piso.|police=police=NOUN=policía; fouille=fouiller=VERB=registr*/cache*/busc*/rebusc*/hurg*; appartement=appartement=NOUN=piso/apartamento/departamento
+J|Le flic a trouvé une piste.|El poli ha encontrado una pista.|flic=flic=NOUN=poli*/madero; trouvé=trouver=VERB=encontr*/hall*; piste=piste=NOUN=pista
+A|Je te dois combien ?|¿Cuánto te debo?|dois=devoir=VERB=deb*; combien=combien=ADV=cuánto
+J|Bon, moi je me casse.|Bueno, yo me largo.|casse=casser=VERB=larg*/ir/irse/pir*/abr*/march*/~romp*/~quebr*
+J|C'est quoi ce bordel ?|¿Qué es este lío?|bordel=bordel=NOUN=lío/desorden/follón/desmadre/caos/desastre/~burdel/~prostíbulo
+F|J'en ai marre de tes histoires.|Estoy harto de tus historias.|marre=marre=ADV=hart*/cansad*; histoires=histoire=NOUN=historia/cuento/lío
+A|Le voleur s'est enfui par le toit.|El ladrón huyó por el tejado.|voleur=voleur=NOUN=ladrón/~volador; enfui=enfuir=VERB=hu*/escap*/fug*; toit=toit=NOUN=tejado/techo
+A|J'ai mal au ventre.|Me duele la barriga.|mal=mal=NOUN=dol*/duel*/~mal*; ventre=ventre=NOUN=vientre/barriga/tripa/estómago/panza
+A|Tu peux compter sur moi.|Puedes contar conmigo.|peux=pouvoir=VERB=pod*/pued*; compter=compter=VERB=cont*
+M|Baisse d'un ton, s'il te plaît.|Baja el tono, por favor.|Baisse=baisser=VERB=baj*; ton=ton=NOUN=tono/~tu/~tuyo
+A|Il a tiré deux fois.|Disparó dos veces.|tiré=tirer=VERB=dispar*/~tir*; fois=fois=NOUN=vez/veces
+F|Ça marche, à demain.|Vale, hasta mañana.|marche=marcher=VERB=vale/funcion*/acuerdo/hech*/~march*/~camin*/~and*; demain=demain=ADV=mañana
+J|Il bosse dans une grosse boîte.|Curra en una gran empresa.|bosse=bosser=VERB=trabaj*/curr*/~joroba/~chichón; grosse=gros=ADJ=grand*/gran/~gord*; boîte=boîte=NOUN=empresa/compañía/~caja/~lata
+A|J'ai rien vu venir.|No lo vi venir.|vu=voir=VERB=ver/vi/vist*; venir=venir=VERB=ven*
+J|Fais gaffe, ça glisse.|Ten cuidado, resbala.|gaffe=gaffe=NOUN=cuidad*/ojo/~metedura/~plancha/~bichero; glisse=glisser=VERB=resbal*/desliz*/patin*
+A|Je vous dérange ?|¿Le molesto?|dérange=déranger=VERB=molest*/interrump*/import*
+A|C'est à ton tour de cuisiner.|Te toca cocinar a ti.|tour=tour=NOUN=turno/toc*/~torre/~vuelta; cuisiner=cuisiner=VERB=cocin*/guis*
+A|Tu devrais te raser.|Deberías afeitarte.|devrais=devoir=VERB=deb*; raser=raser=VERB=afeit*/rasur*/~ras*/~arras*
+A|Ça te va bien, cette couleur.|Te queda bien ese color.|va=aller=VERB=qued*/sient*/sent*/~ir/~va; couleur=couleur=NOUN=color
+J|On crève de faim ici.|Nos morimos de hambre aquí.|crève=crever=VERB=mor*/muer*/~revent*; faim=faim=NOUN=hambre
+F|Elle a pété les plombs.|Se le fue la olla.|plombs=plomb=NOUN=olla/loc*/cabez*/cabales/cable*/casill*/estrib*/~plomo
+A|Je t'ai ramené un souvenir.|Te he traído un recuerdo.|ramené=ramener=VERB=tra*/llev*/devolv*; souvenir=souvenir=NOUN=recuerdo/souvenir/~recordar
+A|Ils ont passé la nuit dehors.|Pasaron la noche fuera.|passé=passer=VERB=pas*; nuit=nuit=NOUN=noche; dehors=dehors=ADV=fuera/afuera
+M|Éteins la lumière, je dors.|Apaga la luz, estoy durmiendo.|Éteins=éteindre=VERB=apag*; lumière=lumière=NOUN=luz; dors=dormir=VERB=dorm*/duerm*
+A|Je l'ai croisé au marché.|Me lo crucé en el mercado.|croisé=croiser=VERB=cruz*/encontr*/top*; marché=marché=NOUN=mercado/~andad*/~caminad*
+A|Elle a mis le feu à la grange.|Prendió fuego al granero.|feu=feu=NOUN=fuego; grange=grange=NOUN=granero/pajar
+J|Ta gueule, je réfléchis !|¡Cállate, estoy pensando!|gueule=gueule=NOUN=cáll*/call*/pico/boca/~cara/~jeta/~hocico; réfléchis=réfléchir=VERB=pens*/piens*/reflexion*
+A|Il faut changer la roue.|Hay que cambiar la rueda.|changer=changer=VERB=cambi*; roue=roue=NOUN=rueda
+A|Le patron m'a augmenté.|El jefe me subió el sueldo.|patron=patron=NOUN=jef*/patrón/dueño; augmenté=augmenter=VERB=sub*/aument*/sueldo
+J|T'inquiète, je gère.|Tranquilo, yo me encargo.|inquiète=inquiéter=VERB=preocup*/tranquil*/inquiet*; gère=gérer=VERB=encarg*/control*/manej*/gestion*/ocup*
+F|Elle a une dent contre toi.|Te tiene manía.|dent=dent=NOUN=manía/tirria/ojeriza/rencor/~diente
+A|Le vol a été annulé.|El vuelo ha sido cancelado.|vol=vol=NOUN=vuelo/~robo; annulé=annuler=VERB=cancel*/anul*
+A|Tu as maigri, non ?|Has adelgazado, ¿no?|maigri=maigrir=VERB=adelgaz*/enflaqu*
+A|La mer est calme ce matin.|El mar está en calma esta mañana.|mer=mer=NOUN=mar; calme=calme=ADJ=calma/tranquil*/calmad*; matin=matin=NOUN=mañana
+A|Je me souviens de rien.|No recuerdo nada.|souviens=souvenir=VERB=record*/recuerd*/acord*/acuerd*; rien=rien=PRON=nada
+F|Elle veut porter plainte.|Quiere poner una denuncia.|porter=porter=VERB=denunci*/pon*/present*/interpon*/~llev*; plainte=plainte=NOUN=denuncia/querella/~queja
+A|Y a personne dans le couloir.|No hay nadie en el pasillo.|personne=personne=PRON=nadie/~persona; couloir=couloir=NOUN=pasillo/corredor
+A|Elle a renversé son café.|Derramó el café.|renversé=renverser=VERB=derram*/volc*/tir*/~atropell*; café=café=NOUN=café
+A|On a failli mourir.|Casi nos morimos.|failli=faillir=VERB=casi/punto/poco/~fall*; mourir=mourir=VERB=mor*/muer*
+F|Ils se sont mariés en cachette.|Se casaron a escondidas.|mariés=marier=VERB=cas*; cachette=cachette=NOUN=escond*/secreto
+A|Tu as fini tes devoirs ?|¿Has terminado los deberes?|fini=finir=VERB=termin*/acab*; devoirs=devoir=NOUN=deberes/deber/tarea
+A|Je l'ai vu de mes propres yeux.|Lo vi con mis propios ojos.|propres=propre=ADJ=propio/~limpio; yeux=œil=NOUN=ojo
+J|Je kiffe trop cette chanson.|Me encanta esta canción.|kiffe=kiffer=VERB=encant*/gust*/mol*/flip*; chanson=chanson=NOUN=canción
+F|Il a pris ses jambes à son cou.|Salió por piernas.|jambes=jambe=NOUN=pies/corr*/hui*/piernas/~pierna; cou=cou=NOUN=pies/corr*/hui*/piernas/~cuello
+A|Il est tombé dans les pommes.|Se desmayó.|tombé=tomber=VERB=desmay*/~ca*; pommes=pomme=NOUN=desmay*/~manzana
+J|Il s'est barré sans payer.|Se largó sin pagar.|barré=barrer=VERB=larg*/pir*/ir/irse/march*/~barr*; payer=payer=VERB=pag*
+A|Raccroche, s'il te plaît.|Cuelga, por favor.|Raccroche=raccrocher=VERB=colg*/cuelg*
+F|J'en ai ras le bol.|Estoy harto.|bol=bol=NOUN=hart*/coronilla/~tazón/~cuenco
+A|Elle a accouché hier.|Dio a luz ayer.|accouché=accoucher=VERB=luz/par*; hier=hier=ADV=ayer
+J|T'as du fric ?|¿Tienes pasta?|fric=fric=NOUN=pasta/dinero/plata
+A|Il conduit trop vite.|Conduce demasiado rápido.|conduit=conduire=VERB=conduc*/manej*/~conducto; vite=vite=ADV=rápid*/deprisa/pronto
+F|On remet ça à demain ?|¿Lo dejamos para mañana?|remet=remettre=VERB=dej*/aplaz*/pospon*/~volver; demain=demain=ADV=mañana
+A|C'est un vol à main armée.|Es un robo a mano armada.|vol=vol=NOUN=robo/atraco/~vuelo; main=main=NOUN=mano
+F|Arrête ton char !|¡Deja de decir tonterías!|char=char=NOUN=cuento/tonter*/exager*/~carro; Arrête=arrêter=VERB=dej*/par*
+A|Je suis en vacances.|Estoy de vacaciones.|vacances=vacances=NOUN=vacaci*
+A|Elle porte une robe rouge.|Lleva un vestido rojo.|porte=porter=VERB=llev*/~puerta; robe=robe=NOUN=vestido
+J|Quel gamin insupportable !|¡Qué niño insoportable!|gamin=gamin=NOUN=niñ*/crí*/chaval*/chic*
+F|Il a le bras long.|Tiene influencias.|bras=bras=NOUN=influen*/enchuf*/contact*/~brazo
+A|Tu as maigri.|Has adelgazado.|maigri=maigrir=VERB=adelgaz*
+J|C'est une balance.|Es un soplón.|balance=balance=NOUN=sopl*/chivat*/delat*/~balanza
+A|On s'est fait virer.|Nos han echado.|virer=virer=VERB=ech*/desped*/~gir*
+A|Ferme la fenêtre.|Cierra la ventana.|Ferme=fermer=VERB=cerr*/cierr*/~granja; fenêtre=fenêtre=NOUN=ventana
+F|Je donne ma langue au chat.|Me rindo.|langue=langue=NOUN=rend*/rind*/~lengua; chat=chat=NOUN=rend*/rind*/~gato
+A|Ne bouge pas.|No te muevas.|bouge=bouger=VERB=mov*/muev*
+J|Quelle galère !|¡Qué lío!|galère=galère=NOUN=lío/rollo/pesadilla/marrón/odisea/~galera
+J|Elle est en cloque.|Está preñada.|cloque=cloque=NOUN=preñad*/embaraz*/bombo/~ampolla
+A|Il y a quelqu'un ?|¿Hay alguien?|quelqu'un=quelqu'un=PRON=alguien
+F|Elle attend un bébé.|Está esperando un bebé.|attend=attendre=VERB=esper*; bébé=bébé=NOUN=bebé

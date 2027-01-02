@@ -20,15 +20,17 @@ from . import anki, config
 # importing the same .apkg twice updates instead of duplicating.
 MODEL_ID = 1874263951
 MODEL_ID_SENTENCE = 1874263952
+JAPANESE = 2                            # added to them: with two fields more it is another note type
 
 
-def _model(layout: str = "reading", kind: str = "word") -> genanki.Model:
-    front, back = anki.templates(layout, kind=kind)
+def _model(layout: str = "reading", kind: str = "word", japanese: bool = False) -> genanki.Model:
+    fields = anki.note_fields(kind, japanese)
+    front, back = anki.templates(layout, fields, kind)
     sentence = kind == "sentence"
     return genanki.Model(
-        MODEL_ID_SENTENCE if sentence else MODEL_ID,
-        config.NOTE_TYPE_SENTENCE if sentence else config.NOTE_TYPE,
-        fields=[{"name": f} for f in (config.NOTE_FIELDS_SENTENCE if sentence else config.NOTE_FIELDS)],
+        (MODEL_ID_SENTENCE if sentence else MODEL_ID) + JAPANESE * japanese,
+        (config.NOTE_TYPE_SENTENCE if sentence else config.NOTE_TYPE) + " Japanese" * japanese,
+        fields=[{"name": f} for f in fields],
         templates=[{"name": "Card 1", "qfmt": front, "afmt": back}],
         css=anki.styling(kind))
 
@@ -49,14 +51,17 @@ def build(cards: list[dict], deck_name: str, dest: Path,
 
     `deck_for(card)` splits into decks (one per language); without it, all go
     to `deck_name`."""
-    models = {kind: _model(layout, kind) for kind in anki.CARD_KINDS}
+    models: dict[tuple[str, bool], genanki.Model] = {}
     decks: dict[str, genanki.Deck] = {}
     media = []
     for c in cards:
         name = (deck_for(c) if deck_for else None) or deck_name
         deck = decks.setdefault(name, genanki.Deck(deck_id(name), name))
         fields = anki.build_note(c, name)["fields"]
-        deck.add_note(genanki.Note(model=models[c.get("kind") or "word"], guid=guid(c["id"]), tags=["lingua-miner"],
+        which = (c.get("kind") or "word", "Lectura" in fields)
+        if which not in models:
+            models[which] = _model(layout, *which)
+        deck.add_note(genanki.Note(model=models[which], guid=guid(c["id"]), tags=["lingua-miner"],
                                    fields=list(fields.values())))
         for key in ("audio_file", "image_file"):
             path = anki.media_path(c.get(key))

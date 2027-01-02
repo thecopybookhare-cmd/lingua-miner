@@ -52,15 +52,19 @@ is long. Searching for the path of the route is the quickest way in.
 | To change | Look in |
 |---|---|
 | What a language needs: models, voice, dictionaries | `languages.py` |
-| How a line is split into words, and their dictionary form | `nlp.py`, `verbforms.py`, `spanish_verbs.py`, `forms.py`, `nouns.py` |
-| The meanings of a word | `wikdict.py`, `dictionary.py`, `basics.py`, `slang.py`, `slang_es.py`, `userdict.py` |
-| Which meaning the sentence has | `counterpart.py`, `spanish.py`, and `_word_senses` in `main.py` |
-| Expressions of several words | `expressions.py`, `idioms.py` |
+| How a line is split into words, and their dictionary form | `nlp.py`, `verbforms.py`, `spanish_verbs.py`, `forms.py`, `nouns.py`, `readings.py` and `japanese_numbers.py` (how Japanese is read, and the readings over the kanji on the card) |
+| The table of a verb | `conjugation.py`: Catalan out of the form dictionary, French and Spanish by rule (`french_conjugation.py`, `spanish_conjugation.py`) |
+| The meanings of a word | `wikdict.py`, `dictionary.py`, `slang.py`, `slang_es.py`, `userdict.py`, and three lists written by hand that go before them: `basics.py`, `catalan_words.py` and `spanish_words.py` (the most used words) and `little_words.py` (pronouns, articles and particles, by their form) |
+| Which meaning the sentence has | `counterpart.py`, `spanish.py` and `english.py` (the grammar of the language the meanings are in), and `_word_senses` in `main.py` |
+| Whether a card already made says something else today, and changing it in Anki | `old_cards.py` |
+| Expressions of several words | `expressions.py`, `idioms.py`, `spanish_idioms.py` |
 | The translation of the line | `translate.py`, `colloquial.py`, `apple_translate.py`, `deepl.py` |
 | Why a word is said that way in its line, by an AI model | `explain.py` |
 | Opening links and playing them | `stream.py`, `ytdlp.py`, `youtube.py`, `media.py` |
 | Listening to the video of any other page | `webaudio.py`, and `door.py`: what a page brings only goes out to the internet, never to this computer or its network |
 | Listening to a video and writing its subtitles | `transcribe.py`, `hub.py` (its models, from Hugging Face), `progressive.py`, `feed.py` (the sound, as it comes), `webaudio.py` (the film of a web page) |
+| Looking for subtitles on OpenSubtitles | `opensubs.py`. It needs the app's key (`OPENSUBTITLES_KEY` in `config.py`): without it, it isn't offered. Never ask people for a key of their own: OpenSubtitles wants one per app, and blocks those that do. Their credit, in the box, goes as it is: their terms ask for it |
+| Noticing that a video's lines are in another language than the one studied | `other_language.py` |
 | Cards and Anki | `anki.py`, `anki_designs.py`, `notetypes.py`, `apkg.py` |
 | Netflix and Disney+ | `asbws.py`, `ankiproxy.py`, `asbsettings.py` |
 | Pronunciation | `piper_tts.py`, `tts.py`, `ipa.py` |
@@ -111,9 +115,15 @@ scope:
 | `explain.js` | "Explain it": its button in the word popup and its box in Settings |
 | `cards.js` | Cards of a word or of a sentence, and the note type they go to: its buttons and its rows in Settings |
 | `best.js` | The best words of a video: which ones and in what order, their list, and all their cards in one go. Over a page it plays the lines again one by one to record them; the rest are a job in the server (`/api/cards/batch`) |
+| `old-cards.js` | "My old cards": the cards already in Anki that would say something else today, to change them there and take it back (`/api/old-cards`) |
 | `dictation.js` | The dictation: a line is heard, with its text hidden, and written |
 | `pages.js` | The order of the library and its "Keep watching", and the Reader, Words and Statistics pages |
+| `sync.js` | Putting the subtitles on time: by listening, or by hand |
+| `opensubs.js` | The box that looks for subtitles on OpenSubtitles, in the app's player and over a page |
+| `other-language.js` | The notice that the lines are in another language than the one studied, and changing the video to it |
 | `guide.js` | The setup guide |
+| `keys.js` | DeepL's and Gemini's keys, in three drawn steps: from the guide, Tutorials and Settings |
+| `lang-menu.js` | The language being studied, with its flag, at the top of the sidebar; and changing it |
 | `app.js` | The rest: the library, the player, the word popup, the card editor, the settings |
 
 A new text needs its key in the three languages, or a test fails. The scripts are
@@ -132,6 +142,7 @@ wherever `LINGUAMINER_DIR` says.
 | `settings.json` | The settings |
 | `deepl.json` | The DeepL key, apart from the settings |
 | `explain.json` | Who explains the words, with its key, apart from the settings |
+| `opensubtitles.key` | Only for developing: another OpenSubtitles key, to use instead of the app's |
 | `anki-design.json` | Which card design the app last wrote to Anki |
 | `anki-own-design.json` | The person's card design, when they chose LinguaMiner's in Settings |
 | `media/` | The audio and pictures of the cards |
@@ -191,7 +202,8 @@ on its icon. That is what `activeTab` gives: nothing is asked for on installing.
 
 ```text
 background.js       on the click, puts web-video.js in every frame it can reach, and
-                    chooses. For a player of another site it asks Chrome for that site only
+                    chooses. For a player of another site it asks Chrome for that site only,
+                    and for all of them if the player went on to one Chrome doesn't name
   web-video.js      which <video> is being watched, also inside components
   web-site.js       the same things NETFLIX and DISNEY say in content.js, on the <video> itself
   page-web-subs.js  finds the page's subtitles
@@ -199,6 +211,7 @@ background.js       on the click, puts web-video.js in every frame it can reach,
 
 A film is known by the address of the page or, if the player is another site's, by the
 player's: `web:<hash>`. The address goes without what only says where the visit came from.
+The address of the page around is kept too (`film_page`): it is the one the library opens.
 What isn't told by the brand of the player but by what each `<video>` does: a short one over
 the film is an ad, one that repeats without sound is decoration, one inside a link is a
 preview.

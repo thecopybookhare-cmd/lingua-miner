@@ -179,32 +179,63 @@ def audio_cmd(src: str, start: float, end: float, out: str,
             "-vn", "-c:a", "libmp3lame", "-q:a", "4", out]
 
 
-def frame_cmd(src: str, ts: float, out: str) -> list[str]:
+# The sizes of a card's picture, by the card_picture setting
+PICTURES = {"light": 420, "sharp": 720, "hd": 1280}
+STILL = 640
+CLIP_FPS = 12
+
+
+def _fit(width: int) -> str:
+    """That wide, or as the film if it is narrower. In even numbers, for yuv420p."""
+    return f"scale='trunc(min({width},iw)/2)*2':-2:flags=lanczos"
+
+
+def frame_cmd(src: str, ts: float, out: str, width: int = STILL) -> list[str]:
     return [_exe("ffmpeg"), "-y", "-ss", str(round(ts, 3)), *_input(src),
-            "-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "3", out]
+            "-frames:v", "1", "-vf", _fit(width), "-q:v", "3", out]
 
 
 def clip_cmd(src: str, start: float, end: float, out: str,
-             max_dur: float = 6.0) -> list[str]:
-    """Animated GIF clip of the segment for the flashcard (silent — the
-    audio field carries sound). Palette pass keeps size/quality sane.
-    GIF over WebP: Homebrew's ffmpeg ships without libwebp, and GIF
-    plays everywhere Anki runs. Capped to max_dur seconds.
+             max_dur: float = 6.0, width: int = PICTURES["light"]) -> list[str]:
+    """The pictures of a line for its card, silent (the audio field carries the
+    sound) and capped to max_dur seconds. Without losing anything: _animated_webp
+    compresses them.
 
     `-t` goes BEFORE `-i`: after it, it limits what is written and not what is
-    read, and palettegen waits for the end of the file. A card at minute 1 of a
-    76-minute video took 70 seconds."""
+    read. A card at minute 1 of a 76-minute video took 70 seconds."""
     dur = round(min(end - start, max_dur), 3)
-    vf = ("fps=8,scale=420:-2:flags=lanczos,split[s0][s1];"
-          "[s0]palettegen=max_colors=128[p];"
-          "[s1][p]paletteuse=dither=bayer:bayer_scale=4")
     return [_exe("ffmpeg"), "-y", "-ss", str(round(start, 3)),
-            "-t", str(dur), *_input(src), "-an", "-filter_complex", vf,
-            "-loop", "0", out]
+            "-t", str(dur), *_input(src), "-an",
+            "-vf", f"fps={CLIP_FPS},{_fit(width)},format=yuv420p", "-c:v", "ffv1", out]
 
 
-def animated_clip(src, start, end, out, max_dur=6.0, timeout=90):
-    _run(clip_cmd(src, start, end, out, max_dur), timeout=timeout)
+def _animated_webp(src: str, out: str) -> None:
+    """Homebrew's ffmpeg can't write WebP, and a GIF weighs three times as much. PyAV
+    can, and it is in every install: it comes with faster-whisper."""
+    from fractions import Fraction
+
+    import av
+    with av.open(src) as film, av.open(out, "w", format="webp", options={"loop": "0"}) as webp:
+        to = None
+        for i, frame in enumerate(film.decode(video=0)):
+            if to is None:
+                to = webp.add_stream("libwebp_anim", rate=CLIP_FPS)
+                to.width, to.height, to.pix_fmt = frame.width, frame.height, "yuv420p"
+                to.options = {"quality": "70"}
+            frame.pts, frame.time_base = i, Fraction(1, CLIP_FPS)
+            webp.mux(to.encode(frame))
+        if to is None:
+            raise ValueError("no pictures in that line")
+        webp.mux(to.encode(None))
+
+
+def animated_clip(src, start, end, out, max_dur=6.0, timeout=90, width=PICTURES["light"]):
+    whole = Path(f"{out}.mkv")
+    try:
+        _run(clip_cmd(src, start, end, str(whole), max_dur, width), timeout=timeout)
+        _animated_webp(str(whole), str(out))
+    finally:
+        whole.unlink(missing_ok=True)
 
 
 def merge_ranges(ranges, gap: float = 0.6, pad: float = 0.15):
@@ -244,7 +275,7 @@ def download_window(src: str, start: float, dur: float, out: str,
     """Copies (without re-encoding) the window [start, start+dur] to a local mp4.
 
     For streaming sources: it makes a SINGLE network seek and leaves the
-    material on disk. Without this, the GIF (which decodes several seconds of
+    material on disk. Without this, the clip (which decodes several seconds of
     HD video from the stream) took minutes and used up the timeout, falling
     back to image only.
     Without re-encoding it has to begin at a whole picture, seconds before. ffmpeg writes in
@@ -423,8 +454,8 @@ def cut_recording(src, start, end, out, pad=0.25):
           "-t", str(round(end + pad - s, 3)), "-vn", "-c:a", "libmp3lame", "-q:a", "4", str(out)])
 
 
-def snapshot(src, ts, out):
-    _run(frame_cmd(src, ts, out), timeout=45)
+def snapshot(src, ts, out, width=STILL):
+    _run(frame_cmd(src, ts, out, width), timeout=45)
 
 
 def duration(src: str) -> float:

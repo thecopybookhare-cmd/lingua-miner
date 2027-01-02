@@ -13,6 +13,7 @@ function paintCards() {
     b.setAttribute("aria-pressed", String(b.dataset.kind === kind));
   $("set-card-kind").value = kind;
   $("set-card-back").value = SETTINGS.card_back || "both";
+  $("set-card-picture").value = SETTINGS.card_picture || "light";
   const back = $("set-back-note");
   back.hidden = SETTINGS.card_back !== "definition";
   back.dataset.i18n = SETTINGS.language === "en" ? "set.back_note_en" : "set.back_note";
@@ -35,8 +36,9 @@ async function setCardKind(kind) {
 
 // ---------- a note type of theirs ----------
 // in the order they are asked about: the front of a card, and then its back
-const PLACES = ["word", "sentence", "picture", "audio", "word_tr", "sentence_tr", "definition",
-  "examples", "notes", "source", "freq"];
+const PLACES = ["word", "word_reading", "sentence", "sentence_reading", "picture", "audio", "word_tr", "sentence_tr",
+  "definition", "examples", "notes", "source", "freq"];
+const isPlace = (what) => !what.endsWith("_reading") || SETTINGS?.language === "ja";     // how the kanji are read
 const chosenNoteType = () => SETTINGS?.note_types?.use?.[cardKind()] || "";
 
 async function refreshNoteTypes() {
@@ -66,7 +68,7 @@ function paintNoteType() {
   const msg = $("set-nt-msg");
   msg.hidden = !name && NOTE_TYPES.up;
   msg.textContent = !NOTE_TYPES.up ? t("set.nt_closed") : wrong ? errMsg(NOTE_TYPE) : t("set.nt_fields");
-  $("set-nt-fields").innerHTML = !mine ? "" : PLACES.map((what) =>
+  $("set-nt-fields").innerHTML = !mine ? "" : PLACES.filter(isPlace).map((what) =>
     `<div class="set-row"><label for="nt-${what}">${esc(t("nt." + what))}</label><select id="nt-${what}" data-what="${what}">${
       ["", ...mine.fields].map((f) => `<option value="${esc(f)}"${f === (mine.places[what] || "") ? " selected" : ""}>${
         esc(f || t("set.nt_none"))}</option>`).join("")}</select></div>`).join("")
@@ -108,6 +110,7 @@ function initCards() {
     await setCardKind($("set-card-kind").value);
     refreshNoteTypes(); refreshCardDesign();          // each kind has its own
   };
+  $("set-card-picture").onchange = () => saveSettings({ card_picture: $("set-card-picture").value });
   $("set-card-back").onchange = () => saveSettings({ card_back: $("set-card-back").value });
   $("set-note-type").onchange = pickNoteType;
 }

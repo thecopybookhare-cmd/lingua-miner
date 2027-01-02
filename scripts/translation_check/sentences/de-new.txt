@@ -13,3 +13,32 @@ A|Sie trinkt keinen Kaffee.|No bebe café.|trinkt=trinken=VERB=beb*/tom*; Kaffee
 M|Vergiss deine Jacke nicht.|No olvides tu chaqueta.|Vergiss=vergessen=VERB=olvid*; Jacke=Jacke=NOUN=chaqueta
 A|Das Kind schläft schon.|El niño ya duerme.|Kind=Kind=NOUN=niño/hijo; schläft=schlafen=VERB=dorm*/duerm*; schon=schon=ADV=ya
 M|Geh nach Hause!|¡Vete a casa!|Geh=gehen=VERB=ir/irse/vete/ve/and*; Hause=Haus=NOUN=casa
+F|Das ist mir Wurst.|Me da igual.|Wurst=Wurst=NOUN=igual/da lo mismo/importa/~salchicha/~embutido
+F|Das kommt mir spanisch vor.|Me huele raro.|spanisch=spanisch=ADJ=rar*/extrañ*/sospech*/suena a chino/~español
+F|Da haben wir den Salat.|Ya la hemos liado.|Salat=Salat=NOUN=liad*/lío/~ensalada
+F|Er redet um den heißen Brei herum.|Se anda con rodeos.|Brei=Brei=NOUN=rodeos/ramas/~papilla/~puré
+F|Das ist nicht mein Bier.|No es asunto mío.|Bier=Bier=NOUN=asunto/problema/incumb*/~cerveza
+F|Sie hat den Nagel auf den Kopf getroffen.|Ha dado en el clavo.|Nagel=Nagel=NOUN=clavo; Kopf=Kopf=NOUN=clavo/~cabeza
+F|Wir sitzen im selben Boot.|Estamos en el mismo barco.|sitzen=sitzen=VERB=estar/estamos/~sent*; Boot=Boot=NOUN=barc*
+F|Das Auto hat den Geist aufgegeben.|El coche ha muerto.|Geist=Geist=NOUN=estrope*/muert*/romp*/roto/averi*/~espíritu/~mente
+V|Hör auf damit!|¡Deja de hacer eso!|Hör=aufhören=VERB=dej*/par*/~oír/~escuch*
+V|Pass auf, da kommt ein Auto!|¡Cuidado, viene un coche!|Pass=aufpassen=VERB=cuidad*/~pase; Auto=Auto=NOUN=coche/auto/carro
+J|Das ist ja geil!|¡Qué guay!|geil=geil=ADJ=guay/genial/mol*/chul*/cojonud*/~cachond*/~caliente
+J|Alter, was soll das?|Tío, ¿a qué viene esto?|Alter=Alter=NOUN=tío/colega/~edad/~viejo
+J|Der Kerl ist total besoffen.|El tío está borracho.|Kerl=Kerl=NOUN=tío/tipo; besoffen=besoffen=ADJ=borrach*
+F|Ich habe ein schlechtes Gewissen.|Tengo remordimientos.|Gewissen=Gewissen=NOUN=concien*/remord*
+F|Es geht um deine Zukunft.|Se trata de tu futuro.|geht=gehen=VERB=trat*/~ir; Zukunft=Zukunft=NOUN=futuro/porvenir
+F|Er macht sich aus dem Staub.|Se larga.|Staub=Staub=NOUN=larg*/pir*/huir/escap*/~polvo
+F|Das hat Hand und Fuß.|Tiene pies y cabeza.|Hand=Hand=NOUN=pies y cabeza/sentido/~mano; Fuß=Fuß=NOUN=pies y cabeza/sentido/~pie
+F|Lass dir Zeit.|Tómate tu tiempo.|Zeit=Zeit=NOUN=tiempo/prisa
+F|Sie hat Schmetterlinge im Bauch.|Está enamorada.|Schmetterlinge=Schmetterling=NOUN=mariposa*; Bauch=Bauch=NOUN=estómago/barriga/tripa/vientre
+A|Der Schuss hat ihn ins Bein getroffen.|El disparo le dio en la pierna.|Schuss=Schuss=NOUN=disparo/tiro/balazo; Bein=Bein=NOUN=pierna
+A|Ruf einen Krankenwagen!|¡Llama a una ambulancia!|Ruf=rufen=VERB=llam*/~grit*; Krankenwagen=Krankenwagen=NOUN=ambulancia
+A|Ich bin gleich fertig.|Enseguida termino.|gleich=gleich=ADV=enseguida/ahora/ya/~igual/~mismo; fertig=fertig=ADJ=termin*/list*/acab*
+A|Wie lange bleibst du?|¿Cuánto tiempo te quedas?|bleibst=bleiben=VERB=qued*/perman*
+A|Sie hat ihm einen Brief geschrieben.|Le ha escrito una carta.|Brief=Brief=NOUN=carta; geschrieben=schreiben=VERB=escri*
+A|Er steigt in den Zug ein.|Sube al tren.|steigt=einsteigen=VERB=sub*/mont*; Zug=Zug=NOUN=tren
+A|Das Schloss ist kaputt.|La cerradura está rota.|Schloss=Schloss=NOUN=cerradura/cerrojo/~castillo; kaputt=kaputt=ADJ=rot*/estrope*
+A|Die Bank hat schon zu.|El banco ya está cerrado.|Bank=Bank=NOUN=banco
+A|Wir haben uns verlaufen.|Nos hemos perdido.|verlaufen=verlaufen=VERB=perd*/extravi*
+A|Kannst du mir Geld leihen?|¿Me prestas dinero?|Geld=Geld=NOUN=dinero; leihen=leihen=VERB=prest*/dej*

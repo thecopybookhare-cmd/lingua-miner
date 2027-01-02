@@ -1,6 +1,6 @@
 # ¿Aciertan las traducciones?
 
-Una vara de medir, no una prueba: mira unas 960 palabras dentro de su frase y
+Una vara de medir, no una prueba: mira unas 1.500 palabras dentro de su frase y
 dice cuántas salen bien. Se pasa antes y después de tocar los diccionarios, el
 orden de las acepciones o la palabra que va a la tarjeta.
 
@@ -27,7 +27,7 @@ de macOS, así que mide lo que recibe cualquiera.
   aquí no demuestra nada por sí solo.
 - `sentences/<idioma>-new.txt` (`--new`): frases que nunca se han usado para
   ajustar. **Son las que cuentan.** Si un día se arregla algo mirando una de
-  ellas, pásala al otro archivo y escribe otra. El inglés aún no tiene.
+  ellas, pásala al otro archivo y escribe otra.
 - `decisions.txt`: casos juzgados a mano, cuando la respuesta es buena pero no
   está en la lista.
 

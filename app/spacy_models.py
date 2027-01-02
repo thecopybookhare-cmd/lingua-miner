@@ -24,7 +24,7 @@ import zipfile
 from importlib import metadata
 from pathlib import Path
 
-from . import config, failures
+from . import config, failures, languages
 
 
 def _meta(d: Path) -> dict | None:
@@ -106,7 +106,8 @@ def load(name: str, **kwargs):
         except Exception as e:                  # noqa: BLE001 — se prueba el siguiente
             error = e
     failures.warn_once(f"spacy-{name}", f"sin modelo de spaCy ({name}): las palabras "
-                       "van sin categoría gramatical y con lemas aproximados", error)
+                       "van sin categoría gramatical y con lemas aproximados", error,
+                       say=["deg.no_model", languages.active_code()])
     return None
 
 

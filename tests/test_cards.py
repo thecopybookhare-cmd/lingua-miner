@@ -1,4 +1,4 @@
-"""Card media generation: the GIF for streams comes from a locally downloaded
+"""Card media generation: the clip for streams comes from a locally downloaded
 window (otherwise, decoding HD from the stream runs out the timeout and the
 card falls back to image only)."""
 import json
@@ -37,7 +37,7 @@ def test_stream_card_uses_local_window_for_gif(tmp_path):
     gif_src, gif_start, gif_end = calls["gif"][0], calls["gif"][1], calls["gif"][2]
     assert gif_src.endswith("-win.mp4")
     assert gif_start == 0.0 and 0 < gif_end <= 6.5
-    assert p["clip_file"].endswith(".gif")
+    assert p["clip_file"].endswith(".webp")
 
 
 def test_local_card_does_not_download_window(tmp_path):

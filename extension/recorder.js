@@ -5,7 +5,8 @@
 // worker record. It exists only while a line is being recorded, a few seconds,
 // after pressing the card key. What comes out goes to the LinguaMiner app on
 // this computer and nowhere else.
-const WIDTH = 420;                 // the image of a card, as in the app's own clips
+const WIDTH = 420;                 // the image of a card, if the app doesn't say another (its Settings)
+const MOST = 1280;
 const FRAME_MS = 80;               // 12 a second: with 25, a card weighed over 1 MB
 const IMAGE_MS = 6000;             // a longer line keeps its first seconds
 const MAX_MS = 45000;              // if nobody stops it, it stops itself
@@ -14,12 +15,14 @@ let rec = null;
 
 async function open({ streamId, crop }) {
   if (rec) stop();
+  const width = Math.min(MOST, (crop && Number(crop.width)) || WIDTH);
+  const big = width > 720;         // the whole tab has to come bigger, and that is more work
   const tab = { chromeMediaSource: "tab", chromeMediaSourceId: streamId };
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { mandatory: tab },
-    video: crop ? { mandatory: { ...tab, maxWidth: 1280, maxHeight: 720, maxFrameRate: 25 } } : false,
+    video: crop ? { mandatory: { ...tab, maxWidth: big ? 1920 : 1280, maxHeight: big ? 1080 : 720, maxFrameRate: 25 } } : false,
   });
-  const r = rec = { stream, chunks: [], frames: [], at: 0, crop };
+  const r = rec = { stream, chunks: [], frames: [], at: 0, crop, most: width };
   r.timer = setTimeout(() => { if (rec === r) stop(); }, MAX_MS);
   // Chrome silences the tab while it is being recorded: it is heard from here
   r.speaker = new AudioContext();
@@ -55,7 +58,7 @@ async function pictures(r) {
     last = t;
     const b = cut(frame.displayWidth, frame.displayHeight, r.crop);
     if (!r.width) {
-      r.width = Math.min(WIDTH, Math.round(b.w));
+      r.width = Math.min(r.most, Math.round(b.w));
       r.height = Math.max(1, Math.round((r.width * b.h) / b.w));
     }
     const canvas = new OffscreenCanvas(r.width, r.height);

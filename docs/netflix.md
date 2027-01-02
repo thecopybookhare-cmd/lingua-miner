@@ -68,6 +68,8 @@ that records.
   your level (90 % or more: comfortable · 75–89 %: at your level · 60–74 %: challenging ·
   under 60 %: hard). Only the words you marked or mined count as known, so you understand
   more than it says.
+- **Pause at each line**, in that bar too (or **P**), stops the film when a line ends. **S**
+  plays it again and stops again; **D**, or the space bar, goes on to the next one.
 - **Blur**, in that same bar, puts the translation under the line, blurred: go over it with
   the mouse or press **V** to see it. Press **Blur** again to stop; the translation goes too,
   unless you already had it on.
@@ -137,7 +139,9 @@ your cards have voice and picture.
   transcribed goes off now and then, **Transcribe it again** starts from scratch.
 - **Chrome may ask about another site.** Many pages show a player that belongs to somebody
   else. Chrome names that site and asks whether LinguaMiner can read it: it needs to, to go
-  over the video. It asks once for each site.
+  over the video. It asks once for each site. Some players go on to one more site as they
+  load, and Chrome doesn't say which: then LinguaMiner asks for all of them, once. It still
+  only looks at the page where you click its icon.
 - **"Press play"** means there is no video yet. LinguaMiner waits, and comes when it starts.
 - **The keys are LinguaMiner's while you use the video.** Click anywhere else on the page
   and they are the page's again.
@@ -151,7 +155,7 @@ your cards have voice and picture.
 
 ### If the page has no subtitles
 
-A note on the video offers three things:
+A note on the video offers four things:
 
 - **Transcribe it here.** LinguaMiner listens to the video and writes its lines over it. The
   first ones come in 10 to 20 seconds on a recent computer, from where the video is, and you
@@ -161,13 +165,20 @@ A note on the video offers three things:
   sound slowly, and then it's more like a minute: if the video is already past the first
   lines when they come, the bar says up to where there are. Pause for a while, or go back
   with **A**.
+- **Look on OpenSubtitles.** Other people uploaded them there. LinguaMiner puts the name of
+  the film in the box, and you can put it right: the season and the episode too, if it is a
+  series. Nothing is sent until you press **Search**. Choose some from the list, and
+  LinguaMiner listens to a bit of the film and puts them on time. Only a few can be downloaded
+  each day. OpenSubtitles decides how many, and LinguaMiner tells you how many you have left.
 - **Open it in LinguaMiner.** It takes the link to the app, which tries to open the video
   there.
 - **Use a subtitle file.** Choose a .srt or .vtt, or drop it on the video. LinguaMiner
   remembers it for that video.
 
-The first two aren't offered if the video is encrypted. Some sites only give their video to
-their own player: then LinguaMiner says it couldn't listen to it, and the file is what is left.
+Transcribing it and opening it aren't offered if the video is encrypted. LinguaMiner can't listen
+to it either, so you put on time by hand the ones from OpenSubtitles. Some sites only give their
+video to their own player: then LinguaMiner says it couldn't listen to it, and the other two are
+what is left.
 If it asks you to **reload the page**, do it before giving up: the subtitles may be among the
 things Chrome forgot, and LinguaMiner comes back by itself.
 
@@ -194,7 +205,9 @@ The Chrome Web Store's copy doesn't do any of this: it only works on Netflix.
 | **"Netflix has no … subtitles for this title"** | Not every title has them in every language. Try another, or check in **Settings** which language you're studying. |
 | **"Netflix only has its … subtitles as pictures"** | They can't be read. Try another title. |
 | **"Couldn't read the subtitles"** | Turn them on in the player's own menu, in the language you study, and reload the page. If that doesn't help, [asbplayer](#with-asbplayer) may get them. |
+| **"These subtitles seem to be in …"** | They aren't in the language you are studying, so the meanings would come out wrong. Change the video to their language, which also changes the one you study in LinguaMiner, or leave it as it is and it won't ask again. |
 | **A card without voice or picture** | The click on the icon was missing: the notice waits about 25 seconds. Click it when the next card asks. |
+| **"Another extension is using this tab's sound"** | Chrome lets only one extension record a tab, and the ones that raise the volume do it all the time. Turn that one off on this tab and record the line again. |
 | **Nothing happens on another page when you click the icon** | Pages of Chrome's own and the Chrome Web Store don't let extensions in. With the store's copy, only Netflix works. |
 | **"Reload the LinguaMiner extension"**, or **"Connect asbplayer"** | The app was updated and the extension in the folder wasn't. Click the circular arrow on its card in `chrome://extensions`, then reload the page. Chrome updates the store's copy by itself. |
 

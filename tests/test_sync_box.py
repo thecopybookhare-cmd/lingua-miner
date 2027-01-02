@@ -290,7 +290,7 @@ def test_a_player_without_an_address_is_heard_from_the_tab(tmp_path):
     assert got == [True, 0, -3.2]
 
 
-@pytest.mark.parametrize(("error", "says"), [("muted", "No sound"), ("moved", "without pauses"), ("not-allowed", "icon"), ("x", "Heard now")])
+@pytest.mark.parametrize(("error", "says"), [("muted", "No sound"), ("moved", "without pauses"), ("not-allowed", "icon"), ("taken", "Another extension"), ("x", "Heard now")])
 def test_when_the_tab_can_not_be_heard_it_says_what_to_do(tmp_path, error, says):
     got = by_ear(tmp_path, f"""const p = syncAuto(); await wait(); ext('heard', {{ error: '{error}' }}); await p;
       return [said(), OFFSET, at('{TAB}').length, $('sync-auto').disabled];""")

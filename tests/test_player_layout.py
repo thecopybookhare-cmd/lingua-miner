@@ -539,17 +539,17 @@ def test_word_pop_has_the_speaker_beside_the_word_and_no_cross():
 
 
 def test_word_pop_reads_in_the_order_of_the_mockup():
-    """Word, what it is, the sentence, senses, creating the card and its status; the
-    rest, collapsed at the end."""
+    """Word, what it is (and the table of a verb), the sentence, senses, creating the
+    card and its status; the rest, collapsed at the end."""
     pop = _by_id("word-pop")
     order = [n.attrs["id"] for n in pop.walk() if n.attrs.get("id") in (
         "wp-word", "wp-meta", "wp-sentence-es", "wp-senses", "wp-card", "wp-edit",
         "wp-status", "wp-more", "wp-examples", "wp-conj-btn", "wp-dict")]
-    assert order == ["wp-word", "wp-meta", "wp-sentence-es", "wp-senses", "wp-card",
-                     "wp-edit", "wp-status", "wp-more", "wp-examples", "wp-conj-btn", "wp-dict"]
+    assert order == ["wp-word", "wp-meta", "wp-conj-btn", "wp-sentence-es", "wp-senses", "wp-card",
+                     "wp-edit", "wp-status", "wp-more", "wp-examples", "wp-dict"]
     more = _by_id("wp-more")
     assert more.tag == "details" and "open" not in more.attrs
-    for i in ("wp-gloss", "wp-examples", "wp-conj-btn", "wp-dict", "wp-def"):
+    for i in ("wp-gloss", "wp-examples", "wp-dict", "wp-def"):
         assert _contains(more, _by_id(i)), i
     row = next(n for n in pop.walk() if "wp-icons" in n.classes)
     assert [n.attrs["id"] for n in row.walk() if n.tag == "button"] == ["wp-card", "wp-edit"]
@@ -728,7 +728,7 @@ def _run_card(script):
         "let NARROW = false; const window = {matchMedia: () => ({matches: NARROW})};",
         "const WIDE = {matches: true}; const document = {fullscreenElement: null};",
         "const calls = {empty: 0}; function renderEmpty(){ calls.empty++; } function renderWords(){}",
-        "function scrollBrowserTo(){} function syncBrowserBtn(){}",
+        "function scrollBrowserTo(){} function syncBrowserBtn(){} function osClose(){}",
         "let FLOAT_READER = false, WIDE_HIDDEN = false;",
         _line("let CARD_SAVE"),
         _line("const cardHome"), _line("const cardInColumn"),

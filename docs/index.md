@@ -67,7 +67,9 @@ back, what it means, the sentence translated, and the video and minute it comes 
 
 Thirteen languages: Catalan, Spanish, French, English, German, Portuguese,
 Italian, Dutch, Russian, Mandarin, Cantonese, Japanese and Korean, translated into
-Spanish or English.
+Spanish or English. The most polished are Catalan, French, German and English for Spanish
+speakers, and Spanish for English speakers. If you
+study another one and want it to get better, [ask for it](https://github.com/thecopybookhare-cmd/lingua-miner/issues/new?template=better_language.yml).
 
 ## Your things stay with you
 

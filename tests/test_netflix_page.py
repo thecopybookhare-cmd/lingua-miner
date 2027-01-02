@@ -73,8 +73,8 @@ def test_open_netflix_on_linux(monkeypatch):
 
 def test_open_netflix_is_host_only_and_takes_no_address():
     assert "/api/netflix/open" in main._ADMIN_POSTS
-    # a name from the list, or the id of a card or a session: test_streaming.py, test_record_again.py, test_library.py
-    assert list(main.StreamingReq.model_fields) == ["site", "card", "session"]
+    # a name from the list, the id of a card or a session, or the number of a line: test_streaming.py, test_record_again.py, test_library.py
+    assert list(main.StreamingReq.model_fields) == ["site", "card", "session", "line"]
 
 
 def test_guide_counts_the_episodes(monkeypatch, tmp_path):

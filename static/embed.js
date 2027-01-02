@@ -68,7 +68,8 @@ class RemoteVideo extends EventTarget {
     // Auto-pause repositions by a few tenths at the end of the line. On Netflix
     // every seek loads the video again, so when paused there is no seek for
     // less than a quarter of a second.
-    if (this.paused && Math.abs(v - this.currentTime) < 0.25) {
+    // Parked at the end of a line (rest), the film isn't really there: it has to go.
+    if (this.paused && this._hold === null && Math.abs(v - this.currentTime) < 0.25) {
       // but the app has to see it done: otherwise, after auto-pause the video
       // stays a few hundredths past the line and the subtitle is cleared
       this._hold = v;
@@ -93,6 +94,9 @@ class RemoteVideo extends EventTarget {
     this._seekAt = performance.now();
     embedPost({ type: "cmd", op: "seek", t: this._going });
   }
+
+  // Auto-pause: for the app the film is at v, the end of the line, and it isn't moved.
+  rest(v) { this._hold = this._t = v; }
 
   get playbackRate() { return this._rate; }
   set playbackRate(r) {
@@ -163,7 +167,9 @@ class RemoteVideo extends EventTarget {
     } else if (Math.abs(t - this.currentTime) > 1.5) {
       seeked = true;               // a seek the app didn't ask for (Netflix bar)
     }
-    if (this._hold !== null && !(paused && Math.abs(t - this._hold) < 0.5)) this._hold = null;
+    // the order to stop takes a moment to arrive, and meanwhile the film goes on
+    const stopping = !!this._want?.paused && !paused && now <= this._want.until;
+    if (this._hold !== null && !stopping && !(paused && Math.abs(t - this._hold) < 1)) this._hold = null;
     // The site may land a little before the target, or not have left yet: with 0.08 s
     // between two lines that was still the previous one, and "next" repeated it. Going
     // past the target isn't the end of it: the film goes on until the seek lands.
@@ -189,6 +195,7 @@ let EMBED_OLD = null, EMBED_OLD_UNTIL = 0;   // previous episode's session
 let EMBED_CAN = new Set();             // what the extension does on its own: "subs", "record", "hear"
 let EMBED_SUBS = null, EMBED_SUBS_UNTIL = 0;  // the subtitles it read, and until when to wait for them
 let EMBED_LAST_LANG = "";
+let EMBED_ALIAS = null;                       // {ep, lang, said}: what the page calls its lines, if it is wrong
 let NF_RECORDING = null;               // {id, done}: the line it is recording
 let NF_FAIL = null;                    // why the last recording didn't come out
 
@@ -219,7 +226,8 @@ function nfOwn(seg, wait) {
     // past that, it isn't coming
     const late = setTimeout(() => done({ error: "slow" }), 95000 + (seg.end - seg.start) * 1000);
     NF_RECORDING = { id, done: (r) => { clearTimeout(late); done(r); } };
-    embedPost({ type: "cmd", op: "record", id, wait, start: filmAt(seg.start), end: filmAt(seg.end) });
+    embedPost({ type: "cmd", op: "record", id, wait, start: filmAt(seg.start), end: filmAt(seg.end),
+      width: SETTINGS?.picture_width });
   }).finally(() => { NF_RECORDING = null; });
 }
 
@@ -230,13 +238,13 @@ async function nfRecord(i) {
   const seg = SEGS[i], sid = SESSION.id;
   const alone = EMBED_ID === "web";            // asbplayer isn't on other pages
   let got = await nfOwn(seg, alone);
-  if (got.error === "not-allowed" && !alone) {
+  if (["not-allowed", "taken"].includes(got.error) && !alone) {
     const r = await nfAsb(i);
     if (r && !r.error) return r;
-    got = await nfOwn(seg, true);
+    if (got.error !== "taken") got = await nfOwn(seg, true);
   }
   if (got.error) {
-    const key = { "not-allowed": "err.rec_allow", slow: "err.rec_slow" }[got.error] || "err.rec_failed";
+    const key = { "not-allowed": "err.rec_allow", taken: "err.rec_taken", slow: "err.rec_slow" }[got.error] || "err.rec_failed";
     return { error: t(key), error_key: key };
   }
   const form = new FormData();
@@ -295,6 +303,20 @@ async function nfAgain(card) {
   refreshAnki();
 }
 
+// A page can have its lines down as a language that isn't the one they are in. Once the
+// video has changed to theirs (other-language.js), they go on being asked for by the name
+// the page gives them: by the other one it has none, or has others.
+function embedAlias() {
+  const a = EMBED_ALIAS;
+  return a && a.ep === EMBED_EP && a.lang === SETTINGS?.language ? a : null;
+}
+const embedSaid = () => embedAlias()?.said || SETTINGS?.language || "";
+const embedIsIn = (said) => (embedAlias()?.said === said ? embedAlias().lang : said);
+
+function embedRenamed(sid, lang) {
+  if (SESSION?.id === sid && SESSION.srt_source === EMBED_ID) EMBED_ALIAS = { ep: EMBED_EP, lang, said: embedSaid() };
+}
+
 // The subtitles the extension read, turned into this episode's session.
 // undefined: it didn't bring them, and asbplayer is asked.
 async function embedOwnSubs() {
@@ -302,7 +324,7 @@ async function embedOwnSubs() {
   const r = await api("/api/streaming/open", {
     method: "POST",
     body: JSON.stringify({ site: EMBED_ID, episode: EMBED_EP, title: EMBED_TITLE,
-      lang: d.lang, format: d.format, text: d.text }),
+      lang: embedIsIn(d.lang), format: d.format, text: d.text }),
   });
   if (r.error_key === "err.subs_lang") {      // the language changed in another window
     SETTINGS = await api("/api/settings");
@@ -327,6 +349,7 @@ function embedTitle(d) {
 
 function embedSubs(d) {
   if (String(d.id || "") !== EMBED_EP) return;         // the previous episode's
+  if (embedAlias() && d.lang !== embedSaid()) return;  // asked for before knowing what it calls them
   EMBED_SUBS = d;
   embedOpen();
 }
@@ -493,6 +516,7 @@ function embedEpisode(d) {
     stopDict();
     closeCard();
     closePopup();
+    $("other-lang").hidden = true;
     SEG_GEN++;                    // a translation on its way is from the old list
     SEGS = [];
     CUR = -1;
@@ -504,7 +528,7 @@ function embedEpisode(d) {
 
 const EMBED_ZONES = ["overlay-ca", "overlay-es", "word-pop", "card-panel", "side-panel",
   "help-view", "conj-view", "toast", "embed-note", "embed-ask", "embed-left", "nf-bar", "sync-box", "best-note", "best-tape",
-  "dict-box"];
+  "dict-box", "other-lang"];
 
 // ---------- the comprehension bar: comes down when the mouse goes to the top ----------
 // content.js reports ("top") when the pointer enters or leaves the strip at the
@@ -601,7 +625,7 @@ function embedReport() {
   const ks = JSON.stringify(k);
   if (ks !== EMBED_LAST_KEYS) { EMBED_LAST_KEYS = ks; embedPost({ type: "keys", ...k }); }
   // the extension looks for the subtitles in the language being studied
-  const lang = SETTINGS?.language || "";
+  const lang = embedSaid();
   if (EMBED_CAN.has("subs") && lang && lang !== EMBED_LAST_LANG) {
     EMBED_LAST_LANG = lang;
     embedPost({ type: "want", lang });

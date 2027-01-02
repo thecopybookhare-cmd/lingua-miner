@@ -220,6 +220,8 @@ def _designs_the_app_writes():
             for fields in itertools.combinations(anki.OPTIONAL, n):
                 for kind in anki.CARD_KINDS:
                     yield anki.templates(layout, fields, kind)
+        for kind in anki.CARD_KINDS:                            # and the one of Japanese
+            yield anki.templates(layout, anki.note_fields(kind, japanese=True), kind)
 
 
 def test_the_design_of_this_version_is_in_the_table():

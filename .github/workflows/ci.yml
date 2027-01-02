@@ -58,8 +58,9 @@ jobs:
       # (v1.33.0–v1.33.2), because pytest never got to run.
       - name: Tests (pytest)
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        # A test that hangs says where it is stuck, instead of six hours of silence
+        # A test that hangs says where it is stuck and stops there: otherwise, what it said
+        # can't be read until the hour is over
         shell: bash
         run: |
           files=$(ls tests/test_*.py | awk "NR % ${{ matrix.parts }} == ${{ matrix.part }} % ${{ matrix.parts }}")
-          uv run --frozen pytest $files -q -o faulthandler_timeout=180 --durations=15
+          uv run --frozen pytest $files -q -o faulthandler_timeout=180 -o faulthandler_exit_on_timeout=true --durations=15

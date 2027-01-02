@@ -1,7 +1,7 @@
 // LinguaMiner service worker. It makes the web app an installable PWA and gives
 // an offline start of the "shell". It never caches /api/ or /media/ (dynamic and
 // heavy). CACHE is tied to the pyproject version (test_assets guarantees it).
-const CACHE = "linguaminer-2.1.0";
+const CACHE = "linguaminer-2.1.1";
 const SHELL = [
   "/",
   "/index.html",
@@ -12,9 +12,14 @@ const SHELL = [
   "/i18n.js",
   "/segmap.js",
   "/sync.js",
+  "/opensubs.js",
+  "/other-language.js",
   "/explain.js",
+  "/keys.js",
+  "/lang-menu.js",
   "/cards.js",
   "/best.js",
+  "/old-cards.js",
   "/compare.js",
   "/dictation.js",
   "/charts.js",

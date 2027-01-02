@@ -246,7 +246,7 @@ async function syncEar(sid, say, quiet) {
   });
   SYNC_EAR = null;
   if (got.error)
-    return { error_key: { "not-allowed": "err.hear_allow", muted: "err.hear_muted", moved: "err.hear_moved" }[got.error] || "err.hear_failed" };
+    return { error_key: { "not-allowed": "err.hear_allow", taken: "err.hear_taken", muted: "err.hear_muted", moved: "err.hear_moved" }[got.error] || "err.hear_failed" };
   if (SESSION?.id !== sid) return null;
   const form = new FormData();
   const frames = syncFrames();

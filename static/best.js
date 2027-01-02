@@ -332,7 +332,7 @@ async function bestTape(rows, job) {
         // a line that can't be recorded has its card all the same, as when made by hand.
         // Without leave, or if two in a row fail, the rest aren't tried
         if (await nfCapture(i)) failed = 0;
-        else mute = ++failed > 1 || ["err.rec_allow", "err.asb_offline"].includes(NF_FAIL?.error_key);
+        else mute = ++failed > 1 || ["err.rec_allow", "err.rec_taken", "err.asb_offline"].includes(NF_FAIL?.error_key);
         if (!same()) { out.stopped = true; break; }
       }
       const r = await api("/api/cards/mine", { method: "POST", body: JSON.stringify({ session_id: sid, segment_index: i,

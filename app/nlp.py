@@ -33,10 +33,14 @@ _FR_TABLES: dict = {}   # {the French model: what its lemmatizer knows}
 #     («Dime» → «decir»), and in Russian, pronouns («меня» → «я»).
 # v7: in French, no made-up lemmas («couronn», «vien»): see french_bases.py, which
 #     also renames the words already stored.
-TOK_VERSION = 7
-
-_POS_EQ = {("VERB", "AUX"), ("AUX", "VERB")}
-
+# v8: in French and Catalan, the first word of a sentence isn't a name because of its
+#     capital («Viens !» → «venir»): see sentence_starts.py. In all, the dash of a
+#     dialogue isn't part of the word («-Oui»).
+# v9: in Catalan, the right base among the several of the dictionary («penses» → «pensar»,
+#     and not «pensa»; «cas», a case and not a dog): see catalan_bases.py.
+# v10: two lines joined without a space are two sentences («bé?Sí» was one word). In French,
+#     «on vit» is «vivre».
+TOK_VERSION = 10
 
 # Which entries of the Russian dictionary (OpenCorpora) are valid for each
 # spaCy category, in order
@@ -79,27 +83,24 @@ def _french_tables():
     return _FR_TABLES[model]
 
 
-def _correct(form: str, lemma: str, pos: str, sentence: str = "") -> tuple[str, str]:
+def _correct(form: str, lemma: str, pos: str, sentence: str = "", before: str = "",
+             after: str = "") -> tuple[str, str]:
     """Fix spaCy's lemma with the Softcatalà forms dictionary.
 
     spaCy sm mangles capitalized sentence-initial forms ('Ets' -> 'et' NOUN);
     the forms dict is authoritative, spaCy only disambiguates homographs.
+    before, after: the words around it, in lowercase.
     """
-    from . import forms, french_bases, languages, spanish_verbs
+    from . import catalan_bases, forms, french_bases, languages, spanish_verbs
     cands = forms.lookup(form)
     if not cands and languages.active_code() == "es":
-        return spanish_verbs.correct(form, lemma, pos)
+        return spanish_verbs.correct(form, lemma, pos, before, after, sentence)
     if not cands and languages.active_code() == "fr" and (tables := _french_tables()):
         return french_bases.correct(form, lemma, pos, sentence, tables)
-    if not cands:
-        return (_russian_base(lemma, pos) if lemma == form.lower() else lemma), pos
-    if lemma in {c[0].lower() for c in cands}:
-        return lemma, pos
-    for cl, cp in cands:
-        if cp == pos or (cp, pos) in _POS_EQ:
-            return cl.lower(), pos
-    cl, cp = cands[0]
-    return cl.lower(), cp or pos
+    base = _russian_base(lemma, pos) if not cands and lemma == form.lower() else lemma
+    if cands or base == lemma and languages.active_code() == "ca":
+        return catalan_bases.correct(form, lemma, pos, before, after)
+    return base, pos
 
 
 def _head_morpheme(lemma: str) -> str:
@@ -305,17 +306,44 @@ def _separable_lemmas(doc) -> dict:
     return out
 
 
+# «-Oui.»: the dash of a dialogue, glued to the word. Together they were no word
+_DIALOGUE = re.compile(r"(?:^|(?<=[\s?!]))[-–—](?=[^\W\d_])")
+# «Tot bé?Sí.»: two lines of subtitles that were joined without a space. «bé?Sí» was one word
+_GLUED = re.compile(r"(?<=[^\W\d_])[?!]+(?=[-–—]?[^\W\d_])")
+# «Vas-y.», «Tinc set.», «So am I.»: with the full stop, spaCy takes them for abbreviations
+_NO_ABBREVIATION = {"fr": re.compile(r"(?<![^\W_])(?:y|a|sept)(?=\.(?:\s|$))", re.I),
+                    "ca": re.compile(r"(?<![^\W_])set(?=\.(?:\s|$))", re.I),
+                    "en": re.compile(r"(?<![^\W_])I(?=\.$)")}
+
+
+def loosen(text: str) -> tuple[str, set[int]]:
+    """(the text with a space between what the analyser would take as one piece, where
+    those spaces are)."""
+    from . import languages
+    cuts = [m.end() for rule in (_DIALOGUE, _GLUED) for m in rule.finditer(text)]
+    if rule := _NO_ABBREVIATION.get(languages.active_code()):
+        cuts += [m.end() for m in rule.finditer(text)]
+    added = set()
+    for n, at in enumerate(sorted(cuts)):
+        text = text[:at + n] + " " + text[at + n:]
+        added.add(at + n)
+    return text, added
+
+
 def tokenize(text: str) -> list[dict]:
     nlp_model = _spacy()
     if nlp_model is None:
-        return naive_tokenize(text)
+        from . import nospaces
+        return nospaces.tokenize(text) or naive_tokenize(text)
+    text, added = loosen(text)
     toks = []
     doc = nlp_model(text)
     sep = _separable_lemmas(doc)
-    from . import languages
+    from . import languages, sentence_starts
     prof = languages.profile()
     check_verbs = prof.get("verb_infinitive_check")
-    for tok in doc:
+    opens = True                          # does this word start a sentence?
+    for n, tok in enumerate(doc):
         if tok.is_space:
             continue
         is_word = not tok.is_punct and is_wordlike(tok.text)
@@ -323,7 +351,13 @@ def tokenize(text: str) -> list[dict]:
         if is_word and tok.i in sep:
             lemma, pos = sep[tok.i][0], "VERB"
         elif is_word:
-            lemma, pos = _correct(tok.text, tok.lemma_.lower(), tok.pos_, text)
+            lemma, pos = _correct(tok.text, tok.lemma_.lower(), tok.pos_, text, doc[n - 1].text.lower() if n else "",
+                                  doc[n + 1].text.lower() if n + 1 < len(doc) else "")
+            if opens and pos == "PROPN" and tok.text[0].isupper():
+                after = doc[n + 1] if n + 1 < len(doc) else None
+                name_next = after is not None and not after.is_punct and after.pos_ == "PROPN" and after.text[:1].isupper()
+                found = sentence_starts.word(tok.text, text, name_next, lambda i=tok.idx: _in_small(text, i))
+                lemma, pos = found or (lemma, pos)
             # Without a lemmatizer (zh_core_web_sm has none) spaCy returns "" and the
             # word status is stored BY LEMMA: without this, no word could be
             # marked in Chinese. The surface form is the lemma in languages
@@ -334,11 +368,19 @@ def tokenize(text: str) -> list[dict]:
                 lemma = _checked_infinitive(tok.text, lemma, prof["wordfreq"])
         d = {"t": tok.text, "lemma": lemma, "pos": pos, "is_word": is_word,
              "zipf": _zipf_of(tok.text, lemma) if is_word else 0.0,
-             "ws": tok.whitespace_}
+             "ws": "" if tok.idx + len(tok.text) in added else tok.whitespace_}
         if is_word and tok.i in sep:
             d["sep"] = sep[tok.i][1]           # the particle: the «an» of «anfangen»
         toks.append(d)
+        opens = not is_word and (opens or sentence_starts.opens(tok.text))
     return toks
+
+
+def _in_small(text: str, at: int) -> tuple[str, str]:
+    """(base, category) of the word at `at`, analysed again without its capital."""
+    text = text[:at] + text[at].lower() + text[at + 1:]
+    tok = next((t for t in _spacy()(text) if t.idx == at), None)
+    return _correct(tok.text, tok.lemma_.lower(), tok.pos_, text) if tok is not None else ("", "PROPN")
 
 
 def base_forms(words: list[str]) -> list[str]:
@@ -403,7 +445,7 @@ def grammar(word: str, context: str = "") -> dict:
     model = _spacy()
     if not model or not word.strip() or " " in word.strip():
         return {}
-    doc = model(context if context else word)
+    doc = model(loosen(context)[0] if context else word)
     tok = next((t for t in doc if t.text.lower() == word.strip().lower()), None)
     if tok is None:
         return {}

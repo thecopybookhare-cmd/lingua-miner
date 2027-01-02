@@ -18,7 +18,8 @@ imágenes la app sale en inglés; aquí los botones se llaman como en la app en 
 - [8. Audio condensado](#8-audio-condensado)
 - [9. Traer las palabras que ya sabes](#9-traer-las-palabras-que-ya-sabes)
 - [10. Ajustes que conviene conocer](#10-ajustes-que-conviene-conocer)
-- [11. Atajos de teclado](#11-atajos-de-teclado)
+- [11. Mejores traducciones, y una IA que te lo explica](#11-mejores-traducciones-y-una-ia-que-te-lo-explica)
+- [12. Atajos de teclado](#12-atajos-de-teclado)
 
 ---
 
@@ -119,8 +120,9 @@ cuántas palabras nuevas quedan.
 
 Pon el ratón en una palabra, o púlsala. Sale una ventana con lo que significa, qué tipo de
 palabra es, si es frecuente y la frase traducida. Si forma parte de una expresión, la
-expresión va primero. **Más sobre esta palabra** tiene frases de ejemplo de tus propios
-vídeos y, si es un verbo, su conjugación.
+expresión va primero. Los verbos en catalán, francés y español tienen el botón
+**Conjugación**, con la forma que has pulsado marcada en la tabla. **Más sobre esta
+palabra** tiene frases de ejemplo de tus propios vídeos.
 
 Desde ahí:
 
@@ -155,6 +157,11 @@ así hasta que lo cambies.
 
 **Tu propio tipo de nota.** Si ya tienes uno, elígelo en **Ajustes → Anki** y comprueba que
 cada cosa va en su campo.
+
+**Revisar tus tarjetas antiguas.** LinguaMiner entiende ahora mejor algunas palabras que
+antes. En **Ajustes → Anki → Mis tarjetas antiguas**, **Revisar** te enseña las que hoy dirían
+otra cosa; marca las que quieras y cámbialas en Anki. Tus repasos siguen igual y se puede
+deshacer.
 
 ## 5. Leer libros y artículos
 
@@ -225,7 +232,8 @@ lista y elegir las que valen la pena, en vez de verlo todo seguido.
 episodio que ya has visto.
 
 Para moverte también tienes **A** y **D**, que van a la frase anterior y a la siguiente; **S**,
-que repite la actual; y **P**, que pausa sola al final de cada línea.
+que repite la actual; y **P**, que se para al acabar
+cada línea: con **S** la vuelves a oír las veces que quieras y con **D** pasas a la siguiente.
 
 ## 7. El panel de palabras y tu nivel
 
@@ -290,8 +298,9 @@ LingQ? **Desde otra app → Importar…** acepta el vocabulario que exportan.
 
 **Idioma de la interfaz** es el de tu sistema, si no lo cambias. Está en español, catalán e inglés.
 
-**Idioma de estudio** es el que aprendes. Cada uno descarga su traductor, su diccionario y su voz
-la primera vez que lo eliges. Si falta el tuyo, mira
+**Idioma de estudio** es el que aprendes. Se cambia aquí o arriba en la barra lateral, junto a su
+bandera: los vídeos, las palabras y las tarjetas de cada idioma van por separado. Cada uno descarga su
+traductor, su diccionario y su voz la primera vez que lo eliges. Si falta el tuyo, mira
 [cómo se añade un idioma](../adding-a-language.md) (en inglés).
 
 **Traducir a** es el idioma del reverso de tus tarjetas: español o inglés, según lo que permita el
@@ -306,11 +315,29 @@ confianza.
 
 **Actualizaciones** trae la última versión sin tocar una terminal.
 
-**Traducción con DeepL** y **Explícamelo, con IA** son lo que lleva la app al siguiente nivel: mejores
-traducciones, y una IA que te cuenta por qué se dice así una palabra. Cada una necesita una clave
-tuya, y se puede empezar gratis. [Cómo se consiguen, paso a paso](next-level.md).
+**Traducción con DeepL** y **Explícamelo, con IA** están en el capítulo siguiente.
 
-## 11. Atajos de teclado
+## 11. Mejores traducciones, y una IA que te lo explica
+
+![Lo que da cada una, en Tutoriales](../tutorial/next-level-es.webp)
+
+La app funciona entera sin esto. Pero con dos claves, que puedes empezar a usar gratis, le sacas más
+a cada frase:
+
+- **DeepL** traduce mejor, sobre todo cómo habla la gente. La frase que traduce lleva «DeepL» al
+  lado.
+- **Gemini**, la IA de Google, pone el botón **Explícamelo** en cada palabra: te cuenta qué significa
+  en esa línea y por qué se dice así, y lo guarda en las notas de la tarjeta.
+
+Pulsa **Activar paso a paso**, en **Tutoriales** o en **Ajustes**. Se abre una ventana con los tres
+pasos dibujados: abrir su página, copiar la clave y pegarla. Se comprueba sola.
+
+![Los tres pasos, en la app](../tutorial/next-explain-es.webp)
+
+Antes de poner la clave, la ventana dice qué se envía a cada servicio y qué da el plan gratis.
+[Todo con detalle, y cómo usar Claude, OpenAI o un modelo en tu propio ordenador](next-level.md).
+
+## 12. Atajos de teclado
 
 Son los de Migaku, y las letras se pueden cambiar en **Ajustes → Atajos de teclado**.
 
@@ -329,7 +356,7 @@ Son los de Migaku, y las letras se pueden cambiar en **Ajustes → Atajos de tec
 | `⇧V` | difumina la traducción, o deja de difuminarla |
 | `K` | reproducción condensada |
 | `G` | panel de la transcripción |
-| `P` | auto-pausa en cada línea |
+| `P` | se para al acabar cada línea |
 | `T` | dictado: escribe cada línea según la oyes |
 | `F` | pantalla completa |
 | `espacio` | reproduce / pausa |

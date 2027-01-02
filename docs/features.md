@@ -4,7 +4,8 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
 
 - 🌐 **Over the video of any page**: click the extension's icon and LinguaMiner goes on top
   of the page's own player, with the page's subtitles. If it has none, it can write them
-  there while you watch, by listening, or use a .srt or .vtt of your own.
+  there while you watch, by listening, look for some on OpenSubtitles, or use a .srt or .vtt
+  of your own.
   [What works and what doesn't](netflix.md#any-other-page).
 - 🧭 **Where to find something to watch**: the start page lists sites with free videos in the
   language you study, and opens them in Chrome.
@@ -13,6 +14,12 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
 - 📼 **The subtitles inside your video files**: an .mkv or .mp4 that carries them in the
   language you study opens with them on, and **⋯ → The video's subtitles…** changes to
   another of its tracks. Those that are pictures (DVD, Blu-ray) can't be read.
+- 🔎 **Subtitles from OpenSubtitles**: if a film has none in the language you study, look for the
+  ones other people uploaded, in the app or over the page. LinguaMiner listens to a bit of the
+  film and puts them on time.
+- 🔀 **Opened with the wrong language?** If a video's subtitles are in another language than the
+  one you are studying, LinguaMiner says so, and one click changes the video to theirs. The
+  cards you had made stay as they are.
 - 🖱️ **One-click mining**: click any subtitle word (or drag to select an
   expression) → editable Anki card with segment audio (ffmpeg-trimmed), video
   frame, sentence + translation, and the word's Wiktionary definition on the
@@ -45,6 +52,13 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   **Settings → Anki** and LinguaMiner works out which field takes the word, the
   sentence, the audio, the picture… You can change any of them. It only adds cards:
   the note type stays as you made it.
+- ♻️ **Your old cards, looked up again**: LinguaMiner understands some words better than it
+  used to. **Settings → Anki → My old cards** shows the ones that would mean something
+  else today, and changes in Anki the ones you tick. Only the meaning changes: your
+  reviews stay, what you edited yourself isn't touched, and it can be undone. Only when
+  translating into Spanish.
+- 🎞️ **The picture as you want it**: light, sharp or HD, in **Settings → Anki**. The
+  lighter it is, the less your collection weighs.
 - 🖌️ **Your own card design**: change the front, the back or the styling of the
   *LinguaMiner* note type in Anki and it stays that way. **Settings → Anki** puts
   LinguaMiner's if you want it, and keeps yours so you can go back.
@@ -59,7 +73,10 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   for Spanish, it would be translating Spanish into itself). German gets extra help: nouns come with article and
   plural (*Handschuhe* → *der Handschuh (pl. Handschuhe)*), verbs in the
   infinitive (*weiß* → *wissen*), and separable verbs are joined back
-  (*fängt … an* → *anfangen*). Each language downloads its own translator, spaCy model, Wiktionary
+  (*fängt … an* → *anfangen*). Japanese words come with their reading
+  (*行った* → *行く (いく)*), and on the Anki card the reading of each kanji shows up when the
+  mouse is over it (in a phone, on the back). That takes two fields more in
+  the note type: after the first one, Anki asks once to upload the whole collection to AnkiWeb. Each language downloads its own translator, spaCy model, Wiktionary
   glosses and Piper voice on first use.
   [Requesting a language?](adding-a-language.md) — that page lists what
   has to exist and where each candidate currently stands.
@@ -88,6 +105,7 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   countries; the app tells you so instead of opening a silent player.
 - ⏯️ **Keep watching**: the library starts with the last things you left half-way, up to three,
   and one click goes on with them. A film you were watching over its page opens there, in Chrome.
+  The cards of the list do the same, and have a button to read the film's subtitles in the app.
   If the page starts it from the beginning, LinguaMiner offers to go on from where you were.
 - 🔢 **Your videos by how much you understand**: sort them by easiest, hardest or fewest new
   words. It counts the subtitles LinguaMiner has so far, which for some pages is only the
@@ -137,18 +155,24 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   *faire semblant: fingir, simular*; **Q** makes the card for the whole expression. It works
   offline with the expressions each language's dictionary has: about 24,000 for English and
   23,000 for French to Spanish, a few thousand for Catalan and German.
+  The everyday ones, such as *make up your mind* or *avoir beau*, come from a list written by
+  hand with the Spanish somebody would say: about 1,570 for English, 4,100 for French, 3,470 for
+  German and 4,550 for Catalan. For Spanish, in English: about 3,100, from Spain and Latin
+  America, such as *caer bien*, *echar de menos* or *qué onda*.
 - 🍎 **Your Mac's own translator**: on macOS 26 or later, sentences are translated by macOS,
   free and offline, once you download the languages in System Settings → General →
   Language & Region → Translation Languages. Otherwise the app's own model does it
-- 🔑 **DeepL, if you want it**: paste your own API key in Settings and the lines you look up
-  and the sentences on your cards are translated by DeepL. Off by default; without a key
+- 🔑 **DeepL, if you want it**: with a key of your own, which the app helps you get in three
+  drawn steps, the lines you look up and the sentences on your cards are translated by DeepL. Off by default; without a key
   nothing leaves your computer. [How to get one](next-level.md#1-better-translations-with-deepl).
 - 💬 **"Explain it", if you want it**: a button in the word popup tells you what the word means
   in that line and why it is said that way, with Google's Gemini (it has a free plan), Claude,
   any service that speaks like OpenAI's or a model on your computer (Ollama), and keeps it in
   the notes of its card. [How to set it up](next-level.md#2-have-an-ai-explain-it-with-gemini). Off by default; one press sends
   that line and the two next to it. It can also go in every card you make, if you turn that on.
-- 🔊 Neural TTS pronunciation (Piper), IPA, conjugation tables, remappable
+- 🔤 Conjugation tables for Catalan, French and Spanish, offline: the form you
+  clicked is marked, and each tense says what it means in your language
+- 🔊 Neural TTS pronunciation (Piper), IPA, remappable
   shortcuts, daily DB backups.
 - 📱 **Installable PWA + share mode**: serve the app on your LAN or
   [Tailscale](https://tailscale.com) so a friend or your phone can use it in
@@ -174,6 +198,6 @@ cut from a soundtrack.
 `S`/`↓` replay · `Q` mine word under cursor · `⇧Q` open card editor ·
 `1-5` word status · `W` hide subs · `E` dual subtitles ·
 `V` see the blurred translation · `⇧V` blur it or not · `K` condensed
-playback · `G` subtitle browser · `P` auto-pause · `T` dictation · `F` fullscreen ·
+playback · `G` subtitle browser · `P` pause at each line · `T` dictation · `F` fullscreen ·
 `space` play/pause · `⏎` send card · `Esc` close. All remappable under **Settings → Keyboard shortcuts**.
 

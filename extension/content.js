@@ -104,6 +104,9 @@
           asking: "El vídeo es de {host}. Chrome te pregunta si LinguaMiner puede leer esa web: hace falta para ponerse encima.",
           denied: "Sin permiso para {host}, LinguaMiner no puede ponerse sobre su vídeo. Pulsa el icono si cambias de idea.",
           more: "El vídeo es de {host}. Pulsa el icono de LinguaMiner otra vez.",
+          jumps: "Al cargar, el reproductor ha pasado a otra web, y Chrome no dice a cuál. Pulsa el icono de LinguaMiner otra vez.",
+          askingAll: "Al cargar, el reproductor ha pasado a otra web, y Chrome no dice a cuál. Por eso te pide permiso para todas. LinguaMiner solo mira la web donde pulsas su icono.",
+          deniedAll: "Sin ese permiso, LinguaMiner no puede ponerse sobre este vídeo. Pulsa el icono si cambias de idea.",
           live: "Es una emisión en directo: LinguaMiner necesita un vídeo con principio y final.",
           blocked: "Esta página no deja poner nada sobre su vídeo. Puedes probar a pegar su enlace en LinguaMiner." },
     ca: { offline: `Obre LinguaMiner per veure'n els subtítols sobre ${SITE.name}`,
@@ -116,6 +119,9 @@
           asking: "El vídeo és de {host}. El Chrome et pregunta si LinguaMiner pot llegir aquest web: cal per posar-s'hi a sobre.",
           denied: "Sense permís per a {host}, LinguaMiner no es pot posar sobre el seu vídeo. Prem la icona si canvies d'idea.",
           more: "El vídeo és de {host}. Prem la icona de LinguaMiner una altra vegada.",
+          jumps: "En carregar-se, el reproductor ha passat a un altre web, i el Chrome no diu a quin. Prem la icona de LinguaMiner una altra vegada.",
+          askingAll: "En carregar-se, el reproductor ha passat a un altre web, i el Chrome no diu a quin. Per això et demana permís per a tots. LinguaMiner només mira el web on prems la seva icona.",
+          deniedAll: "Sense aquest permís, LinguaMiner no es pot posar sobre aquest vídeo. Prem la icona si canvies d'idea.",
           live: "És una emissió en directe: LinguaMiner necessita un vídeo amb principi i final.",
           blocked: "Aquesta pàgina no deixa posar res sobre el seu vídeo. Pots provar d'enganxar-ne l'enllaç a LinguaMiner." },
     en: { offline: `Open LinguaMiner to see its subtitles on ${SITE.name}`,
@@ -128,6 +134,9 @@
           asking: "The video is from {host}. Chrome is asking whether LinguaMiner can read that site: it needs to, to go over the video.",
           denied: "Without permission for {host}, LinguaMiner can't go over its video. Click the icon if you change your mind.",
           more: "The video is from {host}. Click the LinguaMiner icon again.",
+          jumps: "On loading, the player went on to another site, and Chrome doesn't say which. Click the LinguaMiner icon again.",
+          askingAll: "On loading, the player went on to another site, and Chrome doesn't say which. That's why it asks about all of them. LinguaMiner only looks at the site where you click its icon.",
+          deniedAll: "Without that permission, LinguaMiner can't go over this video. Click the icon if you change your mind.",
           live: "This is a live broadcast: LinguaMiner needs a video with a start and an end.",
           blocked: "This page doesn't let anything go over its video. You can try pasting its link in LinguaMiner." },
   };
@@ -393,9 +402,10 @@
 
   // Nothing but the video in the window: on every seek the player shows its controls
   // and the title, and they stayed in the card's picture. The rule names what holds
-  // the video, so it also covers whatever the player adds meanwhile.
+  // the video, so it also covers whatever the player adds meanwhile, and what other
+  // extensions hang from <html>.
   function alone(v, on) {
-    for (let el = v; el && el !== document.documentElement; el = el.parentElement || (el.getRootNode && el.getRootNode().host)) {
+    for (let el = v; el; el = el.parentElement || (el.getRootNode && el.getRootNode().host)) {
       if (on) el.setAttribute("data-linguaminer-video", ""); else el.removeAttribute("data-linguaminer-video");
     }
     inRoots(v, "linguaminer-only-video", on && "[data-linguaminer-video] > :not([data-linguaminer-video])"
@@ -417,7 +427,7 @@
       pause: () => SITE.pause(v),
       seek: (t) => SITE.seek(v, t),
       rate(r) { const before = v.playbackRate; v.playbackRate = r; return before; },
-      crop: picture,
+      crop: async () => { const at = await picture(); return at && { ...at, width: Number(d.width) || 0 }; },
       alone: (on) => alone(v, on),
       ask(state) {
         if (sign) sign.remove();
@@ -646,8 +656,8 @@
       const f = e.dataTransfer.files[0];
       if (f) post({ type: "file", name: f.name, bytes: await f.arrayBuffer() });
     }, true);
-    // the whole tab knows the title better than the frame of a player
-    const outer = async () => { const t = await tell("tab"); if (t) WEB.outer = String(t.title || ""); };
+    // the whole tab knows the title better than the frame of a player, and has its page
+    const outer = async () => { const t = await tell("tab"); if (t) WEB.outer = t; };
     if (window !== window.top) { outer(); setInterval(() => { if (frame) outer(); }, 5000); }
     // the page goes on to another one: background.js looks for the video there
     window.addEventListener("pagehide", () => {
@@ -660,20 +670,26 @@
 
   // There was no video when the icon was clicked: it is looked for until there is one.
   // Many players only arrive on pressing play, some in a frame of another site.
-  let waiting = 0, waitHost = "";
+  let waiting = 0, missing = "";          // missing: what only a click solves, and whose it is
+  const click = (m) => (m.host === undefined ? "" : `${m.what} ${m.host}`);
   async function look() {
     if (Date.now() > waiting) return;
     if (!document.hidden) {
       const r = await tell("look");
       if (r && r.found) { waiting = 0; return; }
-      if (r && r.host && r.host !== waitHost) { waitHost = r.host; say("more", r.host); }
+      // another server of the page was chosen, or that player is gone
+      if (r && click(r) !== missing) { missing = click(r); say(r.what, r.host); }
     }
     setTimeout(look, 2000);
   }
+  // How long each notice stays: the question, until it is answered; what asks for a click,
+  // enough to find the icon; the rest, what it takes to read it.
+  const HOLD = { asking: 0, askingAll: 0, more: 60000, jumps: 60000 };
   let said = null;
   function say(what, host) {
     if (said) said.remove();
-    said = S[what] ? note(S[what].replace("{host}", host || ""), what === "asking" ? 0 : 7000) : null;
+    const text = S[what] && S[what].replace("{host}", host || "");
+    said = text ? note(text, HOLD[what] ?? Math.max(7000, text.length * 90)) : null;
   }
   function fromBackground(m) {
     if (m.type === "start") {
@@ -684,7 +700,8 @@
     } else if (m.type === "say") {
       say(m.what, m.host);
     } else if (m.type === "wait") {
-      if (m.host) { waitHost = m.host; say("more", m.host); } else if (!m.quiet) say("wait");
+      missing = click(m);
+      if (m.what) say(m.what, m.host); else if (!m.quiet) say("wait");
       const idle = Date.now() > waiting;
       waiting = Date.now() + 15 * 60000;
       if (idle) setTimeout(look, 2000);

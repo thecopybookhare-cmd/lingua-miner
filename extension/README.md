@@ -53,5 +53,5 @@ them works.
 | `record.js` | Takes the video to the line of a card, records it, and leaves the video as it was. It also listens to a bit of what is playing, to put the subtitles on time. |
 | `recorder.html`, `recorder.js`, `webp.js` | The page nobody sees that does the recording, and the moving picture it makes. |
 | `overlay.html`, `overlay.js` | The extension page inside the layer. It loads LinguaMiner (`http://127.0.0.1:8977/?embed=netflix`) and passes the messages. |
-| `background.js` | The toolbar icon turns the layer on and off, and lets a card record its line. On any other page, it finds the frame with the video and asks for permission if it is another site's. When it is installed and when Chrome starts, it tells LinguaMiner that it is there. |
+| `background.js` | The toolbar icon turns the layer on and off, and lets a card record its line. On any other page, it finds the frame with the video and asks for permission if it is another site's, or for all sites if that one wasn't enough. When it is installed and when Chrome starts, it tells LinguaMiner that it is there. |
 | `options.html` | LinguaMiner's port, 8977 unless you changed it. |

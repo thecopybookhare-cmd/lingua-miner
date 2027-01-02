@@ -6,8 +6,25 @@ isn't enough («duele» and «doler» only share the d), so here are the changes
 the regular verbs and the stems of the most used irregular ones. It isn't a
 conjugator: it only has to recognise, among a few senses, the one in the sentence.
 """
+import math
 import re
 import unicodedata
+
+# They are in almost any sentence: «a» being there doesn't say «avoir» is «a»
+TINY = {"a", "al", "de", "del", "en", "el", "la", "los", "las", "lo", "le", "un", "una", "no", "se", "que", "y", "o",
+        "es", "me", "te", "su", "mi", "tu", "por", "con", "si"}
+# Same with these verbs: «es» doesn't say «kommen» is «ser», its sixth sense
+ANYWHERE = {"ser", "estar", "haber", "tener", "ir", "hacer", "dar", "poder"}
+ARTICLE = re.compile(r"^(?:el|la|los|las|un|una) ")
+PARTICIPLE = re.compile(r"^[^\W\d_]+[ai]d[oa]s?$")
+HAVE = {"he", "has", "ha", "hemos", "habéis", "han", "había", "habías", "habían", "haya", "hayas", "hayan"}
+# «Me gusta esa chica»: for «fille», the dictionary has «chico»
+PEOPLE = set("""chico hijo hermano amigo niño gato perro primo tío abuelo novio vecino alumno compañero muchacho
+ suegro cuñado sobrino nieto esposo médico abogado camarero enfermero cocinero maestro criado loco enano mago
+ empleado desconocido extranjero dueño bebito cachorro""".split())
+LIGHT = set("""a al de del en con sin por para que qué el la lo los las un una unos unas me te se le les nos os mi mis tu tus su sus
+ tener tengo tienes tiene tenemos haber hay hacer hace haces estar estoy estás está están ser soy eres es son ir voy vas va dar da
+ poner quedar muy más todo toda todos todas algo alguien cada este esta ese esa""".split())
 
 _ENDINGS = set("""o as a amos ais an es e emos eis en imos is aba abas abamos abais aban ia ias iamos iais ian
  aste asteis aron i iste io isteis ieron yo yeron ado ada ados adas ido ida idos idas ando iendo yendo
@@ -66,6 +83,8 @@ def _roots(verb: str) -> set[str]:
     out |= {r[:-1] + new for r in list(out) for new in spell}
     if kind == "ir" and root.endswith("gu"):
         out |= {r[:-1] for r in list(out)}
+    if kind == "ir" and root.endswith("u") and root[-2:] not in ("gu", "qu"):        # «construir»: construyen
+        out.add(root + "y")
     return out
 
 
@@ -93,11 +112,76 @@ def related(es: str, word: str) -> bool:
     return " " not in es and len(es) >= 5 and fold(es)[:5] == fold(word)[:5]
 
 
+def alike(es: str, word: str) -> bool:
+    """Does the word of the line start as this one? «engañado» and «engaña»."""
+    need = max(4, math.ceil(0.65 * len(es)))
+    return len(word) >= need and word[:need] == es[:need]
+
+
 def singular(word: str) -> list[str]:
     """What a dictionary may have for it: «luces» → luz, «flores» → flor."""
     if not word.endswith("s"):
         return [word]
     return [word, *([word[:-3] + "z"] if word.endswith("ces") else []), word[:-1], *([word[:-2]] if word.endswith("es") else [])]
+
+
+def _zipf(word: str) -> float:
+    import wordfreq
+    return wordfreq.zipf_frequency(word, "es")
+
+
+_ONLY_PLURAL = set("""gracias ganas celos modales cosquillas deberes vacaciones tijeras esposas bragas narices cojones huevos antes
+ afueras novedades víveres prismáticos calzoncillos pantalones alrededores recuerdos saludos felicidades""".split())
+
+
+def one(word: str) -> str:
+    """The singular, if it is a word people say: «deudas» → deuda, but «gafas» and «gracias»."""
+    if not word.endswith("s") or len(word) < 4 or word in _ONLY_PLURAL:
+        return word
+    found = [w for w in singular(word)[1:] if len(w) > 2]
+    if word.endswith("nes"):                            # «canciones» → canción; «jóvenes» → joven
+        found += [fold(word[:-2]), word[:-4] + "ón"]
+    best = max(found, key=_zipf, default=word)
+    return best if _zipf(best) >= max(2.5, _zipf(word) - 1) else word
+
+
+_ORDERS = {"vete": "irse", "vámonos": "irse", "váyase": "irse", "dime": "decir", "dile": "decir", "dinos": "decir", "dígame": "decir"}
+_JOINED = re.compile(r"[aeiouáéíóú](?:te|se)$")
+_PAST = re.compile(r"(?:[^\W\d_]{2,}[ai]d|[^\W\d_]*(?:puest|[cb]iert|muert|[vd]uelt|scrit))[oa]s?$")
+
+
+_ONLY_ITSELF = set("abstener adueñar antojar apoderar arrepentir atrever contonear desvivir dignar escabullir esforzar "
+                   "fugar inmutar jactar obstinar percatar quejar suicidar".split())
+
+
+def with_se(verb: str) -> str:
+    """«percatar» and «quejar» aren't said without it."""
+    return verb + "se" if verb in _ONLY_ITSELF else verb
+
+
+tidy = with_se                      # what a sense of the dictionary needs before it is shown
+
+
+def entry(word: str, verb: bool) -> str:
+    """A word of a sentence, as a dictionary has it: «apesta» → apestar (if it is a verb),
+    «sometidas» → sometido, «hermosos» → hermoso."""
+    plain = one(word)
+    if _PAST.match(word):
+        man = re.sub(r"a$", "o", plain)
+        return man if _zipf(man) >= _zipf(plain) - 1 else plain          # «embarazada» stays
+    if not verb or is_infinitive(word):
+        return plain
+    if whole := _ORDERS.get(word) or _SHORT.get(word) or next((v for v, row in _WHOLE.items() if word in row.split()), ""):
+        return whole
+    could = [v for v in infinitives(word) if not v.endswith("se")]
+    if order := _JOINED.search(word):                   # «siéntate» is sentar, and not sentir; «duérmase», dormir
+        of_ar = (order[0][0] in "aá") == word.endswith("te")
+        could = [v for v in could if v.endswith("ar") == of_ar] or could
+    found = max(could, key=_zipf, default="")
+    if _zipf(found) < 2 and found not in _ONLY_ITSELF:
+        return plain
+    itself = _JOINED.search(word) and says(found, {fold(word)[:-2]})      # «quédate» is quedarse; «mate», matar
+    return found + "se" if itself else with_se(found)
 
 
 def infinitives(form: str) -> list[str]:
@@ -108,7 +192,7 @@ def infinitives(form: str) -> list[str]:
         stems = {w[:-len(end)] for end in _ENDINGS if w.endswith(end)} | {w}
         for old, new in (("ie", "e"), ("ue", "o"), ("ue", "u"), ("i", "e"), ("u", "o")):       # as in _roots, backwards
             stems |= {re.sub(rf"{old}(?=[^aeiou]+u?$)", new, x) for x in stems}
-        for old, new in (("qu", "c"), ("gu", "g"), ("zc", "c"), ("c", "z"), ("z", "c"), ("j", "g"), ("g", "gu")):
+        for old, new in (("qu", "c"), ("gu", "g"), ("zc", "c"), ("c", "z"), ("z", "c"), ("j", "g"), ("g", "gu"), ("uy", "u")):
             stems |= {x[:-len(old)] + new for x in stems if x.endswith(old)}
         out += [w] if is_infinitive(w) else []
         out += [x + end for x in sorted(stems) if len(x) > 1 for end in ("ar", "er", "ir") if says(x + end, {form})]

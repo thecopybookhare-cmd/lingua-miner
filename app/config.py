@@ -72,6 +72,10 @@ MEDIA_DIR = APP_DIR / "media"
 SETTINGS_PATH = APP_DIR / "settings.json"    # single source: main and languages share it
 DEEPL_PATH = APP_DIR / "deepl.json"          # the DeepL key, kept apart: see deepl.py
 EXPLAIN_PATH = APP_DIR / "explain.json"      # who explains the words, and its key: see explain.py
+# OpenSubtitles knows each program by a key, the same in every copy: it isn't a secret.
+# Without one, looking for subtitles there isn't offered. See opensubs.py.
+OPENSUBTITLES_KEY = "ISjMooNBJSRe7AJN8enZFPQxfMFlF07W"
+OPENSUBTITLES_KEY_PATH = APP_DIR / "opensubtitles.key"    # another one, for developing
 ANKI_DESIGN_PATH = APP_DIR / "anki-design.json"    # what the app last wrote there: see anki.py
 ANKI_OWN_DESIGN_PATH = APP_DIR / "anki-own-design.json"    # the person's, once replaced by ours
 DL_DIR = APP_DIR / "downloads"
@@ -120,6 +124,10 @@ NOTE_FIELDS = ["Paraula", "ParaulaES", "Frase", "FraseES",
                "Exemples", "Notes"]
 # the same ones, with what the card is about first: it is what Anki shows in its lists
 NOTE_FIELDS_SENTENCE = ["Frase", "FraseES", "Paraula", "ParaulaES", *NOTE_FIELDS[4:]]
+# and, only for Japanese, the word and the sentence with their readings, as Anki writes them:
+# «行[い]く» (readings.py). Who studies another language doesn't get them: after a new field
+# Anki has to send the whole collection to AnkiWeb.
+NOTE_FIELDS_READING = ["Lectura", "FraseLectura"]
 
 
 # ---------- settings ----------

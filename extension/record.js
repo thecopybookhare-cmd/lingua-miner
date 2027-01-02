@@ -30,10 +30,12 @@ var LMRecord = (() => {
     if (m && m.type === "record-allowed" && allowed) allowed(m);
   });
 
-  // waits for the click on the icon; true if it can record now
-  async function permission(io, wait) {
+  // waits for the click on the icon; "" if it can record now, or why it can't
+  async function refused(io, wait) {
     const now = await tell("can", { wait });
-    if (now.ready || !wait || /invalidated/.test(now.error)) return !!now.ready;
+    if (now.ready) return "";
+    if (now.taken) return "taken";                   // by another extension: a click won't help
+    if (!wait || /invalidated/.test(now.error)) return "not-allowed";
     io.pause();                      // so that the line doesn't go by meanwhile
     io.ask("click");
     let limit = Date.now() + (ignored && now.known ? WAIT_AGAIN_MS : WAIT_MS);
@@ -43,17 +45,17 @@ var LMRecord = (() => {
       while (Date.now() < limit) {
         const m = await Promise.race([new Promise((ok) => { allowed = ok; }),
                                       sleep(limit - Date.now())]);
-        if (!m) return false;                        // time ran out
+        if (!m) return "not-allowed";                // time ran out
         limit = Date.now() + WAIT_MS;
         if (m.asking) continue;                      // Chrome's question is on screen
         if (!m.again) {                              // not ready: the answer was no
           answered = true;
-          ignored = !m.ready;
-          return m.ready;
+          ignored = !m.ready && !m.taken;
+          return m.ready ? "" : m.taken ? "taken" : "not-allowed";
         }
         io.ask("again");
       }
-      return false;
+      return "not-allowed";
     } finally {
       allowed = null;
       io.ask("");
@@ -82,7 +84,8 @@ var LMRecord = (() => {
     let rate = 0, alone = false;      // what there is to put back
     let link = null;                  // open while there is a page to record: see recorder.js
     try {
-      if (!(await permission(io, wait))) return { error: "not-allowed" };
+      const no = await refused(io, wait);
+      if (no) return { error: no };
       io.pause();
       io.alone(alone = true);
       rate = io.rate(1);
@@ -127,8 +130,8 @@ var LMRecord = (() => {
     const wasPaused = io.paused();
     let rate = 0, link = null;
     try {
-      const allowed = await permission(io, wait);
-      if (!allowed) { if (!wasPaused) io.play(); return { error: "not-allowed" }; }
+      const no = await refused(io, wait);
+      if (no) { if (!wasPaused) io.play(); return { error: no }; }
       rate = io.rate(1);
       const open = await tell("open", { crop: null });
       if (open.error) { if (!wasPaused) io.play(); return open; }

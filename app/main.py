@@ -30,13 +30,16 @@ from . import (
     apple_translate,
     asbws,
     basics,
+    catalan_made,
     colloquial,
     config,
+    conjugation,
     counterpart,
     db,
     deepl,
     dictionary,
     door,
+    english,
     examples,
     explain,
     expressions,
@@ -49,14 +52,19 @@ from . import (
     ipa,
     jobs,
     languages,
+    little_words,
     media,
     net,
     nlp,
     notetypes,
     nouns,
+    old_cards,
+    opensubs,
+    other_language,
     piper_tts,
     progress,
     progressive,
+    readings,
     sample,
     share,
     slang,
@@ -78,7 +86,7 @@ from . import (
 
 
 def _gc_media():
-    """Every preview leaves cm-*.mp3/.jpg/.gif even if the card is cancelled, and
+    """Every preview leaves cm-*.mp3/.jpg/.webp even if the card is cancelled, and
     every pronunciation a wav; without this MEDIA_DIR grows for ever. Deletes
     the cm-* older than 1 day that no card references and the voice wavs older
     than 30 days (cached by hash: they regenerate by themselves)."""
@@ -215,17 +223,21 @@ async def no_stale_ui(request, call_next):
 # starting downloads or stopping sharing is reserved for the host machine.
 _ADMIN_POSTS = {
     "/api/userdict/import", "/api/userdict/upload", "/api/userdict/remove",
+    # his cards, in his Anki
+    "/api/old-cards/look", "/api/old-cards/change", "/api/old-cards/undo", "/api/old-cards/stop",
     "/api/share/start", "/api/share/stop",
     "/api/deepl", "/api/deepl/remove",
     # it is the host's key that pays
     "/api/explain", "/api/explain/remove", "/api/explain/models", "/api/explain/word",
+    # the few a day are the host's
+    "/api/opensubtitles/search", "/api/opensubtitles/get",
     "/api/settings", "/api/anki/deck", "/api/anki/port",
     "/api/anki/design", "/api/anki/design/own", "/api/anki/note-type",
     "/api/setup/download", "/api/words/import", "/api/words/import-list",
     "/api/sessions/upload", "/api/sessions/youtube", "/api/sessions/stream",
     "/api/sessions/text", "/api/sessions/paste", "/api/sessions/url",
     "/api/sessions/sample",
-    "/api/update/apply", "/api/words/seed-anki",
+    "/api/update/apply", "/api/update/later", "/api/words/seed-anki",
     # the asbplayer bridge reaches your entire Anki collection
     "/ankiconnect",
     # creating sessions and moving the host's Netflix
@@ -325,7 +337,9 @@ async def guest_gate(request, call_next):
                        # his film's subtitles, on their time for everyone
                        or p.endswith(("/sync", "/autosync", "/autosync/heard"))
                        # replaces the transcript, and there is no way back
-                       or p.endswith(("/subtitles", "/track"))))
+                       or p.endswith(("/subtitles", "/track"))
+                       # changes the language studied, for everyone
+                       or p.endswith("/language")))
                  or request.method == "DELETE")
         if gated:
             return _err("err.host_only",
@@ -387,30 +401,29 @@ def _senses(selection: str, lemma: str, d=None) -> list[tuple[str, str]]:
     return d.lookup(lemma) or d.lookup(selection)
 
 
-# They are in almost any sentence: «a» being there doesn't say «avoir» is «a»
-_TINY = {"a", "al", "de", "del", "en", "el", "la", "los", "las", "lo", "le", "un", "una", "no", "se", "que", "y", "o",
-         "es", "me", "te", "su", "mi", "tu", "por", "con", "si"}
+class _Line(set):
+    """The words of a line, and the line."""
+    text = ""
 
 
 def _es_words(text: str) -> set[str]:
-    return set(re.findall(r"[^\W\d_]+", text.lower(), re.UNICODE))
-
-
-# Same with these verbs: «es» doesn't say «kommen» is «ser», its sixth sense
-_ANYWHERE = {"ser", "estar", "haber", "tener", "ir", "hacer", "dar", "poder"}
+    line = _Line(re.findall(r"[^\W\d_]+", text.lower(), re.UNICODE))
+    line.text = text
+    return line
 
 
 def _said_sense(senses, words: set[str], sure: int = 1) -> int | None:
     """The sense the translated sentence says: better the word, in whatever form
     («escalera» in «escaleras»), than another starting the same («escala»).
-    sure: how many of the first ones count even if they are in _ANYWHERE."""
+    sure: how many of the first ones count even if they are in ANYWHERE."""
+    lang = languages.tongue()
     for close in (True, False):
         for i, (es, _p) in enumerate(senses):
             parts = _es_words(es)
-            if not parts or parts <= _TINY or (i >= sure and parts <= _ANYWHERE):
+            if not parts or parts <= lang.TINY or (i >= sure and parts <= lang.ANYWHERE):
                 continue
-            if all(spanish.inflected(p, words) for p in parts) if close else expressions.echoes(es, words):
-                return i
+            if all(lang.inflected(p, words) for p in parts) if close else expressions.echoes(es, words):
+                return english.longest([es for es, _ in senses], i, getattr(words, "text", "")) if close and lang is english else i
     return None
 
 
@@ -433,14 +446,42 @@ def _best_first(senses: list, pos: str) -> list:
     return sorted(senses, key=lambda x: 0 if _kind(x[1]) == kind else 2 if _kind(x[1]) == "name" else 1)
 
 
+def _entries(senses: list) -> list:
+    """Without the ones that are another one of the list, conjugated or in the plural («pida»
+    next to «pedir»), nor what isn't a word («•»)."""
+    lang = languages.tongue()
+
+    def another(es: str, pos: str) -> bool:
+        return any(other != es and _kind(p) == _kind(pos) and " " not in es and (
+            lang.one(es) == other or _kind(pos) in ("verb", "") and not lang.is_infinitive(es) and lang.is_infinitive(other) and lang.says(other, {es}))
+            for other, p in senses)
+    senses = list(dict.fromkeys((lang.tidy(es), pos) for es, pos in senses))
+    return [(es, pos) for es, pos in senses if _es_words(es) and (len(es) > 1 or es.lower() in "aeouy") and not another(es, pos)]
+
+
+def _opens(word: str, sentence: str) -> bool:
+    """Does it start a sentence, where the capital letter doesn't make it a name? «¡Cuidado!»"""
+    return not word[:1].isupper() or bool(re.search(rf"(?:^|[.!?…:¡¿«\"“—-])\s*{re.escape(word)}\b", sentence))
+
+
 def _everyday(selection: str, senses: list, info: dict) -> list:
-    """The most used words, with their usual meaning first (basics.py)."""
-    kind = _kind(info["pos"])
-    first = next((b for t in dict.fromkeys((info["gloss_key"], info["lemma"], selection))
-                  if (b := basics.senses(languages.active_code(), t, kind))), [])
-    info["everyday"] = len(first)
-    have = {_bare(es) for es, _ in first}
-    return first + [x for x in senses if _bare(x[0]) not in have]
+    """The most used words, with their usual meaning first (basics.py); and before, the small
+    ones, by their form (little_words.py). The form, if it is in the list: «deures» is not «deure»."""
+    kind, code, terms = _kind(info["pos"]), languages.active_code(), dict.fromkeys((selection, info["gloss_key"], info["lemma"]))
+    small = little_words.senses(code, selection, info["pos"], info.get("sentence", ""))
+    if code == "es" and not small and info.get("headword", "").endswith("rse"):      # «me levanto», get up; and then, lift
+        small = [es for t in (info["headword"], info["lemma"]) for es, _ in basics.senses(code, t, kind)]
+    first = [(es, kind) for es in small] or next((b for t in terms if (b := basics.senses(code, t, kind))), [])
+    if not first and code == "es" and kind != "verb" and (info["pos"] != "PROPN" or _opens(selection, info.get("sentence", ""))):
+        first = next((b for t in terms if (b := basics.whatever_it_is(code, t))), [])
+    info["small"], info["everyday"] = bool(small), len(first)
+    info["doubted"] = set().union(*(basics.doubted(code, t, kind) for t in terms))
+    if not first:
+        return senses
+    once: dict = {}                      # «haber» comes twice, as an auxiliary and as a verb
+    for es, pos in [*first, *senses]:
+        once.setdefault(_bare(es), (es, pos))
+    return list(once.values())
 
 
 def _book_senses(selection: str, info: dict,
@@ -456,7 +497,7 @@ def _book_senses(selection: str, info: dict,
     lemma, key, word_es = info["lemma"], info["gloss_key"], info["word_es"]
     info["book_first"] = False
     words = set(re.findall(r"[^\W\d_]+", sentence_es.lower(), re.UNICODE))
-    if info.get("other") and languages.spanish_sources_active():
+    if info.get("other") and languages.line_decides():
         def said(term):
             return any(expressions.echoes(es, words, conjugated=False) for es, _ in
                        _dict().lookup(term) + wikdict.translations(term))
@@ -467,11 +508,14 @@ def _book_senses(selection: str, info: dict,
         selection = lemma = key          # «je me barre»: barrer, not la barra
     senses = []
     if languages.spanish_sources_active():
-        senses = _best_first(_senses(selection, lemma) or (
-            _senses(selection, key) if key != lemma else []), info["pos"])
+        senses = _best_first(_entries(_senses(selection, lemma) or (
+            _senses(selection, key) if key != lemma else [])), info["pos"])
     kind = _kind(info["pos"])
     tr = next((t for term in dict.fromkeys((key, lemma, selection))
                if (t := wikdict.translations(term, kind))), [])
+    tr = _entries(tr) if languages.line_decides() else tr
+    if not senses and not tr and languages.active_code() == "ca" and languages.spanish_sources_active():
+        senses = catalan_made.senses(key, kind, _catalan_entry) or catalan_made.senses(selection, kind, _catalan_entry)
     if senses:
         return _both_books(senses, tr, info, words, sentence_es)
     if not tr:
@@ -492,12 +536,17 @@ def _book_senses(selection: str, info: dict,
     elif said or (pos == "AUX" and info.get("mt")):
         # the sentence says it; or it is an auxiliary, where it is right more often
         # than the list («can»: cerrar, despedir, echar… and poder at the end)
-        first = (mt, tr[0][1])
+        first = (_as_entry(mt, info), tr[0][1])
+        low = first[0].lower()
     if first:
         tr = [first] + [x for x in tr if x[0].lower() != low]
     if info.get("mt"):
         word_es = tr[max(_active_sense(tr[:8], sentence_es, ""), 0)][0]
     return tr, word_es, True
+
+
+def _catalan_entry(word: str) -> list[tuple[str, str]]:
+    return [x for kind in ("verb", "noun", "adj", "adv") for x in basics.senses("ca", word, kind)] + _dict().lookup(word)
 
 
 def _both_books(senses: list, tr: list, info: dict, words: set[str],
@@ -553,16 +602,42 @@ def _word_senses(selection: str, info: dict,
     """(senses, the card's one, any from WikDict?), already ordered and with the
     sentence's one chosen (_settle)."""
     senses, word_es, from_wd = _all_senses(selection, info, sentence_es)
-    if languages.spanish_sources_active():
+    if languages.line_decides():
+        code = languages.active_code()
+        if basics.of_any_kind(code, selection) or little_words.senses(code, selection, info["pos"], info.get("sentence", "")):
+            info["slang_first"] = info["book_first"] = False
         if not info["slang_first"] and not info["book_first"]:
             senses = _everyday(selection, senses, info)
         senses, word_es, from_wd = _by_the_line(selection, info, senses, word_es, from_wd, sentence_es)
         senses, word_es = _settle(senses, word_es, info, sentence_es)
+        if name := _a_name(selection, info, senses, sentence_es):
+            senses = [name, *(x for x in senses if x[0] != name[0])]
+            word_es, info["at"] = name[0], 0
+        elif not senses and word_es.lower() == selection.strip().lower():
+            word_es = selection.strip()              # left as it was: «Laurenz», and not «laurenz»
+        elif not senses and info["pos"] == "PROPN" and re.search(rf"\b{re.escape(selection.strip())}\b", sentence_es):
+            word_es = selection.strip()              # «Calvin», and not «Calvino»
     if info["pos"] == "PROPN" and selection.islower() and senses:
         # «relou»: the analyser doesn't know it, but in lowercase it is not a proper name
         kind = _kind(senses[info.get("at", 0)][1])
         info["pos"] = {"noun": "NOUN", "verb": "VERB", "adj": "ADJ", "adv": "ADV", "intj": "INTJ"}.get(kind, "PROPN")
     return senses, word_es, from_wd
+
+
+def _a_name(selection: str, info: dict, senses: list, sentence_es: str) -> tuple[str, str] | None:
+    """Somebody's name, which isn't translated: «Carter» came out as «carretero», «Gomes» as
+    «goma» and «Marc» as «marco»."""
+    word, pos = selection.strip(), info["pos"]
+    if not word[:1].isupper() or word[1:] != word[1:].lower() or info.get("everyday") or info.get("slang_first"):
+        return None
+    if pos == "PROPN" and (known := next((x for x in senses if x[0] == word and _kind(x[1]) == "name"), None)):
+        return known
+    before = re.search(rf"([^\W\d_]['’]?|[,;])\s*\b{re.escape(word)}\b", info.get("sentence", ""))     # not the first word
+    if pos != "PROPN" and (pos != "NOUN" or languages.active_code() == "de" or not before):
+        return None
+    if not re.search(rf"\b{re.escape(word)}\b", sentence_es) or any(_bare(es) == word.lower() for es, _ in senses):
+        return None
+    return (word, "np") if senses else None
 
 
 def _by_the_line(selection: str, info: dict, senses: list, word_es: str, from_wd: bool,
@@ -573,19 +648,19 @@ def _by_the_line(selection: str, info: dict, senses: list, word_es: str, from_wd
     of another reading («caus»: «cau», madriguera, and «caure», caer), one of the
     list said with another word of the family («tort»: perjuicio, and the line
     says «perjudicar») or one the dictionary doesn't have («soudés»: unido)."""
-    pos, sentence = info["pos"], info.get("sentence", "")
+    pos, sentence, lang = info["pos"], info.get("sentence", ""), languages.tongue()
     same = (senses, word_es, from_wd)
     info["by_line"] = ""
-    if pos in _GRAMMAR or pos in ("NUM", "INTJ", "EXPR") or not sentence or len(expressions.split(selection)) > 1:
+    if pos in _GRAMMAR or pos in ("NUM", "INTJ", "EXPR") or info.get("small") or not sentence or len(expressions.split(selection)) > 1:
         return same
     words, everyday = _es_words(sentence_es), info.get("everyday", 0)
     if _said_sense([*senses, (word_es, "")], words, len(senses) if pos == "AUX" else max(1, everyday)) is not None:
         return same
     said = counterpart.find(selection, sentence, sentence_es)
-    if not said:
+    if not said or counterpart.turned_round(sentence, sentence_es, said.word):
         return same
     for key, kind in counterpart.readings(selection, sentence, info["gloss_key"].lower(), pos):
-        if any(_kind(p) in (_kind(kind), "") and " " not in es and spanish.inflected(es, {said.word})
+        if any(_kind(p) in (_kind(kind), "") and " " not in es and lang.inflected(es, {said.word})
                for es, p in _dict().lookup(key) + wikdict.translations(key)):
             other = {**info, "gloss_key": key, "pos": kind, "headword": key if key != selection.strip().lower() else "",
                      "as_verb": True, "other": None, "reflexive": False}
@@ -599,7 +674,10 @@ def _by_the_line(selection: str, info: dict, senses: list, word_es: str, from_wd
     # the local model's, which is weak («em sembla» → «es mentira»)
     if pos not in ("NOUN", "VERB", "ADJ", "PROPN") or (senses and (everyday or languages.active_code() == "ca")):
         return same
-    near = next((x for x in senses[:8] if spanish.related(x[0], said.word)), None)
+    near = next((x for x in senses[:8] if lang.related(x[0], said.word)), None)
+    of_the_verb = _kind(pos) == "verb" and near and not lang.is_infinitive(near[0])
+    if of_the_verb and (verb := counterpart.sense(said, "verb", _dict())):
+        near = (verb, "verb")                # «disminuyen» is «disminuir», and not «disminución»
     if near:
         info["slang_first"], info["book_first"] = False, True
         return [near, *(x for x in senses if x is not near)], near[0], from_wd
@@ -620,7 +698,7 @@ def _of_another(selection: str, sentence: str, info: dict, said: str) -> bool:
     for t in nlp.tokenize(sentence):
         keys = {(t["lemma"] or "").lower(), t["t"].lower()}
         if t["is_word"] and t["pos"] not in _GRAMMAR and not keys & mine and any(
-                spanish.inflected(es.removesuffix(" de"), {said})
+                languages.tongue().inflected(es.removesuffix(" de"), {said})
                 for key in keys for es, _ in _dict().lookup(key) + wikdict.translations(key)):
             return True
     return False
@@ -703,13 +781,6 @@ def _active(senses: list, info: dict, sentence_es: str, word_es: str) -> int:
 
 
 _SHOWN = 5                # the ones that fit in the popup
-_ARTICLE = re.compile(r"^(?:el|la|los|las|un|una) ")
-_PARTICIPLE = re.compile(r"^[^\W\d_]+[ai]d[oa]s?$")
-_HAVE = {"he", "has", "ha", "hemos", "habéis", "han", "había", "habías", "habían", "haya", "hayas", "hayan"}
-# «Me gusta esa chica»: for «fille», the dictionary has «chico»
-_PEOPLE = set("""chico hijo hermano amigo niño gato perro primo tío abuelo novio vecino alumno compañero muchacho
- suegro cuñado sobrino nieto esposo médico abogado camarero enfermero cocinero maestro criado loco enano mago
- empleado desconocido extranjero dueño bebito cachorro""".split())
 
 
 def _settle(senses: list, word_es: str, info: dict, sentence_es: str) -> tuple[list, str]:
@@ -721,36 +792,42 @@ def _settle(senses: list, word_es: str, info: dict, sentence_es: str) -> tuple[l
     not «embarazar»). And if nothing supports it, the dictionary's first: the
     translator, with the word alone, makes things up («Klappe» → «la bola»)."""
     info["at"] = 0
-    if not senses or info.get("slang_first") or info.get("book_first"):
+    if not senses:
+        return senses, _as_entry(word_es, info)
+    if info.get("slang_first") or info.get("book_first"):
         return senses, word_es
     if info["pos"] == "EXPR":            # «faire semblant»: several go on the card
         info["at"] = _active_sense(senses[:_SHOWN], sentence_es, word_es)
         return senses, word_es
-    words, guess = _es_words(sentence_es), _ARTICLE.sub("", _bare(word_es))
+    lang = languages.tongue()
+    words, guess = _es_words(sentence_es), lang.ARTICLE.sub("", _bare(word_es))
     if guess in (info["gloss_key"].lower(), info["lemma"].lower()) and not any(
             _bare(es) == guess and _kind(p) != "name" for es, p in senses):
         guess = ""                       # it gave the word back: it doesn't know it
     pos, theirs = info["pos"], _es_words(guess)
-    everyday = info.get("everyday", 0)
-    at = _said_sense(senses, words, len(senses) if pos == "AUX" else max(1, everyday))
-    if _PARTICIPLE.search(guess) and guess in words and not words & _HAVE:
+    everyday, doubted = info.get("everyday", 0), info.get("doubted", set())
+    copied = {info["gloss_key"].lower(), info["lemma"].lower()} if everyday else set()
+    # what the line repeats as it was («quina pudor» → «qué pudor») proves nothing
+    heard = [(es if i < everyday or _bare(es) not in doubted | copied else "", p) for i, (es, p) in enumerate(senses)]
+    at = _said_sense(heard, words, len(senses) if pos == "AUX" else max(1, everyday))
+    if lang.PARTICIPLE.search(guess) and guess in words and not words & lang.HAVE:
         # «Estoy embarazada»: that is the word, and not «embarazar»
         at = next((i for i, (es, _) in enumerate(senses) if _bare(es) == guess), None)
         if at is None:
-            senses, at = [(guess, ""), *senses], 0
+            senses, at = _in_front(_as_entry(guess, info), senses)
     if at is None and everyday:
         at = 0                           # for these, the translator gets it wrong without the sentence
     if at is None and guess:
         at = next((i for i, (es, _) in enumerate(senses) if _bare(es) == guess), None)
         if at is None:
             at = _said_sense(senses, theirs)
-    if at is None and pos in _GRAMMAR:
-        return senses, word_es or senses[0][0]
+    if at is None and pos in _GRAMMAR and theirs and theirs <= words:
+        senses, at = _in_front(guess, senses)           # «ellos», and the dictionary has «él»
     if at is None and any(len(w) >= 4 for w in theirs) and expressions.echoes(guess, words):
-        senses, at = [(guess, ""), *senses], 0
+        senses, at = _in_front(_as_entry(guess, info), senses)
     at = at or 0
     es, p = senses[at]
-    if pos == "NOUN" and es.lower() in _PEOPLE and es.lower() not in words:
+    if pos == "NOUN" and es.lower() in lang.PEOPLE and es.lower() not in words:
         if words & {es[:-1].lower() + "a", es[:-1].lower() + "as"}:
             es = es[:-1] + "a"
             senses = [*senses[:at], (es, p), *senses[at + 1:]]
@@ -758,10 +835,43 @@ def _settle(senses: list, word_es: str, info: dict, sentence_es: str) -> tuple[l
         senses, at = [senses[at], *senses[:at], *senses[at + 1:]], 0
     info["at"] = at
     # «el perro»: with its article, if the translator says the same
-    return senses, word_es if _bare(es) == guess and _ARTICLE.match(_bare(word_es)) else es
+    return senses, word_es if lang is spanish and _bare(es) == guess and lang.ARTICLE.match(_bare(word_es)) else es
 
 
-def _expression(selection: str, sentence: str, senses: list, sentence_es: str, by_line: str = "") -> dict | None:
+def _in_front(es: str, senses: list) -> tuple[list, int]:
+    """(the senses with that one, where it is): in front, unless it was there already."""
+    at = next((i for i, (other, _) in enumerate(senses) if _bare(other) == es.lower()), None)
+    return (senses, at) if at is not None else ([(es, ""), *senses], 0)
+
+
+def _as_entry(es: str, info: dict) -> str:
+    """What the translator says, as a dictionary would: «Apesta» → apestar, «deudas» → deuda."""
+    word = es.strip(" .")
+    if not languages.line_decides() or info["pos"] == "PROPN" or word[1:] != word[1:].lower():     # «ADN», «Nueva York»
+        return es
+    if languages.tongue() is english:
+        return english.entry(word, info["pos"] in ("VERB", "AUX"), info["pos"] == "NOUN")
+    word = word[:1].lower() + word[1:]
+    if " " in word:
+        return word
+    if info["pos"] == "NOUN":                                          # «la mamada» isn't «mamado»
+        return spanish.one(word)
+    return spanish.entry(word, info["pos"] in ("VERB", "AUX"))
+
+
+def _adds_nothing(es: str, shown: str) -> bool:
+    """Is the idiom's Spanish the word, as the popup already says it, and nothing else? «Tener
+    frío» for «frío», and whoever clicks it learns the word. Not «echar una mano» for «mano»."""
+    lang = languages.tongue()
+
+    def own(text: str) -> list[str]:
+        return [w for w in re.findall(r"[^\W\d_]+", text.lower(), re.UNICODE) if w not in lang.LIGHT]
+    words, rest = own(shown), own(es.split(", ")[0])
+    return bool(words) and bool(rest) and all(any(lang.inflected(w, {r}) for w in words) for r in rest)
+
+
+def _expression(selection: str, sentence: str, senses: list, sentence_es: str, by_line: str = "",
+                shown: str = "") -> dict | None:
     """The expression in the sentence that the word is part of, or None.
 
     first: it goes ahead of the word, and onto the card. It goes after if the
@@ -769,6 +879,8 @@ def _expression(selection: str, sentence: str, senses: list, sentence_es: str, b
     possible» → «no es posible», and not «imposible»), unless it is an idiom
     from idioms.py (those it translates literally) or is joined with hyphens:
     the «peut» of «peut-être» is never «puede».
+
+    shown: the sense of the word that the popup highlights.
 
     by_line: what _by_the_line took from the translated line. It belongs to the
     whole expression («à la pointe»: a la vanguardia), whose own translation
@@ -791,6 +903,8 @@ def _expression(selection: str, sentence: str, senses: list, sentence_es: str, b
         return None
     word_said = any(expressions.echoes(es, words) for es, _ in senses[:5] if es != by_line)
     first = found[best]["sure"] or found[best]["joined"] or not word_said or (said[best] and not found[best]["doubtful"])
+    if found[best]["sure"] and not found[best]["joined"] and shown != by_line and _adds_nothing(found[best]["es"], shown):
+        first = False
     x = found[best]
     es = x["es"]
     if x.get("all"):
@@ -889,8 +1003,14 @@ def _word_info(selection: str, sentence: str) -> dict:
                         if a != lemma and _known_word(a)), None)
             if alt:
                 headword, key, pos = alt[0], alt[0], alt[1]
+    if languages.active_code() == "es" and pos in ("VERB", "AUX") and basics.senses("es", f"{lemma}se", "verb") \
+            and expressions.done_to_oneself(selection, sentence):
+        headword = f"{lemma}se"
+        word_es = _verb_es(headword)
     mt = not word_es
     word_es = word_es or _word_es(selection, key if headword == key else lemma)
+    if prof.get("readings"):
+        headword = _guarded(readings.headword, selection, lemma, pos, sentence) or headword
     return {"lemma": lemma, "pos": pos, "headword": headword,
             "gloss_key": key, "word_es": word_es, "mt": mt,
             "reflexive": reflexive, "as_verb": bool(itself), "other": other, "sentence": sentence}
@@ -1169,7 +1289,7 @@ def _segment_es_at(sid: str, idx: int, start: float | None = None,
         return idx, have, ""
     with db.LOCK:
         s2 = db.get_session(CON, sid)
-        if not s2:
+        if not s2 or s2["language"] != s["language"]:     # made as if it were in the other one
             return idx, es, by
         segs2 = json.loads(s2["transcript_json"])
         idx = _seg_index(segs2, idx, start)
@@ -1204,7 +1324,7 @@ DEFAULT_SETTINGS = {
     # the translation under the line comes blurred, until it is asked for
     "dual_blur": False,
     "speed_default": 1.0, "ipa_enabled": True, "online_enabled": False,
-    # looks on GitHub for a new version, once a week
+    # looks on GitHub for a new version, once a day
     "update_notice": True,
     # "the Chrome extension is missing", at the top of the library, until it is closed
     "ext_notice": True,
@@ -1230,6 +1350,8 @@ DEFAULT_SETTINGS = {
     "card_kind": "word",
     # on its back: "both" (translation and definition) or only the "definition"
     "card_back": "both",
+    # how big its picture is, and so what it weighs: media.PICTURES
+    "card_picture": "light",
     # making a card also asks the AI model for its explanation (explain.py). Off: until it
     # is turned on, nothing is sent without pressing «Explain it»
     "explain_cards": False,
@@ -1374,6 +1496,7 @@ def setup_download():
     def work(jid):
         prof = languages.profile()
         _forget_failed_dictionaries()
+        split = True
         if not spacy_models.available(prof["spacy"]):
             jobs.set_progress(jid, 0.05, f"Modelo lingüístico {prof['name']}…",
                               key="job.spacy", args=(prof["name"],))
@@ -1382,10 +1505,12 @@ def setup_download():
                 # venv wiped out the ones `spacy download` installed
                 spacy_models.install(prof["spacy"])
                 nlp.forget_models()
+                db.split_again(CON, _lang())
             except Exception as e:
-                # It's optional: without it the regex tokenizer is still used. A
-                # failed download mustn't take down the whole job (translator
-                # and dictionaries included).
+                split = False
+                # Without it a simpler one is used. A failed download mustn't take
+                # down the whole job (translator and dictionaries included), but it
+                # is said at the end.
                 _log.warning("modelo spaCy %s no disponible: %s — sigo con el "
                              "tokenizador regex", prof["spacy"], e)
         jobs.set_progress(jid, 0.1, "Descargando el traductor…",
@@ -1425,7 +1550,7 @@ def setup_download():
         translate.forget_failure()
         piper_tts.forget_failure()
         failures.forget_language()
-        return {"ok": True}
+        return {"ok": True, "spacy": split}
 
     return {"job_id": jobs.start(work, label="setup")}
 
@@ -1573,7 +1698,7 @@ def sessions():
 
 
 @app.get("/api/sessions/{sid}")
-def session_detail(sid: str):
+def session_detail(sid: str, request: Request):
     s = db.get_session(CON, sid)
     if not s:
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -1586,7 +1711,7 @@ def session_detail(sid: str):
                 # Sessions opened before the fix: «… gegrillt!" sub9» and «(Handy)».
                 # No segment is deleted (cards point to its index): if nothing
                 # is left, it stays as it was.
-                clean = subs.strip_annotations(re.sub(r"\s+sub\d+$", "", seg["text"]))
+                clean = subs.strip_annotations(subs.BAR.sub(" ", re.sub(r"\s+sub\d+$", "", seg["text"])))
                 seg["text"] = clean or seg["text"]
             seg["tokens"] = nlp.tokenize(seg["text"])
             if seg.get("text_es") and _respell_text(seg["text"]) != seg["text"]:
@@ -1600,6 +1725,8 @@ def session_detail(sid: str):
     for seg in s["transcript"]:
         if _es_old(seg):
             seg.pop("text_es")             # the page asks for it again on arrival
+    # the language its lines are in, if it isn't this one. Only to whom can change it
+    s["seems"] = other_language.of_session(s, s["transcript"]) if _is_local_client(request) else ""
     s["word_statuses"] = db.word_statuses(CON, _lang())
     # don't follow a job that was already told to stop (own .srt)
     s["live_job"] = (None if sid in _TR_STOP
@@ -1612,6 +1739,32 @@ def session_detail(sid: str):
     else:
         s["media_url"] = "/media-file/" + sid
     return s
+
+
+class LanguageReq(BaseModel):
+    language: str
+
+
+@app.post("/api/sessions/{sid}/language")
+def session_language(sid: str, req: LanguageReq):
+    """The language a video is in, said by the person. The one it has: it is right, and is
+    not asked again. Another: the video changes to it, and so does the app, as with the
+    language menu; without that, its words would still be looked up in the other one."""
+    s = db.get_session(CON, sid)
+    if not s:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    if req.language == s["language"]:
+        db.leave_language(CON, sid)
+        return {"ok": True}
+    # first the app: if the video is opened meanwhile, its words are split in the new one
+    saved = post_settings({"language": req.language})
+    if isinstance(saved, JSONResponse):
+        return saved
+    with db.LOCK:                          # a transcription under way sees it before saving
+        if jobs.running_with_label(f"transcribe:{sid}"):
+            _TR_STOP.add(sid)              # it is listening in the wrong language
+        db.change_language(CON, sid, req.language)
+    return {"ok": True}
 
 
 _SUBS_OF = re.compile(r"(\.[A-Za-z][\w-]*)?\.(srt|vtt)", re.I)      # «.srt», «.ca.vtt»
@@ -1674,6 +1827,7 @@ def media_file(sid: str):
 class PosReq(BaseModel):
     pos: float
     film: bool = False                   # the second of a film on its page, not a line of the reader
+    page: str = ""                       # and the address of that page
 
 
 @app.post("/api/sessions/{sid}/position")
@@ -1682,8 +1836,14 @@ def save_position(sid: str, req: PosReq, request: Request):
     # JSON has no infinity: once saved, the library would stop loading
     if not math.isfinite(req.pos):
         return JSONResponse({"error": "bad position"}, status_code=400)
-    (db.set_film_pos if req.film else db.set_resume_pos)(CON, sid, req.pos)
-    if _is_local_client(request) and jobs.running_with_label(f"transcribe:{sid}"):
+    here = _is_local_client(request)
+    if req.film:
+        # only from here: it is what this computer's Chrome will be asked to open
+        page = req.page if here and len(req.page) <= 4000 and stream.web_host(req.page) else ""
+        db.set_film_pos(CON, sid, req.pos, page)
+    else:
+        db.set_resume_pos(CON, sid, req.pos)
+    if here and jobs.running_with_label(f"transcribe:{sid}"):
         _TR_PLAY[sid] = req.pos          # what is coming from there is transcribed first
     return {"ok": True}
 
@@ -2769,6 +2929,47 @@ def attach_subtitles(sid: str, file: UploadFile = File(...)):
     return {"segments": len(segs)}
 
 
+class OsSearchReq(BaseModel):
+    query: str = Field(min_length=1, max_length=300, pattern=r"\S")
+    season: int | None = Field(None, ge=0, le=999)
+    episode: int | None = Field(None, ge=0, le=9999)
+    imdb: str = Field("", max_length=20)
+    session: str = ""                            # the video open in the app's own window
+
+
+@app.post("/api/opensubtitles/search")
+def opensubs_search(req: OsSearchReq):
+    """Subtitles other people uploaded (opensubs.py). Only when the person asks for them."""
+    s = db.get_session(CON, req.session) if req.session else None
+    src = _original(s) if s else None
+    try:
+        return {"results": opensubs.search(
+            req.query, s["language"] if s else _lang(), req.season, req.episode, req.imdb,
+            opensubs.fingerprint(src) if src else "")}
+    except opensubs.Trouble as e:
+        return _opensubs_err(e)
+
+
+class OsGetReq(BaseModel):
+    file_id: int
+
+
+@app.post("/api/opensubtitles/get")
+def opensubs_get(req: OsGetReq):
+    """One of them, as a file: the page puts it on like any other of the person's."""
+    import base64
+    try:
+        raw, left = opensubs.fetch(req.file_id)
+    except opensubs.Trouble as e:
+        return _opensubs_err(e)
+    return {"file": base64.b64encode(raw).decode(), "left": left}
+
+
+def _opensubs_err(e: opensubs.Trouble):
+    _log.warning("OpenSubtitles: %s", e.key)     # not what was being looked for
+    return _err(e.key, "OpenSubtitles no ha podido", e.code, e.args_)
+
+
 def _replace_lines(sid: str, segs: list, source: str, which: str = "-"):
     """Other subtitles instead of the ones there. What was transcribed is kept."""
     with db.LOCK:                 # the Whisper job sees it before saving
@@ -2999,6 +3200,15 @@ def _back(selection: str, info: dict, frase_es: str) -> dict:
             "definicio": "" if info["own_form"] else _definition_text(selection, info["gloss_key"], info["pos"])}
 
 
+def _ipa(selection: str, sentence: str, lemma: str) -> str:
+    if not languages.profile().get("readings"):
+        return ipa.ipa(selection)
+    if readings.ambiguous(lemma):
+        return ""
+    # espeak reads a kanji as «Chinese letter»: it is given its kana
+    return ipa.ipa(_guarded(readings.kana, selection, sentence) or selection)
+
+
 @app.post("/api/lookup")
 def lookup(req: LookupReq, request: Request):
     """Instant word info for the Migaku-style popup (no media generated)."""
@@ -3025,19 +3235,23 @@ def lookup(req: LookupReq, request: Request):
                    if not {x.strip().lower() for x in g.split(", ")} <= have]
     glosses = [] if info["own_form"] else _rank_glosses(glosses, pos, (lemma, req.selection))
     userdefs = userdict.lookup(lemma) or userdict.lookup(req.selection)
+    active = _active(senses, info, sentence_es, word_es)
     return {
         "selection": req.selection,
         "lemma": lemma, "pos": pos, "headword": info["headword"],
         "zipf": z, "freq_rank": nlp.freq_badge(z),
         "grammar": nlp.grammar(req.selection, req.sentence),
+        # the verb that has a table to show: «parler», «se lever», or ""
+        "verb": _guarded(_verb_with_table, req.selection, req.sentence, info) or "",
         "senses": _sense_rows(senses, info),
-        "active": _active(senses, info, sentence_es, word_es),
-        "expression": _expression(req.selection, req.sentence, senses, sentence_es, info.get("by_line", "")),
+        "active": active,
+        "expression": _expression(req.selection, req.sentence, senses, sentence_es, info.get("by_line", ""),
+                                  shown=senses[active][0] if active >= 0 else ""),
         "glosses": [{"es": g, "pos": p} for g, p in glosses[:4]],
         "userdefs": [{"text": d, "source": s} for d, s in userdefs[:4]],
         "word_es": word_es,
         "sentence_es": sentence_es, "sentence_by": by,
-        "ipa": ipa.ipa(req.selection),
+        "ipa": _ipa(req.selection, req.sentence, lemma),
         "tts": piper_tts.available(),
         # verlan spelled like a form of another word
         "own_form": info["own_form"],
@@ -3204,10 +3418,17 @@ def userdict_remove(req: UserDictReq):
 
 @app.get("/api/conjugation")
 def conjugation_table(lemma: str):
-    """Conjugation table of the verb (from the forms dictionary, offline).
-    {} if there are no forms (language without dictionary or unknown verb)."""
-    from . import conjugation
+    """Conjugation table of a verb, offline: «parler», «se lever», «levantarse».
+    {} if there is none (another language, or a verb that isn't known)."""
     return conjugation.table(lemma)
+
+
+def _verb_with_table(selection: str, sentence: str, info: dict) -> str:
+    """The verb of the word that was clicked, if it has a conjugation table, or ""."""
+    headword = info.get("headword") or ""
+    lemma = headword if headword.endswith("rse") else info["gloss_key"] if info.get("as_verb") else info["lemma"]
+    itself = languages.active_code() == "fr" and info["pos"] == "VERB" and slang.reflexive(selection, sentence)
+    return conjugation.verb_of(re.sub(r"\d+$", "", lemma), info["pos"], itself)
 
 
 @app.post("/api/sessions/{sid}/segments/{idx}/translate")
@@ -3324,12 +3545,16 @@ class PreviewReq(BaseModel):
     seg_start: float | None = None
 
 
+def _picture_width() -> int:
+    return media.PICTURES.get(_settings()["card_picture"], media.PICTURES["light"])
+
+
 def _cut_media(s: dict, segs: list, segment_index: int, desde: int, hasta: int,
                offset: float = 0.0, rate: float = 1.0) -> tuple[str, str, str]:
-    """The audio, the screenshot and the GIF of a card, cut from the video: the
+    """The audio, the screenshot and the clip of a card, cut from the video: the
     name of each file, or "" for whatever didn't come out."""
     seg = segs[segment_index]
-    # the audio covers the whole context; the image and GIF, the word's line: if
+    # the audio covers the whole context; the image and the clip, the word's line: if
     # not, with the previous sentence in front the screenshot showed another
     # scene
     start = _on_film(segs[desde]["start"], offset, rate)
@@ -3342,16 +3567,17 @@ def _cut_media(s: dict, segs: list, segment_index: int, desde: int, hasta: int,
 
     base = uuid.uuid4().hex[:10]
     audio_name, image_name = f"cm-{base}.mp3", f"cm-{base}.jpg"
-    clip_name = f"cm-{base}.gif"
-    MAX_GIF = 6.0
+    clip_name = f"cm-{base}.webp"
+    width = _picture_width()
+    MAX_CLIP = 6.0
 
-    # Streams: download ONE local window and take screenshot + GIF from it.
-    # Without this the GIF decoded several seconds of HD from the stream
+    # Streams: download ONE local window and take screenshot + clip from it.
+    # Without this the clip decoded several seconds of HD from the stream
     # (minutes) and used up the timeout → the card fell back to image only "at
     # some moments".
     win_path = None
     if s.get("source_type") == "stream":
-        win_dur = min(max(0.1, vend - vstart), MAX_GIF) + 0.5
+        win_dur = min(max(0.1, vend - vstart), MAX_CLIP) + 0.5
         wp = config.MEDIA_DIR / f"cm-{base}-win.mp4"
         try:
             media.download_window(src, vstart, win_dur, str(wp))
@@ -3361,9 +3587,9 @@ def _cut_media(s: dict, segs: list, segment_index: int, desde: int, hasta: int,
 
     video_src = win_path or src
     # inside the window times are relative (starts at 0); direct uses the originals
-    win_content = min(max(0.1, vend - vstart), MAX_GIF)
+    win_content = min(max(0.1, vend - vstart), MAX_CLIP)
     snap_ts = min(max(0.0, mid - vstart), win_content - 0.1) if win_path else mid
-    gif_start, gif_end = (0.0, win_content) if win_path else (vstart, vstart + win_content)
+    clip_start, clip_end = (0.0, win_content) if win_path else (vstart, vstart + win_content)
 
     audio_ok = image_ok = clip_ok = True
     try:
@@ -3374,20 +3600,21 @@ def _cut_media(s: dict, segs: list, segment_index: int, desde: int, hasta: int,
         _log.warning("audio de tarjeta falló: %s", e)
         audio_ok = False
     try:
-        media.snapshot(video_src, snap_ts, str(config.MEDIA_DIR / image_name))
+        media.snapshot(video_src, snap_ts, str(config.MEDIA_DIR / image_name),
+                       width=max(width, media.STILL))
     except Exception as e:
         _log.warning("captura de tarjeta falló: %s", e)
         image_ok = False
     try:
         # animated clip only makes sense for video sources
         if image_ok:
-            media.animated_clip(video_src, gif_start, gif_end,
+            media.animated_clip(video_src, clip_start, clip_end,
                                 str(config.MEDIA_DIR / clip_name),
-                                timeout=(60 if win_path else 90))
+                                timeout=(60 if win_path else 90), width=width)
         else:
             clip_ok = False
     except Exception as e:
-        _log.warning("GIF de tarjeta falló: %s", e)
+        _log.warning("clip de tarjeta falló: %s", e)
         clip_ok = False
     finally:
         if win_path:
@@ -3711,6 +3938,175 @@ def _batch_card(req: BatchReq, w: BatchWord) -> tuple[str, dict]:
                     "lema": r["lema"], "status": r["word_status"]}
 
 
+# ---------- the cards made by earlier versions ----------
+# They are looked up again as they would be made today (old_cards.py); the person sees what
+# changes and chooses. Only one of these jobs at a time: they read and write the same cards.
+
+_OLD_CARDS = ("look", "change", "undo")
+_OLD_CARDS_LOCK = threading.Lock()
+
+
+def _old_cards_job() -> tuple[str | None, str]:
+    """(the job that is running, what it does)."""
+    return next(((jid, what) for what in _OLD_CARDS if (jid := jobs.running_with_label(f"old-cards:{what}"))),
+                (None, ""))
+
+
+def _old_cards_start(what: str, work, *args) -> dict:
+    with _OLD_CARDS_LOCK:
+        running, doing = _old_cards_job()
+        if running:
+            return {"job_id": running, "doing": doing, "already_running": True}
+        return {"job_id": jobs.start(work, *args, label=f"old-cards:{what}"), "doing": what}
+
+
+def _card_now(card: dict) -> dict:
+    """What a card already made would say today, by the same way as a new one; but neither
+    DeepL nor an AI is asked: there may be thousands of them. For old_cards.compare*()."""
+    word, text = card["paraula"], card["frase"]
+    info = _word_info(word, text)
+    info["sentence"] = text
+    line = card["frase_es"] or _sentence_es(text)
+    senses, info["word_es"], _ = _word_senses(word, info, line)
+    if old_cards.is_definition(card):
+        return {"definition": _only_definition(word, info), "key": info["gloss_key"], "pos": info["pos"]}
+    at = _active(senses, info, line, info["word_es"])
+    shown = senses[at][0] if at >= 0 else ""
+    alone = info["word_es"] or shown
+    x = _expression(word, text, senses, line, info.get("by_line", ""), shown=shown) or {}
+    first = bool(x.get("first") and x["es"])
+    key = info["gloss_key"]
+    return {"says": f"{x['entry']} — {x['es']}" if first else _card_word({**info, "word_es": alone}) if alone else "",
+            "word": alone, "expression": first, "line": line,
+            # the other parts of speech too: «tort» can be «error» as well
+            "senses": [es for es, _ in [*senses, *_dict().lookup(key), *wikdict.translations(key)]]}
+
+
+def _old_card(card: dict, known: dict) -> dict | None:
+    today = _card_now(card)
+    found = old_cards.compare_definition(card, today) if "definition" in today else old_cards.compare(card, today, known)
+    return found and {"id": card["id"], "word": card["paraula"], "sentence": card["frase"], "was": found["old"], **found}
+
+
+def _look_at_old_cards(jid: str) -> dict:
+    """One card after another. What is found is always in the job: it can be stopped."""
+    lang = _lang()
+    wikdict.prepare()
+    lacking = next((k for k in failures.keys() if k and k[0] in ("deg.dict_some", "deg.dict_none")), None)
+    if lacking:                            # with fewer senses, what was right would look wrong
+        raise jobs.JobError(lacking[0], "Falta un diccionario de tu idioma.", lacking[1:])
+    cards = [c for c in db.cards_in_anki(CON, lang) if old_cards.in_spanish(c)]
+    known = counterpart._vocabulary(_dict())
+    out: dict = {"total": len(cards), "seen": 0, "missed": 0, "stopped": False, "cards": []}
+    for n, card in enumerate(cards):
+        if jobs.stopping(jid) or _lang() != lang or not languages.spanish_sources_active():
+            return {**out, "stopped": True}
+        jobs.set_progress(jid, n / len(cards), f"Revisando tarjetas: {n + 1} de {len(cards)}",
+                          key="job.old_cards", args=[n + 1, len(cards)])
+        out = {**out, "seen": n + 1}
+        try:
+            with languages.held(lang):
+                found = _old_card(card, known)
+        except Exception as e:                          # noqa: BLE001
+            _log.warning("looking up an old card again: %s", e)
+            out["missed"] += 1
+            continue
+        if found:
+            out["cards"] = [*out["cards"], found]
+        jobs.so_far(jid, out)
+    return out
+
+
+def _write_old_cards(jid: str, todo: list, write) -> dict:
+    """write(one of todo) → (the card's id, what happened). If Anki is closed halfway, the
+    rest is left as it was."""
+    out: dict = {"total": len(todo), "changed": [], "edited": [], "gone": [], "shared": [], "failed": [],
+                 "closed": False, "stopped": False}
+    for n, one in enumerate(todo):
+        if jobs.stopping(jid):
+            out["stopped"] = True
+            break
+        jobs.set_progress(jid, n / len(todo), f"Cambiando tarjetas: {n + 1} de {len(todo)}",
+                          key="job.old_cards_write", args=[n + 1, len(todo)])
+        try:
+            with _FLUSH_LOCK:              # nobody else writes in that note meanwhile
+                card_id, how = write(one)
+        except (OSError, ValueError) as e:
+            _log.warning("Anki stopped answering while changing old cards: %s", e)
+            out["closed"] = True
+            break
+        out[how].append(card_id)
+    _flush()                               # the ones made in the meantime found the lock taken
+    return out
+
+
+def _change_old_cards(jid: str, cards: list) -> dict:
+    theirs, batch = _settings()["note_types"], uuid.uuid4().hex[:12]
+    return _write_old_cards(jid, cards, lambda c: (c.id, old_cards.change(
+        CON, c.id, c.what, c.old, _html_lines(c.new) if c.what == "definicio" else c.new.strip(), batch, theirs)))
+
+
+def _undo_old_cards(jid: str, changes: list[dict]) -> dict:
+    theirs = _settings()["note_types"]
+    return _write_old_cards(jid, changes, lambda c: (c["card_id"], old_cards.undo(CON, c, theirs)))
+
+
+class OldCard(BaseModel):
+    """What the page was told of a card. It is only changed if it still says `old`."""
+    id: str
+    what: Literal["paraula_es", "definicio"]
+    old: str
+    new: str = Field(pattern=r"\S")
+
+
+class OldCardsReq(BaseModel):
+    cards: list[OldCard] = Field(min_length=1, max_length=20_000)
+
+
+@app.get("/api/old-cards")
+def old_cards_now(request: Request):
+    """Whether there is anything to look at, the job that is running and how many changes
+    can be taken back."""
+    if not _is_local_client(request) or not languages.spanish_sources_active():
+        return {"available": False, "cards": 0, "undo": 0, "job_id": None, "doing": ""}
+    jid, doing = _old_cards_job()
+    return {"available": True, "cards": len(db.cards_in_anki(CON, _lang())),
+            "undo": len(db.last_card_changes(CON, _lang())), "job_id": jid, "doing": doing}
+
+
+@app.post("/api/old-cards/look")
+def old_cards_look():
+    """The cards in Anki whose word has another meaning today, in the background."""
+    # telling a meaning from a change of form needs Spanish (spanish.py)
+    checks = _setup_checks()
+    if not (languages.spanish_sources_active() and all(checks[k] for k in ("spacy", "translator", "forms", "dictionary"))):
+        return _err("onb.lang_missing", "Falta descargar el traductor y los diccionarios de tu idioma.", 409)
+    return _old_cards_start("look", _look_at_old_cards)
+
+
+@app.post("/api/old-cards/change")
+def old_cards_change(req: OldCardsReq):
+    if not anki.is_up(_settings().get("anki_port")):
+        return _err("err.anki_closed", "Anki no está abierto", 409)
+    return _old_cards_start("change", _change_old_cards, req.cards)
+
+
+@app.post("/api/old-cards/undo")
+def old_cards_undo():
+    """Puts back the last ones that were changed in one go."""
+    if not anki.is_up(_settings().get("anki_port")):
+        return _err("err.anki_closed", "Anki no está abierto", 409)
+    return _old_cards_start("undo", _undo_old_cards, db.last_card_changes(CON, _lang()))
+
+
+@app.post("/api/old-cards/stop")
+def old_cards_stop():
+    jid, _ = _old_cards_job()
+    if jid:
+        jobs.stop(jid)
+    return {"ok": True}
+
+
 class CardReq(BaseModel):
     session_id: str
     segment_index: int
@@ -3923,6 +4319,13 @@ def card_record_again(card_id: str):
     return {"ok": True}
 
 
+def _said_at(s: dict, segs: list[dict], idx: int | None) -> float | None:
+    """The second of the film when line `idx` is said; None if there is no such line."""
+    if idx is None or not 0 <= idx < len(segs):
+        return None
+    return _on_film(segs[idx]["start"], s["sub_offset"], s["sub_rate"])
+
+
 def _line_start(card: dict) -> float | None:
     """The second of its episode where the card's line is; None if it isn't known
     which episode it was (asbplayer only gives the name of the subtitle file)."""
@@ -3930,8 +4333,7 @@ def _line_start(card: dict) -> float | None:
     if not s or not _episode_url(s, 0):
         return None
     segs = json.loads(s["transcript_json"])
-    idx = _card_lines(card, segs)[0]
-    return segs[idx]["start"] if idx >= 0 else None
+    return _said_at(s, segs, _card_lines(card, segs)[0])
 
 
 @app.post("/api/anki/flush")
@@ -4733,7 +5135,7 @@ def asb_settings_file(request: Request):
     """Gives "Settings for asbplayer": a file to import into asbplayer
     (Ajustes → Otros → «Importar Ajustes») with everything it needs."""
     from . import asbsettings
-    body = asbsettings.settings(request.url.port or 8977, _asb_note_type())
+    body = asbsettings.settings(request.url.port or 8977, _asb_note_type(), _picture_width())
     return JSONResponse(body, headers={
         "Content-Disposition": "attachment; filename=linguaminer-asbplayer.json"})
 
@@ -4891,13 +5293,14 @@ def _episode_url(s: dict, start: float | None = None) -> str:
     at = "" if start is None else f"?t={int(start)}"
     return {"netflix": f"https://www.netflix.com/watch/{episode}{at}",
             "disney": f"https://www.disneyplus.com/play/{episode}",
-            "web": s["page_url"]}.get(_streaming_site(s), "")
+            "web": s["film_page"] or s["page_url"]}.get(_streaming_site(s), "")
 
 
 class StreamingReq(BaseModel):
     site: str = "netflix"
     card: str = ""                       # to the line of this card
-    session: str = ""                    # or to the film of this session
+    session: str = ""                    # or to the film of this session,
+    line: int | None = None              # at this line
 
 
 @app.post("/api/netflix/open")
@@ -4913,7 +5316,8 @@ def netflix_open(req: StreamingReq | None = None):
             db.get_session(CON, c["session_id"]), start)
     elif req and req.session:
         s = db.get_session(CON, req.session)
-        url = _episode_url(s) if s else None
+        at = _said_at(s, json.loads(s["transcript_json"]), req.line) if s else None
+        url = _episode_url(s, at) if s else None
     return _open_in_chrome(url) if url else _err("err.no_page", "esa página no existe", 404)
 
 
@@ -5205,11 +5609,13 @@ def _own_lines(s) -> bool:
 def streaming_session(site: _SITE, episode: str = Query(pattern=_EPISODE)):
     """The session an episode already has. own: its lines didn't come from the page
     (a file of the person's, or transcribed), so they are not to be found there.
-    unfinished: the model it was being transcribed with, if it was left halfway."""
+    unfinished: the model it was being transcribed with, if it was left halfway.
+    label: the language the page says its lines are in, if it is wrong."""
     s = db.find_session_by_media(CON, f"{site}:{episode}", "asbplayer", _lang())
+    label = s["lang_label"] if s and not _own_lines(s) else ""
     return {"session_id": s["id"] if s else None,
             "own": bool(s and _own_lines(s)),
-            "unfinished": _unfinished(s) if s else ""}
+            "unfinished": _unfinished(s) if s else "", **({"label": label} if label else {})}
 
 
 @app.post("/api/extension/hello")
@@ -5604,11 +6010,21 @@ def update_check():
 
 @app.get("/api/update/notice")
 def update_notice(request: Request):
-    """For the sidebar. A guest on the network can't update, so isn't told."""
+    """For the window and the sidebar. A guest on the network can't update, so isn't told."""
     if not _is_local_client(request) or not _settings()["update_notice"]:
         return {}
     from . import update
     return update.notice()
+
+
+@app.post("/api/update/later")
+def update_later():
+    from . import update
+    try:
+        update.later()
+    except OSError as e:
+        return {"error": str(e)[:200]}
+    return {"ok": True}
 
 
 @app.post("/api/update/apply")
@@ -5625,7 +6041,8 @@ def update_apply():
 def _settings_payload() -> dict:
     s = _settings()
     s["languages"] = [{"code": c, "name": p["name"],
-                       "available": languages.available(c)}
+                       "available": languages.available(c),
+                       "ready": languages.available(c) and translate.there(c)}
                       for c, p in languages.PROFILES.items()]
     # Whisper models of the active language, so the UI selector doesn't offer
     # options of another language (e.g. the Catalan AINA model in German)
@@ -5641,6 +6058,8 @@ def _settings_payload() -> dict:
     s["sources"] = list(prof.get("sources") or [])
     # the "try with an example" button only where there are validated sentences
     s["has_sample"] = sample.available(languages.active_code())
+    s["opensubs"] = opensubs.enabled(languages.active_code())
+    s["picture_width"] = _picture_width()        # for the extension, which records it
     return s
 
 
@@ -5726,11 +6145,12 @@ _SETTING_TYPES = {
     "card_examples": int,
     "base_language": str, "rec_min_zipf": (int, float),
     "reader_mark_known": bool, "card_layout": str, "deck_by_lang": dict,
-    "card_kind": str, "card_back": str, "explain_cards": bool,
+    "card_kind": str, "card_back": str, "card_picture": str, "explain_cards": bool,
     "language_chosen": bool, "update_notice": bool, "ext_notice": bool, "ext_seen": bool, "guide": str, "guide_where": str,
 }
 _SETTING_VALUES = {"guide": ("", "on", "done"), "guide_where": ("", "own", "netflix"),
-                   "card_kind": anki.CARD_KINDS, "card_back": ("both", "definition")}
+                   "card_kind": anki.CARD_KINDS, "card_back": ("both", "definition"),
+                   "card_picture": tuple(media.PICTURES)}
 _SETTING_RANGES = {"sub_scale": (0.3, 3.0), "speed_default": (0.25, 3.0),
                    "anki_port": (1, 65535), "rec_min_zipf": (0, 7),
                    "card_sentences": (1, 3), "card_examples": (0, 3)}

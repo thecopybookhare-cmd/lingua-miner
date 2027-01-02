@@ -17,7 +17,8 @@ Haven't installed it yet? Start with the
 - [8. Condensed audio](#8-condensed-audio)
 - [9. Bringing in words you already know](#9-bringing-in-words-you-already-know)
 - [10. Settings worth knowing](#10-settings-worth-knowing)
-- [11. Keyboard shortcuts](#11-keyboard-shortcuts)
+- [11. Better translations, and an AI that explains](#11-better-translations-and-an-ai-that-explains)
+- [12. Keyboard shortcuts](#12-keyboard-shortcuts)
 
 ---
 
@@ -119,8 +120,9 @@ how many new words are left.
 
 Point at a word, or click it. You get a popup with what it means, its part of
 speech, how common it is and the sentence translated. If it's part of a whole
-expression, that comes first. **More about this word** has example sentences
-from your own videos, and its conjugation if it's a verb.
+expression, that comes first. Verbs in Catalan, French and Spanish have a
+**Conjugation** button, with the form you clicked marked in the table. **More
+about this word** has example sentences from your own videos.
 
 From there:
 
@@ -158,6 +160,11 @@ way for the next ones until you change it.
 
 **Your own note type.** If you already have one, choose it in **Settings → Anki**, and check
 that each thing goes in the right field.
+
+**Your old cards, checked again.** LinguaMiner now understands some words better than it used
+to. If you translate into Spanish, **Settings → Anki → My old cards → Check** shows the ones
+that would say something else today; tick the ones you want and change them in Anki. Your
+reviews stay as they are, and it can be undone.
 
 ## 5. Reading books and articles
 
@@ -232,7 +239,8 @@ pick the worthwhile ones instead of watching linearly.
 to mine an episode you've already watched.
 
 Other movement: **A** and **D** step back and forward one sentence, **S**
-replays the current one, **P** auto-pauses at the end of each line.
+replays the current one, **P** stops at the end of each line:
+**S** plays it again, as many times as you need, and **D** goes on to the next one.
 
 ## 7. The words panel and your level
 
@@ -301,9 +309,10 @@ through lists of the most used words until you stop knowing them (the player's
 **Interface language** follows your system by default. English, Spanish and
 Catalan are available.
 
-**Study language** is what you're learning. Each one downloads its own
-translator, dictionary and voice the first time you pick it. If yours is
-missing, see [adding a language](adding-a-language.md).
+**Study language** is what you're learning. Change it here or at the top of the
+sidebar, next to its flag: your videos, words and cards of each language are kept
+apart. Each one downloads its own translator, dictionary and voice the first time
+you pick it. If yours is missing, see [adding a language](adding-a-language.md).
 
 **Translate to** is the language on the back of your cards. English or Spanish,
 depending on what the study language supports. Russian is English-only, because
@@ -317,14 +326,33 @@ password: whoever opens the address sees your library and can mark words and
 make cards in it, but can't change the settings or delete videos. Only turn it
 on for people you trust.
 
-**Updates** pulls the latest version without touching a terminal.
+**Updates** pulls the latest version without touching a terminal. When there is a new one, a
+window says so as you open the app, and updates it from there.
 
-**Translation with DeepL** and **Explain it, with AI** are what takes the app to the next
-level: better translations, and an AI that tells you why a word is said that way. Each one
-needs a key of your own, and you can start free. [How to get them, step by
-step](next-level.md).
+**Translation with DeepL** and **Explain it, with AI** are in the next chapter.
 
-## 11. Keyboard shortcuts
+## 11. Better translations, and an AI that explains
+
+![What each one gives you, in Tutorials](tutorial/next-level.webp)
+
+The app does everything without this. But two keys, which you can start using for free, let you
+get more out of each sentence:
+
+- **DeepL** translates better, above all the way people talk. The sentence it translates says
+  "DeepL" next to it.
+- **Gemini**, Google's AI, puts an **Explain it** button on every word: it tells you what it
+  means in that line and why it is said that way, and keeps it in the notes of the card.
+
+Press **Turn on, step by step**, in **Tutorials** or in **Settings**. A window opens with the
+three steps drawn: open their page, copy the key, paste it. It is checked by itself.
+
+![The three steps, in the app](tutorial/next-explain.webp)
+
+Before the key goes in, the window says what is sent to each service and what the free plan
+gives. [Everything in detail, and how to use Claude, OpenAI or a model on your own
+computer](next-level.md).
+
+## 12. Keyboard shortcuts
 
 Migaku's layout, all remappable under **Settings → Keyboard shortcuts**.
 
@@ -343,7 +371,7 @@ Migaku's layout, all remappable under **Settings → Keyboard shortcuts**.
 | `⇧V` | blur the translation, or stop blurring it |
 | `K` | condensed playback |
 | `G` | transcript panel |
-| `P` | auto-pause each line |
+| `P` | stop at the end of each line |
 | `T` | dictation: write each line as you hear it |
 | `F` | fullscreen |
 | `space` | play / pause |

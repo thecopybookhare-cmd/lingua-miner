@@ -121,6 +121,30 @@ def test_the_line_and_the_place_in_the_film_are_kept_apart(tmp_path):
     assert before and row["updated_at"] == "2020-01-01T00:00:00", "the stats of the library hang on it"
 
 
+def test_the_page_a_film_was_watched_on(tmp_path, monkeypatch):
+    """The address of a film in a player of another site is the player's own, which is the
+    one that knows it. To go on with it, the page around: some players don't work alone."""
+    c, went = server(tmp_path), []
+    monkeypatch.setattr(main, "_in_chrome", lambda u: went.append(u) or True)
+    sid = new_session(media="web:h1", page_url="https://player.example/embed/7")
+
+    def here():
+        return c.post("/api/netflix/open", json={"session": sid}).json() and went[-1]
+
+    def left(page, c=c):
+        return c.post(f"/api/sessions/{sid}/position", json={"pos": 600, "film": True, "page": page}).json()["ok"]
+
+    assert here() == "https://player.example/embed/7"
+    assert left("https://films.example/the-film/2#server-b") and here() == "https://films.example/the-film/2#server-b"
+    assert c.get("/api/sessions").json()[0]["film_page"] == "https://films.example/the-film/2#server-b"
+    # without one, or with something else, it stays
+    for other in ("", "javascript:alert(1)", "file:///etc/passwd"):
+        assert left(other) and here() == "https://films.example/the-film/2#server-b"
+    # from another computer the place is kept, and what this Chrome will open isn't chosen
+    guest = type(c)(main.app, client=("192.168.1.77", 5000))
+    assert left("https://else.example/", guest) and here() == "https://films.example/the-film/2#server-b"
+
+
 def test_a_place_that_is_not_a_number_is_refused(tmp_path):
     c = server(tmp_path)
     r = c.post(f"/api/sessions/{new_session()}/position", content='{"pos": 1e999, "film": true}',
@@ -138,7 +162,7 @@ def test_a_line_left_by_an_older_version_is_not_taken_for_seconds(tmp_path):
     main.CON.commit()
     main.CON.close()
     old = sqlite3.connect(path)
-    for col in ("film_pos", "film_at"):
+    for col in ("film_pos", "film_at", "film_page"):
         old.execute(f"ALTER TABLE sessions DROP COLUMN {col}")
     old.commit()
     old.close()
@@ -215,6 +239,40 @@ def test_a_film_without_an_address_opens_its_lines(tmp_path, key, opens):
                 answers={"POST /api/netflix/open": {"error": "x", "error_key": key, "error_args": ["u"]}}) == [opens, bool(opens)]
 
 
+# what `loadSessions` finds already painted in a list: the cards, with their buttons
+CARDS = """const cards = (box, ...ids) => $(box).children = ids.map((id) => { const e = document.createElement("article"), parts = {};
+      e.dataset.id = id; e.querySelector = (s) => (parts[s] ||= document.createElement("button")); return e; });
+    const event = { stopPropagation() {} };"""
+
+
+@needs_node
+@pytest.mark.parametrize("box", ["session-list", "nf-episodes"])
+def test_a_card_goes_where_keep_watching_goes(tmp_path, box):
+    """The same film opened its page from one list and its lines from the other."""
+    rows = [film("b", srt_source="web", page_url="https://films.example/x"), video("a")]
+    code = CARDS + f'const [b, a] = cards("{box}", "b", "a");' + GO + "await b.onclick(); await a.onclick(); return [opened, posts];"
+    assert page(tmp_path, code, rows, answers={"POST /api/netflix/open": {"ok": True}}) == [
+        ["a"], [["/api/netflix/open", {"session": "b"}]]]
+
+
+@needs_node
+def test_the_lines_of_a_film_have_their_own_button(tmp_path):
+    rows = [film("b", srt_source="web"), video("a"), film("none", srt_source="none")]
+    code = CARDS + 'const [b] = cards("session-list", "b");' + GO + """b.querySelector(".scard-read").onclick(event);
+        const html = $("session-list").innerHTML.split("<article").slice(1); return [opened, posts, html.map((x) => [/data-id="(\\w+)"/.exec(x)[1], x.includes("scard-read")])];"""
+    opened, posts, has = page(tmp_path, code, rows)
+    assert (opened, posts) == (["b"], [])
+    assert dict(has) == {"b": True, "a": False, "none": False}, "only where there are lines, and aren't what the click opens"
+
+
+@needs_node
+def test_the_label_of_a_card_says_where_it_was_watched(tmp_path):
+    rows = [film("b", srt_source="web", page_url="https://player.example/embed/7", film_page="https://www.films.example/the-film#b"),
+            film("c", srt_source="web", page_url="https://player.example/embed/8")]
+    html = page(tmp_path, 'await loadSessions(); return $("session-list").innerHTML;', rows)
+    assert ">films.example<" in html and html.count(">player.example<") == 1
+
+
 def test_the_film_of_a_session_opens_in_chrome(tmp_path, monkeypatch):
     c, went = server(tmp_path), []
     monkeypatch.setattr(main, "_in_chrome", lambda u: went.append(u) or True)
@@ -225,6 +283,19 @@ def test_the_film_of_a_session_opens_in_chrome(tmp_path, monkeypatch):
         assert c.post("/api/netflix/open", json={"session": sid}).json() == {"ok": True}
     # the site keeps its own place: it isn't told any
     assert went == ["https://www.netflix.com/watch/81", "https://www.disneyplus.com/play/ab-1", page_url]
+
+
+@pytest.mark.parametrize("line, t", [(1, "?t=140"), (0, "?t=4"), (None, ""), (9, ""), (-1, "")])
+def test_netflix_opens_at_a_line(tmp_path, monkeypatch, line, t):
+    """When it is said in the film: its subtitles may be other ones, with their own times."""
+    c, went = server(tmp_path), []
+    monkeypatch.setattr(main, "_in_chrome", lambda u: went.append(u) or True)
+    lines = [{"start": 0, "end": 2, "text": "Un"}, {"start": 68, "end": 70, "text": "Dos"}]
+    sid, other = (new_session(media=m, page_url=u, transcript_json=json.dumps(lines)) for m, u in (("netflix:81", ""), ("web:h1", "https://films.example/x")))
+    main.db.set_sync(main.CON, sid, 4, 2)
+    for s in (sid, other):
+        assert c.post("/api/netflix/open", json={"session": s, "line": line}).json() == {"ok": True}
+    assert went == [f"https://www.netflix.com/watch/81{t}", "https://films.example/x"]
 
 
 def test_a_session_without_a_page_opens_nothing(tmp_path, monkeypatch):
@@ -281,6 +352,18 @@ def test_a_film_over_a_page_saves_its_place(tmp_path):
     assert 4 <= n <= 7, "every ten seconds or so"
     assert first[0] == "A" and first[1]["film"] is True
     assert last == ["A", {"pos": 700.5, "film": True}], "and when it is paused"
+
+
+@needs_node
+def test_it_says_on_which_page_it_is_being_watched(tmp_path):
+    """The one around, for a player of another site. An extension from before doesn't say it."""
+    got = page(tmp_path, OVER + """const go = async (id, more) => {
+          embedEpisode({ id, title: id, page: "https://player.example/7", duration: 2800, ...more }); await wait(); await subs(id);
+          posts.length = 0; watch(100, 30); return posts.at(-1); };
+        const said = await go("1", { tab: "https://films.example/x#b" }); return [said, await go("2")];""", search="?embed=web",
+               answers={"/api/sessions/A": {**OPEN, "id": "A", "srt_source": "web"}, "POST /api/streaming/open": {"session_id": "A"}})
+    assert [(sid, set(body) - {"pos"}, body.get("page")) for sid, body in got] == [
+        ("A", {"film", "page"}, "https://films.example/x#b"), ("A", {"film", "page"}, "")]
 
 
 @needs_node

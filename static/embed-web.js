@@ -6,7 +6,7 @@
 //
 // Loaded after embed.js; it uses app.js's functions only when run.
 
-let WEB = {};                     // what content.js says of the video: {page, duration, locked, fps}
+let WEB = {};                     // what content.js says of the video: {page, tab, duration, locked, fps}
 let WEB_OWN = null;               // its lines are the person's (a file, transcribed). null: not known yet
 let WEB_CLOSED = false;           // the note, closed with its cross
 let WEB_CHOOSING = false;         // the note, with lines on screen: which ones to use
@@ -29,7 +29,8 @@ function webEpisode(d) {
 }
 
 function webMore(d) {
-  WEB = { page: String(d.page || ""), duration: Number(d.duration) || 0, locked: !!d.locked, fps: Number(d.fps) || 0 };
+  // page: where the video is, a player's own address; tab: the page around it
+  WEB = { page: String(d.page || ""), tab: String(d.tab || ""), duration: Number(d.duration) || 0, locked: !!d.locked, fps: Number(d.fps) || 0 };
   EMBED_SITE.name = webHost();
   if (!$("embed-ask").hidden) webPaint();
 }
@@ -52,6 +53,8 @@ const WEB_OPTIONS = [
   // what was transcribed goes off now and then
   { id: "again", run: () => webTranscribe("", true),
     when: () => webCanHear() && WEB_CHOOSING && !webHearing() && SESSION?.srt_source === "whisper" },
+  // the ones other people uploaded, looked for in the same note (opensubs.js)
+  { id: "opensubs", when: () => osOn(), run: () => osOpen() },
   // the whole film can't be heard, but what plays in the tab can: enough for its lines
   { id: "sync", when: () => WEB_LOST && !!SEGS.length && EMBED_CAN.has("hear") && !syncDeaf(),
     run: () => { SYNC_DEAF = SESSION.id; openSync(); syncAuto(); } },
@@ -95,12 +98,14 @@ function webChoose() {
   closeSync();
   stopDict();
   WEB_CHOOSING = true;
+  osClose();
   webPaint();
   $("embed-ask").hidden = false;
 }
 
 function webClose() {
   WEB_CHOOSING = false;
+  osClose();
   $("embed-ask").hidden = true;
 }
 
@@ -129,6 +134,12 @@ async function webOpen() {
     if (!r) { embedNote("embed.lm_offline"); again(3000); return; }
     WEB_OWN = !!r.own;
     WEB_NEW = !r.session_id;
+    if (r.label && r.label !== embedSaid()) {       // what it answered until now was by the other name
+      EMBED_ALIAS = { ep, lang: SETTINGS?.language, said: r.label };
+      EMBED_SUBS = null;
+      EMBED_SUBS_UNTIL = Date.now() + EMBED_SITE.subsMs;
+      embedReport();
+    }
     if (WEB_OWN) {
       await embedShow(r.session_id);
       if (r.unfinished && EMBED_EP === ep) webTranscribe(r.unfinished);
@@ -143,8 +154,9 @@ async function webOpen() {
     return;
   }
   if (EMBED_SUBS.state !== "ok") { if (!SEGS.length) webAsk(); return; }
-  // more lines of the same video, with a word or a card open: when it is closed
-  if (SEGS.length && (popupsOpen() || NF_CAPTURING)) { again(1000); return; }
+  // more lines of the same video, with a word or a card open: when it is closed. And while
+  // it changes to another language, when it has changed
+  if (SEGS.length && (popupsOpen() || NF_CAPTURING || OL_BUSY)) { again(1000); return; }
   await webLines(EMBED_SUBS, false);
 }
 
@@ -167,7 +179,7 @@ async function webPage() {
 async function webLines(d, own, chosen = false) {
   const ep = EMBED_EP;
   const r = await webPost("/api/streaming/open", { site: "web", episode: ep, title: EMBED_TITLE, page: WEB.page,
-    lang: d.lang, format: d.format, text: d.text, own, chosen, partial: !!d.partial, duration: WEB.duration });
+    lang: embedIsIn(d.lang), format: d.format, text: d.text, own, chosen, partial: !!d.partial, duration: WEB.duration });
   if (EMBED_EP !== ep) return false;
   if (!r && chosen) return false;
   if (!r) { embedNote("embed.lm_offline"); if (!own) EMBED_RETRY = setTimeout(webOpen, 3000); return false; }

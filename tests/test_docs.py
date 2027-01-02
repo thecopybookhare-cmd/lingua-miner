@@ -126,13 +126,14 @@ def test_the_tutorial_tells_how_the_anki_import_works():
 
 
 def test_the_spanish_tutorial_keeps_up_with_the_english_one():
-    """The same sections, pictures and keys, and each page links to the other."""
+    """The same sections, pictures and keys, and each page links to the other. A picture of
+    the interface with text to read comes in both languages: `-es` is the Spanish one."""
     english = (ROOT / "docs" / "tutorial.md").read_text(encoding="utf-8")
     spanish = (ROOT / "docs" / "es" / "tutorial.md").read_text(encoding="utf-8")
 
     def shape(txt):
         return (re.findall(r"^(#{2,3}(?: \d+\.)?) ", txt, re.M),
-                [Path(p).name for p in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", txt)],
+                [Path(p).name.replace("-es.", ".") for p in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", txt)],
                 [k.replace("espacio", "space") for k in re.findall(r"^\| (`.+?) \|", txt, re.M)])
 
     assert shape(spanish) == shape(english)

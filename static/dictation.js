@@ -14,7 +14,6 @@
 // the end; rate, slow: the speed from before the slow one, and the slow one }
 let DICT = null;
 
-const DICT_TAIL = 0.2;           // s: the last sound goes on a little after the line
 const DICT_AWAY = 1.5;           // s out of the line: the film was moved by hand
 const DICT_SEEK = 4000;          // ms: if it isn't there by then, it won't come
 
@@ -29,12 +28,7 @@ function dictLineNow() {
   return dictFind(on >= 0 ? on : SegMap.next(SEGS, te, -1));
 }
 const dictFrom = () => filmAt(SEGS[DICT.i].start) + 0.01;
-function dictEnd() {
-  const { end } = SEGS[DICT.i], next = SEGS[DICT.i + 1];
-  const to = next ? Math.min(end + DICT_TAIL, Math.max(end, next.start - 0.05)) : end + DICT_TAIL;
-  // not the very end of the film: from there, play starts it over
-  return Math.min(filmAt(to), (V.duration || Infinity) - 0.05);
-}
+const dictEnd = () => lineOver(DICT.i);
 const dictAway = (t) => t < dictFrom() - DICT_AWAY || t > dictEnd() + DICT_AWAY;
 // a line is being recorded (by playing it) or the tab is heard: the film is theirs
 const dictBusy = () => !!(NF_CAPTURING || SYNC_EAR);

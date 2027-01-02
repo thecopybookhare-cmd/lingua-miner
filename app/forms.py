@@ -4,6 +4,7 @@ diccionari.txt (1.3M lines, "form lemma TAG") is downloaded once and dumped
 into a small SQLite index so lookups don't keep ~300 MB of dicts in RAM.
 Everything degrades to empty results when the file can't be fetched.
 """
+import re
 import sqlite3
 from pathlib import Path
 
@@ -17,6 +18,8 @@ _DB_PATH = config.MODELS_DIR / "forms.sqlite"         # legacy name (ca)
 _CON = None
 _TRIED = False
 _LANG = None
+# A verb form only said in the Balearics or in Valencia
+_REGIONAL = re.compile(r"V.{6}[BV]$")
 
 _POS = {"V": "VERB", "N": "NOUN", "A": "ADJ", "R": "ADV", "D": "DET",
         "P": "PRON", "C": "CONJ", "S": "ADP", "I": "INTJ", "M": "NUM",
@@ -103,17 +106,23 @@ def forget_failure() -> None:
         _TRIED = False
 
 
-def lookup(form: str) -> list[tuple[str, str]]:
-    """[(lemma, POS)] for the exact form, falling back to lowercase."""
+def readings(form: str) -> list[tuple[str, str, str]]:
+    """[(lemma, POS, tag)] for the exact form, falling back to lowercase."""
     con = _con()
     if con is None or not form:
         return []
     for f in dict.fromkeys((form, form.lower())):
-        rs = con.execute("SELECT DISTINCT lemma, pos FROM forms WHERE form=?",
-                         (f,)).fetchall()
+        rs = con.execute("SELECT lemma, pos, tag FROM forms WHERE form=?", (f,)).fetchall()
         if rs:
-            return [(r[0], r[1]) for r in rs]
+            # «obre» is «obrir» everywhere, and «obrar» only in Valencia
+            everywhere = [r for r in rs if not _REGIONAL.match(r[2])]
+            return everywhere or rs
     return []
+
+
+def lookup(form: str) -> list[tuple[str, str]]:
+    """[(lemma, POS)] for the exact form, falling back to lowercase."""
+    return list(dict.fromkeys((lemma, pos) for lemma, pos, _ in readings(form)))
 
 
 def verb_forms(lemma: str) -> list[tuple[str, str]]:

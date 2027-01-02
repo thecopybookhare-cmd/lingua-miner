@@ -1,0 +1,34 @@
+A|The doctor gave me a shot.|El médico me puso una inyección.|gave=give=VERB=pon*/pus*/d*; shot=shot=NOUN=inyección/vacuna/~disparo/~tiro
+V|She passed the exam.|Aprobó el examen.|passed=pass=VERB=aprob*/pas*; exam=exam=NOUN=examen
+A|Is this seat taken?|¿Está ocupado este asiento?|seat=seat=NOUN=asiento/sitio; taken=take=VERB=ocupad*/~tom*
+V|I grew out of it.|Lo dejé atrás con la edad.|grew=grow=VERB=dej*/super*/crec*
+A|My battery is dead.|Me quedé sin batería.|battery=battery=NOUN=batería/pila; dead=dead=ADJ=muert*/agotad*/descargad*/gastad*
+F|You're pulling my leg.|Me tomas el pelo.|pulling=pull=VERB=tom* el pelo/~tir*; leg=leg=NOUN=pelo/~pierna
+A|The bill, please.|La cuenta, por favor.|bill=bill=NOUN=cuenta/factura
+V|The bomb went off.|La bomba explotó.|went=go=VERB=explot*/estall*/~ir/~irse; bomb=bomb=NOUN=bomba
+A|He's in charge of the case.|Está a cargo del caso.|case=case=NOUN=caso/~caja
+V|We set off at dawn.|Salimos al amanecer.|set=set=VERB=sal*/part*/~pon*; dawn=dawn=NOUN=amanecer/alba/madrugada
+F|He's got a screw loose.|Le falta un tornillo.|screw=screw=NOUN=tornillo; loose=loose=ADJ=suelt*/falt*/floj*
+A|The soup is too hot.|La sopa está demasiado caliente.|soup=soup=NOUN=sopa; hot=hot=ADJ=caliente
+A|The sauce is hot.|La salsa pica.|hot=hot=ADJ=pic*/~calient*; sauce=sauce=NOUN=salsa
+J|Beat it, kid.|Lárgate, chaval.|Beat=beat=VERB=larg*/pir*/~golp*; kid=kid=NOUN=chaval/niñ*/chic*
+A|He drives a truck.|Conduce un camión.|drives=drive=VERB=conduc*/manej*; truck=truck=NOUN=camión/camioneta
+V|Turn up the volume.|Sube el volumen.|Turn=turn=VERB=sub*/~gir*; volume=volume=NOUN=volumen
+A|The jury reached a verdict.|El jurado llegó a un veredicto.|jury=jury=NOUN=jurado; reached=reach=VERB=lleg*/alcanz*; verdict=verdict=NOUN=veredicto
+F|She's over the moon.|Está loca de contenta.|moon=moon=NOUN=content*/gloria/feliz/nubes/~luna
+A|I booked a table.|Reservé una mesa.|booked=book=VERB=reserv*/~libro; table=table=NOUN=mesa
+V|He made up the whole story.|Se inventó toda la historia.|made=make=VERB=invent*/~hac*/~maquill*; story=story=NOUN=historia/cuento
+A|You deserve it.|Te lo mereces.|deserve=deserve=VERB=merec*
+A|Put your seat belt on.|Ponte el cinturón.|belt=belt=NOUN=cinturón; Put=put=VERB=pon*/abroch*
+V|The meeting was put off.|La reunión se aplazó.|put=put=VERB=aplaz*/pospon*/~pon*; meeting=meeting=NOUN=reunión
+F|Time to face the music.|Hora de dar la cara.|face=face=VERB=d* la cara/afront*/enfrent*/~cara; music=music=NOUN=cara/afront*/~música
+A|I hurt my ankle.|Me hice daño en el tobillo.|hurt=hurt=VERB=hac* daño/lastim*/her*/dol*; ankle=ankle=NOUN=tobillo
+V|She takes after her mother.|Se parece a su madre.|takes=take=VERB=parec*/sal* a/~tom*
+A|The kettle is boiling.|El agua está hirviendo.|kettle=kettle=NOUN=tetera/hervidor; boiling=boil=VERB=herv*/hirv*
+V|We're running out of gas.|Nos estamos quedando sin gasolina.|running=run=VERB=qued*/acab*/agot*/~corr*; gas=gas=NOUN=gasolina/~gas
+F|Don't beat around the bush.|No te andes por las ramas.|beat=beat=VERB=and* por las ramas/rodeos/~golp*; bush=bush=NOUN=and* por las ramas/rodeos/~arbusto
+A|He owns a hardware store.|Tiene una ferretería.|owns=own=VERB=ten*/tien*/pose*/dueñ*; hardware=hardware=NOUN=ferreter*/~hardware
+V|Let's get out of here.|Vámonos de aquí.|get=get=VERB=sal*/ir*/vám*/larg*/~consegu*
+A|There's a patch on his elbow.|Lleva un parche en el codo.|patch=patch=NOUN=parche/remiendo; elbow=elbow=NOUN=codo
+J|That guy is a snitch.|Ese tío es un soplón.|guy=guy=NOUN=tío/tipo/chico/hombre; snitch=snitch=NOUN=sopl*/chivat*/delat*
+A|You should sue them.|Deberías demandarlos.|sue=sue=VERB=demand*

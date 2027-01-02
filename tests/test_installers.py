@@ -192,14 +192,14 @@ def test_the_startup_check_does_not_share_a_file_with_other_users(tmp_path):
 
 def test_windows_installer_says_what_it_is_and_what_it_sends():
     """A signed file needs its name and version inside, and whoever installs it
-    is told about the weekly check before it starts, not after."""
+    is told about the daily check before it starts, not after."""
     iss = (ROOT / "installer/windows/LinguaMiner.iss").read_text(encoding="utf-8-sig")
     for line in ("VersionInfoVersion={#AppVersion}", "VersionInfoProductVersion={#AppVersion}",
                  "VersionInfoProductName={#AppName}", "VersionInfoDescription={#AppName} Setup"):
         assert f"\n{line}\n" in iss, line
-    for lang, week in (("en", "once a week"), ("es", "una vez por semana"), ("ca", "un cop per setmana")):
+    for lang, day in (("en", "once a day"), ("es", "una vez al día"), ("ca", "un cop al dia")):
         welcome = next(x for x in iss.splitlines() if x.startswith(f"{lang}.WelcomeLabel2="))
-        assert week in welcome and "/docs/privacy.md" in welcome, lang
+        assert day in welcome and "/docs/privacy.md" in welcome, lang
 
 
 # ── Windows: one line, as on a Mac ──

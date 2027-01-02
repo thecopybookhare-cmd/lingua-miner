@@ -14,6 +14,18 @@ def detok(pieces: list[str]) -> str:
     return out.replace("<unk>", "").strip()
 
 
+_AGAIN = re.compile(r"(\b[^\W\d_]+\b)((?:[\s,]+\1\b){3,})", re.I)
+
+
+def unstuck(out: str, text: str) -> str:
+    """Without the word it couldn't stop writing: «quién» gave «quién» 255 times. One the
+    original repeats too is left alone («ja, ja, ja, ja»)."""
+    def times(m) -> int:
+        return len(re.findall(re.escape(m[1]), m[0], re.I))
+    there = max((times(m) for m in _AGAIN.finditer(text)), default=1)
+    return _AGAIN.sub(lambda m: m[0] if times(m) <= there + 2 else m[1], out)
+
+
 def _find_sp(model_dir: Path) -> Path:
     """The model's SentencePiece. OPUS-MT ships source.spm/target.spm separately
     (we encode with the source one); Softcatalà ships a single shared
@@ -26,6 +38,12 @@ def _find_sp(model_dir: Path) -> Path:
         if hits:
             return hits[0]
     raise FileNotFoundError("no SentencePiece model in " + str(model_dir))
+
+
+def _most(pieces: list[str]) -> int:
+    """How many pieces a translation may have: with the 256 it comes with, one that gets
+    stuck took a second."""
+    return min(256, 3 * len(pieces) + 20)
 
 
 class _Engine:
@@ -60,17 +78,17 @@ class _Engine:
             src, tgt = self.nllb["src"], self.nllb["tgt"]
             res = self.tr.translate_batch([[src] + toks + ["</s>"]],
                                           target_prefix=[[tgt]],
-                                          beam_size=4, max_batch_size=1)
+                                          beam_size=4, max_batch_size=1, max_decoding_length=_most(toks))
             out = res[0].hypotheses[0]
             if out and out[0] == tgt:        # the forced prefix isn't translation
                 out = out[1:]
-            return detok(out)
+            return unstuck(detok(out), text)
         if self.target_token:
             toks = [self.target_token] + toks
         if self.eos:
             toks = toks + ["</s>"]
-        res = self.tr.translate_batch([toks], beam_size=2, max_batch_size=1)
-        return detok(res[0].hypotheses[0])
+        res = self.tr.translate_batch([toks], beam_size=2, max_batch_size=1, max_decoding_length=_most(toks))
+        return unstuck(detok(res[0].hypotheses[0]), text)
 
     def leaning(self, text: str, word: str, line: str, small: set[str]) -> list[tuple[str, float]]:
         """The words of the translated line and how much each one leans on this
@@ -210,6 +228,13 @@ def _english_spec() -> dict:
 def _present(spec: dict) -> bool:
     d = config.MODELS_DIR / spec["dir"]
     return d.exists() and any(d.glob("**/model.bin"))
+
+
+def there(code: str) -> bool:
+    """Has this language been downloaded, into the one of the person?"""
+    from . import languages
+    with languages.held(code):
+        return _present(languages.translate_spec())
 
 
 def english_ready() -> bool:

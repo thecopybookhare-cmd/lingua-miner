@@ -10,16 +10,20 @@ import unicodedata
 
 # What a card has, in the order it goes in when several things share a field, and the
 # field of our note types where it is
-OURS = {"word": "Paraula", "sentence": "Frase", "picture": "Imatge", "audio": "Audio",
-        "word_tr": "ParaulaES", "sentence_tr": "FraseES", "definition": "Definicio",
+OURS = {"word": "Paraula", "word_reading": "Lectura", "sentence": "Frase", "sentence_reading": "FraseLectura",
+        "picture": "Imatge", "audio": "Audio", "word_tr": "ParaulaES", "sentence_tr": "FraseES", "definition": "Definicio",
         "examples": "Exemples", "notes": "Notes", "source": "Font", "freq": "Freq"}
 CONTENT = tuple(OURS)
 QUESTION = ("word", "sentence", "picture", "audio")
+READINGS = ("word_reading", "sentence_reading")          # only Japanese has them
 
 # What people call those fields: the best name first. Without accents, spaces or capitals.
 _NAMES = {
     "word": "expression targetword word vocab vocabulary vocabword palabra paraula term termino terme lemma mot wort parola",
     "sentence": "sentence targetsentence frase oracion context contexto phrase satz text examplesentence",
+    "word_reading": "expressionfurigana wordfurigana vocabfurigana targetwordfurigana furigana expressionreading "
+                    "wordreading vocabreading targetwordreading reading lectura",
+    "sentence_reading": "sentencefurigana expressionsentencefurigana contextfurigana sentencereading fraselectura",
     "picture": "picture screenshot image snapshot photo imagen imatge images img foto captura",
     "audio": "sentenceaudio audiosentence audio sound sonido so",
     "word_tr": "wordtranslation wordmeaning targetwordtranslation meaning significado significat english",
@@ -52,7 +56,7 @@ def guess(fields: list[str], kind: str = "word") -> dict[str, str]:
         # «Front» and «Back», or names that say nothing: the question and the answer
         front, back = fields[0], fields[min(1, len(fields) - 1)]
         asked = set(QUESTION) - ({"word"} if kind == "sentence" else set())
-        return {what: front if what in asked else back for what in CONTENT}
+        return {what: "" if what in READINGS else front if what in asked else back for what in CONTENT}
     if kind == "sentence" and not out["sentence"]:      # «Expression», with no field for a sentence
         out["sentence"], out["word"] = out["word"], ""
     # what the word means is what the card is for: it shares a field before being left out
@@ -104,18 +108,36 @@ def add(ours: dict[str, str], places: dict[str, str], now: dict[str, str],
     return out
 
 
-def mark(sentence: str, word: str) -> str:
-    """The sentence, as HTML, with the word in bold. If the word is the whole sentence
-    there is nothing to point out."""
+def where(sentence: str, word: str) -> tuple[int, int] | None:
+    """From where to where the word is, to point it out. If it is the whole sentence there
+    is nothing to point out."""
     word = word.strip()
     # «faire semblant», in «il fait semblant»: the longest of its words that is there,
     # with another ending too («freaked out», of «freak out»)
     parts = sorted(word.split(), key=len, reverse=True) if " " in word else []
     m = _find(sentence, word) or next(filter(None, (_find(sentence, w, 3) for w in parts)), None)
-    if not m or not re.search(r"\w", sentence[:m.start()] + sentence[m.end():]):
+    return m.span() if m and re.search(r"\w", sentence[:m.start()] + sentence[m.end():]) else None
+
+
+def mark(sentence: str, word: str) -> str:
+    """The sentence, as HTML, with the word in bold."""
+    found = where(sentence, word)
+    if not found:
         return html.escape(sentence, quote=False)
-    a, b, c = (html.escape(x, quote=False) for x in (sentence[:m.start()], m[0], sentence[m.end():]))
+    a, b, c = (html.escape(x, quote=False) for x in (sentence[:found[0]], sentence[slice(*found)], sentence[found[1]:]))
     return f"{a}<b>{b}</b>{c}"
+
+
+def readings_for(fields: dict[str, str], places: dict[str, str], templates: dict) -> dict[str, str]:
+    """The readings as their design expects them. The usual is «行[い]く», for Anki to put it over
+    the kanji; in a field that is shown as it is, only how it is read: «いく»."""
+    out, sides = dict(fields), "".join(side or "" for card in templates.values() for side in card.values())
+    for what in READINGS:
+        field, value = places.get(what), fields.get(OURS[what])
+        if field and value and "furigana" not in _plain(field) and not re.search(
+                r"\{\{[^{}]*\b(?:furigana|kana|kanji):[^{}]*" + re.escape(field) + r"\}\}", sides):
+            out[OURS[what]] = re.sub(r" ?[^ >]+?\[(.+?)\]", r"\1", value)
+    return out
 
 
 def _find(sentence: str, word: str, ending: int = 0) -> re.Match | None:

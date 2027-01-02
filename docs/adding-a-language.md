@@ -31,12 +31,13 @@ spaCy's POS tagger. Drop spaCy and you're back to the naive version that
 recommends every name in the show. There's a regex fallback tokenizer, but it
 only splits on spaces and gives no lemma.
 
-**One language where the fallback is fatal.** Chinese doesn't put spaces
-between words. Run the regex tokenizer on 我昨天晚上看了一部很好的电影。 and you
-get a single token, the entire sentence. Chinese only works because
-`zh_core_web_sm` exists and does the segmentation, which is why its profile
-carries `spacy_required`. Bulgarian, by contrast, degrades gracefully: the
-regex splits it fine, you just lose the lemmas.
+**The languages where that fallback is fatal.** Chinese and Japanese don't put
+spaces between words. Run the regex tokenizer on 我昨天晚上看了一部很好的电影。 and
+you get a single token, the entire sentence. So without their spaCy model they use
+the splitters wordfreq brings, jieba and MeCab (`app/nospaces.py`). spaCy's are
+better: jieba doesn't say what kind of word each one is. Another language without
+spaces needs its own there. Bulgarian, by contrast, degrades gracefully: the regex
+splits it fine, you just lose the lemmas.
 
 **And the CJK languages need an extra.** wordfreq can't tokenize Chinese
 without `jieba`, or Japanese and Korean without MeCab, and it doesn't complain
@@ -194,3 +195,11 @@ that out on its own and the Spanish option stops being offered.
 
 Finally, add the display name to `static/i18n.js` under `lang.<code>` in all
 three UI languages. `tests/test_i18n.py` fails if you forget one.
+
+Draw its flag in `FLAGS`, in `static/lang-menu.js`: an SVG of 24 × 16. It is what the sidebar
+shows. Where several countries speak it, use the one of its voice. `tests/test_lang_menu.py`
+fails if there is none.
+
+`app/other_language.py` notices when a video is in another language than the one studied.
+`tests/test_other_language.py` asks for a few sentences in the new one, and if it isn't written
+with Latin letters, add its letters to `_SCRIPTS` and `_SCRIPT_OF`.

@@ -3,6 +3,7 @@ import re
 
 import pytest
 
+from app import notetypes
 from tests import fakebrowser
 
 pytestmark = fakebrowser.needs_node
@@ -115,3 +116,19 @@ def test_choosing_one_saves_it_and_an_error_goes_back(tmp_path):
     assert got["sent"][0] == ["/api/anki/note-type", {"kind": "word", "name": "Basic"}]
     assert got["first"][0] == "Basic" and "«Basic»" in got["first"][1]
     assert got["now"] == "Basic" and "«Cloze»" in got["last"]
+
+
+def test_the_places_for_the_readings_are_only_for_japanese(tmp_path):
+    got = _note_types(tmp_path, """
+      const rows = () => ["nt-word_reading", "nt-sentence_reading"].map((id) => $("set-nt-fields").innerHTML.includes(id));
+      const before = rows();
+      SETTINGS.language = "ja";
+      paintNoteType();
+      return { before, after: rows() };
+    """)
+    assert got == {"before": [False, False], "after": [True, True]}
+
+
+def test_the_page_asks_for_every_place_there_is():
+    code = (fakebrowser.ROOT / "static" / "cards.js").read_text(encoding="utf-8")
+    assert set(re.findall(r'"(\w+)"', re.search(r"const PLACES = \[(.*?)\]", code, re.S)[1])) == set(notetypes.CONTENT)

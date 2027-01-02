@@ -233,8 +233,9 @@ def check() -> dict:
     }
 
 
-# ---------- the weekly notice ----------
-WEEK = 7 * 86400
+# ---------- the notice of a new version ----------
+DAY = 86400
+WEEK = 7 * DAY
 _NOTICE_LOCK = threading.Lock()
 
 
@@ -255,32 +256,57 @@ def _follows_releases() -> bool:
     return is_git_checkout() and _git("branch", "--show-current").stdout.strip() == "main"
 
 
+def _read_note() -> dict:
+    """What GitHub said last, and when the person left it for later."""
+    try:
+        note = json.loads((config.APP_DIR / "update-check.json").read_text(encoding="utf-8"))
+        return {"checked": float(note["checked"]), "latest": str(note["latest"]),
+                **({"later": float(note["later"])} if "later" in note else {})}
+    except (OSError, ValueError, TypeError, KeyError):
+        return {"checked": 0.0, "latest": ""}
+
+
+def _write_note(note: dict) -> None:
+    (config.APP_DIR / "update-check.json").write_text(json.dumps(note), encoding="utf-8")
+
+
+def _within(since: float, span: float) -> bool:
+    """A clock set back would leave `since` in the future: it doesn't count."""
+    return 0 <= time.time() - since < span
+
+
 def notice() -> dict:
     """{"latest": "1.47.0"} if there is a newer version, {} if there isn't.
+    With "later": True, the person has already said "not now" this week.
 
-    It asks GitHub once a week and remembers the answer. A failure is silent and
+    It asks GitHub once a day and remembers the answer. A failure is silent and
     isn't remembered: the next time the app opens, it asks again."""
     from . import diagnostics
     if not _follows_releases():
         return {}
-    path = config.APP_DIR / "update-check.json"
     with _NOTICE_LOCK:                  # two windows: one question
-        try:
-            note = json.loads(path.read_text(encoding="utf-8"))
-            checked, latest = float(note["checked"]), str(note["latest"])
-        except (OSError, ValueError, TypeError, KeyError):
-            checked, latest = 0.0, ""
-        # a clock set back would leave `checked` in the future
-        if not 0 <= time.time() - checked < WEEK:
+        note = _read_note()
+        if not _within(note["checked"], DAY):
             try:
                 found = _published()
                 if found:
-                    latest = found
-                    path.write_text(json.dumps({"checked": time.time(), "latest": latest}),
-                                    encoding="utf-8")
+                    if found != note["latest"]:
+                        note.pop("later", None)         # that was about another version
+                    note.update(checked=time.time(), latest=found)
+                    _write_note(note)
             except (requests.RequestException, OSError, KeyError, ValueError):
                 pass
-    return {"latest": latest} if _numbers(latest) > _numbers(diagnostics._version()) else {}
+    if _numbers(note["latest"]) <= _numbers(diagnostics._version()):
+        return {}
+    return {"latest": note["latest"], **({"later": True} if _within(note.get("later", 0.0), WEEK) else {})}
+
+
+def later() -> None:
+    """Not now: the window stays away for a week; the line in the sidebar stays."""
+    with _NOTICE_LOCK:
+        note = _read_note()
+        if note["latest"]:
+            _write_note({**note, "later": time.time()})
 
 
 def apply() -> dict:

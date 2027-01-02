@@ -62,15 +62,28 @@ LEMMAS = {
 }
 
 
+# As spaCy cuts: «d'accord» is «d'» and «accord», and «I'm», «I» and «'m»
+_PIECES = r"[^\W_]+(?=['’](?:m|s|re|ve|ll)\b)|['’](?:m|s|re|ve|ll)\b|[^\W_]+['’]|[^\W_]+|[^\w\s]"
+
+
 def _tokenize(text: str) -> list[dict]:
     out = []
-    for m in re.finditer(r"[^\W_]+['’]|[^\W_]+|[^\w\s]", text):
+    for m in re.finditer(_PIECES, text):
         w = m.group(0)
-        word = w[0].isalpha()
+        word = w[-1].isalpha() or w[0].isalpha()
         lemma, pos = LEMMAS.get(w.lower(), (w.lower(), "NOUN")) if word else ("", "")
         out.append({"t": w, "lemma": lemma, "pos": pos, "is_word": word, "zipf": 4.0,
                     "ws": " " if text[m.end():m.end() + 1] == " " else ""})
     return out
+
+
+@pytest.fixture(autouse=True)
+def _only_the_dictionaries(monkeypatch):
+    """The hand-made list (idioms.py) has its own tests, and it goes first. Here, only
+    what may be written with hyphens."""
+    everything = expressions.idioms.entries
+    monkeypatch.setattr(expressions.idioms, "entries",
+                        lambda code: [e for e in everything(code) if "-" in e[0] or e[0] == "coming of age"])
 
 
 @pytest.fixture
@@ -253,7 +266,6 @@ def test_the_other_dictionary_goes_first_if_the_line_says_it(fr):
 # ---------- which of its translations ----------
 
 def test_the_translation_the_line_says_goes_first(fr):
-    fr.setattr(expressions.idioms, "entries", lambda code: [])       # here, only the dictionaries
     """Los verbos ingleses con partícula tienen muchas («turn off»: cerrar,
     salir, apagar…) y solo se ven tres: la buena podía quedar fuera."""
     x = _look(fr, "tomber", "Laisser tomber.", "Dejar caer.")["expression"]
@@ -264,7 +276,6 @@ def test_the_translation_the_line_says_goes_first(fr):
 
 
 def test_endless_translations_go_last_and_have_no_invisible_spaces(fr):
-    fr.setattr(expressions.idioms, "entries", lambda code: [])       # here, only the dictionaries
     x = _look(fr, "hâte", "Avoir hâte.")["expression"]
     assert x["es"] == ("no ver la hora de, esperar/aguardar con entusiasmo/emoción (a/por)")
     assert "\u200b" not in "".join(g for g, _ in wikdict.lookup("avoir hâte"))
@@ -452,7 +463,7 @@ def _hyphens(monkeypatch, code, pieces=None):
 
     def tokenize(text):
         out, at = [], 0
-        for w in pieces or re.findall(r"[^\W_]+['’]|[^\W_]+|[^\w\s]", text):
+        for w in pieces or re.findall(_PIECES, text):
             at = text.index(w, at) + len(w)
             word = any(c.isalpha() for c in w) and w[0] != "-"          # «-moi» doesn't count as a word
             out.append({"t": w, "lemma": lemmas.get(w.lower(), w.lower()) if word else "", "pos": "NOUN" if word else "",

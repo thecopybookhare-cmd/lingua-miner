@@ -33,29 +33,31 @@ const [ext, plan] = [process.argv[2], JSON.parse(process.argv[3])];
 const log = [], clicks = [], heard = [], starts = [], updated = new Set();
 let gesture = false, turn = 0;
 const looks = plan.looks;                       // what each look at the tab finds
+const sites = [...(plan.sites || [])];          // what the person has allowed
+// the first answer to something asked in the click still counts as the click
+const answer = (ms, then) => { const mine = gesture; setTimeout(() => { gesture = mine; then(); gesture = false; }, ms); };
 const chrome = {
   runtime: { lastError: null, onInstalled: { addListener: (f) => starts.push(f) }, onStartup: { addListener: (f) => starts.push(f) },
              onMessage: { addListener: (f) => heard.push(f) }, sendMessage: async () => {} },
   storage: { local: { get: async (d) => ({ ...d, ...plan.saved }) } },
   action: { setBadgeText: async ({ text }) => { log.push("badge " + text); }, onClicked: { addListener: (f) => clicks.push(f) } },
-  tabs: { create() {}, onRemoved: { addListener() {} }, get: async () => ({ title: "The tab" }),
+  tabs: { create() {}, onRemoved: { addListener() {} }, get: async () => plan.tab || { title: "The tab" },
           onUpdated: { addListener: (f) => updated.add(f), removeListener: (f) => updated.delete(f) },
-          sendMessage: async (id, m, o) => { log.push([m.type, m.what || m.host || "", o && o.frameId, ...(m.quiet ? ["quiet"] : [])]); return { enabled: false }; } },
-  permissions: { request(q, cb) {
-    log.push(["ask", q.origins, gesture]);
-    if (plan.answer !== undefined) setTimeout(() => cb(plan.answer), 5); } },
+          sendMessage: async (id, m, o) => { log.push([m.type, [m.what, m.host].filter(Boolean).join(" "), o && o.frameId, ...(m.quiet ? ["quiet"] : [])]); return { enabled: false }; } },
+  permissions: {
+    getAll: (cb) => answer(plan.late ? 3 : 0, () => cb({ permissions: [], origins: [...sites] })),
+    request(q, cb) {
+      log.push(["ask", q.origins, gesture]);
+      if (plan.answer !== undefined) setTimeout(() => { if (plan.answer) sites.push(...q.origins); cb(plan.answer); }, 5); } },
 };
 if (!plan.store) chrome.scripting = { executeScript(o, cb) {
   const what = o.files.join(" ");
   if (what === "web-video.js") {
     const seen = looks[Math.min(turn++, looks.length - 1)];
-    // the first answer to the click still counts as the click
-    const mine = gesture;
-    setTimeout(() => {
-      gesture = mine;
+    answer(1, () => {
       chrome.runtime.lastError = seen ? null : { message: "Cannot access" };
       cb(seen && seen.map(({ id, ...result }) => ({ frameId: id, result })));
-      chrome.runtime.lastError = null; gesture = false; }, 1);
+      chrome.runtime.lastError = null; });
     return;
   }
   log.push(["put", what, o.target.frameIds[0], o.world || ""]);
@@ -79,6 +81,7 @@ const click = (url = "https://films.example/x") => {
 
 FILM = {"secs": 5400, "playing": True, "area": 300000}
 PLAYER = {"origin": "https://player.example", "player": True, "area": 360000}
+ALL = ["http://*/*", "https://*/*"]
 
 
 def frame(id=0, origin="https://films.example", film=None, frames=(), on="", here=False):
@@ -91,6 +94,16 @@ def click(tmp_path, *looks, **plan):
 
 def types(log):
     return [x[0] if isinstance(x, list) else x for x in log]
+
+
+@node
+@pytest.mark.parametrize("tab, said", [
+    ({"title": "The Film", "url": "https://films.example/x#server-b"}, {"title": "The Film", "url": "https://films.example/x#server-b"}),
+    ({"title": "The Film"}, {"title": "The Film", "url": ""}),       # Chrome keeps the address of a page it can't see
+    ({}, {"title": "", "url": ""}),
+])
+def test_a_player_in_a_frame_asks_what_the_tab_has(tmp_path, tab, said):
+    assert click(tmp_path, [frame()], tab=tab, steps='return await say({ type: "tab" });')["out"] == said
 
 
 @node
@@ -150,14 +163,14 @@ def test_a_player_of_another_site_is_asked_for_in_the_click_itself(tmp_path):
     got = click(tmp_path, [frame(frames=[PLAYER])], [frame(frames=[PLAYER], here=True), frame(4, "https://player.example", FILM)],
                 answer=True)["log"]
     assert ["ask", ["https://player.example/*"], True] in got, "later, Chrome doesn't take the question"
-    assert ["say", "asking", 0] in got
+    assert ["say", "asking player.example", 0] in got
     assert ["rest", "", 0] in got and ["start", "", 4] in got
 
 
 @node
 def test_no_is_no(tmp_path):
     log = click(tmp_path, [frame(frames=[PLAYER])], answer=False)["log"]
-    assert ["say", "denied", 0] in log
+    assert ["say", "denied player.example", 0] in log
     assert "start" not in types(log) and "wait" not in types(log)
 
 
@@ -168,7 +181,87 @@ def test_a_player_inside_a_player_needs_another_click(tmp_path):
     log = click(tmp_path, [frame(frames=[PLAYER])],
                 [frame(frames=[PLAYER]), frame(4, "https://player.example", frames=[inner])], answer=True)["log"]
     assert [x[1] for x in log if x[0] == "ask"] == [["https://player.example/*"]]
-    assert ["wait", "inner.example", 0] in log
+    assert ["wait", "more inner.example", 0] in log
+
+
+# A player often loads in another site than the one its address says, and Chrome doesn't
+# tell which: with the yes to the first one, it was asked for again and again.
+
+@node
+@pytest.mark.parametrize("late", [False, True])
+def test_a_player_that_goes_on_to_another_site(tmp_path, late):
+    """Its own is allowed already, and that isn't enough: the question is about all of them,
+    in the same click, whichever of the two answers from Chrome comes first."""
+    log = click(tmp_path, [frame(frames=[PLAYER])], [frame(frames=[PLAYER]), frame(4, "https://real.example", FILM)],
+                sites=["https://player.example/*"], answer=True, late=late)["log"]
+    assert [x for x in log if x[0] == "ask"] == [["ask", ALL, True]]
+    assert ["say", "askingAll player.example", 0] in log and ["start", "", 4] in log
+
+
+@node
+def test_all_of_them_only_when_its_own_was_not_enough(tmp_path):
+    log = click(tmp_path, [frame(frames=[PLAYER])], answer=True, steps="click(); await rest(20); click(); await rest(20);")["log"]
+    assert [x[1] for x in log if x[0] == "ask"] == [["https://player.example/*"], ALL]
+    assert ["wait", "jumps player.example", 0] in log, "the click that is missing has to be asked for"
+
+
+@node
+def test_no_to_all_of_them(tmp_path):
+    log = click(tmp_path, [frame(frames=[PLAYER])], sites=["https://player.example/*"], answer=False)["log"]
+    assert ["say", "deniedAll player.example", 0] in log
+    assert "start" not in types(log) and "wait" not in types(log)
+
+
+@node
+def test_a_player_of_nobody_knows_where(tmp_path):
+    """The page says it is its own, or a script took it there: there is no name to ask for."""
+    log = click(tmp_path, [frame(frames=[{**PLAYER, "origin": ""}])])["log"]
+    assert [x for x in log if x[0] == "ask"] == [["ask", ALL, True]]
+
+
+@node
+def test_a_player_still_loading_has_not_gone_anywhere(tmp_path):
+    slow = {**PLAYER, "loading": True}
+    log = click(tmp_path, [frame(frames=[slow])], sites=["https://player.example/*"], answer=True)["log"]
+    assert "ask" not in types(log) and ["wait", "", 0] in log
+    assert [x[1] for x in click(tmp_path, [frame(frames=[slow])])["log"] if x[0] == "ask"] == [["https://player.example/*"]]
+
+
+@node
+def test_where_it_went_is_allowed_too(tmp_path):
+    """There is only no video yet: asking for all of them would be too much."""
+    sites, there = ["https://player.example/*", "https://real.example/*"], frame(4, "https://real.example")
+    log = click(tmp_path, [frame(frames=[PLAYER]), there], sites=sites)["log"]
+    assert "ask" not in types(log) and ["wait", "", 0] in log
+    # a frame of the page itself says nothing about the player
+    assert "ask" in types(click(tmp_path, [frame(frames=[PLAYER]), frame(4)], sites=sites)["log"])
+
+
+@node
+def test_with_all_of_them_allowed_there_is_nothing_left_to_ask(tmp_path):
+    log = click(tmp_path, [frame(frames=[PLAYER])], sites=ALL, answer=True)["log"]
+    assert "ask" not in types(log) and ["wait", "", 0] in log
+    # an advertisement that can't be reached doesn't hide a film that is stopped
+    clip = {"secs": 5400, "playing": False, "area": 40000}
+    assert ["start", "", 0] in click(tmp_path, [frame(film=clip, frames=[PLAYER])], sites=ALL)["log"]
+
+
+@node
+def test_an_ad_in_a_frame_of_its_own(tmp_path):
+    """With all of them allowed it can be reached, and it plays before the film does."""
+    film = frame(4, "https://player.example", {**FILM, "playing": False})
+    for clip, goes in (({"secs": 30, "area": 75000}, 4), ({"secs": 0, "area": 75000}, 5), ({"secs": 30, "area": 500000}, 5)):
+        log = click(tmp_path, [frame(), frame(5, "https://ads.example", {**clip, "playing": True}), film], sites=ALL)["log"]
+        assert ["start", "", goes] in log, clip      # the others: a live one, and a trailer larger than the film
+
+
+@node
+@pytest.mark.parametrize("site, covers", [
+    ("https://player.example/*", True), ("*://player.example/*", True), ("*://*.player.example/*", True), ("*://*.example/*", True),
+    ("http://player.example/*", False), ("https://other.example/*", False), ("https://*.layer.example/*", False), ("<all_urls>", False)])
+def test_how_chrome_writes_what_is_allowed(tmp_path, site, covers):
+    asked = [x[1] for x in click(tmp_path, [frame(frames=[PLAYER])], sites=[site])["log"] if x[0] == "ask"]
+    assert asked == [ALL if covers else ["https://player.example/*"]]
 
 
 @node
@@ -180,13 +273,16 @@ def test_only_the_player_is_asked_for_not_the_ads(tmp_path):
 
 @node
 def test_a_player_nobody_can_enter(tmp_path):
-    """A sandboxed frame has no site of its own: Chrome doesn't let extensions in, and
-    asking for permission or saying «press play» would lead nowhere."""
+    """A sandboxed frame has no site of its own, and the overlay doesn't work inside: asking
+    for permission or saying «press play» would lead nowhere."""
     sealed = {**PLAYER, "sealed": True}
     log = click(tmp_path, [frame(frames=[sealed])], answer=True)["log"]
-    assert ["say", "blocked", 0] in log
-    assert "ask" not in types(log) and "wait" not in types(log)
+    assert "ask" not in types(log) and ["wait", "blocked", 0] in log
     assert "start" in types(click(tmp_path, [frame(film=FILM, frames=[sealed])])["log"])
+    # with permission its video is seen, also if it is the site's answer that closes it
+    for around in (sealed, PLAYER):
+        log = click(tmp_path, [frame(frames=[around]), frame(4, "null", FILM)], sites=ALL)["log"]
+        assert ["wait", "blocked", 0] in log and "start" not in types(log)
 
 
 @node
@@ -201,8 +297,18 @@ def test_before_there_is_a_video_it_waits(tmp_path):
     got = click(tmp_path, [frame()], [frame(here=True)], [frame(here=True), frame(4, "https://films.example", FILM)],
                 steps="click(); await rest(20); const a = await say({ type: 'look' }); const b = await say({ type: 'look' }); return [a, b];")
     assert ["wait", "", 0] in got["log"]
-    assert got["out"] == [{"found": False, "host": ""}, {"found": True, "host": ""}]
+    assert got["out"] == [{"found": False}, {"found": True}]
     assert ["start", "", 4] in got["log"]
+
+
+@node
+def test_while_it_waits_it_says_whose_the_player_is(tmp_path):
+    look = "return await say({ type: 'look' });"
+    for sites, what in (([], "more"), (["https://player.example/*"], "jumps")):
+        got = click(tmp_path, [frame(frames=[PLAYER])], sites=sites, steps=look)["out"]
+        assert got == {"found": False, "what": what, "host": "player.example"}
+    # an advertisement nobody can enter, before the film: it isn't the page that doesn't let it
+    assert click(tmp_path, [frame(frames=[{**PLAYER, "sealed": True}])], steps=look)["out"] == {"found": False}
 
 
 @node
@@ -470,9 +576,14 @@ def test_its_title(page, raw, title):
 
 def test_a_player_in_a_frame_has_the_title_of_the_tab(page):
     got = page("""box.top = { get location() { throw new Error("other site"); } };
-      const say = (own, outer) => { doc.title = own; S.outer = outer; return S.title(); };
-      return [say("", "(1) The Film"), say("Video Player", "The Film"), say("Own name", "The Film"), S.more().page];""")
-    assert got == ["The Film", "The Film", "Own name", "https://films.example/watch?id=7"]
+      const none = S.more().tab, say = (own, title) => { doc.title = own; S.outer = { title, url: "https://pages.example/the-film#b" }; return S.title(); };
+      return [say("", "(1) The Film"), say("Video Player", "The Film"), say("Own name", "The Film"), none, S.more().page, S.more().tab];""")
+    assert got[:3] == ["The Film", "The Film", "Own name"]
+    assert got[3:] == ["", "https://films.example/watch?id=7", "https://pages.example/the-film#b"], "the player's, and the page around"
+
+
+def test_the_page_it_is_watched_on(page):
+    assert page("return [S.more().page, S.more().tab];") == ["https://films.example/watch?id=7"] * 2
 
 
 def test_what_the_page_asked_for(page):
@@ -575,15 +686,26 @@ def test_in_fullscreen_the_overlay_goes_inside(page):
 def test_which_frames_are_players(page):
     got = page("""
       const f = (o) => new El("iframe", { src: "https://p.example/1", allow: "", getAttribute: (k) => o.sandbox ?? null, hasAttribute: () => "sandbox" in o, ...o });
-      body.add(f({ allowFullscreen: true }), f({ rect: [0, 0, 300, 50] }), f({ src: "about:blank", allowFullscreen: true }),
+      body.add(f({ allowFullscreen: true }), f({ rect: [0, 0, 300, 50] }), f({ src: "about:blank", allowFullscreen: true, contentDocument: {} }),
         f({ rect: [0, 0, 300, 250] }), f({ allow: "autoplay", sandbox: "allow-scripts" }), f({ allow: "autoplay", sandbox: "allow-scripts allow-same-origin" }));
       return V.look().frames.map((x) => [x.player, x.sealed]);""")
     assert got == [[True, False], [True, True], [True, False]]
 
 
+def test_a_frame_that_is_not_where_its_address_says(page):
+    """From outside, all Chrome tells is whether what it shows is the page's own. Until it
+    loads it is, whatever the address."""
+    got = page("""
+      const f = (src, contentDocument, allowFullscreen = true) => body.add(new El("iframe", { src, contentDocument, allowFullscreen, getAttribute: () => null, hasAttribute: () => false })), own = {};
+      for (const src of ["https://p.example/1", "https://films.example/go", "", "about:blank"]) { f(src, null); f(src, own); }
+      f("about:blank", null, false);          // not a player: the frame of an ad
+      return V.look().frames.map((x) => [x.origin, x.loading]);""")
+    assert got == [["https://p.example", False], ["https://p.example", True], ["", False], ["", False], ["", False]]
+
+
 # ---------- content.js over that video ----------
 
-def over(tmp_path, *steps):
+def over(tmp_path, *steps, before=""):
     """The real content.js on the fake page, with the click already given and the film found."""
     setup = """
       const v = w.v = w.video({ currentTime: 12.5, paused: false, box: { left: 100, top: 50, width: 640, height: 360, right: 740, bottom: 410 } });
@@ -611,11 +733,19 @@ def over(tmp_path, *steps):
     """
     sc = tmp_path / "scene.json"
     sc.write_text(json.dumps({"host": "films.example", "path": "/x", "title": "Film", "files": ["content.js"],
-                              "steps": [setup, *steps]}), encoding="utf-8")
+                              "steps": [setup + before, *steps]}), encoding="utf-8")
     r = subprocess.run(["node", str(ROOT / "tests" / "fakestream.js"), str(EXT), str(sc)], capture_output=True, text=True,
                        encoding="utf-8", timeout=30)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)[1:]
+
+
+@node
+def test_a_player_in_a_frame_is_told_what_the_tab_has(tmp_path):
+    tab = {"title": "The Film", "url": "https://pages.example/x#b"}
+    got = over(tmp_path, "for (let i = 0; i < 9; i++) await null; return w.win.LMSite.outer;",
+               before=f'g.top = {{}}; g.chrome.runtime.sendMessage = async (m) => (m.type === "tab" ? {json.dumps(tab)} : null);')
+    assert got == [tab]
 
 
 @node
@@ -670,6 +800,39 @@ def test_a_notice_shows_where_the_overlay_does():
     """Inside a <video> in fullscreen nothing is seen, and the overlay is never in one."""
     note = (EXT / "content.js").read_text(encoding="utf-8").split("function note(text", 1)[1].split("return el;", 1)[0]
     assert "(WEB && frame && frame.parentNode) || document.fullscreenElement" in note
+
+
+NOTES = """const texts = (n) => [n.textContent, ...n.children.flatMap(texts)].filter((t) => /LinguaMiner/.test(t));
+      const shown = () => texts(w.doc.documentElement), tell = (m) => w.store.onMessage(m, {}, () => {});
+      const calm = async (ms) => { for (let t = 0; t < ms; t += 500) { w.tick(500); for (let i = 0; i < 5; i++) await null; } };"""
+
+
+@node
+@pytest.mark.parametrize("what", ["more", "jumps"])
+def test_the_notice_that_asks_for_a_click_stays(tmp_path, what):
+    """Seven seconds weren't enough to read it and find the icon."""
+    got = over(tmp_path, NOTES + f"""w.win.chrome.runtime.sendMessage = async () => ({{ found: false, what: "{what}", host: "p.example" }});
+      tell({{ type: "wait", what: "{what}", host: "p.example" }}); await calm(40000); const long = shown().length;
+      tell({{ type: "say", what: "asking", host: "p.example" }}); const click = shown().length; await calm(8000); return [long, click, shown().length];""")
+    assert got == [[1, 1, 1]], "one at a time, and the question stays until it is answered"
+
+
+@node
+def test_a_long_notice_gives_time_to_read_it(tmp_path):
+    got = over(tmp_path, NOTES + """const out = []; for (const what of ["slow", "blocked"]) { tell({ type: "say", what }); await calm(6500); out.push(shown().length); await calm(1500);
+        out.push(shown().length); await calm(6000); out.push(shown().length); } return out;""")
+    assert got == [[1, 0, 0, 1, 1, 0]]
+
+
+@node
+def test_while_it_waits_the_notice_follows_the_player(tmp_path):
+    """Another server of the page is chosen, or the player is gone: what it said isn't so."""
+    got = over(tmp_path, NOTES + """let now = {}; w.win.chrome.runtime.sendMessage = async () => ({ found: false, ...now });
+      const out = [], see = async (r) => { now = r; await calm(2500); out.push(shown().join("")); };
+      tell({ type: "wait" }); out.push(shown().length); await see({ what: "more", host: "a.example" }); await see({ what: "more", host: "b.example" }); await see({});
+      tell({ type: "wait", what: "blocked" }); await see({}); return out;""")[0]
+    assert got[0] == 1 and "a.example" in got[1] and "b.example" in got[2] and "a.example" not in got[2]
+    assert got[3] == "" and got[4] != "", "what nobody can enter isn't a click away: it stays as long as the others"
 
 
 @node
