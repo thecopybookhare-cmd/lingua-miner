@@ -119,8 +119,9 @@ how many new words are left.
 
 Point at a word, or click it. You get a popup with what it means, its part of
 speech, how common it is and the sentence translated. If it's part of a whole
-expression, that comes first. **More about this word** has example sentences
-from your own videos, and its conjugation if it's a verb.
+expression, that comes first. Verbs in Catalan, French and Spanish have a
+**Conjugation** button, with the form you clicked marked in the table. **More
+about this word** has example sentences from your own videos.
 
 From there:
 

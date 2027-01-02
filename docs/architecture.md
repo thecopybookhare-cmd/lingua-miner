@@ -53,6 +53,7 @@ is long. Searching for the path of the route is the quickest way in.
 |---|---|
 | What a language needs: models, voice, dictionaries | `languages.py` |
 | How a line is split into words, and their dictionary form | `nlp.py`, `verbforms.py`, `spanish_verbs.py`, `forms.py`, `nouns.py`, `readings.py` and `japanese_numbers.py` (how Japanese is read, and the readings over the kanji on the card) |
+| The table of a verb | `conjugation.py`: Catalan out of the form dictionary, French and Spanish by rule (`french_conjugation.py`, `spanish_conjugation.py`) |
 | The meanings of a word | `wikdict.py`, `dictionary.py`, `slang.py`, `slang_es.py`, `userdict.py`, and three lists written by hand that go before them: `basics.py`, `catalan_words.py` and `spanish_words.py` (the most used words) and `little_words.py` (pronouns, articles and particles, by their form) |
 | Which meaning the sentence has | `counterpart.py`, `spanish.py` and `english.py` (the grammar of the language the meanings are in), and `_word_senses` in `main.py` |
 | Whether a card already made says something else today, and changing it in Anki | `old_cards.py` |

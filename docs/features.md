@@ -170,7 +170,9 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   any service that speaks like OpenAI's or a model on your computer (Ollama), and keeps it in
   the notes of its card. [How to set it up](next-level.md#2-have-an-ai-explain-it-with-gemini). Off by default; one press sends
   that line and the two next to it. It can also go in every card you make, if you turn that on.
-- 🔊 Neural TTS pronunciation (Piper), IPA, conjugation tables, remappable
+- 🔤 Conjugation tables for Catalan, French and Spanish, offline: the form you
+  clicked is marked, and each tense says what it means in your language
+- 🔊 Neural TTS pronunciation (Piper), IPA, remappable
   shortcuts, daily DB backups.
 - 📱 **Installable PWA + share mode**: serve the app on your LAN or
   [Tailscale](https://tailscale.com) so a friend or your phone can use it in

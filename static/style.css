@@ -609,7 +609,8 @@ html:not(.embed) #card-panel { color-scheme: light dark; }
 /* a single icon at the top, the speaker: this one only shows if there are no
    phonetics to press */
 #wp-say:has(#wp-ipa:not(:empty)) .ic { display: none; }
-#wp-meta { margin-top: 2px; font-size: 13px; color: var(--dim); }
+.wp-what { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin-top: 2px; font-size: 13px; color: var(--dim); }
+.wp-what .wp-link { padding: 0; }
 #wp-sentence-es { margin-top: 10px; font-size: 14px; line-height: 1.45; }
 #wp-sentence-es:empty { display: none; }
 #wp-sentence-es small { color: var(--dim); }
@@ -1440,15 +1441,18 @@ button.rd-ts:hover { color: var(--ink); background: var(--tile); border-color: v
 @media (max-width: 640px) { #help-body .help-cols, #tut-keys .help-cols { grid-template-columns: 1fr; } }
 
 /* Conjugation table (modal) */
-.conj-nf { font-size: 14px; margin: 0 0 10px; color: var(--dim); }
-.conj-nf b { color: var(--ink); }
-.conj-scroll { overflow-x: auto; }
-.conj-tbl { border-collapse: collapse; width: 100%; font-size: 13px; }
-.conj-tbl th { color: var(--ink); font-weight: 600; text-align: center; padding: 4px 8px; font-size: 12px; }
-.conj-tbl td { padding: 4px 8px; text-align: center; white-space: nowrap; border-top: 1px solid var(--line); }
-.conj-tbl td.conj-t { text-align: left; color: var(--dim); font-size: 12px; }
-.conj-tbl tr.conj-mrow td { text-align: left; color: var(--ink); font-weight: 600;
-  padding-top: 12px; border-top: none; }
+.conj-nf { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; margin: 0 0 8px; color: var(--dim); }
+.conj-nf b { color: var(--ink); font-weight: 600; }
+#conj-view .modal-box { width: min(860px, 94vw); }
+.cj-all { display: grid; grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); gap: 0 24px; }
+.cj-all > section:not(.one) { grid-column: 1 / -1; }
+.cj-all h3 { font-size: 15px; font-weight: 600; margin: 20px 0 8px; }
+.cj-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); gap: 18px 24px; }
+.cj-t { font-size: 14px; line-height: 1.6; border-top: 1px solid var(--line); padding-top: 8px; }
+.cj-t h4 { font-size: 13px; font-weight: 600; margin: 0; }
+.cj-h { font-size: 12.5px; color: var(--dim); margin: 0 0 4px; }
+.cj-t div span { color: var(--dim); white-space: pre; }
+#conj-body mark { background: var(--acc-soft); color: var(--ink); font-weight: 600; border-radius: 3px; padding: 0 3px; margin: 0 -3px; }
 
 /* SVG icons of the control bar (they replace unicode glyphs that WKWebView
    doesn't always have: ⛶ came out as "?"). currentColor inherits the .on state. */

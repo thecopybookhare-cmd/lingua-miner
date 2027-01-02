@@ -33,6 +33,7 @@ from . import (
     catalan_made,
     colloquial,
     config,
+    conjugation,
     counterpart,
     db,
     deepl,
@@ -3240,6 +3241,8 @@ def lookup(req: LookupReq, request: Request):
         "lemma": lemma, "pos": pos, "headword": info["headword"],
         "zipf": z, "freq_rank": nlp.freq_badge(z),
         "grammar": nlp.grammar(req.selection, req.sentence),
+        # the verb that has a table to show: «parler», «se lever», or ""
+        "verb": _guarded(_verb_with_table, req.selection, req.sentence, info) or "",
         "senses": _sense_rows(senses, info),
         "active": active,
         "expression": _expression(req.selection, req.sentence, senses, sentence_es, info.get("by_line", ""),
@@ -3415,10 +3418,17 @@ def userdict_remove(req: UserDictReq):
 
 @app.get("/api/conjugation")
 def conjugation_table(lemma: str):
-    """Conjugation table of the verb (from the forms dictionary, offline).
-    {} if there are no forms (language without dictionary or unknown verb)."""
-    from . import conjugation
+    """Conjugation table of a verb, offline: «parler», «se lever», «levantarse».
+    {} if there is none (another language, or a verb that isn't known)."""
     return conjugation.table(lemma)
+
+
+def _verb_with_table(selection: str, sentence: str, info: dict) -> str:
+    """The verb of the word that was clicked, if it has a conjugation table, or ""."""
+    headword = info.get("headword") or ""
+    lemma = headword if headword.endswith("rse") else info["gloss_key"] if info.get("as_verb") else info["lemma"]
+    itself = languages.active_code() == "fr" and info["pos"] == "VERB" and slang.reflexive(selection, sentence)
+    return conjugation.verb_of(re.sub(r"\d+$", "", lemma), info["pos"], itself)
 
 
 @app.post("/api/sessions/{sid}/segments/{idx}/translate")

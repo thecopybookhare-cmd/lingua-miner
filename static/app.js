@@ -2112,7 +2112,7 @@ async function openPopup(segIndex, selection, anchorEl, pin, onLine = false) {
   $("wp-word").textContent = selection;
   $("wp-ipa").textContent = "";
   $("wp-meta").textContent = "…";
-  $("wp-say").hidden = true;
+  $("wp-say").hidden = $("wp-conj-btn").hidden = true;
   $("wp-senses").innerHTML = "";
   $("wp-userdefs").hidden = true;
   $("wp-more").hidden = true;
@@ -2230,48 +2230,50 @@ function renderPopupLookup(r) {
   $("wp-gloss").innerHTML = gl.map((g) => `<div class="wp-gl">${esc(g.es)}</div>`).join("")
     + orig.map((s) => `<div class="wp-gl">${esc(s.en)} <small class="dim">${esc(slangLabel(s))}</small></div>`).join("");
   $("wp-dict").hidden = !(SETTINGS?.online_enabled);
-  // conjugation: verbs only and only with a forms dictionary (Catalan)
-  $("wp-conj-btn").hidden = !(r.pos === "VERB" && (SETTINGS?.language ?? "ca") === "ca");
+  $("wp-conj-btn").hidden = !r.verb;           // Catalan, French and Spanish have a table
   syncWpMore();
   renderExamples(r);
 }
 
 // "More about this word" only appears if there is something inside
 function syncWpMore() {
-  $("wp-more").hidden = ["wp-gloss", "wp-dict", "wp-conj-btn"].every((i) => $(i).hidden)
+  $("wp-more").hidden = ["wp-gloss", "wp-dict"].every((i) => $(i).hidden)
     && !$("wp-examples").innerHTML;
 }
 // on unfolding it the window grows: towards the side away from the word
 $("wp-more").addEventListener("toggle", () => { if (POP?.anchor) positionPopup(POP.anchor); });
 
-async function openConj(lemma) {
-  if (!lemma) return;
+async function openConj(verb, clicked) {
+  if (!verb) return;
   // studying the conjugation: the video stays still and the popup doesn't
   // auto-close behind (otherwise, moving the mouse out resumed the video).
   V.pause(); RESUME = false;
   PINNED = true; clearTimeout(CLOSE_TIMER);
-  $("conj-title").textContent = t("conj.btn") + " — " + lemma;
+  $("conj-title").textContent = t("conj.btn") + " — " + verb;
   $("conj-body").innerHTML = '<p class="dim">…</p>';
   $("conj-view").hidden = false;
-  const table = await api("/api/conjugation?lemma=" + encodeURIComponent(lemma));
-  $("conj-body").innerHTML = renderConjTable(table);
+  const table = await api("/api/conjugation?lemma=" + encodeURIComponent(verb));
+  $("conj-body").innerHTML = renderConjTable(table, clicked);
 }
 
-function renderConjTable(t) {
-  if (!t || !t.moods || !t.moods.length)
-    return '<p class="dim">— sense conjugació disponible —</p>';
-  const nf = t.nonfinite || {};
-  const nfHtml = ["Infinitiu", "Gerundi", "Participi"].filter((k) => nf[k])
-    .map((k) => `${k}: <b>${nf[k]}</b>`).join(" · ");
-  const head = `<tr><th></th>${t.pronouns.map((p) => `<th>${p}</th>`).join("")}</tr>`;
-  const body = t.moods.map((m) =>
-    `<tr class="conj-mrow"><td colspan="7">${m.mood}</td></tr>` +
-    m.tenses.map((te) => `<tr><td class="conj-t">${te.tense}</td>${te.forms.map((f) => `<td>${f || "—"}</td>`).join("")}</tr>`).join("")
-  ).join("");
-  return (nfHtml ? `<p class="conj-nf">${nfHtml}</p>` : "") +
-    `<div class="conj-scroll"><table class="conj-tbl">${head}${body}</table></div>`;
+// A block for each tense, with who beside each form. What the tense means, with a verb
+// everybody knows («hablaba»); and the word that was clicked, marked wherever it is.
+function renderConjTable(table, clicked = "") {
+  if (!table?.moods?.length) return `<p class="dim">${esc(t("conj.none"))}</p>`;
+  const word = clicked.toLowerCase().replace(/’/g, "'");
+  const here = (form) => !!word && form.toLowerCase().split(", ").some((f) => f === word || f.startsWith(word + "-"));
+  // «allées» is the participle of aller, and «cansada» that of cansar
+  const agrees = (form) => [word.replace(/e?s?$/, ""), word.replace(/[oa]s?$/, "o")].includes(form.toLowerCase());
+  const mark = (form, yes = here(form)) => (yes ? `<mark>${esc(form)}</mark>` : esc(form));
+  const said = (key) => (UILANG === SETTINGS?.language ? "" : t("conj.h." + key));       // in one's own language there's nothing to explain
+  const tense = (te) => `<section class="cj-t"><h4>${esc(te.tense)}</h4><p class="cj-h">${esc(said(te.key))}</p>${te.rows.map(([who, form]) =>
+    `<div><span>${esc(who)}${who && !who.endsWith("'") ? " " : ""}</span>${mark(form)}</div>`).join("")}</section>`;
+  return `<p class="conj-nf">${table.nonfinite.map((n, i) => `<span>${esc(n.name)} <b>${mark(n.form, here(n.form) || i === 2 && agrees(n.form))}</b></span>`).join("")}</p>`
+    + (table.with_object ? `<p class="conj-nf">${esc(t("conj.with_object", table.with_object))}</p>` : "")
+    + `<div class="cj-all">${table.moods.map((m) => `<section${m.tenses.length > 1 ? "" : ' class="one"'}><h3>${esc(m.mood)}</h3><div class="cj-g">${
+      m.tenses.map(tense).join("")}</div></section>`).join("")}</div>`;
 }
-$("wp-conj-btn").onclick = () => openConj(POP?.lemma);
+$("wp-conj-btn").onclick = () => openConj(POP?.lookup?.verb, POP?.selection);
 function closeConj() { $("conj-view").hidden = true; closePopup(); }
 $("conj-close").onclick = closeConj;
 $("conj-view").onclick = (e) => { if (e.target === $("conj-view")) closeConj(); };

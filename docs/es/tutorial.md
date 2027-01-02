@@ -119,8 +119,9 @@ cuántas palabras nuevas quedan.
 
 Pon el ratón en una palabra, o púlsala. Sale una ventana con lo que significa, qué tipo de
 palabra es, si es frecuente y la frase traducida. Si forma parte de una expresión, la
-expresión va primero. **Más sobre esta palabra** tiene frases de ejemplo de tus propios
-vídeos y, si es un verbo, su conjugación.
+expresión va primero. Los verbos en catalán, francés y español tienen el botón
+**Conjugación**, con la forma que has pulsado marcada en la tabla. **Más sobre esta
+palabra** tiene frases de ejemplo de tus propios vídeos.
 
 Desde ahí:
 
