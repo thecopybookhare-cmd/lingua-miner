@@ -6,8 +6,25 @@ isn't enough («duele» and «doler» only share the d), so here are the changes
 the regular verbs and the stems of the most used irregular ones. It isn't a
 conjugator: it only has to recognise, among a few senses, the one in the sentence.
 """
+import math
 import re
 import unicodedata
+
+# They are in almost any sentence: «a» being there doesn't say «avoir» is «a»
+TINY = {"a", "al", "de", "del", "en", "el", "la", "los", "las", "lo", "le", "un", "una", "no", "se", "que", "y", "o",
+        "es", "me", "te", "su", "mi", "tu", "por", "con", "si"}
+# Same with these verbs: «es» doesn't say «kommen» is «ser», its sixth sense
+ANYWHERE = {"ser", "estar", "haber", "tener", "ir", "hacer", "dar", "poder"}
+ARTICLE = re.compile(r"^(?:el|la|los|las|un|una) ")
+PARTICIPLE = re.compile(r"^[^\W\d_]+[ai]d[oa]s?$")
+HAVE = {"he", "has", "ha", "hemos", "habéis", "han", "había", "habías", "habían", "haya", "hayas", "hayan"}
+# «Me gusta esa chica»: for «fille», the dictionary has «chico»
+PEOPLE = set("""chico hijo hermano amigo niño gato perro primo tío abuelo novio vecino alumno compañero muchacho
+ suegro cuñado sobrino nieto esposo médico abogado camarero enfermero cocinero maestro criado loco enano mago
+ empleado desconocido extranjero dueño bebito cachorro""".split())
+LIGHT = set("""a al de del en con sin por para que qué el la lo los las un una unos unas me te se le les nos os mi mis tu tus su sus
+ tener tengo tienes tiene tenemos haber hay hacer hace haces estar estoy estás está están ser soy eres es son ir voy vas va dar da
+ poner quedar muy más todo toda todos todas algo alguien cada este esta ese esa""".split())
 
 _ENDINGS = set("""o as a amos ais an es e emos eis en imos is aba abas abamos abais aban ia ias iamos iais ian
  aste asteis aron i iste io isteis ieron yo yeron ado ada ados adas ido ida idos idas ando iendo yendo
@@ -95,6 +112,12 @@ def related(es: str, word: str) -> bool:
     return " " not in es and len(es) >= 5 and fold(es)[:5] == fold(word)[:5]
 
 
+def alike(es: str, word: str) -> bool:
+    """Does the word of the line start as this one? «engañado» and «engaña»."""
+    need = max(4, math.ceil(0.65 * len(es)))
+    return len(word) >= need and word[:need] == es[:need]
+
+
 def singular(word: str) -> list[str]:
     """What a dictionary may have for it: «luces» → luz, «flores» → flor."""
     if not word.endswith("s"):
@@ -134,6 +157,9 @@ _ONLY_ITSELF = set("abstener adueñar antojar apoderar arrepentir atrever conton
 def with_se(verb: str) -> str:
     """«percatar» and «quejar» aren't said without it."""
     return verb + "se" if verb in _ONLY_ITSELF else verb
+
+
+tidy = with_se                      # what a sense of the dictionary needs before it is shown
 
 
 def entry(word: str, verb: bool) -> str:

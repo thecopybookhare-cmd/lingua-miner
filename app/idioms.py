@@ -8,6 +8,10 @@ that almost never mean anything else are here.
 In «verb», the verb is in the infinitive and is recognised conjugated. In "",
 as written.
 """
+import re
+
+from . import spanish_idioms
+
 _BOOK = {
     "fr": {
         "verb": """
@@ -13749,6 +13753,8 @@ jig is up = se acabó el juego, nos han pillado
 
 
 # With this right after they are not the idiom: «le coup d'Adèle», «je t'en fais une»
+_BOOK["es"] = spanish_idioms.IDIOMS               # these ones, into English
+
 _ONE = "un une des du deux trois plusieurs"
 _THE = "the a an my your his her our their this that these those "
 _LE = "le la les l' un une des du mon ma mes ton ta tes son sa ses ce cet cette "
@@ -13773,6 +13779,8 @@ _NOT_BEFORE = {
            "ou quoi": "que qu'", "à part": "entière", "de loin": "en", "d'avance": "sur", "du genre": "de humain",
            "en tout": "genre cas", "comme ça": "que qu'", "du début": "à", "d'après": "midi guerre",
            "après tout": "ce le ça cela", "avant tout": "ce le ça cela", "pas mal": "de d'"},
+    "es": {"al final": "de del", "en forma": "de", "al punto": "de", "en orden": "de", "a poco": "de que", "en contra": "de del", "sin querer": "que",
+           "saber a": "qué quién dónde cuál cómo cuánto ver", "querer a": "qué quién dónde"},
     "ca": {"i prou": "de d'", "és igual": "que a de", "a la fi": "de d' del dels", "ser a punt": "de d'", "això sí": "que", "tenir set": "anys dies hores mesos fills vides euros"},
 }
 # The word that, in front, says the same: «guarded by», «more than once»
@@ -13781,22 +13789,28 @@ _NOT_AFTER = {
            "so much for": "you thanks", "too bad": "not n't feel feels felt look looks never",
            "who cares": "someone anyone everyone people man guy woman one person those only",
            "who knows": "someone anyone everyone people man guy woman one person those only"},
+    "es": {"el que": "en a de con por para", "la que": "en a de con por para", "mi vida": "en de toda a por sobre con", "mi amor": "a de con por",
+           "de niño": "foto ropa cara", "de niña": "foto ropa cara"},
     "ca": {"d'una vegada": "més", "a la fi": "fins", "d'hora": "quart quarts mitja"},
     "de": {"letzte Nacht": "die der diese unsere meine", "einfach so": "bin bist ist sind seid war"},
     "fr": {"tant que": "en pas", "même pas": "quand", "entre nous": "d'", "en plus de": "plus", "un beau jour": "est"},
 }
 # These, only to begin with: «De rien», and not «il n'a envie de rien». Or after one of _OPENERS
-_BEGINS = {"en": ("in your dreams",), "fr": ("de rien", "pas de quoi", "à plus", "à la prochaine", "bien joué", "et ben", "va savoir", "pas bête"), "ca": ("a veure", "de res", "sort que")}
+_BEGINS = {"en": ("in your dreams",), "fr": ("de rien", "pas de quoi", "à plus", "à la prochaine", "bien joué", "et ben", "va savoir", "pas bête"), "ca": ("a veure", "de res", "sort que"),
+           "es": ("de nada", "a ver", "a saber", "a poco", "es que", "un momento", "un segundo", "suerte que", "mira que")}
 # These, only if nothing follows: «Es geht», and not «es geht um Geld»; «Què va!», and not «què va passar?»
 _ENDS = {
     "de": {"es geht", "es geht schon", "geht schon", "was hast du", "was geht", "was noch", "was sonst", "was läuft", "das sitzt", "es zieht", "na und", "ja und", "und ob", "und wie",
            "ach komm", "na komm", "lass mal", "halt mal", "ich muss mal", "es ist aus", "nicht doch"},
+    "es": {"de una", "de todo", "con todo", "a huevo", "un momento", "un segundo", "qué hay", "eso es", "así es", "eso sí", "ya está", "ya vale", "ya va", "ya voy",
+           "ya veo", "mi vida", "mi amor", "y tal", "y tanto", "y punto", "y qué", "por la cara", "de primera", "la próxima", "se acabó", "a secas", "en la vida"},
     "ca": {"com va", "com vas", "què hi ha", "què més", "què fem", "què fot", "què fots", "què va", "i ara", "i què", "i això", "i bé", "i doncs", "i res", "i tot", "i tal", "i punt", "i jo què sé", "i un ou", "i una merda",
            "i una polla", "i un cony", "ja va", "tu rai", "tu diràs", "on vas", "fa molt", "fa poc", "fa gaire", "ja vaig", "ara vaig",
            "de més", "al punt", "a la seva", "dir la seva", "anar a la seva", "anar fent", "no em diguis",
            "tant és", "quant és", "qui parla", "d'on"},
 }
 _OPENERS = {"en": "yeah yes no oh well", "fr": "et mais non oui ouais alors bon ben bah ah oh allez merci ok",
+            "es": "y pero pues bueno no sí ah oh eh vale ya oye tío mira gracias",
             "ca": "i però doncs bé va no sí ah oh ei home tia tio vale bueno gràcies"}
 
 
@@ -13804,8 +13818,20 @@ _OPENERS = {"en": "yeah yes no oh well", "fr": "et mais non oui ouais alors bon 
 ONESELF = {"ca": {"deixar veure", "deixar portar", "deixar endur"}}
 
 
+# «Volvió a llamar», and not «volvió a casa»
+WITH_INFINITIVE = {"es": {"acabar de", "volver a", "dejar de", "echar a", "echarse a", "ir a", "haber que", "tener que", "deber de", "ponerse a", "negarse a", "atreverse a",
+                          "llegar a", "quedar en", "no ver la hora de", "haber de"}}
+_INFINITIVE = re.compile(r"no$|.*[aeiáéí]r(?:me|te|se|nos|os|l[aeo]s?)*$")
+# «Pasa de mí», and not «pasa de cien»
+_ONLY_BEFORE = {"es": {"pasar de": "mí ti él ella todo todos eso esto nosotros ellos usted"}}
+
+
 def spoiled(code: str, name: str, after: str, before: str = "") -> bool:
     """Does the word that follows, or the one in front, say it is not the idiom here?"""
+    if name in WITH_INFINITIVE.get(code, ()) and not _INFINITIVE.match(after):
+        return True
+    if (only := _ONLY_BEFORE.get(code, {}).get(name)) and after not in only.split():
+        return True
     return (after in _NOT_BEFORE.get(code, {}).get(name, "").split()
             or before in _NOT_AFTER.get(code, {}).get(name, "").split()
             or name in _BEGINS.get(code, ()) and before not in ("", *_OPENERS[code].split())

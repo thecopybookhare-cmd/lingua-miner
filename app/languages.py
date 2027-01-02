@@ -222,6 +222,7 @@ PROFILES = {
         # most entries in Wiktionary); WikDict packs the same es→en translations
         # into an 11 MB sqlite.
         "wikdict_url_en": "https://download.wikdict.com/dictionaries/sqlite/2/es-en.sqlite3",
+        "verb_purpose": "para {v}",           # «quedar» alone came out as "We're here."
         "piper_voice": "es/es_ES/davefx/medium/es_ES-davefx-medium.onnx",
         "sources": [
             {"name": "RTVE Play", "kind": "tv",
@@ -889,6 +890,18 @@ def spec_of(p: dict, base: str) -> dict:
     return {"repo": p.get("translate_repo"), "zip": p.get("translate_zip"),
             "token": p.get("translate_token"), "dir": p["translate_dir"],
             "eos": bool(p.get("translate_eos"))}
+
+
+def tongue():
+    """The grammar of the language the meanings are in: spanish.py or english.py, with the same questions."""
+    from . import english, spanish
+    return spanish if base_code() == "es" else english
+
+
+def line_decides() -> bool:
+    """Is the meaning chosen with the translated line and the lists made by hand? Into Spanish,
+    always. Into English, only from Spanish: it is where there are lists, and where it was measured."""
+    return base_code() == "es" or (active_code(), base_code()) == ("es", "en")
 
 
 def spanish_sources_active() -> bool:

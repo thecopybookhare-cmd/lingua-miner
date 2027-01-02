@@ -111,6 +111,7 @@ def _said(line, *leaning):
     ("un tipo xilofante", ["xilofante"], "adj", ""),
 ])
 def test_how_it_goes_on_the_card(monkeypatch, line, leaning, kind, want):
+    config.write_settings({"base_language": "es"})
     monkeypatch.setattr(wikdict, "all_translations", lambda: [])
     assert counterpart.sense(_said(line, *leaning), kind, Dictionary(BOOK)) == want
 

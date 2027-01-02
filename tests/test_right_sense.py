@@ -134,6 +134,7 @@ def test_the_future_is_not_a_legacy(look):
     ("venir", "Ven a mi casa."), ("tener", "Ten cuidado."), ("poner", "Pon la mesa."), ("saber", "No sé nada."),
 ])
 def test_echoes_knows_spanish_verbs(es, line):
+    config.write_settings({"base_language": "es"})
     words = {w.strip(".,¿?¡!").lower() for w in line.split()}
     assert expressions.echoes(es, words)
 

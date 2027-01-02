@@ -14,7 +14,7 @@ omelette. It is still shown, after the others. Section "" applies to any part of
 speech: these are words the analyser is unsure about.
 """
 
-from . import catalan_words
+from . import catalan_words, spanish_words
 
 _BOOK = {
     "fr": {
@@ -529,6 +529,7 @@ def _read(text: str) -> dict[str, list[str]]:
 
 
 _WORDS = {code: {kind: _read(text) for kind, text in kinds.items()} for code, kinds in _BOOK.items()}
+_WORDS["es"] = {kind: _read(text) for kind, text in spanish_words.WORDS.items()}          # into English
 for _kind, _text in catalan_words.WORDS.items():
     _WORDS["ca"][_kind] = _WORDS["ca"].get(_kind, {}) | _read(_text)
 
@@ -544,6 +545,12 @@ def _row(code: str, word: str, kind: str) -> list[str]:
     if code == "de" and kind in ("adj", "adv"):       # «er ist stinksauer»: the analyser says adverb
         kinds = [kind, "adj", "adv", ""]
     return next((r for k in kinds if (r := book.get(k, {}).get(word))), [])
+
+
+def whatever_it_is(code: str, word: str) -> list[tuple[str, str]]:
+    """The word's row when the analyser took it for another part of speech: «prisa», an adjective."""
+    found = next(((kind, row) for kind, book in _WORDS.get(code, {}).items() if kind != "verb" and (row := book.get(word.lower()))), ("", []))
+    return [(es, found[0]) for es in found[1] if es[0] != "-"]
 
 
 def of_any_kind(code: str, word: str) -> bool:

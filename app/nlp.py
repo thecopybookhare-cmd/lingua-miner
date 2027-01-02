@@ -94,7 +94,7 @@ def _correct(form: str, lemma: str, pos: str, sentence: str = "", before: str = 
     from . import catalan_bases, forms, french_bases, languages, spanish_verbs
     cands = forms.lookup(form)
     if not cands and languages.active_code() == "es":
-        return spanish_verbs.correct(form, lemma, pos)
+        return spanish_verbs.correct(form, lemma, pos, before, after, sentence)
     if not cands and languages.active_code() == "fr" and (tables := _french_tables()):
         return french_bases.correct(form, lemma, pos, sentence, tables)
     base = _russian_base(lemma, pos) if not cands and lemma == form.lower() else lemma

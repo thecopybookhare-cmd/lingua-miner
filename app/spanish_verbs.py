@@ -7,6 +7,7 @@ form, without a dictionary: a table of the most often said irregular ones, and
 the pronoun rules. An infinitive is valid if it exists and isn't much rarer than
 the word: «suerte» isn't «suer» with «te»."""
 import re
+from functools import lru_cache
 
 _VERBS = {f: inf for inf, row in {
     "ser": "soy eres es somos sois son eras éramos seas sean seamos", "estar": "estoy estás está estamos están estuve estuvo esté estés estén",
@@ -111,10 +112,100 @@ def _split(word: str) -> str:
     return ""
 
 
-def correct(form: str, lemma: str, pos: str) -> tuple[str, str]:
+# After these it is a noun: «una pregunta». And after «la», only if the line says nothing else: «la cuenta, por favor»
+_ITS_NOUN = set("un una unos unas el mi tu su mis tus sus nuestra nuestro este esta ese esa del al otra otro ningún ninguna qué".split())
+_MAYBE_NOUN = {"la", "los", "las"}
+_AROUND = ("", ",", ".", "¡", "¿", "!", "?", "…", "...", "-", "—", ":", ";", '"', "«", "»")
+_WHO = {"yo", "tú", "usted", "ustedes", "ellos", "ellas", "nosotros", "vosotros", "vos", "ella"}
+# After an order or a verb, and not after a noun: «suelta el arma», «trabajo en un banco»
+_OF_A_VERB = set("el la los las un una unos unas mi tu su mis tus sus eso esto esa ese este esta al a en con me te lo que "
+                 "dos tres cuatro cinco diez veinte cien mil mucho mucha muchos muchas algo nada".split())
+_NEITHER = set("para como sobre entre nada casi puesto hecho dicho visto escrito abierto roto muerto vuelto cubierto suelto frente solo sola junto junta días".split())
+_TO_ONESELF = {"me", "te", "se", "nos", "os", "le", "les"}
+_WENT = set("fui fuiste fue fuimos fuisteis fueron fuera fueras fueran fuéramos fuese fueses fuesen".split())
+
+
+def _everyday(kind: str, word: str) -> bool:
+    """Is it one of the nouns or adjectives of every day?"""
+    tries = (word, word[:-1] if word.endswith("s") else word, word[:-2] if word.endswith("es") else word)
+    return any(t in _book(kind) or kind == "adj" and t.endswith("a") and t[:-1] + "o" in _book(kind) for t in tries)
+
+
+@lru_cache
+def _book(kind: str) -> frozenset[str]:
+    from . import spanish_words
+    rows = [row.partition(" = ")[0] for k in {kind, ""} for row in spanish_words.WORDS[k].strip().splitlines()
+            if k == kind or kind == "verb" and re.search("[aei]r(?:se)?$", row.partition(" = ")[0])]
+    return frozenset(w.removesuffix("se") if kind == "verb" else w for w in rows)
+
+
+def _everyday_verb(word: str) -> str:
+    """The verb of every day it is a form of, or ""; an infinitive or a participle doesn't count."""
+    from . import spanish
+    if re.search(r"(?:[aeií]r|[aií]d[oa]s?|(?:[^maeín]|[^ro]n)os)$", word) and word != "sos" or word in _NEITHER:
+        return ""
+    if known := _VERBS.get(word) or _split(word):
+        return known
+    if len(word) < 3:                        # «ui» is not «oír»
+        return ""
+    return max((v for v in spanish.infinitives(word) if v in _book("verb")), key=lambda v: _alike(v, word), default="")
+
+
+def _alike(infinitive: str, word: str) -> tuple[int, float]:
+    """«Crees» is from creer and not from crear, which is as usual."""
+    from . import spanish
+    same = next((i for i, (a, b) in enumerate(zip(infinitive, spanish.fold(word), strict=False)) if a != b), len(infinitive))
+    return same, _zipf(infinitive)
+
+
+def _conjugated(word: str, floor: float) -> str:
+    """The infinitive that is conjugated like this, if it is a word people say: «arrepiento» → arrepentir."""
+    from . import spanish
+    return max((v for v in spanish.infinitives(word) if _zipf(v) >= floor and _is_a_verb(v)), key=lambda v: _alike(v, word), default="")
+
+
+def _is_a_verb(infinitive: str) -> bool:
+    """«Homer», «primer» and «cher» end like one, but nobody says «homiendo»."""
+    stem, end = infinitive[:-2], infinitive[-2:]
+    return max(_zipf(stem + e) for e in (("ado", "ando") if end == "ar" else ("ido", "ído", "iendo", "yendo"))) >= 1.5
+
+
+def _in_its_line(word: str, lemma: str, pos: str, before: str, after: str, sentence: str) -> tuple[str, str] | None:
+    """What the words beside it say it is, or None."""
+    verb = pos in ("VERB", "AUX")
+    if word in _WENT and lemma in ("ir", "ser"):
+        if before in _TO_ONESELF | {"adónde", "dónde"}:
+            return "ir", "VERB"
+        near = re.split(rf"\b{word}\b", sentence.lower(), maxsplit=1)[-1]
+        to = re.match(r"(?:\s+\w+){0,2}?\s+(?:al?|hacia|hasta)\b(?!\s+las?\s+(?:un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|\d))", near)
+        if lemma == "ir" and sentence and not to and after not in ("de", "con", "por", "para", *_AROUND):
+            return "ser", "AUX"
+        if lemma == "ser" and after in ("a", "al", "hacia", "hasta") and to:
+            return "ir", "VERB"
+    if word == "sé" and before in _AROUND and after and _everyday("adj", after):
+        return "ser", "AUX"
+    if verb and (before in _ITS_NOUN or before in _MAYBE_NOUN and re.match(rf"\W*{before}\s+{word}\s*(?:[,.!?…]|$|de\b|del\b)", sentence.lower())) \
+            and not re.search(r"(?:[aeií]r|[aeií][sz]?te|nd[oó])$", word) and _everyday("noun", word):
+        return (word[:-1] if word.endswith("s") and _everyday("noun", word[:-1]) else word), "NOUN"
+    if pos in ("NOUN", "PROPN", "ADJ", "X") and (found := _everyday_verb(word)):
+        noun, adj = _everyday("noun", word), _everyday("adj", word)
+        if before in _WHO and after != "de" or before in ("qué", "cómo", "cuándo", "dónde", "cuánto") and after in _WHO:
+            return found, "VERB"             # «tú flipas», «¿qué pintas tú aquí?»
+        starts = before in _AROUND or before in ("no", "ya", "y", "pero") and bool(re.match(rf"\W*{before}\s+{word}\b", sentence.lower()))
+        if starts and (not noun and not adj or after in _OF_A_VERB or before == "ya" and word.endswith("o")):
+            return found, "VERB"             # «¡Suelta el arma!», «ya bajo»
+    if pos in ("NOUN", "PROPN", "ADJ", "X") and before in _TO_ONESELF and (found := _conjugated(word, 2.5)):
+        return found, "VERB"
+    return None
+
+
+def correct(form: str, lemma: str, pos: str, before: str = "", after: str = "", sentence: str = "") -> tuple[str, str]:
     """(lemma, part of speech) of a subtitle word, corrected if it is a misread
-    verb; otherwise, the ones it came with."""
+    verb; otherwise, the ones it came with. before, after: the words beside it, in lowercase."""
     word, verb = form.lower(), pos in ("VERB", "AUX")
+    named = form[:1].isupper() and before not in ("", ".", "!", "?", "¡", "¿", "…", "...", "-", "—", ":", '"', "«")
+    if sentence and not named and (found := _in_its_line(word, lemma, pos, before, after, sentence)):
+        return found
     if word in ("buenos", "buenas") and pos == "PROPN":
         return "bueno", "ADJ"
     if word in _VERBS:
@@ -124,5 +215,14 @@ def correct(form: str, lemma: str, pos: str) -> tuple[str, str]:
         return lemma, pos
     if word == "vete":
         return "ir", "VERB"
-    found = _split(word)
-    return (found, "VERB") if found else (lemma, pos)
+    if found := _split(word):
+        return found, "VERB"
+    if verb and not _conjugates(lemma, word) and (found := _conjugated(word, max(2.0, _zipf(word) - 2))):
+        return found, pos                    # «arrepientir», «atreves», and «echo» from «acer»
+    return lemma, pos
+
+
+def _conjugates(lemma: str, word: str) -> bool:
+    """Does that verb exist, and is the word one of its forms?"""
+    from . import spanish
+    return lemma in ("ser", "ir", "haber", "estar") or spanish.is_infinitive(lemma) and _zipf(lemma) >= _FLOOR and spanish.says(lemma, {word})

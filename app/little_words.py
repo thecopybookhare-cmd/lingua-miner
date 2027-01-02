@@ -15,6 +15,8 @@ All by hand. The line still decides which of them, and the dictionary goes after
 """
 import re
 
+from . import spanish_words
+
 TEXTS = {
     ("ca", "pron"): """
 el = lo, le
@@ -444,7 +446,7 @@ def _read(text: str) -> dict[str, list[str]]:
     return {word: es.split(", ") for word, es in (line.split(" = ") for line in text.strip().splitlines())}
 
 
-_LISTS = {key: _read(text) for key, text in TEXTS.items()}
+_LISTS = {key: _read(text) for key, text in TEXTS.items()} | {("es", kind): _read(text) for kind, text in spanish_words.SMALL.items()}
 # The small words of the grammar; X and SYM are how it calls the ones it can't place
 _SMALL = {"ADP", "DET", "PRON", "CCONJ", "SCONJ", "PART", "X", "SYM"}
 _AFTER_THAT = (r"(?:ich|du|er|sie|es|wir|ihr|man|mich|dich|sich|uns|euch|mir|dir|ihm|ihn|ihnen|da|hier|dort|nicht|nie|immer|so|auch|"
@@ -465,8 +467,66 @@ _MUST = {
 _GOT = r"(?:\b(?:have|has|had)|'(?:ve|s|d))\s+got\s+"
 
 
+# In Spanish, what comes after changes the verb: «hace dos años», «lleva tres días aquí», «tiene veinte años»
+_LONG = r"(?:tiempo|rato|siglos?|años?|mes(?:es)?|semanas?|días?|horas?|minutos?|segundos?|noches?|décadas?|(?:la|una|toda)\s+vida|toda\s+la\s+(?:vida|noche|tarde|mañana)|todo\s+el\s+día)\b"
+_COUNT = r"\s+(?:(?:ya|casi|unos|unas|más|menos|como|de|apenas|sólo|solo|mucho|muchos|muchas|poco|pocos|pocas|un|una|varios|varias|bastante|tanto|demasiado|algún|algo|par|\w+)\s+){0,3}"
+_ES = (
+    (re.compile(r"hace|hacía|hará"), re.compile(rf"{_COUNT}{_LONG}[^.,;?!]*\bque\b|\s+(?:mucho|poco|nada|tiempo)\s+que\b", re.I), ["for", "since", "ago"]),
+    (re.compile(r"hace|hacía|hará"), re.compile(rf"{_COUNT}{_LONG}|\s+(?:mucho|poco|nada)\b(?!\s+(?:frío|calor|viento|sol|ruido|daño|caso))", re.I), ["ago", "for"]),
+    (re.compile(r"llev(?:o|as|a|amos|áis|an|aba|abas|ábamos|aban|aría|ará|e|es|en)"), re.compile(rf"{_COUNT}{_LONG}", re.I), ["have been", "have been for", "have spent"]),
+    (re.compile(r"ten(?:go|emos|éis|ía|ías|íamos|ían|drá|drás|dría|ga|gas|er)|tien(?:e|es|en)|tuve|tuvo|cumpl(?:o|e|es|en|ió|í)"),
+     re.compile(r"\s+(?:\w+\s+){1,4}?(?:años|añitos|meses)\b(?!\s+(?:de|para|en|sin|con|por|que|trabaj|viv))", re.I), ["be", "turn"]),
+)
+# «¿Me dejas tu coche?», «¿me dejas entrar?»; «ponte el abrigo», «te pones muy pesado»
+_LEAVE = (
+    (re.compile(r"\b(?:me|nos)\s+dej\w+\s+(?:tu|tus|su|sus|vuestro|vuestra)\b", re.I), ["lend", "leave"]),
+    (re.compile(r"\bd[eé]j\w*\s+(?:que\b|(?:\w+\s+)?\w+[aeií]r(?:me|te|se|nos|os|l[aeo]s?){0,2}\b)", re.I), ["let"]),
+)
+_ONESELF = r"(?:\b(?:me|te|se|nos|os)\s+p[ou]\w+|\bp[oó]\w+(?:me|te|se|nos|os)\b)"
+_PUT = (
+    (re.compile(r"\bp[oó]n(?:ga)?(?:me|nos)\s+(?:un|una|dos|tres|cuatro|otro|otra|medio|media)\b", re.I), ["give", "get"]),       # in a bar
+    (re.compile(r"\b(?:qué|aquí|ahí|allí|lo que)\s+pone\b|\bpone\s+que\b", re.I), ["say", "put"]),             # on a sign
+    (re.compile(rf"\b(?:qué|nada que)\s+{_ONESELF}", re.I), ["put on", "wear"]),
+    (re.compile(rf"{_ONESELF}\s+(?:otra vez\s+)?(?:el|la|los|las|un|una|unos|unas|tu|mi|su|tus|mis|sus)\s+(?!sol\b)", re.I), ["put on", "wear"]),
+    (re.compile(rf"{_ONESELF}\s+(?:(?:muy|tan|más|un poco|bastante|demasiado|todo|toda|así de|siempre)\s+)*(?:nervios|trist|content|roj|enferm|mal[oa]|buen[oa]|seri|celos|furios|"
+                r"pesad|loc[oa]|histéric|cómod|guap|insoportable|violent|tens|colorad|blanc|pálid|viol|bord|chul|feliz|fe[oa]\b|así)", re.I), ["get", "go"]),
+)
+_MANAGE = re.compile(r"(?:\b(?:me|te|se|nos|os)\s+las\s+(?:arregl|apañ)|(?:arregl|apañ)\w+(?:me|te|se|nos|os)las\b)", re.I)
+_HAVE = {"he", "has", "ha", "hemos", "habéis", "han"}
+_HAD = {"había", "habías", "habíamos", "habíais", "habían", "hubiera", "hubieras", "hubieran", "hubiéramos", "hubiese", "hubo", "habrá", "habría", "haya", "hayas",
+        "hayan", "hayamos", "habré", "habrás", "habrán", "habrías", "habrían", "haber"}
+_DONE = r"(?:\s+(?:me|te|se|nos|os|l[aeo]s?|ya|no|siempre|nunca|todavía|sido))*\s+\w*(?:[aií]d[oa]s?|hecho|dicho|visto|puesto|escrito|abierto|roto|muerto|vuelto|cubierto|suelto)\b"
+_THERE = {"hay": ["there is", "there are", "is there", "are there"], "hubo": ["there was", "there were"], "había": ["there was", "there were", "had"],
+          "habían": ["there were", "had"], "habrá": ["there will be", "will have"], "habría": ["there would be", "would have"], "haya": ["there is", "there are", "have"],
+          "hubiera": ["there was", "there were", "had"], "haber": ["there to be", "be", "have"]}
+
+
+def _in_spanish(word: str, sentence: str) -> list[str]:
+    """What a verb means for what follows it: «hace dos años», "ago"; «hay», "there is"; «ha ido», "have"."""
+    here = re.search(rf"\b{re.escape(word)}\b", sentence, re.I)
+    if not here:
+        return _THERE.get(word, [])
+    if word in _HAVE:
+        return ["have to", "must"] if re.match(r"\s+de\s+\w+[aei]r", sentence[here.end():], re.I) else ["have"]
+    if word in _HAD and re.match(_DONE, sentence[here.end():], re.I):
+        return {"habrá": ["will have", "must have"], "habré": ["will have"], "habrás": ["will have", "must have"], "habrán": ["will have", "must have"],
+                "habría": ["would have"], "habrías": ["would have"], "habrían": ["would have"], "haya": ["have"], "hayas": ["have"], "hayan": ["have"], "hayamos": ["have"],
+                "haber": ["have", "having"]}.get(word, ["had", "would have"])
+    if word in _THERE:
+        return _THERE[word]
+    if re.match(r"(?:dej|déj)", word) and (found := next((found for after, found in _LEAVE if after.search(sentence, max(0, here.start() - 9))), [])):
+        return found
+    if re.match(r"p[oóuú][ns]|p[oó]ng", word) and (found := next((found for after, found in _PUT if after.search(sentence, max(0, here.start() - 9))), [])):
+        return found
+    if re.match(r"arregl|apañ", word):
+        return ["manage", "get by"] if _MANAGE.search(sentence) else []
+    return next((found for form, after, found in _ES if form.fullmatch(word) and after.match(sentence, here.end())), [])
+
+
 def _must(code: str, word: str, sentence: str) -> list[str]:
     said = sentence.replace("’", "'")
+    if code == "es":
+        return _in_spanish(word, said)
     if code == "en" and word == "got" and (have := re.search(_GOT + r"(to|an?|the|some|any|no|my|your|his|her|our|their|two|three)\b", said, re.I)):
         return ["tener que", "deber"] if have[1].lower() == "to" else ["tener"]
     forms, after = _MUST.get(code, (None, ""))
@@ -480,6 +540,8 @@ def senses(code: str, form: str, pos: str, sentence: str = "") -> list[str]:
     word = form.strip().lower().replace("’", "'")
     if found := _must(code, word, sentence):
         return found
+    if code == "es" and word == "consigo" and pos in ("VERB", "AUX"):
+        return []                            # «no consigo dormir»
     if (found := _LISTS.get((code, "alone"), {}).get(word)) and sentence and _by_itself(form.strip(), sentence):
         return found
     if code == "fr" and pos == "NOUN" and word in ("ton", "son") and not re.search(rf"\b(?:l|d'un|un|du|de|ce|au|quel|m[êe]me|bon|le)\s+{word}\b", sentence, re.I):

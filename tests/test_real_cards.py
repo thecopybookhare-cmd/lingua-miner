@@ -121,6 +121,7 @@ def test_a_card_says_it_as_a_dictionary_would(look, word, lemma, pos, line, mt, 
     (["ser", "estar"], ["ser", "estar"]),
 ])
 def test_a_sense_that_is_a_form_of_another_is_not_shown(senses, kept):
+    config.write_settings({"base_language": "es"})
     assert [es for es, _ in main._entries([(es, "") for es in senses])] == kept
 
 
@@ -228,6 +229,7 @@ def test_on_vit_is_to_live_and_not_to_see(form):
 ])
 def test_going_to_attack_us_is_to_attack(line, at, want):
     """«foncer» was «ir a atacarnos», and «barrer», «tener que cerrar»."""
+    config.write_settings({"base_language": "es"})
     known = dict.fromkeys(("atacar", "cerrar"), counterpart._VERB)
     counterpart_vocabulary, counterpart._vocabulary = counterpart._vocabulary, lambda book: known
     try:

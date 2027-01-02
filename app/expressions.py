@@ -10,7 +10,6 @@ compte».
 No network and no model of its own: it uses the indexes opened by wikdict, the
 bidix and the slang one. If anything fails, [] and the popup is the usual one.
 """
-import math
 import re
 import threading
 
@@ -31,6 +30,8 @@ _VERB_LAST = {"de", "nl"}      # «Angst haben», and in the sentence «ich habe
 _DE_VERBS = {"haben", "sein", "machen", "werden", "gehen", "kommen", "nehmen", "geben", "tun", "stehen", "stellen",
              "bringen", "halten", "lassen", "finden", "setzen", "sagen", "fallen", "bleiben", "legen", "ziehen"}
 _EN_PARTICLES = {"up", "off", "out", "on", "down", "over", "away", "back", "in", "along", "around", "through"}
+_ES_VERB = re.compile(r"^(?:\w+[aeiáéí]|[ií])r(?:se)?(?:l[aeo]s?)?$")
+_ES_JOINED = re.compile(r"(\w*?[aeiíáé]r)(se)?(l[aeo]s?)?$")
 _CLITICS = {"se", "s'", "en", "y", "ne", "n'", "le", "la", "les", "l'", "sich"}
 
 # Words that on their own don't tell an expression apart: «il y a», «être à»
@@ -45,6 +46,8 @@ _LIGHT = {
           "this one's one",
     "ca": "ser estar haver fer anar el la els les l' en na un una de d' del dels a al als amb per i o que "
           "es se s' no hi ho ne n'",
+    "es": "ser estar haber hacer ir tener dar poner el la los las lo un una unos unas de del a al en con por para que y o no "
+          "se me te nos os le les su sus mi mis tu tus más muy si como es está hay",
     "it": "essere avere fare andare il lo la i gli le l' un una di d' del della a al alla in con per e o che "
           "si non ci ne",
     "pt": "ser estar ter haver fazer ir o a os as um uma de do da dos das em no na com por para e ou que se não",
@@ -68,6 +71,9 @@ _SAME = {
            ("seiner", "meiner deiner ihrer unserer eurer"), ("deiner", "meiner seiner ihrer unserer eurer")],
     "ca": [("seu", "meu teu nostre vostre"), ("seva", "meva teva nostra vostra"),
            ("seus", "meus teus nostres vostres"), ("seves", "meves teves nostres vostres")],
+    "es": [("su", "mi tu su nuestro nuestra vuestro vuestra"), ("sus", "mis tus sus nuestros nuestras vuestros vuestras"),
+           ("suyo", "mío tuyo suyo nuestro vuestro"), ("suya", "mía tuya suya nuestra vuestra"),
+           ("suyas", "mías tuyas suyas nuestras vuestras"), ("sí", "mí ti sí")],
     "en": [("one's", "my your his her its our their"),
            ("oneself", "myself yourself himself herself itself ourselves yourselves themselves")],
 }
@@ -77,6 +83,8 @@ _BETWEEN = {
           "aussi un peu tellement tant assez juste moi toi lui leur nous vous je tu il elle on ils elles me "
           "te se le la les y en ça été eu suis es est sommes êtes sont ai as a avons avez ont",
     "en": "not n't really always never just it him her them me you us this that",
+    "es": "no ya muy tan más bien mal siempre nunca también casi solo sólo un una el la los las mucho mucha tanto tanta algo nada toda todo "
+          "poco poca bastante me te se nos os lo le les yo tú él ella usted ustedes ellos",
 }
 # What joins the verb with a hyphen: «fais-tu», «laisse-moi»
 _AFTER_VERB = {"fr": "je tu il elle on nous vous ils elles ce moi toi le la les lui leur y en t"}
@@ -118,17 +126,17 @@ def echoes(es: str, words: set[str], conjugated: bool = True) -> bool:
     # «rappeler», to call back: «te llamaré» already says it
     parts = re.findall(r"[^\W\d_]+", re.sub(r"^volver a (?=\w+r(?:se)?$)", "", es.lower()), re.UNICODE)
     main = [p for p in parts if len(p) >= 4 and p not in _TRANSLATED_LIGHT]
-    plain = {spanish.fold(w) for w in words}
+    from . import languages
+    lang = languages.tongue()
+    plain = {lang.fold(w) for w in words}
 
     def said(p: str) -> bool:
-        if spanish.inflected(p, words) if conjugated else p in words:
+        if lang.inflected(p, words) if conjugated else p in words:
             return True
-        p = spanish.fold(p)
-        need = max(4, math.ceil(0.65 * len(p)))
-        return any(w[:need] == p[:need] for w in plain if len(w) >= need)
+        return any(lang.alike(lang.fold(p), w) for w in plain)
     if main:
         return all(said(p) for p in main)
-    return bool(parts) and all(spanish.inflected(p, words) for p in parts)
+    return bool(parts) and all(lang.inflected(p, words) for p in parts)
 
 
 def _entry(word: str, pos: str, code: str, light: set[str], sure: bool = False) -> dict | None:
@@ -153,9 +161,10 @@ def _entry(word: str, pos: str, code: str, light: set[str], sure: bool = False) 
         keys = keys or [w for w in words if w not in _CLITICS]
     if not keys:
         return None
-    head = next((w for w in words if w not in _CLITICS), "")
+    head = next((w for w in words if w not in _CLITICS and (code != "es" or _ES_VERB.search(w))), "")
     verb = pos in ("verb", "vblex") or (not sure and pos in ("", "phrase") and not hyphen and (
         code == "fr" and head.endswith(("er", "ir", "re"))
+        or code == "es" and bool(_ES_VERB.search(head))
         or code == "de" and words[-1] in _DE_VERBS
         or code == "en" and len(words) == 2 and words[1] in _EN_PARTICLES))
     if verb:
@@ -169,7 +178,14 @@ def _entry(word: str, pos: str, code: str, light: set[str], sure: bool = False) 
             return None              # «j'aime» is the verb; «t'inquiète» is not
         doubtful = (words[0] in _SUBJECTS or words[0] in _DETERMINERS
                     or len(words) == 2 and words[1] in light)      # «histoire de»
+    itself, it = False, ""
+    if verb and code == "es":        # «darse cuenta»: the line says «me di cuenta»; and «pasarlo bien», «lo pasé bien»
+        base, se, it = _ES_JOINED.match(words[at]).groups()
+        plain, itself, it = spanish.fold(base) if se or it else base, bool(se), it or ""
+        keys = [plain if w == words[at] else w for w in keys]
+        words = (*words[:at], plain, *words[at + 1:])
     return {"entry": word.replace("’", "'"), "raw": word, "pos": "verb" if verb else pos, "words": words,
+            "itself": itself, "it": "" if it in ("le", "les") else it, "verb_at": at if verb else 0,
             "verb": verb, "doubtful": doubtful and not sure and not hyphen, "sure": sure, "content": len(keys),
             "key": max(keys, key=len), "joints": joints, "hyphen": hyphen}
 
@@ -181,21 +197,21 @@ def _build(code: str, sources: list, book) -> dict:
         f"SELECT word, pos FROM {table} WHERE word LIKE '% %' OR word LIKE '%''%' OR word LIKE '%’%'"
         " OR word LIKE '%-%'")]
     rows += [(len(sources), w, p) for w, p in book.phrases()] if book else []
-    if _spanish():                   # in front: with the same entry, they beat the dictionaries
+    if _by_hand():                   # in front: with the same entry, they beat the dictionaries
         rows = [(-1, w, p) for w, p, _ in idioms.entries(code)] + rows
     index: dict[str, list] = {}
     seen = set()
     for n, word, pos in rows:
         x = _entry(word, pos or "", code, light, sure=n < 0)
-        if x and (x["words"], x["verb"], x["joints"]) not in seen:
-            seen.add((x["words"], x["verb"], x["joints"]))
+        if x and (x["words"], x["verb"], x["joints"], x["itself"]) not in seen:
+            seen.add((x["words"], x["verb"], x["joints"], x["itself"]))
             index.setdefault(x["key"], []).append({**x, "source": n})
     return index
 
 
-def _spanish() -> bool:
+def _by_hand() -> bool:
     from . import languages
-    return languages.base_code() == "es"
+    return languages.line_decides()
 
 
 def _entries(book=None) -> dict:
@@ -217,9 +233,13 @@ def _entries(book=None) -> dict:
 def _forms(tok: dict, code: str) -> set[str]:
     """The dictionary words that this one in the sentence may be."""
     w = _norm(tok["t"])
+    if code == "es" and tok.get("pos") == "PRON":                     # the base of «ti» is not «sí»
+        return {w}
     out = {w}
     if not (tok.get("hy") and w in _set(_AFTER_VERB, code)):      # the «tu» of «fais-tu» is not «taire»
         out |= {_norm(tok.get("lemma") or w)} | set(slang.infinitives(w))
+    if code == "es" and (stuck := _STUCK_ES.match(w)):                # «venir a buscar»: «ven a buscarme»
+        out.add(stuck[1])
     for canon, variants in _SAME.get(code, ()):
         if w in variants.split():
             out |= set(canon.split())
@@ -279,6 +299,8 @@ def _match(x: dict, forms: list, toks: list, code: str, light: set, between: set
     def fits(t: dict) -> bool:
         if code == "en" and _norm(t["t"]) in _WHOSE:
             return False                 # «take his place» is not «take place»
+        if code == "es" and (x["raw"] in idioms.WITH_INFINITIVE["es"] or _norm(t["t"]) in _ARTICLES_ES):
+            return False                 # «hay algo que ver» is not «hay que ver», nor «tuve un sueño» «tuve sueño»
         return t.get("pos") in _GAP_POS or _norm(t["t"]) in between
 
     if x["verb"] and code in _VERB_LAST:
@@ -379,6 +401,41 @@ def _oneself_in_catalan(at: int, toks: list) -> bool:
     return False
 
 
+# Whose the verb is in Spanish: «me doy», «te das», «nos damos», «os dais»; «se», always
+_ARTICLES_ES = {"un", "una", "unos", "unas", "el", "los"}
+_MINE_ES = {"me": r"(?:o|oy|é|í|he|aba|ía|era|ese|di|fui|vi|[^aeiou]id[oa]|puse|hice|tuve|dije|quise|vine|estuve|anduve|supe|pude|traje)$",
+            "te": r"(?:s|ste)$", "nos": r"mos$", "os": r"(?:is|ad|ed|id)$"}
+_STUCK_ES = re.compile(r"(\w+[aei]r)(?:me|te|se|nos|os|l[aeo]s?){1,2}$")
+_JOINED_ES = re.compile(r"(?:[aeiáéí]r|[aeiáéí]|[aeiáéí]nd[oó]|[aáeé]n|[nz])(me|te|se|nos|os)(?:l[aeo]s?)?$")
+
+
+def _oneself_in_spanish(at: int, toks: list) -> bool:
+    """«Me di cuenta», «se ha dado cuenta», «darte cuenta», «date cuenta»; not «me da cuenta de todo»."""
+    verb = _norm(toks[at]["t"])
+    for i in range(at - 1, max(-1, at - 6), -1):
+        word = _norm(toks[i]["t"])
+        if not toks[i]["is_word"]:
+            break
+        if word == "se":
+            return True
+        if word in _MINE_ES:                # the verb that says whose it is comes right after: «me he dado», «te vas a dar»
+            return bool(re.search(_MINE_ES[word], _norm(toks[i + 1]["t"])))
+    helper = _norm(toks[at - 1]["t"]) if at else ""
+    return any(_JOINED_ES.search(w) and w not in ("este", "ese") for w in (verb, helper) if len(w) > 3)
+
+
+def done_to_oneself(selection: str, sentence: str) -> bool:
+    """Is the verb of a Spanish line reflexive there? «Me levanto», and not «te llamo»."""
+    toks, word = _split_tokens(nlp.tokenize(sentence)), _norm(selection)
+    return any(_norm(t["t"]) == word and _oneself_in_spanish(i, toks) for i, t in enumerate(toks))
+
+
+def _with_it(it: str, at: int, toks: list) -> bool:
+    """«Lo pasé bien», «pasarlo bien»: has the verb that «lo» beside it?"""
+    return any(_norm(t["t"]) == it for t in toks[max(0, at - 3):at]) or any(
+        len(w := _norm(t["t"])) > 3 and w.endswith(it) for t in toks[max(0, at - 1):at + 1])
+
+
 def _unit(x: dict, each: list[int], toks: list) -> bool | None:
     """Is it joined with hyphens in the sentence, as a single word? None if the
     hyphens rule it out: they are missing («peut être» is not «peut-être») or
@@ -438,6 +495,8 @@ def in_sentence(sentence: str, book=None) -> list[dict]:
                     continue
                 if code == "fr" and x["verb"] and x["words"][0] in ("se", "s'") and not _oneself(each[0], toks):
                     continue
+                if x["itself"] and not _oneself_in_spanish(each[x["verb_at"]], toks) or x["it"] and not _with_it(x["it"], each[x["verb_at"]], toks):
+                    continue
                 if x["sure"] and x["raw"] in idioms.ONESELF.get(code, ()) and not _oneself_in_catalan(each[0], toks):
                     continue
                 spelled = _spelled(x["entry"], each, toks, code)
@@ -465,11 +524,16 @@ def _several(rows: list) -> dict:
     return {"es": ", ".join(es[:3]), "label": "", "en": "", "all": es}
 
 
-def _meaning(x: dict, book) -> dict | None:
+# «me gusta» → "i like you", «no sé nadar» → "i can't swim": the phrasebook of Wiktionary
+_A_SENTENCE = re.compile(r"(?:i|i'\w+|you|he|she|it|we|they|it's|where|how|what|who|is|are|do|does|can|may|my|your|don't|let's)\b.* |.*\?$", re.I)
+
+
+def _meaning(x: dict, book, alone: bool = False) -> dict | None:
     """Its translation: the one from idioms.py, WikDict's, the Wiktionary gloss,
-    the bidix or the slang."""
+    the bidix or the slang. alone: for a click on one of its words, where a whole
+    sentence isn't what the word means."""
+    from . import languages
     if x["sure"]:                     # in «all», WikDict's too: «laisser tomber» can be to let go
-        from . import languages
         es = next(es for n, _, es in idioms.entries(languages.active_code()) if n == x["raw"])
         more = _several(wikdict.translations(x["raw"]))["all"]
         return {"es": es, "label": "", "en": "", "all": list(dict.fromkeys(es.split(", ") + more))}
@@ -477,6 +541,8 @@ def _meaning(x: dict, book) -> dict | None:
         rows = wikdict.translations(term)
         rows = [r for r in rows if (r[1] == "verb") == x["verb"]] or rows
         rows = [r for r in rows if not r[0].startswith("-")]       # «-ando»
+        if alone and languages.active_code() == "es":
+            rows = [r for r in rows if not _A_SENTENCE.match(r[0])]
         if rows:
             return _several(rows)
         glosses = [g for g, _ in wikdict.meanings(wikdict.lookup(term)) if not _NOT_A_SENSE.match(g)]
@@ -509,7 +575,7 @@ def find(selection: str, sentence: str, book=None) -> list[dict]:
             continue                         # «la» in «la nuit»
         fits = (sel in (x["words"], x["found"], x["span"]) if len(sel) > 1
                 else sel[0] in x["found"])
-        if fits and (m := _meaning(x, book)):
+        if fits and (m := _meaning(x, book, alone=len(sel) == 1)):
             out.append({"entry": x["spelled"], "pos": x["pos"], "doubtful": x["doubtful"], "sure": x["sure"],
                         "joined": x["joined"]} | m)
     return out

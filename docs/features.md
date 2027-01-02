@@ -157,7 +157,8 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
   23,000 for French to Spanish, a few thousand for Catalan and German.
   The everyday ones, such as *make up your mind* or *avoir beau*, come from a list written by
   hand with the Spanish somebody would say: about 1,570 for English, 4,100 for French, 3,470 for
-  German and 4,550 for Catalan.
+  German and 4,550 for Catalan. For Spanish, in English: about 3,100, from Spain and Latin
+  America, such as *caer bien*, *echar de menos* or *qué onda*.
 - 🍎 **Your Mac's own translator**: on macOS 26 or later, sentences are translated by macOS,
   free and offline, once you download the languages in System Settings → General →
   Language & Region → Translation Languages. Otherwise the app's own model does it
