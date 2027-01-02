@@ -1,4 +1,5 @@
 import json
+import time
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -308,7 +309,7 @@ def test_backup_daily_creates_and_prunes(tmp_path):
     adb.backup_daily(con, tmp_path)
     files = sorted(p.name for p in bdir.glob("app-*.db"))
     assert len(files) == 7                        # podado a 7
-    assert files[-1].startswith("app-2026")       # includes today's
+    assert files[-1] == time.strftime("app-%Y%m%d.db")       # includes today's
     # the backup is a valid DB with the data
     import sqlite3 as s3
     bcon = s3.connect(str(bdir / files[-1]))
