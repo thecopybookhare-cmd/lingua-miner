@@ -20,7 +20,7 @@ jobs:
   zip:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Did the extension change since the store version?
         id: chk
         run: python3 scripts/build_extension.py --changed
