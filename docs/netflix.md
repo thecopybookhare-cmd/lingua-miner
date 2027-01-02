@@ -68,6 +68,8 @@ that records.
   your level (90 % or more: comfortable · 75–89 %: at your level · 60–74 %: challenging ·
   under 60 %: hard). Only the words you marked or mined count as known, so you understand
   more than it says.
+- **Pause at each line**, in that bar too (or **P**), stops the film when a line ends. **S**
+  plays it again and stops again; **D**, or the space bar, goes on to the next one.
 - **Blur**, in that same bar, puts the translation under the line, blurred: go over it with
   the mouse or press **V** to see it. Press **Blur** again to stop; the translation goes too,
   unless you already had it on.
@@ -204,6 +206,7 @@ The Chrome Web Store's copy doesn't do any of this: it only works on Netflix.
 | **"Netflix only has its … subtitles as pictures"** | They can't be read. Try another title. |
 | **"Couldn't read the subtitles"** | Turn them on in the player's own menu, in the language you study, and reload the page. If that doesn't help, [asbplayer](#with-asbplayer) may get them. |
 | **A card without voice or picture** | The click on the icon was missing: the notice waits about 25 seconds. Click it when the next card asks. |
+| **"Another extension is using this tab's sound"** | Chrome lets only one extension record a tab, and the ones that raise the volume do it all the time. Turn that one off on this tab and record the line again. |
 | **Nothing happens on another page when you click the icon** | Pages of Chrome's own and the Chrome Web Store don't let extensions in. With the store's copy, only Netflix works. |
 | **"Reload the LinguaMiner extension"**, or **"Connect asbplayer"** | The app was updated and the extension in the folder wasn't. Click the circular arrow on its card in `chrome://extensions`, then reload the page. Chrome updates the store's copy by itself. |
 

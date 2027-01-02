@@ -210,22 +210,33 @@ async function allow(tabId) {
   const answer = chrome.permissions.request({ permissions: ["tabCapture"] }).catch(() => false);
   if (!chrome.tabCapture) toPage(tabId, { type: "record-allowed", asking: true });
   const yes = await answer;
-  const ready = yes && !!(await streamId(tabId));
+  const { id, taken = false } = yes ? await stream(tabId) : {};
+  const ready = !!id;
   // a click from before having the permission doesn't count for Chrome: one more
-  if (ready || !yes) wait(tabId, false);
+  const again = yes && !ready && !taken;
+  if (!again) wait(tabId, false);
   else if (late.has(tabId)) late.set(tabId, Date.now() + LATE_MS);
-  toPage(tabId, { type: "record-allowed", ready, again: yes && !ready });
+  toPage(tabId, { type: "record-allowed", ready, taken, again });
 }
 const toPage = (tabId, m, frameId) => chrome.tabs.sendMessage(tabId, m, { frameId }).catch(() => {});
 
-// "" if Chrome doesn't allow it yet. Each one is good for a single recording.
-function streamId(tabId) {
-  return new Promise((ok) => {
-    if (!chrome.tabCapture) { ok(""); return; }
-    chrome.tabCapture.getMediaStreamId({ targetTabId: tabId }, (id) => {
-      ok(chrome.runtime.lastError ? "" : id || "");
+// {id}, good for a single recording. Without it, Chrome doesn't allow it yet; or, taken,
+// another extension is recording the tab (the ones that raise the volume do, all the
+// time): only one can, and no click on the icon changes that.
+const OURS_MS = 1200;              // ours has just ended, and Chrome takes a moment to know
+async function stream(tabId) {
+  const until = Date.now() + OURS_MS;
+  for (;;) {
+    const s = await new Promise((ok) => {
+      if (!chrome.tabCapture) { ok({}); return; }
+      chrome.tabCapture.getMediaStreamId({ targetTabId: tabId }, (id) => {
+        const no = chrome.runtime.lastError;
+        ok(no || !id ? { taken: /active stream/.test((no && no.message) || "") } : { id });
+      });
     });
-  });
+    if (!s.taken || Date.now() > until) return s;
+    await new Promise((ok) => setTimeout(ok, 200));
+  }
 }
 
 const recorderOpen = async () =>
@@ -256,9 +267,9 @@ const ASKED = {
   })),
   async gone(tabId, m) { follow(tabId, String(m.site || "-")); return {}; },
   async can(tabId, m) {
-    const ready = !!(await streamId(tabId));
-    if (!ready && m.wait) wait(tabId, true);
-    return { ready, known: !!chrome.tabCapture };
+    const { id, taken = false } = await stream(tabId);
+    if (!id && !taken && m.wait) wait(tabId, true);
+    return { ready: !!id, taken, known: !!chrome.tabCapture };
   },
   async "stop-waiting"(tabId, m) {
     wait(tabId, false);
@@ -271,8 +282,8 @@ const ASKED = {
         justification: "Record the sentence of the card being made" });
     }
     // the last thing: it expires in a few seconds
-    const id = await streamId(tabId);
-    if (!id) return { error: "not-allowed" };
+    const { id, taken } = await stream(tabId);
+    if (!id) return { error: taken ? "taken" : "not-allowed" };
     return chrome.runtime.sendMessage({ dest: "recorder", type: "open", streamId: id, crop: m.crop });
   },
   async close(_tabId, m) {

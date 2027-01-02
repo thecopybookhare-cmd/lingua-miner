@@ -65,6 +65,8 @@ apagado en estas webs. Mientras esté conectado y no hayas pulsado el icono, gra
 - **Pulsa una palabra** para dejar la ventana fija, y ahí crea la tarjeta o ábrela en el
   editor.
 - **Lleva el ratón arriba** para ver cuánto entiendes del episodio y si es de tu nivel.
+- **Pausar en cada frase**, también en esa barra (o **P**), para la película al acabar cada
+  línea. Con **S** la oyes otra vez y vuelve a parar; con **D**, o el espacio, sigue hasta la siguiente.
 - **Difuminar**, en esa misma barra, pone la traducción debajo de la línea, difuminada: pasa
   el ratón por encima o pulsa la **V** para verla. Púlsalo otra vez para quitarlo; la
   traducción se va también, salvo que ya la tuvieras puesta.
@@ -199,6 +201,7 @@ La copia de la Chrome Web Store no hace nada de esto: solo funciona en Netflix.
 | **Netflix solo los tiene como imágenes** | No se pueden leer. Prueba con otro título. |
 | **No se pudieron leer los subtítulos** | Enciéndelos en el menú del reproductor, en el idioma que estudias, y recarga la página. Si sigue igual, puede que [asbplayer](#con-asbplayer) los consiga. |
 | **Una tarjeta sin voz ni imagen** | Faltó pulsar el icono: el aviso espera unos 25 segundos. Púlsalo cuando te lo pida la siguiente tarjeta. |
+| **«Otra extensión está usando el sonido de esta pestaña»** | Chrome solo deja que una extensión grabe cada pestaña, y las que suben el volumen la graban todo el rato. Apágala en esa pestaña y vuelve a grabar la línea. |
 | **En otra página, el icono no hace nada** | Las páginas del propio Chrome y la Chrome Web Store no dejan entrar a las extensiones. Con la copia de la tienda, solo funciona Netflix. |
 | **«Recarga la extensión de LinguaMiner»** o **«Conecta asbplayer»** | La app se actualizó y la extensión de la carpeta no. Pulsa la flecha circular de su tarjeta en `chrome://extensions` y recarga la página. La de la tienda la actualiza Chrome. |
 

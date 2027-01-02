@@ -794,7 +794,8 @@ def test_the_store_package_only_asks_for_netflix():
 
 @needs_node
 def test_while_recording_only_what_holds_the_video_is_left(tmp_path):
-    marks = """[w.v, w.box, w.doc.body, w.bar].map((e) => e.hasAttribute('data-linguaminer-video'))"""
+    # other extensions hang their buttons from <html>, outside the page's body
+    marks = """[w.v, w.box, w.doc.body, w.doc.documentElement, w.bar].map((e) => e.hasAttribute('data-linguaminer-video'))"""
     before, during, css, after = netflix(tmp_path, [
         "w.bar = new w.El('div'); w.doc.body.appendChild(w.bar);" + UP + f"return {marks};",
         "w.win.LMRecord = { line: async (io) => { w.io = io; return {}; } };"
@@ -802,7 +803,7 @@ def test_while_recording_only_what_holds_the_video_is_left(tmp_path):
         f"w.io.alone(true); return {marks};",
         "return w.css('linguaminer-only-video');",
         f"w.io.alone(false); return [...{marks}, w.css('linguaminer-only-video')];"])
-    assert before == [False] * 4
-    assert during == [True, True, True, False]
+    assert before == [False] * 5
+    assert during == [True, True, True, True, False]
     assert css == "[data-linguaminer-video] > :not([data-linguaminer-video]) { opacity: 0 !important; }"
-    assert after == [False] * 4 + [""]
+    assert after == [False] * 5 + [""]

@@ -402,9 +402,10 @@
 
   // Nothing but the video in the window: on every seek the player shows its controls
   // and the title, and they stayed in the card's picture. The rule names what holds
-  // the video, so it also covers whatever the player adds meanwhile.
+  // the video, so it also covers whatever the player adds meanwhile, and what other
+  // extensions hang from <html>.
   function alone(v, on) {
-    for (let el = v; el && el !== document.documentElement; el = el.parentElement || (el.getRootNode && el.getRootNode().host)) {
+    for (let el = v; el; el = el.parentElement || (el.getRootNode && el.getRootNode().host)) {
       if (on) el.setAttribute("data-linguaminer-video", ""); else el.removeAttribute("data-linguaminer-video");
     }
     inRoots(v, "linguaminer-only-video", on && "[data-linguaminer-video] > :not([data-linguaminer-video])"
