@@ -502,7 +502,7 @@ async function followSetup(jid) {
   if (!$("guide").hidden) renderGuide();
   let res = null;
   try { res = await pollJob(jid, t("job.downloading")); } finally { GUIDE.busy = false; }
-  if (res) toast(t("ts.dl_done"), "ok");
+  if (res) toast(t(res.spacy === false ? "ts.dl_no_model" : "ts.dl_done"), res.spacy === false ? "err" : "ok");
   refreshAnki();                          // the failure strip, without what's already there
   refreshOnboarding();
 }
@@ -3140,9 +3140,11 @@ $("set-card-examples").onchange = () => saveSettings({ card_examples: parseInt($
 $("set-audio-trim").onchange = () => saveSettings({ audio_trim: $("set-audio-trim").checked });
 $("set-language").onchange = async () => {
   await saveSettings({ language: $("set-language").value });
-  toast(t("set.lang_changed"));
   loadSessions();
-  refreshOnboarding();
+  await refreshOnboarding();
+  // the translator comes by itself the first time; what splits the sentences, with its button
+  if (GUIDE.st && !langReady() && !GUIDE.busy) openGuide("lang");
+  else toast(t("set.lang_changed"));
 };
 $("set-base").onchange = async () => {
   await saveSettings({ base_language: $("set-base").value });

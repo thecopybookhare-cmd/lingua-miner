@@ -1408,6 +1408,7 @@ def setup_download():
     def work(jid):
         prof = languages.profile()
         _forget_failed_dictionaries()
+        split = True
         if not spacy_models.available(prof["spacy"]):
             jobs.set_progress(jid, 0.05, f"Modelo lingüístico {prof['name']}…",
                               key="job.spacy", args=(prof["name"],))
@@ -1416,10 +1417,12 @@ def setup_download():
                 # venv wiped out the ones `spacy download` installed
                 spacy_models.install(prof["spacy"])
                 nlp.forget_models()
+                db.split_again(CON, _lang())
             except Exception as e:
-                # It's optional: without it the regex tokenizer is still used. A
-                # failed download mustn't take down the whole job (translator
-                # and dictionaries included).
+                split = False
+                # Without it a simpler one is used. A failed download mustn't take
+                # down the whole job (translator and dictionaries included), but it
+                # is said at the end.
                 _log.warning("modelo spaCy %s no disponible: %s — sigo con el "
                              "tokenizador regex", prof["spacy"], e)
         jobs.set_progress(jid, 0.1, "Descargando el traductor…",
@@ -1459,7 +1462,7 @@ def setup_download():
         translate.forget_failure()
         piper_tts.forget_failure()
         failures.forget_language()
-        return {"ok": True}
+        return {"ok": True, "spacy": split}
 
     return {"job_id": jobs.start(work, label="setup")}
 

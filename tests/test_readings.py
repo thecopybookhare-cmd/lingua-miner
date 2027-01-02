@@ -91,8 +91,10 @@ def test_the_other_languages_stay_as_they_were():
         assert _info("行っ", "行く", "学校へ行った。")["headword"] == ""
 
 
-def test_without_the_model_there_is_none(monkeypatch):
+def test_without_either_splitter_there_is_none(monkeypatch):
+    """Without the model, the other one knows it too (test_no_spaces.py)."""
     monkeypatch.setattr(nlp, "_spacy", lambda: None)
+    monkeypatch.setattr(readings.nospaces, "pieces", lambda text: [])
     assert readings.kana("昨日", "") == "" and _info("昨日", "昨日", "", "NOUN")["headword"] == ""
 
 

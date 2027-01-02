@@ -10,7 +10,7 @@ which one it is, both are shown.
 """
 import re
 
-from . import nlp
+from . import nlp, nospaces
 
 # What people say, where it gives another one
 _USUAL = {"私": "わたし", "明日": "あした", "一昨日": "おととい", "日本": "にほん", "何時": "なんじ",
@@ -29,8 +29,10 @@ def _hiragana(s: str) -> str:
 def _pieces(text: str) -> list[tuple[str, str]]:
     """[(piece, how it is read, "" if nobody knows)]: only the tokenizer, not the whole model."""
     model = nlp._spacy()
-    if model is None or not text:
+    if not text:
         return []
+    if model is None:
+        return [(p.text + ws, _hiragana(p.reading)) for p, ws in nospaces.pieces(text)]
     return [(t.text + t.whitespace_, _hiragana(next(iter(t.morph.get("Reading")), ""))) for t in model.tokenizer(text)]
 
 

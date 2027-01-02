@@ -329,7 +329,8 @@ def loosen(text: str) -> tuple[str, set[int]]:
 def tokenize(text: str) -> list[dict]:
     nlp_model = _spacy()
     if nlp_model is None:
-        return naive_tokenize(text)
+        from . import nospaces
+        return nospaces.tokenize(text) or naive_tokenize(text)
     text, added = loosen(text)
     toks = []
     doc = nlp_model(text)

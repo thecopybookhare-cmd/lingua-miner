@@ -178,6 +178,14 @@ def update_transcript(con, sid, transcript_json, model_size, srt_source,
         con.commit()
 
 
+def split_again(con, lang: str) -> None:
+    """The lines of that language are split into words again when they are opened: its
+    spaCy model has just arrived, and they were split without it."""
+    with LOCK:
+        con.execute("UPDATE sessions SET tok_version=0 WHERE language=?", (lang,))
+        con.commit()
+
+
 def save_whisper(con, sid, transcript_json, model_size, done_json, tok_version=0):
     """Saves a Whisper transcript and the spans of the video it covers. Its lines come on
     their time: how far the ones before were (sub_offset) is forgotten."""
