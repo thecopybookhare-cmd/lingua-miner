@@ -92,6 +92,25 @@ way. You can start free: [take it to the next level](docs/next-level.md)
 [Everything it does](docs/features.md) · [Guide with clips](docs/tutorial.md) ·
 [3-minute video](https://youtu.be/_Iu7WcnNXAo)
 
+### How is it different from asbplayer?
+
+[asbplayer](https://github.com/asbplayer/asbplayer) is a very good free extension for the same
+thing, with years of work in it. If your videos already have good subtitles, and you have it
+set up with [Yomitan](https://yomitan.wiki) and Anki the way you like, you may not need
+anything else. For Japanese it also does more: it can show the readings over each word, and
+the pitch accent.
+
+LinguaMiner is for when you would like some of this done for you:
+
+- **There are no subtitles.** It listens to the video and writes them, on your computer.
+- **They are out of time.** It listens to a bit and puts them in their place.
+- **You don't want to set anything up.** The dictionaries, the translation and the card
+  design come with it, in thirteen languages. Change the language, and your library, your
+  words and the Anki deck change with it.
+
+In exchange, it is a program to install and not just an extension. You don't have to choose:
+[they can work together](docs/netflix.md#with-asbplayer).
+
 ## Privacy
 
 What you watch and the words you look up stay on your computer. Nothing is sent
