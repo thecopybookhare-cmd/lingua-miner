@@ -39,6 +39,33 @@ def test_the_line_can_ask_for_what_the_dictionary_adds(fr):  # noqa: F811
     assert (x["entry"], x["es"].split(", ")[0]) == ("laisser tomber", "dejar caer")
 
 
+@pytest.mark.parametrize("word, sentence, first", [
+    ("froid", "J'ai froid.", False), ("temps", "Tu perds ton temps.", True), ("tête", "Tu fais la tête.", True),
+])
+def test_the_word_goes_first_if_the_idiom_adds_nothing(fr, word, sentence, first):  # noqa: F811
+    """«Avoir froid» is «tener frío»: whoever clicks «froid» learns «frío». «Perder el tiempo» does add something."""
+    fr.setattr(idioms, "entries", lambda code: [
+        ("avoir froid", "verb", "tener frío"), ("perdre son temps", "verb", "perder el tiempo"), ("faire la tête", "verb", "estar de morros")])
+    fr.setattr(expressions, "_INDEX", {})
+    for w, v in {"perds": ("perdre", "VERB"), "temps": ("temps", "NOUN"), "tête": ("tête", "NOUN"), "fais": ("faire", "VERB"),
+                 "ai": ("avoir", "VERB"), "froid": ("froid", "NOUN")}.items():
+        fr.setitem(LEMMAS, w, v)
+    fr.setattr(main, "_dict", lambda: main.dictionary.Dictionary(
+        {"temps": [("tiempo", "n")], "froid": [("frío", "n")], "tête": [("cabeza", "n")]}))
+    assert _look(fr, word, sentence)["expression"]["first"] is first
+
+
+def test_the_idiom_stays_first_if_the_popup_would_say_another_sense(fr):  # noqa: F811
+    """«Pass auf!» is «ten cuidado», and the popup highlighted «cuidar»: that one doesn't say it."""
+    fr.setattr(idioms, "entries", lambda code: [("faire gaffe", "verb", "tener cuidado")])
+    fr.setattr(expressions, "_INDEX", {})
+    for w, v in {"gaffe": ("gaffe", "NOUN"), "fais": ("faire", "VERB")}.items():
+        fr.setitem(LEMMAS, w, v)
+    fr.setattr(main, "_dict", lambda: main.dictionary.Dictionary({"gaffe": [("cuidado", "n"), ("metedura", "n")]}))
+    assert _look(fr, "gaffe", "Tu fais gaffe.", "Haces una metedura.")["expression"]["first"] is True
+    assert _look(fr, "gaffe", "Tu fais gaffe.", "Tienes cuidado.")["expression"]["first"] is False
+
+
 @pytest.mark.parametrize("word, sentence", [
     ("pieds", "J'ai mal aux pieds."), ("câble", "Il a coupé un câble."), ("lapin", "Il a un lapin."), ("bourre", "Il est de la bourre."),
 ])
@@ -109,7 +136,7 @@ def _in(monkeypatch, code, toks):
     monkeypatch.setattr(expressions.wikdict, "_cons", lambda: [])
     monkeypatch.setattr(expressions.slang, "_con", lambda: None)
     monkeypatch.setattr(expressions.slang, "infinitives", lambda w: [])
-    rows = [{"t": t, "lemma": {"changed": "change"}.get(t, t.lower()), "pos": "VERB", "is_word": True, "zipf": 4.0, "ws": ws}
+    rows = [{"t": t, "lemma": {"changed": "change", "Parla": "parlar"}.get(t, t.lower()), "pos": "VERB", "is_word": True, "zipf": 4.0, "ws": ws}
             for t, ws in toks]
     monkeypatch.setattr(expressions.nlp, "tokenize", lambda text: rows)
     return [x["entry"] for x in expressions.in_sentence("…")][:1]
@@ -216,3 +243,74 @@ def test_an_idiom_inside_a_longer_one_is_not_listed(monkeypatch):
 def test_with_no_pronoun_who_does_it_is_the_noun_or_the_order(monkeypatch, line, reflexive):
     got = _said(monkeypatch, "fr", line, **FAIT, **NOUN, pas=("pas", "ADV"))
     assert ("se faire chier" in got) is reflexive
+
+
+# ---------- Catalan and German ----------
+
+@pytest.mark.parametrize("toks, entry", [
+    ([("Parla", " "), ("p", ""), ("els", " "), ("colzes", "")], "parlar pels colzes"),
+    ([("Caure", " "), ("d", ""), ("el", " "), ("cel", "")], "caure del cel"),
+    ([("Me", ""), ("'n", " "), ("vaig", "")], "me'n vaig"),
+])
+def test_catalan_contractions_are_read_as_written(monkeypatch, toks, entry):
+    """spaCy cuts «pels», «del» and «me'n», and no idiom with them was ever found."""
+    assert _in(monkeypatch, "ca", toks) == [entry]
+
+
+@pytest.mark.parametrize("code, line, entry", [
+    ("de", "Ende gut , alles gut .", "Ende gut, alles gut"), ("de", "Ende gut alles gut .", "Ende gut, alles gut"),
+    ("ca", "Ulls que no veuen , cor que no sent .", "ulls que no veuen, cor que no sent"),
+])
+def test_an_idiom_can_have_a_comma(monkeypatch, code, line, entry):
+    assert entry in _said(monkeypatch, code, line)
+
+
+@pytest.mark.parametrize("code, line, entry, found", [
+    ("de", "Es geht .", "es geht", True), ("de", "Es geht nach Hause .", "es geht", False),
+    ("de", "Was hast du ?", "was hast du", True), ("de", "Was hast du gemacht ?", "was hast du", False),
+    ("ca", "Què va , home !", "què va", True), ("ca", "Què va passar ?", "què va", False),
+    ("ca", "I tot .", "i tot", True), ("ca", "I tot això ?", "i tot", False),
+    ("ca", "Ja vaig !", "ja vaig", True), ("ca", "Ja vaig vendre el cotxe .", "ja vaig", False),
+    ("ca", "Vol dir la seva .", "dir la seva", True), ("ca", "Vol dir la seva àvia .", "dir la seva", False),
+])
+def test_some_are_the_idiom_only_if_nothing_follows(monkeypatch, code, line, entry, found):
+    assert (entry in _said(monkeypatch, code, line)) is found
+
+
+@pytest.mark.parametrize("code, line, entry, found", [
+    ("ca", "És d'hora .", "d'hora", True), ("ca", "Un quart d'hora .", "d'hora", False),
+    ("ca", "A la fi ha vingut .", "a la fi", True), ("ca", "Fins a la fi del món .", "a la fi", False),
+    ("de", "Letzte Nacht war es kalt .", "letzte Nacht", True), ("de", "Die letzte Nacht im Hotel .", "letzte Nacht", False),
+    ("de", "Einfach so .", "einfach so", True), ("de", "Ich bin einfach so .", "einfach so", False),
+])
+def test_the_word_around_it_says_it_is_not_the_idiom(monkeypatch, code, line, entry, found):
+    """«Un quart d'hora» is not «temprano», nor «fins a la fi del món» «al fin»."""
+    assert (entry in _said(monkeypatch, code, line.replace("d'hora", "d' hora"))) is found
+
+
+@pytest.mark.parametrize("line, entry, found", [
+    ("Sie hat heute Geburtstag .", "Geburtstag haben", True),
+    ("Sie hat den Geburtstag ihrer Mutter vergessen .", "Geburtstag haben", False),
+    ("Weil er den Geburtstag vergessen hat .", "Geburtstag haben", False),
+    ("Ich habe Hunger und gehe .", "Hunger haben", True), ("Ich habe Lust zu tanzen .", "Lust haben", True),
+    ("Hast du Lust mitzukommen ?", "Lust haben", True), ("Ich habe Angst gehabt .", "Angst haben", True),
+])
+def test_a_german_haben_that_only_helps_another_verb(monkeypatch, line, entry, found):
+    """«Hat den Geburtstag vergessen» is not «Geburtstag haben»: «cumplir años»."""
+    monkeypatch.setattr(idioms, "entries", lambda code: [(entry, "verb", "…")])
+    lemmas = {"hat": ("haben", "AUX"), "habe": ("haben", "AUX"), "hast": ("haben", "AUX"), "gehabt": ("haben", "VERB"),
+              "vergessen": ("vergessen", "VERB"), "gehe": ("gehen", "VERB"), "und": ("und", "CCONJ"),
+              "tanzen": ("tanzen", "VERB"), "mitzukommen": ("mitkommen", "VERB")}
+    assert (entry in _said(monkeypatch, "de", line, **lemmas)) is found
+
+
+VERBS = {"nimmt": ("nehmen", "VERB"), "geht": ("gehen", "VERB"), "rettete": ("retten", "VERB"), "dic": ("dir", "VERB"), "surts": ("sortir", "VERB")}
+
+
+@pytest.mark.parametrize("code, line, entry", [
+    ("de", "Er nimmt dich auf den Arm .", "auf den Arm nehmen"), ("de", "Das geht mir auf die Nerven .", "auf die Nerven gehen"),
+    ("de", "Ich rettete meine Haut .", "seine Haut retten"),
+    ("ca", "Jo dic la meva .", "dir la seva"), ("ca", "Sempre surts amb la teva .", "sortir amb la seva"),
+])
+def test_my_and_your_count_in_german_and_catalan_too(monkeypatch, code, line, entry):
+    assert entry in _said(monkeypatch, code, line, **VERBS)

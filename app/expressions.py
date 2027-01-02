@@ -63,7 +63,11 @@ _SAME = {
            ("ses", "mes tes ses nos vos leurs"),
            ("de d' du des", "de d' du des"), ("le la les l'", "le la les l'"),
            ("que qu'", "que qu'"), ("ne n'", "ne n'"), ("à au aux", "à au aux")],
-    "de": [("sich", "mich dich sich uns euch mir dir")],
+    "de": [("sich", "mich dich sich uns euch mir dir"), ("seine", "meine deine ihre unsere eure"),
+           ("seinen", "meinen deinen ihren unseren unsren euren"), ("seinem", "meinem deinem ihrem unserem euerem eurem"),
+           ("seiner", "meiner deiner ihrer unserer eurer"), ("deiner", "meiner seiner ihrer unserer eurer")],
+    "ca": [("seu", "meu teu nostre vostre"), ("seva", "meva teva nostra vostra"),
+           ("seus", "meus teus nostres vostres"), ("seves", "meves teves nostres vostres")],
     "en": [("one's", "my your his her its our their"),
            ("oneself", "myself yourself himself herself itself ourselves yourselves themselves")],
 }
@@ -222,20 +226,39 @@ def _forms(tok: dict, code: str) -> set[str]:
     return out
 
 
-def _follow(words, i: int, toks: list, ok, gap: int, fits) -> list[int] | None:
-    """The indexes of `words`, in order from i, with up to `gap` in between."""
+def _follow(words, i: int, toks: list, ok, gap: int, fits, comma: bool = False) -> list[int] | None:
+    """The indexes of `words`, in order from i, with up to `gap` in between (and,
+    with comma, the one of «Ende gut, alles gut»)."""
     if not words:
         return []
+    if comma and i < len(toks) and toks[i]["t"] == ",":
+        i += 1
     for j in range(i, min(i + gap + 1, len(toks))):
         if not toks[j]["is_word"]:
             return None
         if ok(j, words[0]):
-            rest = _follow(words[1:], j + 1, toks, ok, gap, fits)
+            rest = _follow(words[1:], j + 1, toks, ok, gap, fits, comma)
             if rest is not None:
                 return [j] + rest
         if not fits(toks[j]):
             return None
     return None
+
+
+def _only_helps(verb: int, rest: list[int], toks: list) -> bool:
+    """German: does «haben» or «sein» only help another verb of the same clause?
+    «Hat den Geburtstag vergessen» is not «Geburtstag haben»."""
+    own = toks[verb]["lemma"]
+    for n in range(min(verb, rest[0]), len(toks)):
+        t = toks[n]
+        if not t["is_word"] or t.get("pos") == "CCONJ":
+            return False
+        if t.get("pos") == "VERB" and n != verb and n not in rest and t["lemma"] != own:
+            beside = {_norm(toks[k]["t"]) for k in (n - 1, n + 1) if 0 <= k < len(toks)}
+            # «Lust zu tanzen», «Lust mitzukommen»: with «zu» it is an infinitive
+            if "zu" not in beside and not re.search(r"\wzu\w+e?n$", t["t"]):
+                return True
+    return False
 
 
 def _match(x: dict, forms: list, toks: list, code: str, light: set, between: set) -> list[int] | None:
@@ -247,8 +270,8 @@ def _match(x: dict, forms: list, toks: list, code: str, light: set, between: set
     def ok(i: int, w: str) -> bool:
         t = _norm(toks[i]["t"])
         if x["sure"] and not x["verb"]:
-            # «vous en faites» is not «en fait», nor «dans les temps» «dans le temps»
-            return t == w or t == w + "s" and w not in light
+            # «vous en faites» is not «en fait», nor «dans les temps» «dans le temps», nor «fas» «fa»
+            return t == w or t == w + "s" and w not in light and toks[i].get("pos") not in ("VERB", "AUX")
         return w == t or (w in forms[i] and (x["verb"] or w not in light))
 
     def fits(t: dict) -> bool:
@@ -262,13 +285,14 @@ def _match(x: dict, forms: list, toks: list, code: str, light: set, between: set
             if rest:
                 verb = next((j for j in range(max(0, i - 8), min(len(toks), rest[-1] + 9))
                              if j not in rest and ok(j, words[-1])
+                             and not (words[-1] in ("haben", "sein") and _only_helps(j, rest, toks))
                              and all(t["is_word"] for t in toks[min(i, j):max(rest[-1], j) + 1])), None)
                 if verb is not None:
                     return [*rest, verb]
         return None
     for i in range(len(toks)):
         if ok(i, words[0]):
-            rest = _follow(words[1:], i + 1, toks, ok, _MAX_GAP if x["verb"] else 0, fits)
+            rest = _follow(words[1:], i + 1, toks, ok, _MAX_GAP if x["verb"] else 0, fits, "," in x["raw"])
             if rest is not None:
                 return [i, *rest]
     return None
@@ -279,10 +303,14 @@ def _split_tokens(toks: list) -> list:
     «allez-y», in one, two («allez», «-y») or three. Here, always one word per
     piece, without the hyphen: hy says it is joined to the one before. A
     stutter joins nothing: «I-I'm fine», «m-maybe»."""
-    whole = []                      # Catalan «als» and «dels» come in two: «a» and «ls»
+    whole = []                      # Catalan «als» comes in two, «a» and «ls»; «pels», «p» and «els»; and «me'n», «me» and «'n»
     for t in toks:
-        if whole and not whole[-1]["ws"] and whole[-1]["t"].lower() in ("a", "de", "pe") and t["t"].lower() in ("l", "ls"):
+        glued, last, this = bool(whole) and not whole[-1]["ws"], whole[-1]["t"].lower() if whole else "", t["t"].lower()
+        if glued and (last in ("a", "de", "pe") and this in ("l", "ls") or last in ("d", "p") and this in ("el", "els")):
             whole[-1] = {**whole[-1], "t": whole[-1]["t"] + t["t"], "ws": t["ws"]}
+        elif glued and last[-1:].isalpha() and _norm(this) in ("'n", "'ns", "'l", "'ls", "'t"):
+            whole[-1] = {**whole[-1], "t": whole[-1]["t"] + "'"}
+            whole.append({**t, "t": t["t"][1:]})
         else:
             whole.append(t)
     toks, out, joined = whole, [], False

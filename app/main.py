@@ -765,7 +765,22 @@ def _settle(senses: list, word_es: str, info: dict, sentence_es: str) -> tuple[l
     return senses, word_es if _bare(es) == guess and _ARTICLE.match(_bare(word_es)) else es
 
 
-def _expression(selection: str, sentence: str, senses: list, sentence_es: str, by_line: str = "") -> dict | None:
+_LIGHT_ES = set("""a al de del en con sin por para que qué el la lo los las un una unos unas me te se le les nos os mi mis tu tus su sus
+ tener tengo tienes tiene tenemos haber hay hacer hace haces estar estoy estás está están ser soy eres es son ir voy vas va dar da
+ poner quedar muy más todo toda todos todas algo alguien cada este esta ese esa""".split())
+
+
+def _adds_nothing(es: str, shown: str) -> bool:
+    """Is the idiom's Spanish the word, as the popup already says it, and nothing else? «Tener
+    frío» for «frío», and whoever clicks it learns the word. Not «echar una mano» for «mano»."""
+    def own(text: str) -> list[str]:
+        return [w for w in re.findall(r"[^\W\d_]+", text.lower(), re.UNICODE) if w not in _LIGHT_ES]
+    words, rest = own(shown), own(es.split(", ")[0])
+    return bool(words) and bool(rest) and all(any(spanish.inflected(w, {r}) for w in words) for r in rest)
+
+
+def _expression(selection: str, sentence: str, senses: list, sentence_es: str, by_line: str = "",
+                shown: str = "") -> dict | None:
     """The expression in the sentence that the word is part of, or None.
 
     first: it goes ahead of the word, and onto the card. It goes after if the
@@ -773,6 +788,8 @@ def _expression(selection: str, sentence: str, senses: list, sentence_es: str, b
     possible» → «no es posible», and not «imposible»), unless it is an idiom
     from idioms.py (those it translates literally) or is joined with hyphens:
     the «peut» of «peut-être» is never «puede».
+
+    shown: the sense of the word that the popup highlights.
 
     by_line: what _by_the_line took from the translated line. It belongs to the
     whole expression («à la pointe»: a la vanguardia), whose own translation
@@ -795,6 +812,8 @@ def _expression(selection: str, sentence: str, senses: list, sentence_es: str, b
         return None
     word_said = any(expressions.echoes(es, words) for es, _ in senses[:5] if es != by_line)
     first = found[best]["sure"] or found[best]["joined"] or not word_said or (said[best] and not found[best]["doubtful"])
+    if found[best]["sure"] and not found[best]["joined"] and shown != by_line and _adds_nothing(found[best]["es"], shown):
+        first = False
     x = found[best]
     es = x["es"]
     if x.get("all"):
@@ -3090,14 +3109,16 @@ def lookup(req: LookupReq, request: Request):
                    if not {x.strip().lower() for x in g.split(", ")} <= have]
     glosses = [] if info["own_form"] else _rank_glosses(glosses, pos, (lemma, req.selection))
     userdefs = userdict.lookup(lemma) or userdict.lookup(req.selection)
+    active = _active(senses, info, sentence_es, word_es)
     return {
         "selection": req.selection,
         "lemma": lemma, "pos": pos, "headword": info["headword"],
         "zipf": z, "freq_rank": nlp.freq_badge(z),
         "grammar": nlp.grammar(req.selection, req.sentence),
         "senses": _sense_rows(senses, info),
-        "active": _active(senses, info, sentence_es, word_es),
-        "expression": _expression(req.selection, req.sentence, senses, sentence_es, info.get("by_line", "")),
+        "active": active,
+        "expression": _expression(req.selection, req.sentence, senses, sentence_es, info.get("by_line", ""),
+                                  shown=senses[active][0] if active >= 0 else ""),
         "glosses": [{"es": g, "pos": p} for g, p in glosses[:4]],
         "userdefs": [{"text": d, "source": s} for d, s in userdefs[:4]],
         "word_es": word_es,
