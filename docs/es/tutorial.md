@@ -225,7 +225,8 @@ lista y elegir las que valen la pena, en vez de verlo todo seguido.
 episodio que ya has visto.
 
 Para moverte también tienes **A** y **D**, que van a la frase anterior y a la siguiente; **S**,
-que repite la actual; y **P**, que pausa sola al final de cada línea.
+que repite la actual; y **P**, que se para al acabar
+cada línea: con **S** la vuelves a oír las veces que quieras y con **D** pasas a la siguiente.
 
 ## 7. El panel de palabras y tu nivel
 
@@ -329,7 +330,7 @@ Son los de Migaku, y las letras se pueden cambiar en **Ajustes → Atajos de tec
 | `⇧V` | difumina la traducción, o deja de difuminarla |
 | `K` | reproducción condensada |
 | `G` | panel de la transcripción |
-| `P` | auto-pausa en cada línea |
+| `P` | se para al acabar cada línea |
 | `T` | dictado: escribe cada línea según la oyes |
 | `F` | pantalla completa |
 | `espacio` | reproduce / pausa |

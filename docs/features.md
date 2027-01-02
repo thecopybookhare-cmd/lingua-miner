@@ -185,6 +185,6 @@ cut from a soundtrack.
 `S`/`↓` replay · `Q` mine word under cursor · `⇧Q` open card editor ·
 `1-5` word status · `W` hide subs · `E` dual subtitles ·
 `V` see the blurred translation · `⇧V` blur it or not · `K` condensed
-playback · `G` subtitle browser · `P` auto-pause · `T` dictation · `F` fullscreen ·
+playback · `G` subtitle browser · `P` pause at each line · `T` dictation · `F` fullscreen ·
 `space` play/pause · `⏎` send card · `Esc` close. All remappable under **Settings → Keyboard shortcuts**.
 

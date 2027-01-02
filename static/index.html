@@ -316,7 +316,7 @@
             </div>
             <button class="mi toggle" id="dual-btn" role="menuitemcheckbox" aria-checked="false" title="Subtítulo dual en español (E)"><span data-i18n="act.dual">Subtítulo dual</span><kbd>E</kbd></button>
             <button class="mi toggle" id="blur-btn" role="menuitemcheckbox" aria-checked="false"><span data-i18n="act.blur">Difuminar la traducción</span><kbd>⇧V</kbd></button>
-            <button class="mi toggle" id="autopause-btn" role="menuitemcheckbox" aria-checked="false" title="Auto-pausa al final de cada frase (P)" data-i18n-title="tip.autopause"><span data-i18n="act.autopause">Auto-pausa</span><kbd>P</kbd></button>
+            <button class="mi toggle" id="autopause-btn" role="menuitemcheckbox" aria-checked="false" title="Se para al acabar cada frase, para repetirla las veces que quieras (P)" data-i18n-title="tip.autopause"><span data-i18n="act.autopause">Pausar en cada frase</span><kbd>P</kbd></button>
             <button class="mi toggle" id="dictation-btn" role="menuitemcheckbox" aria-checked="false" title="Escucha cada frase y escríbela" data-i18n-title="tip.dictation"><span data-i18n="act.dictation">Dictado</span><kbd>T</kbd></button>
             <button class="mi toggle" id="condensed-btn" role="menuitemcheckbox" aria-checked="false" title="Reproducción condensada: salta los silencios entre frases (K)" data-i18n-title="tip.condensed"><span data-i18n="hf.condensed">Reproducción condensada (saltar silencios)</span><kbd>K</kbd></button>
             <div id="offset-ctl" role="group" title="Desfase de subtítulos — teclas [ y ]" data-i18n-title="tip.offset" aria-labelledby="offset-lbl">
@@ -835,7 +835,7 @@
           <option value="0.75">0.75×</option><option value="1">1×</option>
           <option value="1.25">1.25×</option><option value="1.5">1.5×</option>
         </select></div>
-      <div class="set-row"><label data-i18n="set.autopause_open">Auto-pausa al abrir</label>
+      <div class="set-row"><label data-i18n="set.autopause_open">Pausar en cada frase al abrir</label>
         <input id="set-autopause" type="checkbox"></div>
     </section>
     <section>
@@ -1013,6 +1013,7 @@
   <span id="nf-bar-text" class="comp-text"></span>
   <div id="nf-tools">
   <button id="nf-blur" type="button" class="small" aria-pressed="false" data-i18n="embed.blur">Difuminar</button>
+  <button id="nf-pause" type="button" class="small" aria-pressed="false" title="Se para al acabar cada frase, para repetirla las veces que quieras (P)" data-i18n-title="tip.autopause" data-i18n="act.autopause">Pausar en cada frase</button>
   <button id="nf-dict" type="button" class="small" aria-pressed="false" title="Escucha cada frase y escríbela" data-i18n-title="tip.dictation" data-i18n="act.dictation">Dictado</button>
   <button id="nf-sync" type="button" class="small" title="¿Van antes o después de lo que dicen? (Y)" data-i18n-title="tip.sync" data-i18n="sync.auto">Sincronizar</button>
   <button id="nf-subs" type="button" class="small" title="Los de la página, transcribir el vídeo o un archivo tuyo" data-i18n-title="tip.subs" data-i18n="embed.web_subs" hidden>Subtítulos</button>

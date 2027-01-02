@@ -232,7 +232,8 @@ pick the worthwhile ones instead of watching linearly.
 to mine an episode you've already watched.
 
 Other movement: **A** and **D** step back and forward one sentence, **S**
-replays the current one, **P** auto-pauses at the end of each line.
+replays the current one, **P** stops at the end of each line:
+**S** plays it again, as many times as you need, and **D** goes on to the next one.
 
 ## 7. The words panel and your level
 
@@ -343,7 +344,7 @@ Migaku's layout, all remappable under **Settings → Keyboard shortcuts**.
 | `⇧V` | blur the translation, or stop blurring it |
 | `K` | condensed playback |
 | `G` | transcript panel |
-| `P` | auto-pause each line |
+| `P` | stop at the end of each line |
 | `T` | dictation: write each line as you hear it |
 | `F` | fullscreen |
 | `space` | play / pause |

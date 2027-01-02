@@ -1013,11 +1013,11 @@ body.embed:has(#progress-pill:not([hidden])) :is(#embed-ask, #sync-box) { top: 7
 }
 #more-menu kbd:empty { display: none; }
 /* switch: a square with a dot when on (it is not a filled button) */
-#more-menu .mi.toggle::before, #nf-blur::before, #nf-dict::before {
+#more-menu .mi.toggle::before, #nf-blur::before, #nf-pause::before, #nf-dict::before {
   content: ""; flex: none; width: 14px; height: 14px; box-sizing: border-box;
   border: 1.5px solid var(--btn-line); border-radius: 4px;
 }
-#more-menu .mi.toggle[aria-checked="true"]::before, #nf-blur[aria-pressed="true"]::before, #nf-dict[aria-pressed="true"]::before {
+#more-menu .mi.toggle[aria-checked="true"]::before, #nf-blur[aria-pressed="true"]::before, #nf-pause[aria-pressed="true"]::before, #nf-dict[aria-pressed="true"]::before {
   background: var(--acc-fill); border-color: var(--acc-fill); box-shadow: inset 0 0 0 2.5px var(--pop);
 }
 #more-menu .mi-lbl { flex: 1; font-size: 13px; }
@@ -1890,7 +1890,7 @@ body.embed:has(#progress-pill:not([hidden])) #embed-left { top: 76px; }
 /* what doesn't fit beside the words goes underneath */
 #nf-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 #nf-tools button { flex: none; }
-#nf-blur, #nf-dict { display: inline-flex; align-items: center; gap: 7px; }
+#nf-blur, #nf-pause, #nf-dict { display: inline-flex; align-items: center; gap: 7px; }
 @media (max-width: 480px) { #nf-bar .comp-track { display: none; } }
 /* what a button of the bar answers goes under it (nfBarShow): it covered the buttons */
 body.embed:has(#nf-bar.show) #toast { top: calc(var(--nf-end, 103px) + 10px); }
@@ -1898,6 +1898,8 @@ body.embed:has(#nf-bar.show) #toast { top: calc(var(--nf-end, 103px) + 10px); }
 @media (min-width: 761px) {
   #video-wrap:has(#sync-box:not([hidden])) #overlay-sub { left: 344px; right: 12px; }
   body.embed:has(#embed-ask:not([hidden])) #overlay-sub { left: 372px; }
+  /* and the bar doesn't cover the question */
+  body.embed:has(:is(#embed-ask, #sync-box):not([hidden])) #nf-bar { left: calc(50% + 180px); max-width: calc(100% - 384px); }
 }
 @media (max-width: 760px) {
   body:not(.embed) #sync-box { position: fixed; z-index: 60; top: auto; bottom: 12px; width: auto; right: 12px; max-width: none; max-height: calc(100% - 24px); }

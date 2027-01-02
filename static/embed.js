@@ -68,7 +68,8 @@ class RemoteVideo extends EventTarget {
     // Auto-pause repositions by a few tenths at the end of the line. On Netflix
     // every seek loads the video again, so when paused there is no seek for
     // less than a quarter of a second.
-    if (this.paused && Math.abs(v - this.currentTime) < 0.25) {
+    // Parked at the end of a line (rest), the film isn't really there: it has to go.
+    if (this.paused && this._hold === null && Math.abs(v - this.currentTime) < 0.25) {
       // but the app has to see it done: otherwise, after auto-pause the video
       // stays a few hundredths past the line and the subtitle is cleared
       this._hold = v;
@@ -93,6 +94,9 @@ class RemoteVideo extends EventTarget {
     this._seekAt = performance.now();
     embedPost({ type: "cmd", op: "seek", t: this._going });
   }
+
+  // Auto-pause: for the app the film is at v, the end of the line, and it isn't moved.
+  rest(v) { this._hold = this._t = v; }
 
   get playbackRate() { return this._rate; }
   set playbackRate(r) {
@@ -163,7 +167,9 @@ class RemoteVideo extends EventTarget {
     } else if (Math.abs(t - this.currentTime) > 1.5) {
       seeked = true;               // a seek the app didn't ask for (Netflix bar)
     }
-    if (this._hold !== null && !(paused && Math.abs(t - this._hold) < 0.5)) this._hold = null;
+    // the order to stop takes a moment to arrive, and meanwhile the film goes on
+    const stopping = !!this._want?.paused && !paused && now <= this._want.until;
+    if (this._hold !== null && !stopping && !(paused && Math.abs(t - this._hold) < 1)) this._hold = null;
     // The site may land a little before the target, or not have left yet: with 0.08 s
     // between two lines that was still the previous one, and "next" repeated it. Going
     // past the target isn't the end of it: the film goes on until the seek lands.
@@ -231,13 +237,13 @@ async function nfRecord(i) {
   const seg = SEGS[i], sid = SESSION.id;
   const alone = EMBED_ID === "web";            // asbplayer isn't on other pages
   let got = await nfOwn(seg, alone);
-  if (got.error === "not-allowed" && !alone) {
+  if (["not-allowed", "taken"].includes(got.error) && !alone) {
     const r = await nfAsb(i);
     if (r && !r.error) return r;
-    got = await nfOwn(seg, true);
+    if (got.error !== "taken") got = await nfOwn(seg, true);
   }
   if (got.error) {
-    const key = { "not-allowed": "err.rec_allow", slow: "err.rec_slow" }[got.error] || "err.rec_failed";
+    const key = { "not-allowed": "err.rec_allow", taken: "err.rec_taken", slow: "err.rec_slow" }[got.error] || "err.rec_failed";
     return { error: t(key), error_key: key };
   }
   const form = new FormData();

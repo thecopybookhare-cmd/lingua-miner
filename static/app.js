@@ -896,7 +896,8 @@ async function openSession(sid, opts = {}) {
   const under = SETTINGS?.dual_default ?? DUAL;
   setDual(blurOn() || under);             // blurred, it's there to be asked for
   if (blurOn() && !under) ES_BROUGHT = { dual: false, hide: false };
-  setAutopause(SETTINGS?.autopause_default ?? AUTOPAUSE);
+  // over a page, the next episode goes on as the one before
+  if (!EMBED || !EMBED_FILM) setAutopause(SETTINGS?.autopause_default ?? AUTOPAUSE);
   if (!EMBED) {                         // Netflix's speed is left alone
     const sp = SETTINGS?.speed_default ?? 1;
     $("video").playbackRate = sp;
@@ -1469,6 +1470,7 @@ $("blur-btn").onclick = () => setBlur(!blurOn(), true);
 // or Enter would press it again; reached with the keyboard, it keeps it
 $("nf-blur").onclick = (e) => { setBlur(!blurOn(), true); if (e.detail) e.currentTarget.blur(); };
 $("autopause-btn").onclick = () => setAutopause(!AUTOPAUSE);
+$("nf-pause").onclick = (e) => { setAutopause(!AUTOPAUSE, true); if (e.detail) e.currentTarget.blur(); };
 $("condensed-btn").onclick = () => setCondensed(!CONDENSED);
 $("offset-minus").onclick = () => bumpOffset(-0.1);
 $("offset-plus").onclick = () => bumpOffset(0.1);
@@ -1563,10 +1565,16 @@ $("overlay-es").onpointerleave = () => {
   if (waiting) wakeControls();           // the controls that were waiting can hide now
 };
 $("overlay-es").onclick = revealEs;
-function setAutopause(v) {
+// say: tell it, and with which keys to go on
+function setAutopause(v, say = false) {
   AUTOPAUSE = v;
+  STOPPED = null;
   $("autopause-btn").classList.toggle("on", v);
   $("autopause-btn").setAttribute("aria-checked", v);
+  $("nf-pause").setAttribute("aria-pressed", v);
+  if (!say) return;
+  const key = (act) => ((SETTINGS?.keymap || DEFAULT_KEYMAP)[act] || "").toUpperCase();
+  lineToast(v ? t("ts.autopause_on", key("next"), key("replay")) : t("ts.autopause_off"));
 }
 function setCondensed(v) {
   CONDENSED = v;
@@ -1958,9 +1966,8 @@ function gotoSeg(i) {
   const j = Math.min(SEGS.length - 1, Math.max(0, i));
   if (DICT) { const k = dictFind(j); if (k < 0 || k === DICT.i) dictPlay(); else dictGo(k); return; }
   V.currentTime = filmAt(SEGS[j].start) + 0.01;
-  // update CUR now: otherwise the timeupdate with auto-pause thinks we "escaped"
-  // the old segment and bounces back to the end of it.
-  setCur(j);
+  STOPPED = null;
+  setCur(j);                     // now: until the next timeupdate the old one would still be on view
   V.play();
 }
 // In gaps between subtitles CUR = -1: navigate by time, never to segment 0.
@@ -1985,6 +1992,7 @@ function replaySeg() {
   if (CUR < 0) return;
   if (DICT) { dictPlay(); return; }
   V.currentTime = filmAt(SEGS[CUR].start) + 0.01;
+  STOPPED = null;
   V.play();
 }
 
@@ -1993,34 +2001,63 @@ $("seek").oninput = () => { seeking = true; };
 $("seek").onchange = () => {
   V.currentTime = ($("seek").value / 1000) * (V.duration || 0);
   seeking = false;
-  // update CUR now: otherwise auto-pause thinks we "escaped" the old segment
-  // and returns playback to the starting point.
+  // update CUR now: otherwise auto-pause would stop at the end of the old line
   setCur(SegMap.at(SEGS, lineAt(V.currentTime), -1));
 };
 
-// Bounce-free auto-pause: on resuming while parked at the end of the segment
-// (where auto-pause leaves us), release CUR so the guard doesn't pause again
-// and playback goes on to the end of the NEXT sentence.
-V.addEventListener("play", () => {
-  if (DICT) { dictOnPlay(); return; }
-  if (CUR >= 0 && SEGS[CUR] && lineAt(V.currentTime) >= SEGS[CUR].end - 0.05)
-    setCur(-1);
-});
+// ---------- stopping at the end of each line ----------
+const LINE_TAIL = 0.2;           // s: the last sound goes on a little after the line
+let STOPPED = null;              // the line (its start) where it stopped: going on from there, not again
+let STOP_TIMER = 0;
 
-V.addEventListener("timeupdate", () => {
+// the second of the film where line i is over, without going into the next one
+function lineOver(i) {
+  const { end } = SEGS[i], next = SEGS[i + 1];
+  const to = next ? Math.min(end + LINE_TAIL, Math.max(end, next.start - 0.05)) : end + LINE_TAIL;
+  // not the very end of the film: from there, play starts it over
+  return Math.min(filmAt(to), (V.duration || Infinity) - 0.05);
+}
+
+// The film says where it is four times a second. For the end of a line that isn't
+// enough, and the next one began to be heard: close to it, a timer takes over.
+// true: it has just stopped.
+function stopAtEnd() {
+  clearTimeout(STOP_TIMER);
+  const seg = SEGS[CUR];
+  // while a line is recorded (by playing it) or the tab is heard, the film is theirs
+  if (!AUTOPAUSE || DICT || NF_CAPTURING || SYNC_EAR || V.paused || !seg) return false;
+  const t = V.currentTime;
+  if (STOPPED === seg.start && t >= filmAt(seg.end) - 0.1) return false;
+  STOPPED = null;
+  const left = (lineOver(CUR) - t) / (V.playbackRate || 1);
+  if (left > 0.02) {
+    if (left < 0.5) STOP_TIMER = setTimeout(stopAtEnd, left * 1000);
+    return false;
+  }
+  if (left < -1.5) return false;         // it was moved by the page's own bar
+  V.pause();
+  STOPPED = seg.start;
+  // back inside the line, so that it stays on view
+  const at = Math.max(filmAt(seg.end) - 0.02, filmAt(seg.start));
+  if (V.rest) V.rest(at); else V.currentTime = at;
+  return true;
+}
+
+function filmPlays() {
+  if (DICT) dictOnPlay();
+}
+
+function filmMoves() {
   const t = V.currentTime;
   if (!seeking && V.duration) $("seek").value = Math.round((t / V.duration) * 1000);
   $("time-cur").textContent = fmtTime(t);
   if (DICT) { dictTick(); return; }
   const te = lineAt(t);                  // time on the subtitle clock
   let i = SegMap.at(SEGS, te, CUR);
-  // while a line is recorded (by playing it) or the tab is heard, no auto-pause
   const busy = NF_CAPTURING || SYNC_EAR;
-  if (AUTOPAUSE && !busy && !V.paused && CUR >= 0 && i !== CUR) {
-    V.pause();
-    V.currentTime = Math.max(filmAt(SEGS[CUR].end) - 0.02, filmAt(SEGS[CUR].start));
-    return;
-  }
+  if (stopAtEnd()) return;
+  // the line is over, but not its last sound
+  if (AUTOPAUSE && !busy && !V.paused && i < 0 && CUR >= 0 && t >= filmAt(SEGS[CUR].end) && t < lineOver(CUR)) i = CUR;
   // condensed: in a gap with no dialogue, jump to the start of the next segment
   // (with transcription running, what isn't transcribed yet isn't silence)
   if (CONDENSED && SEGS.length && !(LIVE && LIVE.sid === SESSION?.id) &&
@@ -2034,8 +2071,12 @@ V.addEventListener("timeupdate", () => {
   // pause travels by messages): if the line ended in that time, the popup was
   // left on its own (real test on Netflix, Dec-2026).
   if (V.paused && POP?.hold && !$("word-pop").hidden) i = POP.segIndex;
+  const before = CUR;
   setCur(i);
-});
+  if (i !== before) stopAtEnd();         // a very short one may not be seen again
+}
+V.addEventListener("play", filmPlays);
+V.addEventListener("timeupdate", filmMoves);
 
 // ---------- word popup ----------
 function markStatusButtons(st) {
@@ -2617,7 +2658,7 @@ document.addEventListener("keydown", (e) => {
   }
   else if (act === "dual") setDual(!DUAL);
   else if (act === "reveal") { if (e.shiftKey) setBlur(!blurOn(), true); else revealEs(); }
-  else if (act === "autopause") setAutopause(!AUTOPAUSE);
+  else if (act === "autopause") setAutopause(!AUTOPAUSE, true);
   else if (act === "dictation") { e.preventDefault(); toggleDict(true); }   // or the letter goes into the box
   else if (act === "fullscreen") toggleFullscreen();
   else if (act === "recommended") nextRec();
