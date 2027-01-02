@@ -124,7 +124,7 @@ def test_the_lines_change_only_where_the_base_was_made_up(stored, tmp_path):
     s = db.get_session(stored, stored.sid)
     assert [t["lemma"] for x in json.loads(s["transcript_json"]) for t in x["tokens"]] == [
         "la", "couronne", "deux", "personne", "personne", "ne", "bouge", "tu", "venir", "entrer", "nous"]
-    assert s["tok_version"] == nlp.TOK_VERSION and s["updated_at"] == was, "the list of videos keeps its order"
+    assert s["tok_version"] == 7 and s["updated_at"] == was, "the list of videos keeps its order"
 
 
 def test_before_changing_anything_there_is_a_copy(stored, tmp_path):

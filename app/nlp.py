@@ -33,7 +33,9 @@ _FR_TABLES: dict = {}   # {the French model: what its lemmatizer knows}
 #     («Dime» → «decir»), and in Russian, pronouns («меня» → «я»).
 # v7: in French, no made-up lemmas («couronn», «vien»): see french_bases.py, which
 #     also renames the words already stored.
-TOK_VERSION = 7
+# v8: in French and Catalan, the first word of a sentence isn't a name because of its
+#     capital («Viens !» → «venir»): see sentence_starts.py.
+TOK_VERSION = 8
 
 _POS_EQ = {("VERB", "AUX"), ("AUX", "VERB")}
 
@@ -312,10 +314,11 @@ def tokenize(text: str) -> list[dict]:
     toks = []
     doc = nlp_model(text)
     sep = _separable_lemmas(doc)
-    from . import languages
+    from . import languages, sentence_starts
     prof = languages.profile()
     check_verbs = prof.get("verb_infinitive_check")
-    for tok in doc:
+    opens = True                          # does this word start a sentence?
+    for n, tok in enumerate(doc):
         if tok.is_space:
             continue
         is_word = not tok.is_punct and is_wordlike(tok.text)
@@ -324,6 +327,11 @@ def tokenize(text: str) -> list[dict]:
             lemma, pos = sep[tok.i][0], "VERB"
         elif is_word:
             lemma, pos = _correct(tok.text, tok.lemma_.lower(), tok.pos_, text)
+            if opens and pos == "PROPN" and tok.text[0].isupper():
+                after = doc[n + 1] if n + 1 < len(doc) else None
+                name_next = after is not None and not after.is_punct and after.pos_ == "PROPN" and after.text[:1].isupper()
+                found = sentence_starts.word(tok.text, text, name_next, lambda i=tok.idx: _in_small(text, i))
+                lemma, pos = found or (lemma, pos)
             # Without a lemmatizer (zh_core_web_sm has none) spaCy returns "" and the
             # word status is stored BY LEMMA: without this, no word could be
             # marked in Chinese. The surface form is the lemma in languages
@@ -338,7 +346,15 @@ def tokenize(text: str) -> list[dict]:
         if is_word and tok.i in sep:
             d["sep"] = sep[tok.i][1]           # the particle: the «an» of «anfangen»
         toks.append(d)
+        opens = not is_word and (opens or sentence_starts.opens(tok.text))
     return toks
+
+
+def _in_small(text: str, at: int) -> tuple[str, str]:
+    """(base, category) of the word at `at`, analysed again without its capital."""
+    text = text[:at] + text[at].lower() + text[at + 1:]
+    tok = next((t for t in _spacy()(text) if t.idx == at), None)
+    return _correct(tok.text, tok.lemma_.lower(), tok.pos_, text) if tok is not None else ("", "PROPN")
 
 
 def base_forms(words: list[str]) -> list[str]:

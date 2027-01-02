@@ -27,7 +27,7 @@ _A_NOUN_NEXT = r"(?:une?|[mts](?:on|a|es)|[nv]otre|[nv]os|leurs?|du|des|ce|cet|c
 _RARER, _PLURAL_RARER = 2.0, .7
 # and how much commoner than the infinitive the form can be, and still be from the verb
 _COMMONER = 1.5
-_INFINITIVE = re.compile(r"(?:er|[iï]r|[^è]re)$")     # «galère» is from galérer
+INFINITIVE = re.compile(r"(?:er|[iï]r|[^è]re)$")     # «galère» is from galérer
 _CLITICS = r"(?:(?:ne|me|te|se|nous|vous|le|la|les|lui|leur|y|en)\s+|[nmtsl]['’]\s*)*"
 
 
@@ -57,7 +57,7 @@ class Tables:
     def __init__(self, index, exc, rules, lookup):
         self.index, self.exc, self.rules, self.lookup = index, exc, rules, lookup
         # the index lacks the irregular ones («attendre»)
-        self.infinitives = {b for bs in exc.get("verb", {}).values() for b in bs if _INFINITIVE.search(b)}
+        self.infinitives = {b for bs in exc.get("verb", {}).values() for b in bs if INFINITIVE.search(b)}
 
     @classmethod
     def of(cls, model) -> "Tables | None":
@@ -71,6 +71,9 @@ class Tables:
         kind = pos.lower()
         return (lemma != form and kind in self.rules and lemma not in self.index.get(kind, ())
                 and lemma not in self.exc.get(kind, {}).get(form, ()) and lemma not in self.lookup.get(form, ()))
+
+    def a_verb(self, infinitive: str) -> bool:
+        return infinitive in self.infinitives or infinitive in self.index.get("verb", ())
 
     def has(self, word: str) -> bool:
         return any(word in self.index.get(pos.lower(), ()) for pos in _KINDS)
@@ -103,7 +106,7 @@ def correct(form: str, lemma: str, pos: str, sentence: str, tables: Tables) -> t
     noun = re.search(rf"\b{_A_NOUN_NEXT}\s+{re.escape(form)}\b", sentence, re.I)
     verb = not noun and _a_verb(form, sentence)
     if not noun:                                     # «va te faire foutre»: a noun, but not there
-        bases.sort(key=lambda b: b[1] != "VERB" or not (verb or b[0] == form and _INFINITIVE.search(form)))
+        bases.sort(key=lambda b: b[1] != "VERB" or not (verb or b[0] == form and INFINITIVE.search(form)))
     for base, kind in bases:
         if _zipf(base) < ours - _RARER:
             continue
@@ -146,9 +149,9 @@ def _lines_again(segs: list[dict], tables: Tables) -> bool:
     return changed
 
 
-# The analysis of a French line in these versions is that of today (nlp.TOK_VERSION) but
-# for the made-up bases. The ones before are done again when the session is opened.
-_ALIKE = (5, 6)
+# The analysis of a French line in these versions is that of version 7 but for the made-up
+# bases. The ones before, and what came after, are done again when the session is opened.
+_ALIKE, _TIDY = (5, 6), 7
 
 
 def _plan(con, tables: Tables, own_word) -> tuple[list, dict[str, str], dict[str, str]]:
@@ -213,6 +216,6 @@ def tidy(con, app_dir: Path, own_word) -> dict[str, str]:
     lines, cards, words = _plan(con, tables, own_word)
     if cards or words or any(had != will for _, had, will in lines):
         _backup(con, app_dir)                        # if it can't be made, nothing is touched
-    db.rename_words(con, "fr", lines, cards, words, nlp.TOK_VERSION)
+    db.rename_words(con, "fr", lines, cards, words, _TIDY)
     _log.info("French words under their real base: %d words, %d cards", len(words), len(cards))
     return words
