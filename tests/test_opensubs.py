@@ -212,7 +212,8 @@ def test_the_same_one_again_spends_nothing(web, fake):
     assert base64.b64decode(r["file"]).decode() == SRT and len(fake.of("/download")) == 1
 
 
-@pytest.mark.parametrize("srt", [b"", b"<html>no</html>", b"x" * (opensubs.MOST + 1)])
+# with names: on Windows the name of a test can't be five million letters long
+@pytest.mark.parametrize("srt", [b"", b"<html>no</html>", b"x" * (opensubs.MOST + 1)], ids=["empty", "a page", "too big"])
 def test_what_is_not_a_subtitle_is_not_kept(web, fake, srt):
     fake.srt = srt
     assert web.post("/api/opensubtitles/get", json={"file_id": 7}).json()["error_key"] == "err.os_failed"
