@@ -3038,32 +3038,61 @@ $("update-check").onclick = async () => {
     }
   } catch { $("update-status").textContent = t("set.upd_err"); }
 };
-$("update-apply").onclick = async () => {
-  $("update-apply").disabled = true;
-  $("update-status").textContent = t("set.upd_updating");
+// From Settings and from the window of a new version. True if it is in.
+async function applyUpdate(says) {
+  says.textContent = t("set.upd_updating");
   try {
     const r = await api("/api/update/apply", { method: "POST" });
-    if (r.error) { $("update-status").textContent = `${t("set.upd_err")}: ${errMsg(r)}`; return; }
-    $("update-apply").hidden = true;
-    // the one installed with the .exe closes, and its installer opens it again
-    if (r.closing) { $("update-status").textContent = t("set.upd_closing"); return; }
-    // dependencies installed by the app itself (Mac/Linux): a restart is enough
-    $("update-status").textContent = r.deps_changed && !r.deps_installed
-      ? t("set.upd_done_deps", r.installer) : t("set.upd_done");
-  } catch { $("update-status").textContent = t("set.upd_err"); }
-  finally { $("update-apply").disabled = false; }
+    if (r.error) { says.textContent = `${t("set.upd_err")}: ${errMsg(r)}`; return false; }
+    // the one installed with the .exe closes, and its installer opens it again.
+    // Dependencies installed by the app itself (Mac/Linux): a restart is enough
+    says.textContent = r.closing ? t("set.upd_closing")
+      : r.deps_changed && !r.deps_installed ? t("set.upd_done_deps", r.installer) : t("set.upd_done");
+    return true;
+  } catch { says.textContent = t("set.upd_err"); return false; }
+}
+$("update-apply").onclick = async () => {
+  $("update-apply").disabled = true;
+  if (await applyUpdate($("update-status"))) $("update-apply").hidden = true;
+  $("update-apply").disabled = false;
 };
 
-// The weekly notice, at the foot of the sidebar
+// A new version: a window when the app opens, and a line at the foot of the sidebar
 let NEW_VERSION = "";
 function renderUpdateNotice() {
   $("update-notice").hidden = !NEW_VERSION;
   $("update-notice").lastElementChild.textContent = NEW_VERSION && t("nav.update", NEW_VERSION);
 }
-async function refreshUpdateNotice() {
-  try { NEW_VERSION = (await api("/api/update/notice")).latest || ""; } catch {}
+async function refreshUpdateNotice({ opening = false } = {}) {
+  let r = {};
+  try { r = await api("/api/update/notice"); NEW_VERSION = r.latest || ""; } catch {}
   renderUpdateNotice();
+  // not over a video already on: it will come the next time
+  if (opening && NEW_VERSION && !r.later && !inSession() && !document.querySelector("dialog[open]")) openNewVersion();
 }
+function openNewVersion() {
+  $("new-title").textContent = t("new.title", NEW_VERSION);
+  $("new-says").textContent = "";
+  $("new-go").hidden = false;
+  $("new-later").textContent = t("new.later");
+  $("new-dlg").showModal();
+}
+$("new-go").onclick = async () => {
+  $("new-go").disabled = $("new-later").disabled = true;
+  const done = await applyUpdate($("new-says"));
+  $("new-go").disabled = $("new-later").disabled = false;
+  if (!done) return;
+  $("new-go").hidden = true;
+  $("new-later").textContent = t("tip.close");
+  NEW_VERSION = "";
+  renderUpdateNotice();
+};
+$("new-later").onclick = () => $("new-dlg").close();
+$("new-dlg").oncancel = (e) => { if ($("new-go").disabled) e.preventDefault(); };      // half way
+// closed without updating, with the button or with Escape: not again for a week
+$("new-dlg").onclose = () => {
+  if (NEW_VERSION) api("/api/update/later", { method: "POST" }).catch(() => {});
+};
 $("update-notice").onclick = () => {
   showPage("ajustes", { push: true });
   $("update-section").scrollIntoView({ block: "start" });
@@ -3867,7 +3896,7 @@ function initNav() {
 // they arrived came out in Spanish, with the app in English.
 loadSettings().catch(() => {}).then(() => {
   if (!EMBED) loadSessions();           // embedded, there's no library to paint
-  if (!EMBED) refreshUpdateNotice();
+  if (!EMBED) refreshUpdateNotice({ opening: true });
   refreshAnki();
 });
 

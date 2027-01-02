@@ -981,7 +981,7 @@
       </div>
       <div class="set-row"><label for="set-update-notice" data-i18n="set.upd_notice">Avisarme de las versiones nuevas</label>
         <input id="set-update-notice" type="checkbox" aria-describedby="set-update-notice-hint"></div>
-      <p id="set-update-notice-hint" class="dim" data-i18n="set.upd_notice_hint">La app lo mira en GitHub una vez por semana. No envía nada tuyo.</p>
+      <p id="set-update-notice-hint" class="dim" data-i18n="set.upd_notice_hint">La app lo mira en GitHub una vez al día. No envía nada tuyo.</p>
     </section>
     <section id="report-section">
       <h3 id="sec-ajustes-reporte" data-i18n="set.sec_report">Reportar un problema</h3>
@@ -1124,6 +1124,19 @@
       <button id="old-close" type="button" data-i18n="tip.close">Cerrar</button>
       <button id="old-look" type="button" data-i18n="old.look">Revisar</button>
       <button id="old-change" type="button" class="primary" hidden></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="new-dlg" aria-labelledby="new-title">
+  <form method="dialog">
+    <h3 id="new-title"></h3>
+    <p data-i18n="new.note">Tus palabras, tus tarjetas, tus vídeos y tus ajustes se quedan como están.</p>
+    <p><a class="gd-link" href="https://github.com/thecopybookhare-cmd/lingua-miner/releases/latest" target="_blank" rel="noopener" data-i18n="new.what">Ver qué trae</a></p>
+    <p id="new-says" role="status"></p>
+    <div class="row actions">
+      <button id="new-later" type="button" data-i18n="new.later">Ahora no</button>
+      <button id="new-go" type="button" class="primary" autofocus data-i18n="set.upd_apply">Actualizar ahora</button>
     </div>
   </form>
 </dialog>

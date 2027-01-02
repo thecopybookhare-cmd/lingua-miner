@@ -237,7 +237,7 @@ _ADMIN_POSTS = {
     "/api/sessions/upload", "/api/sessions/youtube", "/api/sessions/stream",
     "/api/sessions/text", "/api/sessions/paste", "/api/sessions/url",
     "/api/sessions/sample",
-    "/api/update/apply", "/api/words/seed-anki",
+    "/api/update/apply", "/api/update/later", "/api/words/seed-anki",
     # the asbplayer bridge reaches your entire Anki collection
     "/ankiconnect",
     # creating sessions and moving the host's Netflix
@@ -1324,7 +1324,7 @@ DEFAULT_SETTINGS = {
     # the translation under the line comes blurred, until it is asked for
     "dual_blur": False,
     "speed_default": 1.0, "ipa_enabled": True, "online_enabled": False,
-    # looks on GitHub for a new version, once a week
+    # looks on GitHub for a new version, once a day
     "update_notice": True,
     # "the Chrome extension is missing", at the top of the library, until it is closed
     "ext_notice": True,
@@ -6010,11 +6010,21 @@ def update_check():
 
 @app.get("/api/update/notice")
 def update_notice(request: Request):
-    """For the sidebar. A guest on the network can't update, so isn't told."""
+    """For the window and the sidebar. A guest on the network can't update, so isn't told."""
     if not _is_local_client(request) or not _settings()["update_notice"]:
         return {}
     from . import update
     return update.notice()
+
+
+@app.post("/api/update/later")
+def update_later():
+    from . import update
+    try:
+        update.later()
+    except OSError as e:
+        return {"error": str(e)[:200]}
+    return {"ok": True}
 
 
 @app.post("/api/update/apply")

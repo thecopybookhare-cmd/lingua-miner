@@ -326,7 +326,8 @@ password: whoever opens the address sees your library and can mark words and
 make cards in it, but can't change the settings or delete videos. Only turn it
 on for people you trust.
 
-**Updates** pulls the latest version without touching a terminal.
+**Updates** pulls the latest version without touching a terminal. When there is a new one, a
+window says so as you open the app, and updates it from there.
 
 **Translation with DeepL** and **Explain it, with AI** are in the next chapter.
 
