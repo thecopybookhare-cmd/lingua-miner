@@ -12,6 +12,7 @@ const SHELL = [
   "/i18n.js",
   "/segmap.js",
   "/sync.js",
+  "/opensubs.js",
   "/explain.js",
   "/cards.js",
   "/best.js",

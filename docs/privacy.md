@@ -4,7 +4,7 @@ title: Privacy policy
 
 # Privacy policy
 
-Last updated: 2027-01-01. *En español, más abajo.*
+Last updated: 2027-01-02. *En español, más abajo.*
 
 This covers the browser extension **LinguaMiner: Interactive Subtitles** and the
 free, open source desktop app it belongs to, **LinguaMiner**.
@@ -116,6 +116,12 @@ computer. It uses the internet only to:
 - open a web video when you paste its link, from the site that hosts it;
 - look a word up in the Catalan Wiktionary when you press that button. This is off
   unless you turn it on in Settings, and it sends only that word;
+- look for subtitles on OpenSubtitles.com, only when you press **Search** in that box. It sends
+  the name in the box, the season and the episode, and the language you study. If the page's
+  address or title has the film's IMDb number, it sends that too, and for a film on your computer,
+  a number worked out from its file that tells one copy from another. When you choose some
+  subtitles, it asks for those. OpenSubtitles sees your IP address and that it is LinguaMiner
+  asking, and has its own [privacy policy](https://www.opensubtitles.com/en/privacy);
 - translate with DeepL if you add your own DeepL key in Settings. It then sends DeepL the
   line of each word you open and the sentence of each card, with the lines next to them.
   Without a key it sends nothing. The key is stored only on your computer, and you can
@@ -251,6 +257,12 @@ ordenador. Usa internet solo para:
 - abrir un vídeo de la web cuando pegas su enlace, desde la página que lo aloja;
 - buscar una palabra en el Wikcionario catalán cuando pulsas ese botón. Está apagado si
   no lo enciendes en Ajustes, y envía solo esa palabra;
+- buscar subtítulos en OpenSubtitles.com, solo cuando pulsas **Buscar** en esa caja. Envía el
+  nombre que hay en la caja, la temporada y el capítulo, y el idioma que estudias. Si la dirección
+  o el título de la página llevan el número de IMDb de la película, lo envía también, y de una
+  película de tu ordenador, un número calculado con su archivo que distingue una copia de otra.
+  Cuando eliges unos subtítulos, pide esos. OpenSubtitles ve tu dirección IP y que pregunta
+  LinguaMiner, y tiene su propia [política de privacidad](https://www.opensubtitles.com/en/privacy);
 - traducir con DeepL, si pones tu propia clave de DeepL en Ajustes. Entonces envía a DeepL
   la línea de cada palabra que abres y la frase de cada tarjeta, con las líneas de al lado.
   Sin clave no envía nada. La clave se guarda solo en tu ordenador y puedes quitarla en

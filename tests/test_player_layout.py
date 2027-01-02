@@ -728,7 +728,7 @@ def _run_card(script):
         "let NARROW = false; const window = {matchMedia: () => ({matches: NARROW})};",
         "const WIDE = {matches: true}; const document = {fullscreenElement: null};",
         "const calls = {empty: 0}; function renderEmpty(){ calls.empty++; } function renderWords(){}",
-        "function scrollBrowserTo(){} function syncBrowserBtn(){}",
+        "function scrollBrowserTo(){} function syncBrowserBtn(){} function osClose(){}",
         "let FLOAT_READER = false, WIDE_HIDDEN = false;",
         _line("let CARD_SAVE"),
         _line("const cardHome"), _line("const cardInColumn"),

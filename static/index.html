@@ -403,7 +403,28 @@
         </select>
         <button id="transcribe-btn" class="primary"><svg class="ic"><use href="#i-mic"/></svg><span data-i18n="pl.transcribe">Transcribir</span></button>
         <label for="subs-input" class="filebtn small"><svg class="ic"><use href="#i-paperclip"/></svg><span data-i18n="pl.attach_srt">Adjuntar .srt</span></label>
+        <button id="os-btn" type="button" hidden><svg class="ic"><use href="#i-search"/></svg><span data-i18n="os.btn">Buscar en OpenSubtitles</span></button>
         <button id="redo-cancel" class="small" data-i18n="btn.cancel" hidden>Cancelar</button>
+        <!-- the ones other people uploaded (opensubs.js). Over a page it goes in #embed-ask -->
+        <div id="os-box" role="group" aria-labelledby="os-h" hidden>
+          <h4 id="os-h" data-i18n="os.title">Buscar subtítulos</h4>
+          <form id="os-form">
+            <label for="os-q" data-i18n="os.name">Película o serie</label>
+            <input id="os-q" type="text" maxlength="200" autocomplete="off" spellcheck="false">
+            <div id="os-which">
+              <div><label for="os-s" data-i18n="os.season">Temporada</label><input id="os-s" type="number" min="0" max="999" inputmode="numeric"></div>
+              <div><label for="os-e" data-i18n="os.episode">Capítulo</label><input id="os-e" type="number" min="0" max="9999" inputmode="numeric"></div>
+            </div>
+            <div id="os-do">
+              <button id="os-go" class="primary small" data-i18n="os.go">Buscar</button>
+              <button id="os-back" type="button" class="small" data-i18n="os.back">Volver</button>
+            </div>
+          </form>
+          <p id="os-says" role="status"></p>
+          <div id="os-list" hidden></div>
+          <!-- their terms ask for this credit, as it is: not translated -->
+          <p id="os-by" class="dim"><span lang="en">Subtitles provided by <a href="https://opensubtitles.com" target="_blank" rel="noopener">OpenSubtitles.com</a></span><br><span data-i18n="os.by">Los sube la gente. Lo que busques llega a su web.</span></p>
+        </div>
       </div>
       <div id="words-view" hidden>
         <button id="vocab-level-btn" data-i18n="words.level_btn">Establecer nivel de vocabulario</button>
@@ -1076,6 +1097,7 @@
 <script src="/nav.js?v=2.1.0"></script>
 <script src="/segmap.js?v=2.1.0"></script>
 <script src="/sync.js?v=2.1.0"></script>
+<script src="/opensubs.js?v=2.1.0"></script>
 <script src="/explain.js?v=2.1.0"></script>
 <script src="/cards.js?v=2.1.0"></script>
 <script src="/best.js?v=2.1.0"></script>

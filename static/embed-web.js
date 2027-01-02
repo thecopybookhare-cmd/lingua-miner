@@ -53,6 +53,8 @@ const WEB_OPTIONS = [
   // what was transcribed goes off now and then
   { id: "again", run: () => webTranscribe("", true),
     when: () => webCanHear() && WEB_CHOOSING && !webHearing() && SESSION?.srt_source === "whisper" },
+  // the ones other people uploaded, looked for in the same note (opensubs.js)
+  { id: "opensubs", when: () => osOn(), run: () => osOpen() },
   // the whole film can't be heard, but what plays in the tab can: enough for its lines
   { id: "sync", when: () => WEB_LOST && !!SEGS.length && EMBED_CAN.has("hear") && !syncDeaf(),
     run: () => { SYNC_DEAF = SESSION.id; openSync(); syncAuto(); } },
@@ -96,12 +98,14 @@ function webChoose() {
   closeSync();
   stopDict();
   WEB_CHOOSING = true;
+  osClose();
   webPaint();
   $("embed-ask").hidden = false;
 }
 
 function webClose() {
   WEB_CHOOSING = false;
+  osClose();
   $("embed-ask").hidden = true;
 }
 

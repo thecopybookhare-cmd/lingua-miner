@@ -150,7 +150,7 @@ mismo clic las tarjetas ya pueden llevar voz e imagen.
 
 ### Si la página no trae subtítulos
 
-Un aviso sobre el vídeo te ofrece tres cosas:
+Un aviso sobre el vídeo te ofrece cuatro cosas:
 
 - **Transcribirlo aquí.** LinguaMiner escucha el vídeo y escribe sus frases encima. Las
   primeras salen en 10 a 20 segundos en un ordenador reciente, desde donde vas, y puedes
@@ -159,12 +159,18 @@ Un aviso sobre el vídeo te ofrece tres cosas:
   La barra dice qué está haciendo, cuánto lleva y cuánto falta. Algunas webs dan el sonido
   despacio, y entonces tarda más bien un minuto: si el vídeo ya ha pasado de las primeras
   frases cuando llegan, la barra dice hasta dónde hay. Pausa un rato, o vuelve con la **A**.
+- **Buscarlos en OpenSubtitles.** Los ha subido otra gente. LinguaMiner pone en la caja el
+  nombre de la película, y puedes corregirlo: también la temporada y el capítulo, si es una
+  serie. No se envía nada hasta que pulsas **Buscar**. Elige unos de la lista, y LinguaMiner
+  escucha un trozo de la película y los pone a tiempo. Cada día se pueden bajar unos pocos:
+  cuántos lo decide OpenSubtitles, y LinguaMiner te dice los que te quedan.
 - **Abrirlo en LinguaMiner.** Lleva el enlace a la app, que intenta abrir ahí el vídeo.
 - **Usar un archivo de subtítulos.** Elige un .srt o un .vtt, o suéltalo sobre el vídeo.
   LinguaMiner lo recuerda para ese vídeo.
 
-Las dos primeras no salen si el vídeo está cifrado. Algunas webs solo dan su vídeo a su
-propio reproductor: entonces LinguaMiner dice que no ha podido escucharlo, y queda el archivo.
+Transcribirlo y abrirlo no salen si el vídeo está cifrado. LinguaMiner tampoco puede escucharlo,
+así que los de OpenSubtitles los pones a tiempo a mano. Algunas webs solo dan su vídeo a su
+propio reproductor: entonces LinguaMiner dice que no ha podido escucharlo, y quedan las otras dos.
 
 Si te pide **recargar la página**, hazlo antes de darlo por perdido: puede que los subtítulos
 estén entre lo que Chrome ha olvidado, y LinguaMiner vuelve solo.

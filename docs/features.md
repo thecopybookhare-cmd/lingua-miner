@@ -4,7 +4,8 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
 
 - 🌐 **Over the video of any page**: click the extension's icon and LinguaMiner goes on top
   of the page's own player, with the page's subtitles. If it has none, it can write them
-  there while you watch, by listening, or use a .srt or .vtt of your own.
+  there while you watch, by listening, look for some on OpenSubtitles, or use a .srt or .vtt
+  of your own.
   [What works and what doesn't](netflix.md#any-other-page).
 - 🧭 **Where to find something to watch**: the start page lists sites with free videos in the
   language you study, and opens them in Chrome.
@@ -13,6 +14,9 @@ The short version is in the [README](https://github.com/thecopybookhare-cmd/ling
 - 📼 **The subtitles inside your video files**: an .mkv or .mp4 that carries them in the
   language you study opens with them on, and **⋯ → The video's subtitles…** changes to
   another of its tracks. Those that are pictures (DVD, Blu-ray) can't be read.
+- 🔎 **Subtitles from OpenSubtitles**: if a film has none in the language you study, look for the
+  ones other people uploaded, in the app or over the page. LinguaMiner listens to a bit of the
+  film and puts them on time.
 - 🖱️ **One-click mining**: click any subtitle word (or drag to select an
   expression) → editable Anki card with segment audio (ffmpeg-trimmed), video
   frame, sentence + translation, and the word's Wiktionary definition on the

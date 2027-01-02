@@ -828,7 +828,7 @@ async function openSession(sid, opts = {}) {
   // Back can lead to an already deleted session
   if (!s || s.error) { toast(errMsg(s), "err"); return; }
   stopDict();
-  if (s.id !== SESSION?.id) { resetSync(); TRACKS = null; watchEnd(null); }
+  if (s.id !== SESSION?.id) { resetSync(); if (!EMBED) osClose(); TRACKS = null; watchEnd(null); }
   resetBest();
   if (s.id !== SESSION?.id) closeCard();   // another session: its card no longer applies (the same one, reloaded, keeps it)
   SESSION = s; SEGS = s.transcript; STATUS = s.word_statuses || {};
@@ -1248,7 +1248,7 @@ function linesReplaced(sid, n) {
   toast(t("ts.subs_loaded", n), "ok");
   if (SESSION?.id === sid) {
     LIVE = null; hideProgress();        // the running transcription stops: your subtitles win
-    openSession(SESSION.id, { reload: true });
+    return openSession(SESSION.id, { reload: true });
   }
 }
 
@@ -1758,6 +1758,7 @@ function renderEmpty() {
   $("empty-hint").textContent = t(own ? "pl.tracks_hint" : TRACKS?.pictures ? "pl.tracks_pictures" : "pl.empty_hint");
   $("redo-title").textContent = t(own ? "pl.redo_tracks" : "pl.redo_title");
   $("kept-btn").hidden = EMBED || live || !SESSION?.kept || SESSION.srt_source === "whisper";
+  $("os-btn").hidden = EMBED || live || !osOn();
   renderTracks();
 }
 
@@ -3156,7 +3157,7 @@ function setPanelMode(mode) {
     return;
   }
   PANEL_MODE = mode;
-  if (mode !== "empty") REDO = false;      // the "Transcribe again" offer ends when you leave
+  if (mode !== "empty") { REDO = false; osClose(); }      // the "Transcribe again" offer ends when you leave
   if (["subs", "words", "best"].includes(mode)) PANEL_TAB = mode;
   for (const tab of ["subs", "words", "best"]) $("tab-" + tab).classList.toggle("on", mode === tab);
   $("subs").hidden = mode !== "subs";
@@ -4124,6 +4125,7 @@ if (!EMBED) {                           // embedded, overlay already follows the
 }
 
 initSync();
+initOpensubs();
 initExplain();
 initCards();
 initBest();

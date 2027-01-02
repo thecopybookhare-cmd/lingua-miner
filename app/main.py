@@ -54,6 +54,7 @@ from . import (
     nlp,
     notetypes,
     nouns,
+    opensubs,
     piper_tts,
     progress,
     progressive,
@@ -219,6 +220,8 @@ _ADMIN_POSTS = {
     "/api/deepl", "/api/deepl/remove",
     # it is the host's key that pays
     "/api/explain", "/api/explain/remove", "/api/explain/models", "/api/explain/word",
+    # the few a day are the host's
+    "/api/opensubtitles/search", "/api/opensubtitles/get",
     "/api/settings", "/api/anki/deck", "/api/anki/port",
     "/api/anki/design", "/api/anki/design/own", "/api/anki/note-type",
     "/api/setup/download", "/api/words/import", "/api/words/import-list",
@@ -2774,6 +2777,47 @@ def attach_subtitles(sid: str, file: UploadFile = File(...)):
         return _err("err.no_subs", "no se han encontrado subtítulos en el archivo")
     _replace_lines(sid, segs, "srt")
     return {"segments": len(segs)}
+
+
+class OsSearchReq(BaseModel):
+    query: str = Field(min_length=1, max_length=300, pattern=r"\S")
+    season: int | None = Field(None, ge=0, le=999)
+    episode: int | None = Field(None, ge=0, le=9999)
+    imdb: str = Field("", max_length=20)
+    session: str = ""                            # the video open in the app's own window
+
+
+@app.post("/api/opensubtitles/search")
+def opensubs_search(req: OsSearchReq):
+    """Subtitles other people uploaded (opensubs.py). Only when the person asks for them."""
+    s = db.get_session(CON, req.session) if req.session else None
+    src = _original(s) if s else None
+    try:
+        return {"results": opensubs.search(
+            req.query, s["language"] if s else _lang(), req.season, req.episode, req.imdb,
+            opensubs.fingerprint(src) if src else "")}
+    except opensubs.Trouble as e:
+        return _opensubs_err(e)
+
+
+class OsGetReq(BaseModel):
+    file_id: int
+
+
+@app.post("/api/opensubtitles/get")
+def opensubs_get(req: OsGetReq):
+    """One of them, as a file: the page puts it on like any other of the person's."""
+    import base64
+    try:
+        raw, left = opensubs.fetch(req.file_id)
+    except opensubs.Trouble as e:
+        return _opensubs_err(e)
+    return {"file": base64.b64encode(raw).decode(), "left": left}
+
+
+def _opensubs_err(e: opensubs.Trouble):
+    _log.warning("OpenSubtitles: %s", e.key)     # not what was being looked for
+    return _err(e.key, "OpenSubtitles no ha podido", e.code, e.args_)
 
 
 def _replace_lines(sid: str, segs: list, source: str, which: str = "-"):
@@ -5656,6 +5700,7 @@ def _settings_payload() -> dict:
     s["sources"] = list(prof.get("sources") or [])
     # the "try with an example" button only where there are validated sentences
     s["has_sample"] = sample.available(languages.active_code())
+    s["opensubs"] = opensubs.enabled(languages.active_code())
     return s
 
 

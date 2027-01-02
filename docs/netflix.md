@@ -153,7 +153,7 @@ your cards have voice and picture.
 
 ### If the page has no subtitles
 
-A note on the video offers three things:
+A note on the video offers four things:
 
 - **Transcribe it here.** LinguaMiner listens to the video and writes its lines over it. The
   first ones come in 10 to 20 seconds on a recent computer, from where the video is, and you
@@ -163,13 +163,20 @@ A note on the video offers three things:
   sound slowly, and then it's more like a minute: if the video is already past the first
   lines when they come, the bar says up to where there are. Pause for a while, or go back
   with **A**.
+- **Look on OpenSubtitles.** Other people uploaded them there. LinguaMiner puts the name of
+  the film in the box, and you can put it right: the season and the episode too, if it is a
+  series. Nothing is sent until you press **Search**. Choose some from the list, and
+  LinguaMiner listens to a bit of the film and puts them on time. Only a few can be downloaded
+  each day. OpenSubtitles decides how many, and LinguaMiner tells you how many you have left.
 - **Open it in LinguaMiner.** It takes the link to the app, which tries to open the video
   there.
 - **Use a subtitle file.** Choose a .srt or .vtt, or drop it on the video. LinguaMiner
   remembers it for that video.
 
-The first two aren't offered if the video is encrypted. Some sites only give their video to
-their own player: then LinguaMiner says it couldn't listen to it, and the file is what is left.
+Transcribing it and opening it aren't offered if the video is encrypted. LinguaMiner can't listen
+to it either, so you put on time by hand the ones from OpenSubtitles. Some sites only give their
+video to their own player: then LinguaMiner says it couldn't listen to it, and the other two are
+what is left.
 If it asks you to **reload the page**, do it before giving up: the subtitles may be among the
 things Chrome forgot, and LinguaMiner comes back by itself.
 
